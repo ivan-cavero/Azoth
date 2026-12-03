@@ -34,16 +34,17 @@ Not yet separated: "Rust's datagrams are shaped wrong" versus "Rust sends too li
 
 ## Next
 
-**The token was not it (2026-12-03, L12, measured live).** Rust now echoes the client's own
-session uuid in the `0x3` (`df6635cc`); the client ingests that `0x3` and still ingests
-nothing after it, not even the `0x15d` that is byte-identical to the one it takes from
-Python. So the defect is in the transport, not in any body: envelope numbering (Rust's
-post-V3 ACK reuses the client's envelope 5 after sending 6, its keepalive repeats 6), the
-inverted ACK coalescing in `rep.rs`, and no resends.
+**First post-registration message ingested from Rust (2026-12-03, L13, measured live).**
+The reference sends the `0x15d` in the same burst as the `0x3`; Rust waited 300 ms because
+it ported the reference's switched-off `POST_V3_ENABLED` path. With the ping sent at once the
+client answers it (pong, ch0 `65 c5 0b 2b`), the first message it has ever taken from Rust
+after the `0x3`. It still times out in rung 15; Python leaves rung 15 165 ms after the `0x3`.
+The token echo (L12) stays: correct, but not the blocker.
 
-The step: one Python-world run with `AZOTH_LOG_RAW=1` to log its whole outbound stream raw,
-then diff it envelope by envelope against Rust's dump
-(`.azoth/logs/runs/run-20261203-offline-diff/`). The first transport divergence is the fix.
+The step: rerun with the ingress probe attached at character select BEFORE Play, to count
+what the client ingests after the pong, and diff the pong -> `0x40a` -> `0x65c` stretch against
+`.azoth/logs/runs/run-20261203-python-raw/python-stream.jsonl` (Python gates `0x40a` on the
+pong and sends `0xa4`, `0x14f`, `0x18a6` between `0x651` and `0x663`; Rust does not).
 
 Still open after that: terrain does not stream (0 `Slice:` lines, gate 6).
 

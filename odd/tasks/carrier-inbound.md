@@ -200,3 +200,25 @@ Client build: 1.460.6033.6024067, SHA-256 `30fe6461f929ba44178376a72f0765dc5da28
 
   **Siguiente medición:** una corrida del mundo Python con `AZOTH_LOG_RAW=1` para tener el
   flujo saliente COMPLETO en crudo, y diff envelope a envelope contra el volcado de Rust.
+
+- **L13 (2026-12-03, en vivo) — primer mensaje post-registro ingerido contra Rust.**
+  Corrida Python con `AZOTH_LOG_OUTBOUND_PAYLOADS=1` (`.azoth/logs/runs/run-20261203-python-raw/`,
+  `python-stream.jsonl`; `InGame`, 26 `Slice:`): el mundo manda el `0x15d` **en la misma ráfaga**
+  que la `0x3` y su keepalive (env 7, 7, 8, 9), antes de que lleguen los trozos 2 y 3 de la V3;
+  el cliente responde con un record fiable ch0 `65 c5 0b 2b …` (pong) y sale de
+  `WaitingForActorGameConnection` **165 ms** después de la `0x3`. Una sola conexión DTLS
+  (peer `127.0.0.1:27000`): la hipótesis "segunda conexión de actor" queda descartada.
+  Rust esperaba 300 ms: había portado el camino `POST_V3_ENABLED`, que en la referencia está
+  **apagado** (`POST_V3_ENABLED = False`; el replay arma con `replay_next_at = now`).
+  Cambio: `HEARTBEAT_OFFSET_MS = 0`. Corrida Rust (`run-20261203-immediate/`): **el cliente
+  manda el pong a Rust por primera vez** (env 8, ch0 flags `0x21`, 36 B, `65 c5 0b 2b …`), es
+  decir, ingiere el `0x15d`; ACKea todos los envelopes de la escalera (`40 00 17 00 08`, …)
+  pero sigue en el rung 15 y cae por timeout a los 120 s. La sonda de ingress se enganchó
+  tarde y marcó 0 en toda su ventana: no sirve para decidir si el `0x65c` se ingirió.
+  Descartado también: `replay_local_player_uuid` solo reescribe bundles `0x08` (seq ≥ 37),
+  posteriores al `0x65c`.
+
+  **Siguiente medición:** la misma corrida con la sonda enganchada en character select ANTES de
+  Play (como en L12), para ver cuántos mensajes ingiere tras el pong; y comparar con Python el
+  tramo pong → `0x40a` → `0x65c` (Python solo manda `0x40a` después del pong, y entre `0x651`
+  y `0x663` manda `0xa4`, `0x14f`, `0x18a6`, `0xa4`, que Rust no manda).
