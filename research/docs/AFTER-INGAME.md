@@ -63,9 +63,12 @@ and need no reply beyond acceptance.
 
 ## 4. Order of work for a real server
 
-1. **Transport that cannot lose a message**: resend unacknowledged reliable datagrams,
-   correct ACK coalescing, a monotonic clock. The L16 stall happened because one lost
-   datagram was never resent.
+1. **Transport that cannot lose a message** — done 2026-12-03 (`ba5b20d1` ACK window,
+   `271dc77e` monotonic clock, `91871f1e` resends). Every reliable record stays in flight
+   until an `SM_CT_ACKS` names its envelope and is resent with the same reliable sequence in
+   a NEW envelope (300 ms doubling to 1.2 s). Measured live (`run-20261203-reliable/`): the
+   client still reaches `InGame`, ACKs settle records (2 resends in the session, at most 2 in
+   flight).
 2. **Time**: the server owns world time; answer `0x1098` with `0x1096`/`0x1097` authored from
    the simulation clock (their cards exist in `everfall-wire`).
 3. **InGame liveness**: name vtable `+0xd0` and send what it counts, from the simulation.

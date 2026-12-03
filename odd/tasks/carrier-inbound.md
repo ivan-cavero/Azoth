@@ -271,4 +271,13 @@ Client build: 1.460.6033.6024067, SHA-256 `30fe6461f929ba44178376a72f0765dc5da28
   `WaitingForActorGameConnection` → `WaitingForSpawnPoint` (+266 ms tras la `0x3`) →
   `WaitingForPlayerSpawn` → `InGame`, `JavelinGame::OnConnectionSucceed`. Queda: 0 líneas
   `Slice:` (el terreno no carga) y `State(InGame) is timeout` cada 30 s, porque Rust deja de
-  mandar estado al terminar la escalera (Python sigue con su `state-stream`). ladder=281; ch0 in=444; 0; 
+  mandar estado al terminar la escalera (Python sigue con su `state-stream`). ladder=281; ch0 in=444; 0;
+
+- **L17 (2026-12-03, en vivo) — transporte fiable.** Cambios: ventana de ACK desde el último
+  ACK (`ba5b20d1`), reloj monotónico en `everfall-netd` (`271dc77e`), y reenvío de todo record
+  fiable sin ACK con su misma secuencia fiable en un envelope NUEVO (`91871f1e`; `SM_CT_ACKS`
+  decodificado en sus tres formas medidas). Corrida (`.azoth/logs/runs/run-20261203-reliable/`):
+  el cliente llega a `InGame`; 213 `ladder sent`, 2 `resent` (dos pings) y como máximo 2 records
+  en vuelo, o sea que los ACK del cliente sí liquidan los records. Siguen los
+  `State(InGame) is timeout` cada 30 s (esperado: es actividad de mundo, no transporte;
+  `research/docs/AFTER-INGAME.md`).

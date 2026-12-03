@@ -28,12 +28,15 @@ run (`65c=1 setter=1 663=1`, as with Python). Three causes, each named and fixed
 
 ## Next
 
-Terrain does not stream (0 `Slice:` lines) and `State(InGame) is timeout` repeats every 30 s:
-Rust stops sending after the ladder, while Python keeps a state stream and answers the
-client's requests. The step: name what the client asks for after `InGame` and what keeps
-`InGame` alive, from `.azoth/logs/runs/run-20261203-python-ms/` (ms-aligned Python stream), one
-meaning card at a time. Then the transport work from the Rust review: resends, ACK
-coalescing fix, monotonic clock, per-peer sessions, the 20 ms tick.
+Reliable transport is in (`91871f1e`, measured live: `InGame`, ACKs settle records). What
+the client asks for after `InGame` and what keeps it alive is written down in
+`research/docs/AFTER-INGAME.md`: 38 request types with names, the per-state timeout and the
+`InGame` activity clock (connection vtable `+0xd0`, not yet named).
+
+The step: name vtable `+0xd0` (what activity resets the `InGame` clock), then author time
+(`0x1098` -> `0x1096`/`0x1097` from the simulation clock) and the local player's `0x08` stream
+from `everfall-sim`. The transport reshape (per-peer sessions, a 20 ms world tick, a
+`everfall-worldd` binary) is planned next to it, not mixed into it.
 
 ## Named, 2026-10-26 (kept)
 
