@@ -75,3 +75,17 @@ and need no reply beyond acceptance.
 4. **The local player's state stream** (`0x08`), authored every tick from `everfall-sim`.
 5. **Entities around the player** under interest management: the world.
 6. **The request table above**, one meaning card per row.
+
+## Connection vtable +0xd0 — partial, 2026-12-03
+
+Measured (static, `FUN_14644b330`, the state machine that also calls `FUN_14643f760`): the
+object at `GameConnection+0x1000` is one interface used in two places. In state 10 the
+machine waits on its slot `+0xa8` (a bool: it advances to state 11 only when it returns
+true) and then hands the object to `FUN_145a91700(this+0x130, obj, this+0x1008)`. In
+state 14 (`InGame`) its slot `+0xd0` supplies the timestamp that `FUN_1464470d0` ages.
+
+Not measured: which concrete class sits at `+0x1000`. The client has no vftable RTTI
+(`/GR-`), so the class and slot `+0xd0` can only be named from the constructor that stores
+the object, or live with a probe on the slot. Inferred, not proven: it is the replication
+side of the connection, so replicated state refreshes it. Next: find the writer of
+`GameConnection+0x1000` (a probe on the slot is the cheaper route, and needs a live session).
