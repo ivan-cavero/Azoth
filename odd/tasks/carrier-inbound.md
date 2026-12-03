@@ -178,3 +178,25 @@ Client build: 1.460.6033.6024067, SHA-256 `30fe6461f929ba44178376a72f0765dc5da28
   ingress congelado en 1). **Prueba que la decide:** Rust devuelve el session_uuid de la V3 en
   f3; misma sonda de ingress. Si ingress sube y el `0x65c` despacha → confirmado y f3 se nombra
   `session_token`. Si no → la diferencia está en el ritmo/volumen (Python manda 105 mensajes, Rust 6).
+
+- **L12 (2026-12-03, en vivo) — HIPÓTESIS L11 FALSADA.** Rust (`df6635cc`) devuelve en f3 el
+  session uuid del cliente. Medido: el cliente ingiere la respuesta `0x3` con su propio uuid
+  (`ingress` muestra `20 64 61 32 33 35 36 …` = `da2356e7c44043bd817c6db34faa9875`), pasa a
+  `WaitingForActorGameConnection` y **todo sigue igual**: `ingress=1 deframe=1 parse=1` durante
+  toda la sesión, 415 `ladder sent`, y `State(WaitingForActorGameConnection) is timeout` a los
+  120 s. El cliente solo manda `SM_CT_ACKS` (1.875 records ch3 sys 0x06) y los dos trozos
+  restantes de su V3 (ACKeados). Build privado `97f17df3…` (instalado `30fe6461…`), sin EAC
+  (sin proceso EasyAntiCheat, `NewWorld.exe +lc_listWorlds` desde `private-client/`).
+  Evidencia: `.azoth/logs/runs/run-20261203-token/` (`netd.log`, `ingress.log`, `Game.log`,
+  `private-run.log`).
+
+  El eco del uuid se queda: es lo que hace la referencia y ahora el campo tiene valor con
+  sentido, pero **no es el bloqueo**. Como el cliente no ingiere ni siquiera el `0x15d`, que
+  es idéntico byte a byte al que sí ingiere con Python, la diferencia tiene que estar en el
+  **transporte** (envelopes, ACKs, reenvíos), no en un cuerpo. Diferencias de transporte ya
+  vistas y no medidas como causa: Rust envía su `SM_CT_ACKS` tras la V3 con envelope 5 (el
+  del cliente) después de haber usado el 6; su keepalive repite el 6; su coalescencia de
+  ACKs está invertida (`rep.rs`, comparación sin signo); no reenvía nada.
+
+  **Siguiente medición:** una corrida del mundo Python con `AZOTH_LOG_RAW=1` para tener el
+  flujo saliente COMPLETO en crudo, y diff envelope a envelope contra el volcado de Rust.

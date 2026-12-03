@@ -34,16 +34,16 @@ Not yet separated: "Rust's datagrams are shaped wrong" versus "Rust sends too li
 
 ## Next
 
-**Offline diff done (2026-12-03, `odd/tasks/carrier-inbound.md` L11).** Framing and the
-post-V3 payloads are byte-identical to what the client ingested from Python. The one content
-difference is in the only message the client ingests from Rust, the `0x3` response, field f3:
-Python echoes the client's own `session_uuid` (32 hex chars from its V3 request), Rust sends
-the stub `AZOTH-stub-session-token-32bytes`. Inferred, not measured: the stub keeps the client
-from binding the actor connection.
+**The token was not it (2026-12-03, L12, measured live).** Rust now echoes the client's own
+session uuid in the `0x3` (`df6635cc`); the client ingests that `0x3` and still ingests
+nothing after it, not even the `0x15d` that is byte-identical to the one it takes from
+Python. So the defect is in the transport, not in any body: envelope numbering (Rust's
+post-V3 ACK reuses the client's envelope 5 after sending 6, its keepalive repeats 6), the
+inverted ACK coalescing in `rep.rs`, and no resends.
 
-The step: name the V3 request's session id in `meanings.md` (wire `0x13`), decode it in
-`everfall-wire`, echo it in f3, then one live run with the ingress probe. Ingress rising and
-`0x65c` dispatching confirms it; otherwise the next suspect is volume (105 messages vs 6).
+The step: one Python-world run with `AZOTH_LOG_RAW=1` to log its whole outbound stream raw,
+then diff it envelope by envelope against Rust's dump
+(`.azoth/logs/runs/run-20261203-offline-diff/`). The first transport divergence is the fix.
 
 Still open after that: terrain does not stream (0 `Slice:` lines, gate 6).
 

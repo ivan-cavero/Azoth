@@ -47,6 +47,15 @@ Python world that signs with RSA 2048.
   world must **not** be running.
 - `python ef.py dev` starts gateway **and** world **and** Caddy. Do not use it
   here; it would bind 9000.
+- Caddy IS needed: the private client resolves the AWS hosts to 127.0.0.1 and
+  logs in over HTTPS 443, so without it the login never starts
+  (`Auth manager does not exist`, `odd/tasks/1.460-frontier.md` L32).
+- Caddy's local leaf certificates live about 12 h. After the lab sat idle for
+  weeks (measured 2026-12-03), the first `caddy start` failed to renew the expired
+  ones (`tls.renew ... cannot find the path specified` in `.azoth/logs/caddy.log`)
+  and the client again stopped at `Auth manager does not exist`. A second
+  `python ef.py caddy stop` / `caddy start` reissued all 34. Check the log for
+  `"level":"error"` before launching the client.
 
 ## The -Watch Frida set and 1.460
 
@@ -95,9 +104,10 @@ the port with `curl` before the client.
 python ef.py dev status
 python ef.py dev stop
 
-# 2. start ONLY the gateway (port 8080); the world stays down
+# 2. start the gateway (port 8080) and Caddy (443); the world stays down
 python ef.py gateway start
 python ef.py gateway status
+python ef.py caddy start
 
 # 3. start the REP server on 127.0.0.1:9000 (leave it in the foreground)
 cd server
