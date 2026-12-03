@@ -28,27 +28,15 @@ run (`65c=1 setter=1 663=1`, as with Python). Three causes, each named and fixed
 
 ## Next
 
-Reliable transport is in (`91871f1e`, measured live: `InGame`, ACKs settle records). What
-the client asks for after `InGame` and what keeps it alive is written down in
-`research/docs/AFTER-INGAME.md`: 38 request types with names, the per-state timeout and the
-`InGame` activity clock (connection vtable `+0xd0`, not yet named).
+The server answers the time sync from its own clock (`38e10005`) and its tests are green, but
+two live runs (`.azoth/logs/runs/run-20261203-time{,-night}/`) measured the same thing: the
+client reaches `InGame` and never sends `0x1098`. Against Python the same client sends it 4 s
+after `InGame`. So the time reply cannot be exercised until the world streams, which means
+the local player's `0x08` stream from `everfall-sim` is the next step, not time.
 
-The step: name vtable `+0xd0` (what activity resets the `InGame` clock), then author time
-(`0x1098` -> `0x1096`/`0x1097` from the simulation clock) and the local player's `0x08` stream
-from `everfall-sim`. The transport reshape (per-peer sessions, a 20 ms world tick, a
-`everfall-worldd` binary) is planned next to it, not mixed into it.
+The transport reshape (per-peer sessions, a 20 ms tick, `everfall-worldd`) has a written plan
+in `docs/plans/worldd-restructure.md` and waits its turn.
 
-## Next
-
-The server now answers the time sync from its own clock (`38e10005`): the client's
-`0x1098` teaches the `TimeComponent` facet id, and `0x1096`/`0x1097` are authored by
-`everfall_sim::WorldClock` and resent until acknowledged. Not yet measured live.
-
-The step: run it once against the client and record whether `time reply sent` appears and
-whether the `InGame` timeouts change. Then the local player's `0x08` stream from
-`everfall-sim`, which is what actually stops the 30 s `InGame` timeout. The transport
-reshape (per-peer sessions, a 20 ms tick, `everfall-worldd`) has a written plan in
-`docs/plans/worldd-restructure.md` and waits its turn.
 ## Named, 2026-10-26 (kept)
 
 | Wire | Name |

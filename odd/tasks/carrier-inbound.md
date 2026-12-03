@@ -297,3 +297,14 @@ Client build: 1.460.6033.6024067, SHA-256 `30fe6461f929ba44178376a72f0765dc5da28
   aritmética (ns contra una época ~2000-06-02) y la rechaza como medición; por eso el campo
   sigue `layout-only` y `WorldClock` usa el origen de la captura como valor ELEGIDO.
   PENDIENTE: la prueba en vivo (`time reply sent`, y si los timeouts de `InGame` cambian).
+
+- **L19 (2026-12-03, en vivo) - la hora no se puede probar aún.** Dos corridas contra
+  `everfall-netd` con la hora implementada (`38e10005`): `.azoth/logs/runs/run-20261203-time/`
+  y `run-20261203-time-night/`. En las dos el cliente llega a `InGame`, `rep reply sent` sale,
+  331 / 183 `ladder sent`, cero errores, y el watchdog de `InGame` salta cada 30 s igual que
+  antes. En las dos, **cero `0x1098`**: `time answered` nunca aparece y el servidor nunca
+  aprende la faceta. El cliente SÍ manda su stream de input (`0x635`, records de 239 y 1115 B).
+  Contra Python el mismo cliente manda `0x1098` 4 s después de `InGame`
+  (`run-20261203-python-raw/python-stream.jsonl`) y tampoco tiene `Slice:` hasta 5 s después.
+  Conclusión medida: el orden del plan estaba mal, la hora depende del stream `0x08`, no al
+  revés. El código de la hora queda, con sus tests; la prueba en vivo espera el paso 4.

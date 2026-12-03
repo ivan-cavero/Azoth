@@ -89,3 +89,29 @@ Not measured: which concrete class sits at `+0x1000`. The client has no vftable 
 the object, or live with a probe on the slot. Inferred, not proven: it is the replication
 side of the connection, so replicated state refreshes it. Next: find the writer of
 `GameConnection+0x1000` (a probe on the slot is the cheaper route, and needs a live session).
+
+## Measured live, 2026-12-03: the client does not ask for time while it is loading
+
+Two sessions against `everfall-netd` with the server answering time from its own clock
+(`38e10005`), `.azoth/logs/runs/run-20261203-time/` (68 s) and `run-20261203-time-night/` (75 s):
+
+| Fact | Evidence | Word |
+| --- | --- | --- |
+| The client reaches `InGame` and `player spawn succeeds` in both runs | `Game.log`, netd: `registration answered`, `ladder sent` 331 / 183 | measured |
+| **Zero `0x1098` arrive** in either run, so the server never learns the facet and never replies; `time answered` never appears | netd log, no `time answered`/`time reply` line, and no typed `0x1098` marker in any payload | measured |
+| The client DOES keep sending its input stream (`0x635`, channel 0, 239 and 1115 B records) | netd log, 196 / 88 sized-239 records | measured |
+| Against Python the same build sends `0x1098` **4 s after `InGame`** | `run-20261203-python-raw/python-stream.jsonl`, first `0x1098` at `06:36:14Z`, `InGame` `06:36:14.330` | measured |
+| The difference is NOT the state machine: both are `InGame`. Python also has 0 `Slice:` lines until 5 s later, yet it gets the request | both `Game.log`s | measured |
+| The `InGame` timeout still fires every 30 s with the time code present but unanswered | `run-20261203-time-night` | measured |
+
+**Consequence for the order of work.** The plan put "author the time" before "the local player's
+`0x08` stream". That order cannot be validated live: the client never asks for time until the
+world streams, and it never streams against this server. So the `0x08` stream is the
+precondition for the time check, not the other way round. The time code stays in and is proven
+by its tests; the live proof waits for step 4.
+
+**What is still unproven about time itself.** The reply's clock axis. `everfall_sim::WorldClock`
+reports `origin + elapsed` with the captured origin, and `with_origin` exists for a caller that
+knows the axis, but the axis is still `layout-only` in the atlas. Nothing about the client's
+behaviour when `time_of_day` moves has been observed, because no reply has ever been accepted
+live.
