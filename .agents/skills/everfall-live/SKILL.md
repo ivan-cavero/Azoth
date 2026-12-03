@@ -7,7 +7,7 @@ description: >-
 
 # One session
 
-Also load `security` and `protocols`. For keystrokes and screenshots, the computer-use notes in `azoth-computer-use` still describe the measured input tools. Prefer a log line over a screenshot.
+Also load `security` and `protocols`. Clean A/B attempts, input channels, focus, and screenshots: `references/REFERENCE.md`. Prefer a log line over a screenshot.
 
 1. State the single question.
 2. Confirm the client was launched without Easy Anti-Cheat. If that is uncertain, stop.

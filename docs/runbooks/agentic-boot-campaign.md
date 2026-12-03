@@ -11,7 +11,6 @@ ontology uid and atlas fact — nothing anonymous.
 - Private client available; EAC state verified (Azoth launch without EAC —
   still verify). No Frida while uncertain.
 - Agents: root `AGENTS.md` + `research/AGENTS.md` + `reverse/AGENTS.md`.
-  Prompt: `.agents/prompts/boot-naming-campaign.md`.
 
 ## Loop (repeat until coverage gate)
 

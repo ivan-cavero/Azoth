@@ -1,9 +1,4 @@
----
-name: azoth-ontology
-description: Create or promote Everfall atlas ontology concepts (uids, confidence, evidence, indexes) when naming messages, endpoints, flows, or commands. Also update research/atlas/meanings.md when the concept is something the server sends.
----
-
-# Ontology skill
+# Ontology concepts
 
 Use whenever you add or change a concept under
 `research/atlas/ontology/concepts/`.
@@ -24,12 +19,6 @@ After adding/removing uids:
 - `indexes/by-uid.json`
 - `indexes/by-kind.json`
 - `indexes/by-wire.json` when a wire id exists
-
-## Campaign default
-
-Post-reorg coverage campaign:
-[`docs/runbooks/agentic-boot-campaign.md`](../../../docs/runbooks/agentic-boot-campaign.md)
-— name open → InGame before deep combat RE.
 
 ## Do not
 

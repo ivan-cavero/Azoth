@@ -168,7 +168,7 @@ says `pass the splash gate with a scan-code Space` and does
 `hold-key.py "New World" 0x39 0.15`. Scan **0x39 is Space, not Enter**. With it
 the client reached character select in ~20 s. The same script also refuses to
 send keys when the window rejects focus, which is exactly the failure mode the
-`azoth-computer-use` skill warns about (`SetForegroundWindow` is refused unless
+`everfall-live` reference warns about (`SetForegroundWindow` is refused unless
 the caller is foreground, and the key lands in whatever window the user is in).
 
 **Rule:** when the question is "how do I drive the client past step X", the

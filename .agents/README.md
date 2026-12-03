@@ -23,7 +23,7 @@
 | `security` | Secrets, auth, EAC, admin, supply chain |
 | `naming` | New names |
 
-`azoth-*` skill folders are retired. Do not extend them.
+The retired `azoth-*` skills and `.agents/prompts/` were removed on 2026-12-03. Their measured method lives in each skill's `references/`.
 
 ## How a skill is written
 

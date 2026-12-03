@@ -3,7 +3,7 @@
 This is the procedure for answering a concrete client-code question. The
 [program and remaining work](DECOMP-PLAN.md) describe coverage and priorities;
 the [backlog](DECOMP-BACKLOG.md) holds measured data-format work. Azoth-specific
-evidence rules are in [the RE skill](../../.agents/skills/azoth-re/SKILL.md).
+evidence rules are in [the decompile skill reference](../../.agents/skills/everfall-decompile/references/REFERENCE.md).
 
 ## What is already available
 
@@ -105,7 +105,7 @@ decompiled field or offset is the open question:
 1. Re-read the callers, string references, and AZ reflection metadata first
    (`python ef.py re xref`, `re strings`, `re naming`) — cheap static signals.
 2. If static signals cannot settle it, escalate to the dynamic workflow in
-   `.agents/prompts/live-analysis.md`: verify the EAC gate, then reuse or
+   `.agents/skills/everfall-live/`: verify the EAC gate, then reuse or
    adapt an existing probe from `reverse/probes/client/`. Proven patterns:
    hook the identified function to capture the object instance, then
    `MemoryAccessMonitor` the field range to find the writer

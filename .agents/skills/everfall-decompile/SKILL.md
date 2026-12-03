@@ -15,4 +15,6 @@ Also load `protocols` and `security` before any live attach. This skill does not
 4. Write the plain-language result, the address, the build, and what is still unknown into `research/atlas/meanings.md` or `research/atlas/client-functions.json`. Mark guesses as guessed.
 5. Stop.
 
+Method, evidence rules, and the client map: `references/REFERENCE.md`.
+
 Corpora under `reverse/builds/<sha256>/` stay on disk. Do not read a corpus into the chat.

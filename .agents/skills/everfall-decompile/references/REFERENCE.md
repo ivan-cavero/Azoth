@@ -1,12 +1,6 @@
----
-name: azoth-re
-description: Retired entry. Use everfall-decompile for New World client reverse engineering on Everfall.
----
+# Decompile method
 
-# Method notes
-
-Prefer `.agents/skills/everfall-decompile/SKILL.md`. The steps below are how
-to look, not a license to decompile past the one question in `STATUS.md`.
+How to look. Not a license to decompile past the one question in `STATUS.md`.
 
 ## Choose the smallest decisive method
 
