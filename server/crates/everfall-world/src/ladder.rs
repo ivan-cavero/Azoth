@@ -66,14 +66,16 @@ use everfall_wire::{
 
 use crate::emitter::{Emission, EmitError, emit};
 
-/// The reference's quiet period after the V3 answer before the post-V3 flight
-/// (`POST_V3_ENABLED` path: `time.monotonic() - v3_first_time > 0.3`). Sending
-/// the flight in the same burst as the registration crashes the client.
-pub const POST_V3_DELAY_MS: u32 = 300;
-
-/// When the heartbeat is due: the same quiet period, but before the plan, because
-/// the capture's first post-registration record IS the `0x15d` ping (seq `0x02`).
-pub const HEARTBEAT_OFFSET_MS: u32 = POST_V3_DELAY_MS;
+/// When the heartbeat is due after the registration answer: at once.
+///
+/// The working reference arms its replay pump with `replay_next_at = now` when it
+/// answers the V3 (`rep.py`), so the capture's first post-registration record, the
+/// `0x15d` ping, leaves in the same burst as the `0x3` and its keepalive. Measured
+/// 2026-12-03 (`.azoth/logs/runs/run-20261203-python-raw/`): the client takes that
+/// ping, answers it, and leaves `WaitingForActorGameConnection` 165 ms after the
+/// `0x3`. The 300 ms delay this replaced came from the reference's
+/// `POST_V3_ENABLED` flight, which is switched off (`POST_V3_ENABLED = False`).
+pub const HEARTBEAT_OFFSET_MS: u32 = 0;
 
 /// The reference's heartbeat period (`HEARTBEAT_PERIOD_S` = 1.0 s).
 pub const HEARTBEAT_PERIOD_MS: u32 = 1000;

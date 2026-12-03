@@ -332,7 +332,7 @@ fn the_ladder_records_are_the_reference_bytes() {
     let stream = observed_stream();
     // The reference's tick order puts the keepalive first, then the heartbeat,
     // then one replay message per tick; `everfall-netd` polls at 20 ms and the
-    // plan's offsets are 330 ms + 4 ms per chunk + 30 ms per rung, so the plan is
+    // plan's offsets are 30 ms + 4 ms per chunk + 30 ms per rung, so the plan is
     // the datagrams between the heartbeat and the keepalives.
     let ladder: Vec<&(u32, Vec<u8>)> = stream
         .iter()
@@ -388,7 +388,7 @@ fn the_heartbeat_is_the_references_ping_and_opens_the_plan() {
         .collect();
     assert_eq!(
         pings.len(),
-        2,
+        3,
         "the heartbeat repeats: one per second inside the window"
     );
 
@@ -396,8 +396,8 @@ fn the_heartbeat_is_the_references_ping_and_opens_the_plan() {
     let (envelope, flags, size, num_chunks, sequence, rel, digest) = ORACLE_HEARTBEAT;
     let got = decode(first);
     assert_eq!(
-        *at, 300,
-        "the ping is the first post-V3 record after the keepalive"
+        *at, POLL_MS,
+        "the ping is due at once; the keepalive takes the first tick, the ping the next"
     );
     assert_eq!(got.envelope, envelope, "the ping's envelope sequence");
     assert_eq!(got.flags, flags, "the ping rides reliable channel 0");
@@ -419,7 +419,7 @@ fn the_heartbeat_is_the_references_ping_and_opens_the_plan() {
     let (second_at, second) = pings[1];
     assert_eq!(
         *second_at,
-        KEEPALIVE_MS + 300,
+        POLL_MS + KEEPALIVE_MS,
         "the second ping is one heartbeat period after the first"
     );
     let second = decode(second);

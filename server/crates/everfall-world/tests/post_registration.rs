@@ -308,17 +308,10 @@ fn a_session_sends_the_ladder_only_after_the_post_v3_delay() {
 
     // The reference's `Tick` runs its keepalive before the replay pump, so the
     // first datagram after the registration answer is the SM_CLOCK_SYNC
-    // keepalive, and the ladder itself still waits the 300 ms.
-    let keepalive = session.tick(clock + 100).expect("tick");
+    // keepalive; the 0x15d ping is due at once too and takes the next tick.
+    let keepalive = session.tick(clock).expect("tick");
     assert_eq!(keepalive.len(), 1, "the keepalive holds the transport open");
     assert!(is_keepalive(&keepalive[0]), "and it is a system record");
-    assert!(
-        session
-            .tick(clock + HEARTBEAT_OFFSET_MS - 1)
-            .expect("tick")
-            .is_empty(),
-        "nothing is due before the 300 ms post-V3 delay"
-    );
     // The capture's first post-registration record is the 0x15d ping, and it is
     // due one message interval before the plan's first rung.
     let first = session.tick(clock + HEARTBEAT_OFFSET_MS).expect("tick");
@@ -463,8 +456,8 @@ fn the_ladder_comes_out_at_the_reference_pacing() {
     );
     assert_eq!(
         heartbeat_times,
-        vec![HEARTBEAT_OFFSET_MS],
-        "the heartbeat is due once here, before the plan's first rung"
+        vec![HEARTBEAT_OFFSET_MS + 1],
+        "the heartbeat is due at once; the keepalive takes the first tick, the ping the next"
     );
 
     assert_eq!(ladder.len(), expected.len(), "the whole ladder drains");
