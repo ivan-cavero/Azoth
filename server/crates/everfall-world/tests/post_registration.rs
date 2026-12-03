@@ -660,3 +660,79 @@ fn an_acknowledged_record_is_never_resent() {
             .is_empty()
     );
 }
+
+/// The live `1098` record payload of 2026-12-03, 74 bytes, verbatim.
+///
+/// `.azoth/logs/runs/run-20261203-python-raw/python-stream.jsonl`, the only inbound
+/// datagram of that run that carries a typed `0x1098` marker. Its head names the
+/// client's own `TimeComponent` client facet.
+const LIVE_TIME_SYNC_PAYLOAD: &str = "241a954abc4b3185bfbe37c3d8592618e0\
+    0001984293a3e477cb5fd51ebf85314bbc4a951a1900303f0dea49\
+    000000282f00f0079327d1a94ccc870660b0bf85314bbc4a951a000097c9";
+
+/// A `0x1098` datagram whose payload is the live record above, on channel 0.
+fn live_time_sync(envelope: u16) -> Vec<u8> {
+    Datagram::new(
+        Envelope::new(envelope, Compression::Plaintext),
+        vec![MessageRecord::new(0, hex_bytes(LIVE_TIME_SYNC_PAYLOAD))],
+    )
+    .encode()
+    .expect("the time sync encodes")
+}
+
+/// The wire id a datagram's record declares.
+fn wire_id(datagram: &[u8]) -> u32 {
+    let decoded = Datagram::decode(datagram).expect("plaintext datagram");
+    let payload = decoded.records()[0].payload();
+    let typed = everfall_wire::decode_typed_request(payload).expect("typed reply");
+    typed.wire_id
+}
+
+#[test]
+fn the_clients_time_sync_teaches_the_facet_and_the_reply_is_addressed_to_it() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    assert_eq!(
+        session.time_facet(),
+        None,
+        "nothing has told us the facet yet"
+    );
+
+    session
+        .on_app_data(&live_time_sync(30), clock + 10)
+        .expect("the time sync is read");
+    assert_eq!(
+        session.time_facet(),
+        Some(0x93a3_e477_cb5f_d51e),
+        "the facet id comes from the client's own request, not from a capture"
+    );
+
+    let replies = session
+        .answer_time(0xbf85_314b_bc4a_951a, 830_808_248_302_084_279, clock + 20)
+        .expect("the time reply builds");
+    assert_eq!(replies.len(), 2, "SyncTimeChange and SyncDayPhase");
+    assert_eq!(wire_id(&replies[0]), 0x1096);
+    assert_eq!(wire_id(&replies[1]), 0x1097);
+
+    // Both are addressed to the facet the client named, and both name the actor.
+    for reply in &replies {
+        let decoded = Datagram::decode(reply).expect("plaintext datagram");
+        let typed = everfall_wire::decode_typed_request(decoded.records()[0].payload())
+            .expect("typed reply");
+        assert_eq!(typed.local_facet_id, 0x93a3_e477_cb5f_d51e);
+        assert_eq!(typed.local_actor_id_word0, 0xbf85_314b_bc4a_951a);
+    }
+}
+
+#[test]
+fn a_time_reply_before_the_facet_is_known_sends_nothing() {
+    let mut session = RepSession::new();
+    assert_eq!(
+        session
+            .answer_time(0, 0, 0)
+            .expect("no facet is not an error")
+            .len(),
+        0,
+        "a reply to an unknown facet is refused by the client, so it is not sent"
+    );
+}

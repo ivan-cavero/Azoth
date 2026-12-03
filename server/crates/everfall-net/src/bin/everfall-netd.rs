@@ -34,7 +34,7 @@ use std::time::{Duration, Instant};
 
 use everfall_net::{Milestone, RsaIdentity, Server};
 use everfall_world::ladder::CapturedRungs;
-use everfall_world::{Decision, PostV3Ladder, RepAnswer, RepSession};
+use everfall_world::{Decision, PostV3Ladder, RepAnswer, RepSession, WorldClock};
 
 /// Default port: the client's measured REP address.
 const DEFAULT_PORT: u16 = 9000;
@@ -191,6 +191,7 @@ fn pump_ladder(session: &mut RepSession, server: &mut Server, start: Instant) {
 fn answer(session: &mut RepSession, server: &mut Server, data: &[u8], start: Instant) {
     let was_answered = session.v3_responded();
     let connect_replies = session.connect_replies();
+    let time_facet = session.time_facet();
     match session.on_app_data_reported(data, clock_ms(start)) {
         Ok(answer) => {
             report_inbound(&answer);
@@ -202,6 +203,9 @@ fn answer(session: &mut RepSession, server: &mut Server, data: &[u8], start: Ins
                     Ok(sent) => log(format_args!("rep reply sent: {sent} bytes")),
                     Err(error) => log(format_args!("rep reply failed: {error}")),
                 }
+            }
+            if answer.time_facet.is_some() && answer.time_facet != time_facet {
+                answer_time(session, server, start);
             }
         }
         Err(error) => log(format_args!("rep error: {error}")),
@@ -231,6 +235,39 @@ fn answer(session: &mut RepSession, server: &mut Server, data: &[u8], start: Ins
         ));
     }
 }
+
+/// Answer the client's time sync with the world's own clock.
+///
+/// The world's `time_of_day` is `origin + elapsed`, where the origin is the one the
+/// measured capture implies and `elapsed` is this process's own monotonic time, so
+/// the value is authored here and not replayed. What the counter's unit is stays
+/// unmeasured (see `everfall_sim::WorldClock` and `research/atlas/meanings.md`).
+fn answer_time(session: &mut RepSession, server: &mut Server, start: Instant) {
+    let clock = WorldClock::with_captured_origin();
+    let now = clock.time_of_day(start.elapsed());
+    let facet = session.time_facet();
+    match session.answer_time(TIME_ACTOR_WORD0, now, clock_ms(start)) {
+        Ok(replies) => {
+            for reply in replies {
+                match server.send_application_data(&reply) {
+                    Ok(sent) => log(format_args!("time reply sent: {sent} bytes")),
+                    Err(error) => log(format_args!("time reply failed: {error}")),
+                }
+            }
+            log(format_args!(
+                "time answered: facet {facet:?}, time_of_day {now}"
+            ));
+        }
+        Err(error) => log(format_args!("time reply error: {error}")),
+    }
+}
+
+/// The actor head word the time replies carry.
+///
+/// The client's own `0x1098` head names this player; the corner is that the server
+/// does not own the actor id yet (it is the value `ClientAddEntryMsg` hands the
+/// client), so the captured word is used and the fact is stated rather than hidden.
+const TIME_ACTOR_WORD0: u64 = 0xbf85_314b_bc4a_951a;
 
 /// Print one inbound datagram the way the operator reads it: the envelope, then
 /// every record the client sent with the verdict the world reached for it.

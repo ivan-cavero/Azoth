@@ -40,12 +40,14 @@
 
 use core::fmt;
 
-use everfall_wire::generated::FlowWorldEntryRungRegistration;
+use everfall_wire::generated::{
+    FlowWorldEntryRungRegistration, MsgTimeSyncDayPhase, MsgTimeSyncTimeChange,
+};
 use everfall_wire::{
     CarrierError, Envelope, Lz4Error, MessageRecord, Opaque, RECORD_TYPE_MARKER,
     RegistrationRequest, SM_CLOCK_SYNC, SM_CT_ACKS, SYSTEM_CHANNEL, WireError, acceptance_flight,
     acknowledged_envelopes, clock_sync, connect_request_welcome, ct_acks, decode_records,
-    decompress_block, is_connect_request, typed_record,
+    decode_typed_request, decompress_block, is_connect_request, typed_record,
 };
 
 use crate::ladder::{
@@ -339,6 +341,9 @@ pub struct RepAnswer {
     pub compressed: bool,
     /// Why the datagram carried no record, when it did not.
     pub parse_error: Option<RepParseError>,
+    /// The client's time facet id when this datagram taught it, so a caller can
+    /// answer the `0x1098` without asking the session twice.
+    pub time_facet: Option<u64>,
 }
 
 impl RepAnswer {
@@ -350,6 +355,7 @@ impl RepAnswer {
             envelope_sequence: None,
             compressed: false,
             parse_error: Some(error),
+            time_facet: None,
         }
     }
 }
@@ -369,6 +375,8 @@ struct Outcome {
     registration_record: Option<Vec<u8>>,
     /// Server envelopes this datagram's `SM_CT_ACKS` records acknowledge.
     acked: Vec<u16>,
+    /// The client's time facet id, when this datagram's `0x1098` named it.
+    time_facet: Option<u64>,
 }
 
 impl Outcome {
@@ -383,6 +391,7 @@ impl Outcome {
             answered_v3: false,
             registration_record: None,
             acked: Vec::new(),
+            time_facet: None,
         }
     }
 
@@ -393,6 +402,7 @@ impl Outcome {
             envelope_sequence: self.envelope_sequence,
             compressed: self.compressed,
             parse_error: self.parse_error,
+            time_facet: self.time_facet,
         }
     }
 }
@@ -443,6 +453,11 @@ fn process(request: &RepRequest<'_>) -> Result<Outcome, RepError> {
         .iter()
         .filter(|record| is_registration_request(record))
         .collect();
+    // The client's time sync hands us the facet id its own replies must address.
+    // Measured 2026-12-03 (run-20261203-python-raw): the reply that carried the
+    // capture session's id instead of this one was refused with
+    // "the facet target ID couldn't be found".
+    outcome.time_facet = records.iter().find_map(time_sync_facet);
 
     // A `SM_CONNECT_REQUEST` is answered every time the cooldown allows it, not
     // only the first time.
@@ -503,6 +518,15 @@ fn process(request: &RepRequest<'_>) -> Result<Outcome, RepError> {
         },
     );
     Ok(outcome)
+}
+
+/// The time facet id a `1098` record names, when it is one.
+///
+/// `TimeComponentServerFacet_SyncToClient` is the shared two-u64 head and nothing
+/// after it, so the id is the head's first `u64 BE`. Any other message is `None`.
+fn time_sync_facet(record: &MessageRecord) -> Option<u64> {
+    let request = decode_typed_request(record.payload()).ok()?;
+    (request.wire_id == TIME_SYNC_WIRE_ID).then_some(request.local_facet_id)
 }
 
 /// Answer the registration request in `record` with the `0x3`, or report why not.
@@ -667,6 +691,111 @@ fn registration_payload(session_token: [u8; 32]) -> Result<Vec<u8>, RepError> {
     )?)
 }
 
+/// `TimeComponentServerFacet_SyncToClient`, the client's request for world time.
+const TIME_SYNC_WIRE_ID: u32 = 0x1098;
+
+/// `TimeComponentClientFacet_SyncTimeChange`, the calendar plus the clock.
+const TIME_CHANGE_WIRE_ID: u32 = 0x1096;
+
+/// `TimeComponentClientFacet_SyncDayPhase`, the day phase on its own.
+const DAY_PHASE_WIRE_ID: u32 = 0x1097;
+
+/// The calendar half of `0x1096`, from the one captured record.
+///
+/// Every value here is read from the committed 80-byte body and is self-describing:
+/// two second counts that sum to exactly 86400, an hour and half of it, and two
+/// doubled phase fractions. They are world CONSTANTS, not per-session state, so a
+/// server authors them once and keeps them.
+struct Calendar {
+    horizon_angle: f32,
+    scale_a: f32,
+    scale_b: f32,
+    day_length_seconds: u32,
+    day_phase_index: u32,
+    day_switch_seconds: u32,
+    hour_seconds: u32,
+    seconds_per_hour: u32,
+    half_hour_seconds: u32,
+    phase_rise_start: f32,
+    phase_rise_end: f32,
+    phase_set_pos: f32,
+    phase_set_end: f32,
+}
+
+impl Calendar {
+    /// The captured calendar: a day split 21300 + 65100, 3600 and 1800 seconds, and
+    /// the 1/6 and 5/6 phase bounds.
+    const fn captured() -> Self {
+        Self {
+            horizon_angle: 6.0,
+            scale_a: -1.0,
+            scale_b: 0.000_469_131_16,
+            day_length_seconds: 21_300,
+            day_phase_index: 0,
+            day_switch_seconds: 65_100,
+            hour_seconds: 0,
+            seconds_per_hour: 3_600,
+            half_hour_seconds: 1_800,
+            phase_rise_start: 1.0 / 6.0,
+            phase_rise_end: 1.0 / 6.0,
+            phase_set_pos: 5.0 / 6.0,
+            phase_set_end: 5.0 / 6.0,
+        }
+    }
+}
+
+/// The night/day split the client is in: the value `0x1097` has ever been seen to
+/// carry, and the only one this server can honestly send.
+const CAPTURED_DAY_PHASE: u32 = 2;
+
+/// The two time messages the client's `0x1098` is answered with, as record payloads.
+///
+/// Both are addressed to `facet_id` -- the client's OWN `TimeComponentClientFacet`
+/// local id, learned from its request, never the capture's -- and both carry the
+/// actor's head word. `time_of_day` comes from the world's clock, so the value is
+/// authored rather than replayed even though its axis is still the captured one.
+///
+/// # Errors
+/// Returns a [`RepError`] when a card refuses a value or the record cannot be framed.
+fn time_replies(
+    facet_id: u64,
+    actor_word0: u64,
+    time_of_day: u64,
+) -> Result<Vec<Vec<u8>>, RepError> {
+    let calendar = Calendar::captured();
+    let change = MsgTimeSyncTimeChange {
+        local_facet_id: facet_id,
+        local_actor_id_word0: actor_word0,
+        horizon_angle: calendar.horizon_angle,
+        scale_a: calendar.scale_a,
+        scale_b: calendar.scale_b,
+        day_length_seconds: calendar.day_length_seconds,
+        day_phase_index: calendar.day_phase_index,
+        day_switch_seconds: calendar.day_switch_seconds,
+        hour_seconds: calendar.hour_seconds,
+        seconds_per_hour: calendar.seconds_per_hour,
+        half_hour_seconds: calendar.half_hour_seconds,
+        time_of_day,
+        phase_rise_start: calendar.phase_rise_start,
+        phase_rise_end: calendar.phase_rise_end,
+        phase_set_pos: calendar.phase_set_pos,
+        phase_set_end: calendar.phase_set_end,
+    };
+    let mut change_body = Vec::new();
+    change.encode(&mut change_body)?;
+    let phase = MsgTimeSyncDayPhase {
+        local_facet_id: facet_id,
+        local_actor_id_word0: actor_word0,
+        day_phase: CAPTURED_DAY_PHASE,
+    };
+    let mut phase_body = Vec::new();
+    phase.encode(&mut phase_body)?;
+    Ok(vec![
+        typed_record(TIME_CHANGE_WIRE_ID, &change_body)?,
+        typed_record(DAY_PHASE_WIRE_ID, &phase_body)?,
+    ])
+}
+
 /// One reliable record the client has not acknowledged yet.
 #[derive(Debug, Clone)]
 struct InFlight {
@@ -721,6 +850,8 @@ pub struct RepSession {
     next_connect_reply_ms: Option<u32>,
     connect_replies: u32,
     in_flight: Vec<InFlight>,
+    /// The client's `TimeComponent` client facet local id, once its `0x1098` named it.
+    time_facet: Option<u64>,
 }
 
 impl RepSession {
@@ -761,6 +892,7 @@ impl RepSession {
             next_connect_reply_ms: None,
             connect_replies: 0,
             in_flight: Vec::new(),
+            time_facet: None,
         }
     }
 
@@ -835,6 +967,39 @@ impl RepSession {
                 flight.message_seq,
                 flight.reliable_seq,
             )?);
+        }
+        Ok(out)
+    }
+
+    /// The `TimeComponent` client facet id the client's `0x1098` named, once it did.
+    #[must_use]
+    pub const fn time_facet(&self) -> Option<u64> {
+        self.time_facet
+    }
+
+    /// The two time messages to answer the client's `0x1098` with.
+    ///
+    /// `None` until the client has told us which facet to address, because a reply to
+    /// the capture's id is refused by the client and logged as an unknown target
+    /// (measured 2026-10-13, `RMIDispatch: The facet target ID couldn't be found`).
+    /// Both records leave through [`Self::send_reliable`], so they are resent until
+    /// acknowledged like every other record.
+    ///
+    /// # Errors
+    /// Returns a [`RepError`] when a card refuses a value or a record cannot be framed.
+    pub fn answer_time(
+        &mut self,
+        actor_word0: u64,
+        time_of_day: u64,
+        clock_ms: u32,
+    ) -> Result<Vec<Vec<u8>>, RepError> {
+        let Some(facet) = self.time_facet else {
+            return Ok(Vec::new());
+        };
+        let payloads = time_replies(facet, actor_word0, time_of_day)?;
+        let mut out = Vec::with_capacity(payloads.len());
+        for payload in payloads {
+            out.push(self.send_reliable(payload, None, clock_ms)?);
         }
         Ok(out)
     }
@@ -1070,6 +1235,9 @@ impl RepSession {
                 sent_at_ms: clock_ms,
                 resends: 0,
             });
+        }
+        if let Some(facet) = outcome.time_facet {
+            self.time_facet = Some(facet);
         }
         if outcome.had_connect_request {
             self.handshake_done = true;

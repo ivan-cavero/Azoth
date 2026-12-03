@@ -36,4 +36,4 @@ pub use crate::rep::{
     ReceivedRecord, ReceivedVerdict, RepAnswer, RepError, RepParseError, RepRequest, RepSession,
     SERVER_VERSION, ack_window_first, handle_app_data, handle_app_data_reported,
 };
-pub use everfall_sim::Decision;
+pub use everfall_sim::{Decision, WorldClock};

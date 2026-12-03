@@ -34,6 +34,7 @@ mod registration_request;
 mod state_bundle;
 mod state_component;
 mod system;
+mod typed_message;
 
 pub mod generated;
 
@@ -59,3 +60,4 @@ pub use crate::system::{
     SYSTEM_CHANNEL, acceptance_flight, acknowledged_envelopes, clock_sync, connect_request_welcome,
     ct_acks, is_connect_request,
 };
+pub use crate::typed_message::{MESSAGE_HEAD_LEN, TypedRequest, decode_typed_request};

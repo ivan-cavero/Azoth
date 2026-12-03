@@ -13,9 +13,11 @@
 //! client-reported families state no bound, so their rule is a state write.
 
 mod client_state;
+mod clock;
 mod objectives;
 
 pub use crate::client_state::{ClientState, ScreenId};
+pub use crate::clock::{CAPTURED_ORIGIN_NS, WorldClock};
 pub use crate::objectives::{
     ActorId, Decision, Dropped, ObjectiveId, ObjectiveRequest, PIN_FLAG_LIMIT, Rejection, Sim,
     TRACKED_LIMIT, TrackedObjectives,
