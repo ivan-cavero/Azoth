@@ -1497,7 +1497,10 @@ def _is_client_hello(data: bytes) -> bool:
 
 
 def log_event(event: dict) -> None:
-    event = {"ts": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), **event}
+    # `ts` keeps its second-resolution format because the measure scripts parse it;
+    # `t_ms` is the epoch in milliseconds, which aligns this log with everfall-netd's.
+    now = datetime.now(UTC)
+    event = {"ts": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "t_ms": round(now.timestamp() * 1000, 1), **event}
     line = json.dumps(event, ensure_ascii=False)
     print(f"[rep] {line}")
     # Keep the file handle open instead of open/write/close per event. The old
