@@ -736,3 +736,122 @@ fn a_time_reply_before_the_facet_is_known_sends_nothing() {
         "a reply to an unknown facet is refused by the client, so it is not sent"
     );
 }
+
+/// The first record id of a `0x08` bundle payload, when the payload is one.
+///
+/// A state record is `[VLQ32 length][00 01 08][prologue][payload]`; the stream's
+/// recurring bundle is record 1, the local player's own metadata slot.
+fn state_record_id(payload: &[u8]) -> Option<u8> {
+    let vlq_len = 1 + payload[0].leading_ones() as usize;
+    let marker_end = vlq_len + 3;
+    if payload.len() <= marker_end || payload[vlq_len..vlq_len + 2] != [0x00, 0x01] {
+        return None;
+    }
+    if payload[vlq_len + 2] != 0x08 {
+        return None;
+    }
+    // [01][varint seq][01 01 01 01 00 00][varint len][record id]
+    let mut reader = everfall_wire::Reader::new(&payload[marker_end..]);
+    reader.u8("prologue head").ok()?;
+    reader.prefix_varint("replication_seq").ok()?;
+    let tail = reader.take("prologue tail", 6).ok()?;
+    if tail != [0x01, 0x01, 0x01, 0x01, 0x00, 0x00] {
+        return None;
+    }
+    reader.prefix_varint("payload_len").ok()?;
+    reader.u8("record_id").ok()
+}
+
+/// The `0x08` payload's replication counter, so a test can watch it advance.
+fn state_replication_seq(payload: &[u8]) -> Option<u64> {
+    let vlq_len = 1 + payload[0].leading_ones() as usize;
+    if payload.len() <= vlq_len + 2 || payload[vlq_len..vlq_len + 2] != [0x00, 0x01] {
+        return None;
+    }
+    if payload[vlq_len + 2] != 0x08 {
+        return None;
+    }
+    let mut reader = everfall_wire::Reader::new(&payload[vlq_len + 3..]);
+    reader.u8("prologue head").ok()?;
+    reader.prefix_varint("replication_seq").ok()
+}
+
+#[test]
+fn the_local_player_state_stream_repeats_record_one_past_the_plan() {
+    // The plan ends at the last rung's offset; the stream starts after it and
+    // repeats every STATE_STREAM_PERIOD_MS. Measured on the reference
+    // (rep.py, STATE_STREAM_PLAYER_PERIOD_S = 0.25): record 1, the local
+    // player's own bundle, is what the client needs to keep simulating the
+    // player and to keep its ALC "last response" stamp young.
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let last_offset = ladder()
+        .records()
+        .last()
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("the plan has records");
+
+    // The plan's own state rung is ALSO record 1 (the spawn bundle), so the plan
+    // and the stream are told apart by WHEN they leave, not by record id.
+    let mut stream: Vec<(u32, Vec<u8>)> = Vec::new();
+    let mut plan_records_seen = 0;
+    // 1 ms steps: the plan spaces chunks 4 ms apart, so a coarser poll drops
+    // records that were due between two ticks.
+    for elapsed in 0..=last_offset + 1400 {
+        for datagram in session.tick(clock + elapsed).expect("tick") {
+            if is_keepalive(&datagram) || is_heartbeat(&datagram) {
+                continue;
+            }
+            if elapsed <= last_offset {
+                plan_records_seen += 1;
+            } else if state_record_id(
+                Datagram::decode(&datagram)
+                    .expect("plaintext datagram")
+                    .records()[0]
+                    .payload(),
+            ) == Some(1)
+            {
+                stream.push((elapsed, datagram));
+            }
+        }
+    }
+
+    assert_eq!(
+        plan_records_seen, 23,
+        "the plan's 23 records still leave, unchanged"
+    );
+    assert!(
+        !stream.is_empty(),
+        "the local player's state keeps flowing after the plan"
+    );
+
+    let times: Vec<u32> = stream.iter().map(|(at, _)| *at).collect();
+    assert_eq!(
+        times[0],
+        last_offset + MESSAGE_INTERVAL_MS,
+        "the first streamed bundle follows the plan's last rung"
+    );
+
+    // Every send re-counters the bundle: the client's replication gate drops a
+    // bundle whose counter is not strictly greater than its high-water.
+    let seqs: Vec<u64> = stream
+        .iter()
+        .map(|(_, datagram)| {
+            let decoded = Datagram::decode(datagram).expect("plaintext datagram");
+            state_replication_seq(decoded.records()[0].payload()).expect("a 0x08 bundle")
+        })
+        .collect();
+    assert!(
+        seqs.windows(2).all(|pair| pair[1] > pair[0]),
+        "the stream's counters only advance: {seqs:?}"
+    );
+    assert!(
+        seqs[0] >= everfall_world::ladder::STATE_STREAM_SEQ_FLOOR,
+        "the first streamed counter is past the capture's own, got {}",
+        seqs[0]
+    );
+
+    // The bundle is chunked like the plan's, so it carries the same shape.
+    let first = Datagram::decode(&stream[0].1).expect("plaintext datagram");
+    assert_eq!(first.records().len(), 1, "one record per stream datagram");
+}

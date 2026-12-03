@@ -99,6 +99,29 @@ pub const CHUNK_GAP_MS: u32 = 4;
 /// acknowledged and then never delivered upward.
 pub const SINGLE_RECORD_LIMIT: usize = 256;
 
+/// The replication counter the state stream starts at.
+///
+/// The client's unreliable-replication gate accepts a bundle only when its
+/// counter is strictly greater than `port+0x78`, and the replay pushes that
+/// high-water past the capture's own counters (1..53). Measured in the reference
+/// (`rep.py`, `STATE_STREAM_SEQ_FLOOR`): a stream starting below the high-water
+/// spends its first sends being discarded, which looks like a silent no-op. 0x80
+/// is one past every captured counter, so the plan's state rung and the stream
+/// that follows it both pass the gate.
+pub const STATE_STREAM_SEQ_FLOOR: u64 = 0x80;
+
+/// How often the local player's own `0x08` bundle is re-sent.
+///
+/// The reference's `STATE_STREAM_PLAYER_PERIOD_S` (0.25 s). It is faster than the
+/// rest of the world state for a measured reason: record 1 is what refreshes the
+/// ALC local client's "last response" stamp, which is the HUD's red cable, and
+/// that stamp turns amber at about 2 s.
+pub const STATE_STREAM_PERIOD_MS: u32 = 250;
+
+/// One Carrier record of a periodic state send: its payload and, when the
+/// payload is over the single-record limit, its chunk position.
+pub type StateChunk = (Vec<u8>, Option<Chunk>);
+
 /// The flag byte of a reliable single-record datagram: `MF_RELIABLE | MF_DATA_CHANNEL`.
 const RELIABLE_DATA_CHANNEL: u8 = MF_RELIABLE | MF_DATA_CHANNEL;
 
@@ -266,10 +289,15 @@ impl PlannedRecord {
 }
 
 /// The ordered post-registration rungs, paced from the V3 answer.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PostV3Ladder {
     heartbeat: Heartbeat,
     plan: Vec<PlannedRecord>,
+    /// The typed local-player bundle, kept so the stream can re-emit it with a
+    /// fresh replication counter instead of only sending it once as a rung.
+    state: Option<Bundle<LocalPlayerState>>,
+    /// The next counter the stream will hand the bundle.
+    next_state_seq: u64,
 }
 
 impl PostV3Ladder {
@@ -346,10 +374,11 @@ impl PostV3Ladder {
         level_info.encode(&mut body)?;
         let level_info_payload = framed(FlowWorldEntryRungLevelInfo::WIRE_ID, &body)?;
 
-        let inner = state.encode()?;
-        let mut state_payload = Vec::new();
-        Writer::new(&mut state_payload).vlq32(inner.len() as u64)?;
-        state_payload.extend_from_slice(&inner);
+        // The rung carries the bundle EXACTLY as captured, counter included: it
+        // is the first state the client sees and the reference sends it that way.
+        // Only the periodic stream below re-counters a bundle.
+        let bundle = state.state().clone();
+        let state_payload = state_record_payload(&bundle)?;
 
         Ok(Self {
             heartbeat: Heartbeat {
@@ -365,7 +394,42 @@ impl PostV3Ladder {
                 (Rung::LevelInfo, level_info_payload),
                 (Rung::State, state_payload),
             ]),
+            state: Some(bundle),
+            next_state_seq: STATE_STREAM_SEQ_FLOOR,
         })
+    }
+
+    /// The chunked records of one periodic local-player state send.
+    ///
+    /// The bundle is re-emitted from its typed components with a FRESH replication
+    /// counter, because the client's unreliable-replication gate drops a bundle
+    /// whose counter is not strictly greater than its high-water and the capture's
+    /// own counters (1..53) are already behind it. The values, the record id and
+    /// the fragment keys are the world's; only the counter is new.
+    ///
+    /// Returns one entry per Carrier record, already cut at the measured chunk
+    /// size, so a transport sends them 4 ms apart in the order given.
+    ///
+    /// # Errors
+    /// Returns [`LadderError`] when the bundle or the chunk count refuses a value.
+    pub fn state_stream_chunks(&mut self) -> Result<Vec<StateChunk>, LadderError> {
+        let Some(bundle) = self.state.clone() else {
+            return Ok(Vec::new());
+        };
+        let seq = self.next_state_seq;
+        self.next_state_seq = self.next_state_seq.wrapping_add(1);
+        let payload = state_record_payload(&bundle.with_replication_seq(seq))?;
+        let mut out = Vec::new();
+        if payload.len() <= SINGLE_RECORD_LIMIT {
+            out.push((payload, None));
+            return Ok(out);
+        }
+        let ranges = chunk_ranges(payload.len());
+        let count = ranges.len();
+        for (index, range) in ranges.into_iter().enumerate() {
+            out.push((payload[range].to_vec(), Some(Chunk { index, count })));
+        }
+        Ok(out)
     }
 
     /// The repeating `0x15d` ping this ladder opens with.
@@ -447,6 +511,20 @@ impl PostV3Ladder {
 /// marker, the prefix-varint wire type, then the body.
 fn framed(wire_id: u32, body: &[u8]) -> Result<Vec<u8>, LadderError> {
     Ok(typed_record(wire_id, body)?)
+}
+
+/// Frame the typed state bundle as a record payload: the VLQ32 length and then
+/// the bundle's own marker, prologue and records.
+///
+/// The state rung and the stream that follows it both go through here, so they
+/// cannot drift: the rung is the same bytes as the stream with a different
+/// counter.
+fn state_record_payload(bundle: &Bundle<LocalPlayerState>) -> Result<Vec<u8>, LadderError> {
+    let inner = bundle.encode()?;
+    let mut payload = Vec::new();
+    Writer::new(&mut payload).vlq32(inner.len() as u64)?;
+    payload.extend_from_slice(&inner);
+    Ok(payload)
 }
 
 /// Frame one record payload as a plaintext Carrier datagram.

@@ -7,7 +7,7 @@ Command: `python ef.py`. Decision record: `docs/adr/0010-rust-authoritative-pyth
 
 - **Rust server**, `server/`, four crates: `everfall-wire` (codecs), `everfall-net`
   (DTLS/UDP, binary `everfall-netd`), `everfall-sim` (state and the world clock, no I/O),
-  `everfall-world` (dispatcher, ladder, REP). `cargo test`: 165 passed, 0 failed; clippy clean.
+  `everfall-world` (dispatcher, ladder, REP). `cargo test`: 162 passed, 0 failed; clippy clean.
 - **Python lab** (`python ef.py dev`): gateway, world, Caddy. It replays a capture. It put
   the 1.460 client in the world with a body for 26 min (2026-11-09). It is the oracle we
   compare against, not the game. It gets no new features.
@@ -28,11 +28,16 @@ run (`65c=1 setter=1 663=1`, as with Python). Three causes, each named and fixed
 
 ## Next
 
-The server answers the time sync from its own clock (`38e10005`) and its tests are green, but
-two live runs (`.azoth/logs/runs/run-20261203-time{,-night}/`) measured the same thing: the
-client reaches `InGame` and never sends `0x1098`. Against Python the same client sends it 4 s
-after `InGame`. So the time reply cannot be exercised until the world streams, which means
-the local player's `0x08` stream from `everfall-sim` is the next step, not time.
+The local player's `0x08` stream is now authored in Rust and its tests are green: after the
+post-registration plan drains, `RepSession` re-emits the same typed bundle (record 1, nine
+typed fragments) every 250 ms, chunked at the measured 1100-byte cut, with only the
+replication counter re-encoded as a prefix varint. 162 tests pass and clippy is clean, but
+**its effect on the client is not measured**: nothing has been run live since the stream
+landed.
+
+The next step is therefore one measured session: does the client pass `Slice:` = 0, and does
+it send `0x1098`? If it does, the time reply (`38e10005`) finally gets exercised. Everything
+else (the world stream of other entities, the `InGame` watchdog) stays behind that result.
 
 The transport reshape (per-peer sessions, a 20 ms tick, `everfall-worldd`) has a written plan
 in `docs/plans/worldd-restructure.md` and waits its turn.

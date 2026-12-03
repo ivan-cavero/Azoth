@@ -51,7 +51,8 @@ use everfall_wire::{
 };
 
 use crate::ladder::{
-    Chunk, HEARTBEAT_PERIOD_MS, HEARTBEAT_TICK_STEP, LadderError, PostV3Ladder, build_datagram,
+    CHUNK_GAP_MS, Chunk, HEARTBEAT_PERIOD_MS, HEARTBEAT_TICK_STEP, LadderError, PostV3Ladder,
+    STATE_STREAM_PERIOD_MS, StateChunk, build_datagram,
 };
 
 pub use everfall_wire::REGISTRATION_REQUEST_WIRE_ID;
@@ -822,6 +823,20 @@ pub const RESEND_CEILING_MS: u32 = 1200;
 /// backlog cannot starve the stream it is repairing.
 pub const RESENDS_PER_CALL: usize = 4;
 
+/// When the state stream's first bundle is due, counted from the V3 answer.
+///
+/// The plan's last record is the state rung, so the stream waits for it and one
+/// message interval before repeating it: sending the same bundle twice in a row
+/// would be two copies the client must apply in order for no gain.
+fn state_stream_start_ms(ladder: &PostV3Ladder) -> u32 {
+    ladder
+        .records()
+        .last()
+        .map_or(0, |record| {
+            record.offset_ms().saturating_add(crate::ladder::MESSAGE_INTERVAL_MS)
+        })
+}
+
 /// Per-connection REP state, so a caller can drive datagrams one at a time.
 ///
 /// It holds the two facts the answers gate on (whether the flight and the
@@ -852,6 +867,12 @@ pub struct RepSession {
     in_flight: Vec<InFlight>,
     /// The client's `TimeComponent` client facet local id, once its `0x1098` named it.
     time_facet: Option<u64>,
+    /// When the next local-player state send is due, once the plan has drained.
+    next_state_at_ms: Option<u32>,
+    /// The chunks of one state send that are still waiting for their 4 ms gap.
+    state_burst: Vec<StateChunk>,
+    /// When the next chunk of the burst leaves.
+    state_burst_at_ms: Option<u32>,
 }
 
 impl RepSession {
@@ -893,6 +914,9 @@ impl RepSession {
             connect_replies: 0,
             in_flight: Vec::new(),
             time_facet: None,
+            next_state_at_ms: None,
+            state_burst: Vec::new(),
+            state_burst_at_ms: None,
         }
     }
 
@@ -1076,19 +1100,27 @@ impl RepSession {
             let datagram = self.send_reliable(payload, None, clock_ms)?;
             return Ok(vec![datagram]);
         }
-        let Some(ladder) = self.ladder.as_ref() else {
-            return Ok(Vec::new());
-        };
-        let Some(due) = self.next_release_at_ms else {
-            return Ok(Vec::new());
-        };
-        // Signed wrap-space compare: a negative difference means "not yet".
-        if clock_ms.wrapping_sub(due).cast_signed() < 0 {
+        if self.ladder.is_none() {
             return Ok(Vec::new());
         }
-        let Some(record) = ladder.records().get(self.next_post_v3) else {
+        if let Some(due) = self.next_release_at_ms {
+            // Signed wrap-space compare: a negative difference means "not yet".
+            if clock_ms.wrapping_sub(due).cast_signed() < 0 {
+                return Ok(Vec::new());
+            }
+        } else {
+            // The plan is drained: the world must keep streaming state, because
+            // the client only simulates the local player while it receives the
+            // player's own 0x08 bundle.
+            return self.pump_state_stream(clock_ms);
+        }
+        let Some(record) = self
+            .ladder
+            .as_ref()
+            .and_then(|ladder| ladder.records().get(self.next_post_v3))
+        else {
             self.next_release_at_ms = None;
-            return Ok(Vec::new());
+            return self.pump_state_stream(clock_ms);
         };
 
         let (payload, chunk, offset) = (
@@ -1097,12 +1129,59 @@ impl RepSession {
             record.offset_ms(),
         );
         self.next_post_v3 += 1;
-        self.next_release_at_ms = ladder.records().get(self.next_post_v3).map(|next| {
-            // The plan's own offset difference is the reference's gap: 4 ms
-            // between chunks of one message, 30 ms between messages.
-            let gap = next.offset_ms().saturating_sub(offset);
-            clock_ms.wrapping_add(gap)
-        });
+        let next_gap = self
+            .ladder
+            .as_ref()
+            .and_then(|ladder| ladder.records().get(self.next_post_v3))
+            .map(|next| {
+                // The plan's own offset difference is the reference's gap: 4 ms
+                // between chunks of one message, 30 ms between messages.
+                next.offset_ms().saturating_sub(offset)
+            });
+        self.next_release_at_ms = next_gap.map(|gap| clock_ms.wrapping_add(gap));
+        let datagram = self.send_reliable(payload, chunk, clock_ms)?;
+        Ok(vec![datagram])
+    }
+
+    /// Send the next datagram of the periodic local-player state stream.
+    ///
+    /// After the plan drains the server must not go quiet: the client simulates
+    /// the local player only while it receives the player's own replicated state
+    /// (record 1), and the stream is what keeps the connection's own liveness
+    /// counters busy. One chunk leaves per call, `CHUNK_GAP_MS` apart, and a
+    /// whole bundle every `STATE_STREAM_PERIOD_MS`; the chunks go through
+    /// `send_reliable` because the stream must pass the client's replication gate
+    /// (its counters are fresh, but the Carrier path is the reliable one the
+    /// reference uses for every state send).
+    fn pump_state_stream(&mut self, clock_ms: u32) -> Result<Vec<Vec<u8>>, RepError> {
+        if let Some(due) = self.state_burst_at_ms
+            && clock_ms.wrapping_sub(due).cast_signed() < 0
+        {
+            return Ok(Vec::new());
+        }
+        if self.state_burst.is_empty() {
+            let Some(due) = self.next_state_at_ms else {
+                return Ok(Vec::new());
+            };
+            if clock_ms.wrapping_sub(due).cast_signed() < 0 {
+                return Ok(Vec::new());
+            }
+            let Some(ladder) = self.ladder.as_mut() else {
+                return Ok(Vec::new());
+            };
+            self.state_burst = ladder.state_stream_chunks()?;
+            self.next_state_at_ms = Some(clock_ms.wrapping_add(STATE_STREAM_PERIOD_MS));
+        }
+        let Some((payload, chunk)) = self.state_burst.first().cloned() else {
+            self.state_burst_at_ms = None;
+            return Ok(Vec::new());
+        };
+        self.state_burst.remove(0);
+        self.state_burst_at_ms = if self.state_burst.is_empty() {
+            None
+        } else {
+            Some(clock_ms.wrapping_add(CHUNK_GAP_MS))
+        };
         let datagram = self.send_reliable(payload, chunk, clock_ms)?;
         Ok(vec![datagram])
     }
@@ -1122,7 +1201,7 @@ impl RepSession {
                 .and_then(|ladder| ladder.records().get(self.next_post_v3))
                 .is_some()
         });
-        [self.next_heartbeat_at_ms, plan_due]
+        [self.next_heartbeat_at_ms, plan_due, self.next_state_at_ms, self.state_burst_at_ms]
             .into_iter()
             .flatten()
             .map(|due| {
@@ -1274,6 +1353,9 @@ impl RepSession {
                 self.heartbeat_tick = ladder.heartbeat().tick();
                 self.next_heartbeat_at_ms =
                     Some(clock_ms.wrapping_add(ladder.heartbeat().first_offset_ms()));
+                // The local-player stream starts once the plan has drained, so it
+                // never re-applies a bundle the plan is still delivering.
+                self.next_state_at_ms = Some(clock_ms.wrapping_add(state_stream_start_ms(ladder)));
             }
         } else if self.v3_responded {
             self.keep_envelope_ahead_of(sequence);

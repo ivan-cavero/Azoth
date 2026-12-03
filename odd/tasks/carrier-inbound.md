@@ -308,3 +308,16 @@ Client build: 1.460.6033.6024067, SHA-256 `30fe6461f929ba44178376a72f0765dc5da28
   (`run-20261203-python-raw/python-stream.jsonl`) y tampoco tiene `Slice:` hasta 5 s después.
   Conclusión medida: el orden del plan estaba mal, la hora depende del stream `0x08`, no al
   revés. El código de la hora queda, con sus tests; la prueba en vivo espera el paso 4.
+
+- **L20 (2026-12-03, implementación) - el stream `0x08` del jugador local, en Rust.** El paso 4 del
+  orden cambiado: `PostV3Ladder` guarda el bundle tipado y `RepSession::tick`, al drenar el plan,
+  reemite ese mismo bundle (record 1, nueve fragmentos tipados) cada `STATE_STREAM_PERIOD_MS` = 250 ms,
+  troceado al corte medido de 1100 B con 4 ms entre chunks. El único byte que cambia es el contador de
+  replicación, re-codificado como varint de prefijo (nunca escrito en su sitio) desde
+  `STATE_STREAM_SEQ_FLOOR` = 0x80, uno por encima de todo contador capturado, porque el gate
+  unreliable-replication del cliente descarta un bundle cuyo contador no supere su high-water. El rung
+  de estado del plan conserva el contador de la captura, que es lo que manda primero la referencia.
+  Medido en tests: el plan sigue saliendo entero (23 registros, bytes idénticos al oráculo de Python),
+  y tras él el stream sale con los contadores avanzando y el primer bundle justo un `MESSAGE_INTERVAL_MS`
+  después del último rung. **NO medido en vivo**: ninguna sesión desde que el stream existe, así que
+  no se sabe todavía si el cliente pasa de `Slice:` = 0 ni si manda `0x1098`.

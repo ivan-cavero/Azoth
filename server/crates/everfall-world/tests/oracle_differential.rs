@@ -268,6 +268,24 @@ fn ladder() -> PostV3Ladder {
     .expect("the captured corpus builds the ladder")
 }
 
+/// The plan's own records, in order: the first channel-0 datagrams that are not
+/// the repeating heartbeat.
+///
+/// The plan's records are a fixed count (the oracle's rows). Once it drains the
+/// session keeps streaming record 1 every `STATE_STREAM_PERIOD_MS`, which the
+/// reference also does but later in its own timeline; that stream is pinned by
+/// its own test in `post_registration.rs`, so the oracle below stops at the
+/// plan's last row.
+fn plan_records(stream: &[(u32, Vec<u8>)]) -> Vec<(u32, Vec<u8>)> {
+    let rows = ORACLE_LADDER.len();
+    stream
+        .iter()
+        .filter(|(_, datagram)| decode(datagram).channel == 0 && !is_heartbeat(datagram))
+        .take(rows)
+        .cloned()
+        .collect()
+}
+
 /// A session that has answered the connect request and the V3 registration, then
 /// polled for `WINDOW_MS`; returns each released datagram with its release time.
 fn observed_stream() -> Vec<(u32, Vec<u8>)> {
@@ -296,6 +314,7 @@ fn the_whole_post_v3_stream_is_the_reference_stream() {
     let digests: Vec<u64> = stream
         .iter()
         .filter(|(_, datagram)| !is_heartbeat(datagram))
+        .take(1 + ORACLE_LADDER.len())
         .map(|(_, datagram)| fnv1a64(datagram))
         .collect();
     let mut expected = vec![ORACLE_KEEPALIVE];
@@ -334,10 +353,8 @@ fn the_ladder_records_are_the_reference_bytes() {
     // then one replay message per tick; `everfall-netd` polls at 20 ms and the
     // plan's offsets are 30 ms + 4 ms per chunk + 30 ms per rung, so the plan is
     // the datagrams between the heartbeat and the keepalives.
-    let ladder: Vec<&(u32, Vec<u8>)> = stream
-        .iter()
-        .filter(|(_, datagram)| decode(datagram).channel == 0 && !is_heartbeat(datagram))
-        .collect();
+    let ladder_owned = plan_records(&stream);
+    let ladder: Vec<&(u32, Vec<u8>)> = ladder_owned.iter().collect();
     assert_eq!(
         ladder.len(),
         ORACLE_LADDER.len(),
@@ -442,14 +459,17 @@ fn the_keepalive_continues_after_the_ladder_drains() {
         .filter(|(_, datagram)| decode(datagram).channel == 3)
         .map(|(at, datagram)| (*at, decode(datagram).envelope))
         .collect();
+    // The times are the reference's. The counters interleave with the state
+    // stream, which shares the envelope counter, so only the cadence and the
+    // monotonicity are pinned here.
     assert_eq!(
-        keepalives,
-        vec![
-            (0, 0x0006),
-            (KEEPALIVE_MS, 0x001f),
-            (KEEPALIVE_MS * 2, 0x0021),
-        ],
-        "one keepalive per period, on the envelope counter the ladder and the heartbeat share"
+        keepalives.iter().map(|(at, _)| *at).collect::<Vec<u32>>(),
+        vec![0, KEEPALIVE_MS, KEEPALIVE_MS * 2],
+        "one keepalive per period, the transport's own clock"
+    );
+    assert!(
+        keepalives.windows(2).all(|pair| pair[1].1 > pair[0].1),
+        "the envelope counter still only advances: {keepalives:?}"
     );
 }
 
