@@ -238,3 +238,18 @@ Client build: 1.460.6033.6024067, SHA-256 `30fe6461f929ba44178376a72f0765dc5da28
   **Siguiente instrumento:** el probe ya validado en L38, `frida-carrier-65c-handler.py` (handler
   `0x65c` `FUN_146455ec0` + setter), que responde directamente si el `0x65c` de Rust llega a su
   handler. Con Python dio `65c=1, setter=1`.
+
+- **L15 (2026-12-03, en vivo) — el `0x65c` de Rust sigue sin llegar a su handler.** Probe de L38
+  `frida-carrier-65c-handler.py` (prólogos de las tres VAs comprobados en el exe privado
+  `97f17df3…` antes de enganchar), enganchado en character select antes de Play
+  (`.azoth/logs/runs/run-20261203-65c-handler/`): `65c=0 setter=0 663=0` durante toda la
+  sesión. En la misma sesión el cliente consume la `0x3` y el `0x15d` (pong en ch0). Con
+  Python el mismo probe dio `65c=1 setter=1 663=1` (L38). Así que tras el arreglo de L13 el
+  cliente consume el ping pero **ni el `0x65c` (troceado) ni el `0x663` (un solo record) llegan a
+  sus handlers**. El corte está entre el ping y el `0x40a`/`0x1be`/`0x65c`.
+
+  **Siguiente:** marcas de tiempo en milisegundos en el log del mundo Python (hoy son de segundo)
+  y diff alineado en el tiempo, record a record, del tramo pong → `0x663` entre Python y Rust.
+  Sospechosos ya visibles: Python manda el `0x40a` solo después del pong y tras ~16 datagramas
+  del cliente; manda dos `0x15d` antes (seq 1 y 2), así que su `0x40a` va con seq 3 y el de Rust
+  con seq 2; y entre `0x651` y `0x663` manda `0xa4`, `0x14f`, `0x18a6`, `0xa4`.

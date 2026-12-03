@@ -44,8 +44,10 @@ The token echo (L12) stays: correct, but not the blocker.
 Correction (L14): the ingress probe (`FUN_146AF3310`) read 0 for a whole session in which the
 client did consume the `0x3` and the ping, so it is not a general ingest counter.
 
-The step: the L38 handler probe (`frida-carrier-65c-handler.py`), which says directly whether
-Rust's `0x65c` reaches its handler, and diff the pong -> `0x40a` -> `0x65c` stretch against
+Measured (L15): the L38 handler probe reads `65c=0 setter=0 663=0` against Rust (Python: 1/1/1),
+while the same client answers the ping. The cut is between the ping and `0x40a`..`0x663`.
+
+The step: millisecond timestamps in the Python world log, then a time-aligned diff of the pong -> `0x40a` -> `0x65c` stretch against
 `.azoth/logs/runs/run-20261203-python-raw/python-stream.jsonl` (Python gates `0x40a` on the
 pong and sends `0xa4`, `0x14f`, `0x18a6` between `0x651` and `0x663`; Rust does not).
 
