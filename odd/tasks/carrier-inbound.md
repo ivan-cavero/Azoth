@@ -150,3 +150,31 @@ Client build: 1.460.6033.6024067, SHA-256 `30fe6461f929ba44178376a72f0765dc5da28
   servidor), y en paralelo comprobar si el cliente exige un `0x08` inicial con la forma
   del capture (mismo cuerpo `0x9e_T0x8_R.bin`, que Rust ya usa) o una secuencia de
   records que el plan actual no produce.
+
+- **L11 (2026-12-03, offline, sin cliente)** — DIFF de contenido Rust vs Python sobre la
+  evidencia de L10. Método: un test temporal condujo `RepSession` con el
+  `SM_CONNECT_REQUEST` y la V3 reales de `post_registration.rs` y volcó cada datagrama
+  (`.azoth/logs/runs/run-20261203-offline-diff/rust-session-dump.txt`); se comparó con los
+  `reply` raw de `world-python-arm.log` y con los payloads que el cliente entregó en
+  `ingress-python.log`.
+
+  - **Ingress es por MENSAJE entregado, no por datagrama.** En Python el cliente entrega, en
+    orden: respuesta V3 (89 B), `0x15d` ×2, `0x40a`, `0x1be`, `0x65c` (12.708 B, reensamblado),
+    `0x651`, `0xa4`, `0x14f`, `0x18a6`, `0xa4`, `0x663`... En Rust entrega **solo la respuesta
+    V3** y nada más, aunque ACKea todos los envelopes.
+  - **El framing coincide.** Flags `0x21`/`0x25`, canal 0, `seq`/`rel` desde 1 tras la V3
+    (seq 0), `num_chunks` total (12 para el `0x65c`, igual que Python), VLQ32 correcto
+    (`a2 c6` = 12.706). Los payloads de `0x15d`, `0x40a`, `0x1be`, `0x651` y `0x663` que
+    genera Rust son **idénticos byte a byte** a los que el cliente ingirió con Python.
+  - **La única diferencia de contenido está en el único mensaje que el cliente sí ingiere**, la
+    respuesta `0x3`, campo f3 (`unresolved_block`, 32 B): Python manda el **session_uuid del
+    propio cliente** en hex sin guiones (`14ebb013eba6473e88e485f6d45a63d0`, sacado de su V3,
+    `rep.py:2270-2280`); Rust manda el literal `AZOTH-stub-session-token-32bytes`
+    (`rep.rs:81-88`, decisión escrita: la petición V3 no tiene carta y Rust no la parsea).
+
+  **Hipótesis siguiente (INFERIDA, no medida):** el cliente acepta la respuesta V3 (pasa a
+  rung 15) pero con un token que no es su session_uuid no vincula la conexión de actor, así que
+  nadie consume los mensajes que el Carrier ya ha ACKeado. Encaja con todo lo medido (ACK sí,
+  ingress congelado en 1). **Prueba que la decide:** Rust devuelve el session_uuid de la V3 en
+  f3; misma sonda de ingress. Si ingress sube y el `0x65c` despacha → confirmado y f3 se nombra
+  `session_token`. Si no → la diferencia está en el ritmo/volumen (Python manda 105 mensajes, Rust 6).
