@@ -386,11 +386,19 @@ impl PostV3Ladder {
         message_seq: u16,
         reliable_seq: u16,
     ) -> Result<Vec<u8>, LadderError> {
-        let payload = framed(
+        let payload = self.heartbeat_payload(tick)?;
+        build_datagram(&payload, None, envelope_seq, message_seq, reliable_seq)
+    }
+
+    /// The `0x15d` ping for `tick` as a record payload, framed like every rung.
+    ///
+    /// # Errors
+    /// Returns [`LadderError`] when the ping card refuses a value.
+    pub fn heartbeat_payload(&self, tick: u64) -> Result<Vec<u8>, LadderError> {
+        framed(
             FlowWorldEntryRungPing::WIRE_ID,
             &self.heartbeat.payload(tick)?,
-        )?;
-        build_datagram(&payload, None, envelope_seq, message_seq, reliable_seq)
+        )
     }
 
     /// The planned records, in send order.

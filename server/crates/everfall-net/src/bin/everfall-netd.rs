@@ -152,9 +152,11 @@ fn main() -> ExitCode {
     }
 }
 
-/// Send the post-registration datagram the session's clock says is due.
+/// Send the post-registration datagram the session's clock says is due, then
+/// every reliable record whose ACK is overdue.
 fn pump_ladder(session: &mut RepSession, server: &mut Server, start: Instant) {
-    match session.tick(clock_ms(start)) {
+    let now = clock_ms(start);
+    match session.tick(now) {
         Ok(replies) => {
             for reply in replies {
                 match server.send_application_data(&reply) {
@@ -164,6 +166,20 @@ fn pump_ladder(session: &mut RepSession, server: &mut Server, start: Instant) {
             }
         }
         Err(error) => log(format_args!("ladder error: {error}")),
+    }
+    match session.resend_due(now) {
+        Ok(resends) => {
+            for resend in resends {
+                match server.send_application_data(&resend) {
+                    Ok(sent) => log(format_args!(
+                        "resent: {sent} bytes ({} reliable record(s) in flight)",
+                        session.in_flight()
+                    )),
+                    Err(error) => log(format_args!("resend failed: {error}")),
+                }
+            }
+        }
+        Err(error) => log(format_args!("resend error: {error}")),
     }
 }
 

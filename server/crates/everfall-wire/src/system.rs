@@ -171,6 +171,57 @@ pub fn ct_acks(envelope_seq: u16, ack_first: u16, ack_last: u16) -> Result<Vec<u
     .encode()
 }
 
+/// The longest continuous range one `SM_CT_ACKS` is read as acknowledging.
+///
+/// A range wider than this is a misread, not an acknowledgement: the session's
+/// in-flight window is far smaller.
+const MAX_ACK_RANGE: u16 = 4096;
+
+/// The envelope sequences one `SM_CT_ACKS` payload acknowledges.
+///
+/// Three forms, after `GridMate`'s `WriteAckData` as the reference decodes them
+/// (`rep.py::_process_acks`), each measured from the 1.460 client on 2026-12-03:
+///
+/// * flags `0x40`: a continuous range, `[0x40][last u16][first u16]` -- e.g.
+///   `40 00 17 00 08` acknowledges 8..=0x17;
+/// * flags `0x80 | n`: `[flags][last u16][n bitmap bytes]`, bit `i` of byte `b`
+///   acknowledging `last - 1 - (8b + i)` -- e.g. `81 00 07 13`;
+/// * any other flags: `[flags][last u16]` acknowledges `last` alone (`00 00 02`);
+///   a payload shorter than that (`20`, keep-alive only) acknowledges nothing.
+///
+/// `payload` is the record payload including its trailing system id byte.
+#[must_use]
+pub fn acknowledged_envelopes(payload: &[u8]) -> Vec<u16> {
+    let Some((_, body)) = payload.split_last() else {
+        return Vec::new();
+    };
+    let [flags, high, low, rest @ ..] = body else {
+        return Vec::new();
+    };
+    let last = u16::from_be_bytes([*high, *low]);
+    let mut acked = vec![last];
+    if flags & 0x80 != 0 {
+        let width = usize::from(flags & 0x7f).min(rest.len());
+        for (index, byte) in rest[..width].iter().enumerate() {
+            for bit in 0..8 {
+                if byte & (1 << bit) != 0 {
+                    let back = u16::try_from(index * 8 + bit).unwrap_or(u16::MAX);
+                    acked.push(last.wrapping_sub(1).wrapping_sub(back));
+                }
+            }
+        }
+    } else if flags & CT_ACKS_PREFIX != 0
+        && let [first_high, first_low, ..] = rest
+    {
+        let first = u16::from_be_bytes([*first_high, *first_low]);
+        let span = last.wrapping_sub(first);
+        if span < MAX_ACK_RANGE {
+            acked = (0..=span).map(|step| first.wrapping_add(step)).collect();
+        }
+    }
+    acked
+}
+
 /// The `SM_CT_ACKS` payload: `0x40`, the range's last then first sequence, the id.
 fn ct_acks_payload(ack_first: u16, ack_last: u16) -> Vec<u8> {
     let mut payload = Vec::with_capacity(6);
@@ -185,6 +236,36 @@ fn ct_acks_payload(ack_first: u16, ack_last: u16) -> Vec<u8> {
 mod tests {
     use super::*;
     use crate::carrier::decode_records;
+
+    #[test]
+    fn a_continuous_ack_covers_its_whole_range() {
+        assert_eq!(
+            acknowledged_envelopes(&[0x40, 0x00, 0x0a, 0x00, 0x08, 0x06]),
+            vec![8, 9, 10]
+        );
+    }
+
+    #[test]
+    fn a_bitmap_ack_counts_back_from_last() {
+        // 81 00 07 13: last 7, bitmap 0b0001_0011 -> 6, 5 and 2.
+        let mut acked = acknowledged_envelopes(&[0x81, 0x00, 0x07, 0x13, 0x06]);
+        acked.sort_unstable();
+        assert_eq!(acked, vec![2, 5, 6, 7]);
+    }
+
+    #[test]
+    fn a_bare_ack_names_its_last_and_a_keepalive_names_nothing() {
+        assert_eq!(acknowledged_envelopes(&[0x00, 0x00, 0x02, 0x06]), vec![2]);
+        assert!(acknowledged_envelopes(&[0x20, 0x06]).is_empty());
+    }
+
+    #[test]
+    fn a_continuous_ack_survives_the_sequence_wrap() {
+        assert_eq!(
+            acknowledged_envelopes(&[0x40, 0x00, 0x01, 0xff, 0xff, 0x06]),
+            vec![0xffff, 0, 1]
+        );
+    }
 
     #[test]
     fn the_acceptance_flight_matches_the_reference_bytes() {

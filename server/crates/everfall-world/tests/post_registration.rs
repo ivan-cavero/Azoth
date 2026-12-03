@@ -579,3 +579,84 @@ fn acks_leave_at_most_once_per_coalescing_window() {
         "60 ms after the last ACK it leaves again"
     );
 }
+
+/// The reliable sequence of a datagram's single record.
+fn reliable_sequence(datagram: &[u8]) -> u16 {
+    Datagram::decode(datagram)
+        .expect("plaintext datagram")
+        .records()[0]
+        .reliable_sequence()
+}
+
+/// A client datagram whose `SM_CT_ACKS` acknowledges `first..=last`.
+fn client_acks(envelope: u16, first: u16, last: u16) -> Vec<u8> {
+    let mut payload = vec![0x40];
+    payload.extend_from_slice(&last.to_be_bytes());
+    payload.extend_from_slice(&first.to_be_bytes());
+    payload.push(0x06);
+    Datagram::new(
+        Envelope::new(envelope, Compression::Plaintext),
+        vec![MessageRecord::new(3, payload)],
+    )
+    .encode()
+    .expect("the client ACK encodes")
+}
+
+#[test]
+fn an_unacknowledged_record_is_resent_in_a_new_envelope_with_its_own_sequence() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let keepalive = session.tick(clock).expect("tick");
+    let ping = session.tick(clock + 1).expect("tick").remove(0);
+    assert!(is_keepalive(&keepalive[0]));
+    assert_eq!(
+        reliable_sequence(&ping),
+        1,
+        "the ping is the first post-V3 reliable record"
+    );
+
+    assert!(
+        session.resend_due(clock + 200).expect("resend").is_empty(),
+        "nothing is overdue before 300 ms"
+    );
+    let resent = session.resend_due(clock + 301).expect("resend");
+    let sequences: Vec<u16> = resent.iter().map(|d| reliable_sequence(d)).collect();
+    assert_eq!(
+        sequences,
+        vec![0, 1],
+        "the 0x3 (rel 0) and the ping (rel 1), oldest first"
+    );
+    assert!(
+        resent.iter().all(|d| envelope(d) > envelope(&ping)),
+        "a resend never reuses an envelope the client may have seen"
+    );
+
+    // The wait doubles: 600 ms after the first resend, not 300.
+    assert!(session.resend_due(clock + 700).expect("resend").is_empty());
+    assert_eq!(session.resend_due(clock + 902).expect("resend").len(), 2);
+}
+
+#[test]
+fn an_acknowledged_record_is_never_resent() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    session.tick(clock).expect("tick");
+    let ping = session.tick(clock + 1).expect("tick").remove(0);
+    assert_eq!(
+        session.in_flight(),
+        2,
+        "the 0x3 and the ping wait for their ACKs"
+    );
+
+    // The client acknowledges every server envelope up to the ping's.
+    session
+        .on_app_data(&client_acks(9, 6, envelope(&ping)), clock + 20)
+        .expect("the ACK is read");
+    assert_eq!(session.in_flight(), 0, "the ACK settles both");
+    assert!(
+        session
+            .resend_due(clock + 5_000)
+            .expect("resend")
+            .is_empty()
+    );
+}

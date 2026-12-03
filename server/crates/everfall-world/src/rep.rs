@@ -42,13 +42,15 @@ use core::fmt;
 
 use everfall_wire::generated::FlowWorldEntryRungRegistration;
 use everfall_wire::{
-    CarrierError, Compression, Datagram, Envelope, Lz4Error, MF_DATA_CHANNEL, MF_RELIABLE,
-    MessageRecord, Opaque, RECORD_TYPE_MARKER, RegistrationRequest, SM_CLOCK_SYNC, SM_CT_ACKS,
-    SYSTEM_CHANNEL, WireError, acceptance_flight, clock_sync, connect_request_welcome, ct_acks,
-    decode_records, decompress_block, is_connect_request, typed_record,
+    CarrierError, Envelope, Lz4Error, MessageRecord, Opaque, RECORD_TYPE_MARKER,
+    RegistrationRequest, SM_CLOCK_SYNC, SM_CT_ACKS, SYSTEM_CHANNEL, WireError, acceptance_flight,
+    acknowledged_envelopes, clock_sync, connect_request_welcome, ct_acks, decode_records,
+    decompress_block, is_connect_request, typed_record,
 };
 
-use crate::ladder::{HEARTBEAT_PERIOD_MS, HEARTBEAT_TICK_STEP, LadderError, PostV3Ladder};
+use crate::ladder::{
+    Chunk, HEARTBEAT_PERIOD_MS, HEARTBEAT_TICK_STEP, LadderError, PostV3Ladder, build_datagram,
+};
 
 pub use everfall_wire::REGISTRATION_REQUEST_WIRE_ID;
 
@@ -72,9 +74,6 @@ pub const SERVER_VERSION: &str = "[RETAIL].Javelin.1.400.6031.6004151";
 
 /// The card's measured `unresolved_u64` field (f2): `0x0b888d68706c415b`.
 const REGISTRATION_UNRESOLVED_U64: u64 = 0x0B88_8D68_706C_415B;
-
-/// The flag byte of a reliable data-channel record: `MF_RELIABLE | MF_DATA_CHANNEL`.
-const RELIABLE_DATA_CHANNEL: u8 = MF_RELIABLE | MF_DATA_CHANNEL;
 
 /// How long a session waits before it answers another `SM_CONNECT_REQUEST`.
 ///
@@ -366,6 +365,10 @@ struct Outcome {
     had_connect_request: bool,
     /// A registration request was answered with the `0x3` response.
     answered_v3: bool,
+    /// The `0x3` record payload, kept so it can be resent until acknowledged.
+    registration_record: Option<Vec<u8>>,
+    /// Server envelopes this datagram's `SM_CT_ACKS` records acknowledge.
+    acked: Vec<u16>,
 }
 
 impl Outcome {
@@ -378,6 +381,8 @@ impl Outcome {
             parse_error: None,
             had_connect_request: false,
             answered_v3: false,
+            registration_record: None,
+            acked: Vec::new(),
         }
     }
 
@@ -425,6 +430,11 @@ fn process(request: &RepRequest<'_>) -> Result<Outcome, RepError> {
         }
     };
 
+    outcome.acked = records
+        .iter()
+        .filter(|record| record.system_message_id() == Some(SM_CT_ACKS))
+        .flat_map(|record| acknowledged_envelopes(record.payload()))
+        .collect();
     let connect_requests: Vec<&MessageRecord> = records
         .iter()
         .filter(|record| is_connect_request(record))
@@ -462,16 +472,7 @@ fn process(request: &RepRequest<'_>) -> Result<Outcome, RepError> {
     if let Some(first) = registrations.first()
         && !request.v3_done
     {
-        match session_token(first) {
-            Ok(token) => {
-                outcome.replies.push(registration_response(
-                    request.client_env_seq.wrapping_add(1),
-                    token,
-                )?);
-                outcome.answered_v3 = true;
-            }
-            Err(error) => outcome.parse_error = Some(RepParseError::Registration(error)),
-        }
+        answer_registration(request, first, &mut outcome)?;
     }
     let needs_ack = request.handshake_done
         && connect_requests.is_empty()
@@ -502,6 +503,30 @@ fn process(request: &RepRequest<'_>) -> Result<Outcome, RepError> {
         },
     );
     Ok(outcome)
+}
+
+/// Answer the registration request in `record` with the `0x3`, or report why not.
+fn answer_registration(
+    request: &RepRequest<'_>,
+    record: &MessageRecord,
+    outcome: &mut Outcome,
+) -> Result<(), RepError> {
+    match session_token(record) {
+        Ok(token) => {
+            let payload = registration_payload(token)?;
+            outcome.replies.push(build_datagram(
+                &payload,
+                None,
+                request.client_env_seq.wrapping_add(1),
+                0,
+                0,
+            )?);
+            outcome.registration_record = Some(payload);
+            outcome.answered_v3 = true;
+        }
+        Err(error) => outcome.parse_error = Some(RepParseError::Registration(error)),
+    }
+    Ok(())
 }
 
 /// The decisions one datagram's record report is derived from.
@@ -614,12 +639,13 @@ fn session_token(record: &MessageRecord) -> Result<[u8; 32], WireError> {
         })
 }
 
-/// Build the `wire 0x3` registration response datagram.
+/// The `wire 0x3` registration response as a record payload.
 ///
-/// The body comes from the Atlas card's generated codec; the record is a reliable
-/// channel-0 record whose payload is the typed envelope (`VLQ32 length`, the type
-/// marker, the type, the body).
-fn registration_response(envelope_seq: u16, session_token: [u8; 32]) -> Result<Vec<u8>, RepError> {
+/// The body comes from the Atlas card's generated codec; the payload is the typed
+/// envelope (`VLQ32 length`, the type marker, the type, the body). It rides a
+/// reliable channel-0 record with sequence 0 and reliable sequence 0, the same
+/// framing [`build_datagram`] gives every rung.
+fn registration_payload(session_token: [u8; 32]) -> Result<Vec<u8>, RepError> {
     let card = FlowWorldEntryRungRegistration {
         unresolved_u32: 0,
         unresolved_u64: REGISTRATION_UNRESOLVED_U64,
@@ -635,16 +661,37 @@ fn registration_response(envelope_seq: u16, session_token: [u8; 32]) -> Result<V
     };
     let mut body = Vec::new();
     card.encode(&mut body)?;
-    let payload = typed_record(FlowWorldEntryRungRegistration::WIRE_ID, &body)?;
-    let record = MessageRecord::new(0, payload)
-        .with_reliable()
-        .with_flags_override(RELIABLE_DATA_CHANNEL);
-    Ok(Datagram::new(
-        Envelope::new(envelope_seq, Compression::Plaintext),
-        vec![record],
-    )
-    .encode()?)
+    Ok(typed_record(
+        FlowWorldEntryRungRegistration::WIRE_ID,
+        &body,
+    )?)
 }
+
+/// One reliable record the client has not acknowledged yet.
+#[derive(Debug, Clone)]
+struct InFlight {
+    /// The envelope it last left in; an `SM_CT_ACKS` naming it settles it.
+    envelope: u16,
+    payload: Vec<u8>,
+    chunk: Option<Chunk>,
+    message_seq: u16,
+    reliable_seq: u16,
+    sent_at_ms: u32,
+    resends: u32,
+}
+
+/// How long a reliable record waits for its ACK before the first resend: the
+/// reference's `RESEND_INTERVAL_S` (0.3 s).
+pub const RESEND_AFTER_MS: u32 = 300;
+
+/// The longest wait between two resends of one record. The wait doubles from
+/// [`RESEND_AFTER_MS`] up to this, so a slow client is not flooded and a lost
+/// record is never abandoned.
+pub const RESEND_CEILING_MS: u32 = 1200;
+
+/// At most this many resends leave per call: the reference's burst cap of 4, so a
+/// backlog cannot starve the stream it is repairing.
+pub const RESENDS_PER_CALL: usize = 4;
 
 /// Per-connection REP state, so a caller can drive datagrams one at a time.
 ///
@@ -673,6 +720,7 @@ pub struct RepSession {
     next_keepalive_at_ms: Option<u32>,
     next_connect_reply_ms: Option<u32>,
     connect_replies: u32,
+    in_flight: Vec<InFlight>,
 }
 
 impl RepSession {
@@ -712,7 +760,89 @@ impl RepSession {
             next_keepalive_at_ms: None,
             next_connect_reply_ms: None,
             connect_replies: 0,
+            in_flight: Vec::new(),
         }
+    }
+
+    /// Frame one reliable record with the next message and reliable sequence, send
+    /// it in the next envelope, and keep it until the client acknowledges it.
+    fn send_reliable(
+        &mut self,
+        payload: Vec<u8>,
+        chunk: Option<Chunk>,
+        clock_ms: u32,
+    ) -> Result<Vec<u8>, RepError> {
+        let flight = InFlight {
+            envelope: self.post_v3_envelope_seq,
+            payload,
+            chunk,
+            message_seq: self.post_v3_message_seq,
+            reliable_seq: self.post_v3_reliable_seq,
+            sent_at_ms: clock_ms,
+            resends: 0,
+        };
+        let datagram = build_datagram(
+            &flight.payload,
+            flight.chunk,
+            flight.envelope,
+            flight.message_seq,
+            flight.reliable_seq,
+        )?;
+        self.post_v3_envelope_seq = self.post_v3_envelope_seq.wrapping_add(1);
+        self.post_v3_message_seq = self.post_v3_message_seq.wrapping_add(1);
+        self.post_v3_reliable_seq = self.post_v3_reliable_seq.wrapping_add(1);
+        self.in_flight.push(flight);
+        Ok(datagram)
+    }
+
+    /// Resend the reliable records whose ACK is overdue.
+    ///
+    /// A record is resent unchanged -- same message and reliable sequence, so the
+    /// client deduplicates it -- but in a NEW envelope. The envelope is only what
+    /// the ACK names; reusing it is what lost the `0x40a` in L16, and a record
+    /// resent in an envelope the client has already seen is dropped again. The
+    /// wait doubles from [`RESEND_AFTER_MS`] to [`RESEND_CEILING_MS`] and a record
+    /// is never given up: one missing reliable sequence stalls every record behind
+    /// it. At most [`RESENDS_PER_CALL`] leave per call, oldest first.
+    ///
+    /// # Errors
+    /// Returns a [`RepError`] only when a record cannot be framed.
+    pub fn resend_due(&mut self, clock_ms: u32) -> Result<Vec<Vec<u8>>, RepError> {
+        let mut due: Vec<usize> = (0..self.in_flight.len())
+            .filter(|&index| {
+                let flight = &self.in_flight[index];
+                let wait = RESEND_AFTER_MS
+                    .checked_shl(flight.resends)
+                    .unwrap_or(RESEND_CEILING_MS)
+                    .min(RESEND_CEILING_MS);
+                clock_ms.wrapping_sub(flight.sent_at_ms) >= wait
+            })
+            .collect();
+        due.sort_by_key(|&index| self.in_flight[index].sent_at_ms);
+        due.truncate(RESENDS_PER_CALL);
+        let mut out = Vec::with_capacity(due.len());
+        for index in due {
+            let envelope = self.post_v3_envelope_seq;
+            self.post_v3_envelope_seq = self.post_v3_envelope_seq.wrapping_add(1);
+            let flight = &mut self.in_flight[index];
+            flight.envelope = envelope;
+            flight.sent_at_ms = clock_ms;
+            flight.resends = flight.resends.saturating_add(1);
+            out.push(build_datagram(
+                &flight.payload,
+                flight.chunk,
+                envelope,
+                flight.message_seq,
+                flight.reliable_seq,
+            )?);
+        }
+        Ok(out)
+    }
+
+    /// Reliable records still waiting for the client's acknowledgement.
+    #[must_use]
+    pub fn in_flight(&self) -> usize {
+        self.in_flight.len()
     }
 
     /// Keep the next outbound envelope above the client's latest one.
@@ -775,17 +905,10 @@ impl RepSession {
             let Some(ladder) = self.ladder.as_ref() else {
                 return Ok(Vec::new());
             };
-            let datagram = ladder.heartbeat_datagram(
-                self.heartbeat_tick,
-                self.post_v3_envelope_seq,
-                self.post_v3_message_seq,
-                self.post_v3_reliable_seq,
-            )?;
+            let payload = ladder.heartbeat_payload(self.heartbeat_tick)?;
             self.next_heartbeat_at_ms = Some(clock_ms.wrapping_add(HEARTBEAT_PERIOD_MS));
             self.heartbeat_tick = self.heartbeat_tick.wrapping_add(HEARTBEAT_TICK_STEP);
-            self.post_v3_envelope_seq = self.post_v3_envelope_seq.wrapping_add(1);
-            self.post_v3_message_seq = self.post_v3_message_seq.wrapping_add(1);
-            self.post_v3_reliable_seq = self.post_v3_reliable_seq.wrapping_add(1);
+            let datagram = self.send_reliable(payload, None, clock_ms)?;
             return Ok(vec![datagram]);
         }
         let Some(ladder) = self.ladder.as_ref() else {
@@ -803,23 +926,19 @@ impl RepSession {
             return Ok(Vec::new());
         };
 
-        let datagram = ladder.datagram(
-            self.next_post_v3,
-            self.post_v3_envelope_seq,
-            self.post_v3_message_seq,
-            self.post_v3_reliable_seq,
-        )?;
-        self.post_v3_envelope_seq = self.post_v3_envelope_seq.wrapping_add(1);
-        self.post_v3_message_seq = self.post_v3_message_seq.wrapping_add(1);
-        self.post_v3_reliable_seq = self.post_v3_reliable_seq.wrapping_add(1);
+        let (payload, chunk, offset) = (
+            record.payload().to_vec(),
+            record.chunk(),
+            record.offset_ms(),
+        );
         self.next_post_v3 += 1;
-
         self.next_release_at_ms = ladder.records().get(self.next_post_v3).map(|next| {
             // The plan's own offset difference is the reference's gap: 4 ms
             // between chunks of one message, 30 ms between messages.
-            let gap = next.offset_ms().saturating_sub(record.offset_ms());
+            let gap = next.offset_ms().saturating_sub(offset);
             clock_ms.wrapping_add(gap)
         });
+        let datagram = self.send_reliable(payload, chunk, clock_ms)?;
         Ok(vec![datagram])
     }
 
@@ -939,6 +1058,19 @@ impl RepSession {
             clock_ms,
         };
         let outcome = process(&request)?;
+        self.in_flight
+            .retain(|flight| !outcome.acked.contains(&flight.envelope));
+        if let Some(payload) = outcome.registration_record.clone() {
+            self.in_flight.push(InFlight {
+                envelope: sequence.wrapping_add(1),
+                payload,
+                chunk: None,
+                message_seq: 0,
+                reliable_seq: 0,
+                sent_at_ms: clock_ms,
+                resends: 0,
+            });
+        }
         if outcome.had_connect_request {
             self.handshake_done = true;
             self.connect_replies = self.connect_replies.saturating_add(1);
@@ -992,6 +1124,7 @@ impl Default for RepSession {
 mod tests {
     use super::*;
     use everfall_wire::SM_CONNECT_REQUEST;
+    use everfall_wire::{Compression, Datagram};
 
     #[test]
     fn the_ack_window_slides_after_the_window_width() {
