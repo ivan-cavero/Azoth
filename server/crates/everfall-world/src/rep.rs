@@ -659,7 +659,7 @@ pub struct RepSession {
     inbound_count: u32,
     ack_window: u16,
     ack_coalesce_ms: u32,
-    next_ack_ms: u32,
+    last_ack_ms: Option<u32>,
     ladder: Option<PostV3Ladder>,
     armed_at_ms: Option<u32>,
     next_release_at_ms: Option<u32>,
@@ -698,7 +698,7 @@ impl RepSession {
             inbound_count: 0,
             ack_window: Self::DEFAULT_ACK_WINDOW,
             ack_coalesce_ms: Self::DEFAULT_ACK_COALESCE_MS,
-            next_ack_ms: 0,
+            last_ack_ms: None,
             ladder: None,
             armed_at_ms: None,
             next_release_at_ms: None,
@@ -908,10 +908,15 @@ impl RepSession {
         };
         self.inbound_count = self.inbound_count.saturating_add(1);
 
-        let ack_allowed = self.ack_coalesce_ms == 0
-            || clock_ms.wrapping_sub(self.next_ack_ms) >= self.ack_coalesce_ms;
+        // The reference's rule: an ACK may leave once `ack_coalesce_ms` have passed
+        // since the last one (`now - last_ack_at >= ACK_COALESCE_S`). The old
+        // compare against a future deadline wrapped, so it ACKed every datagram for
+        // 50 ms and then none for the next 50.
+        let ack_allowed = self
+            .last_ack_ms
+            .is_none_or(|last| clock_ms.wrapping_sub(last) >= self.ack_coalesce_ms);
         if ack_allowed {
-            self.next_ack_ms = clock_ms.wrapping_add(self.ack_coalesce_ms);
+            self.last_ack_ms = Some(clock_ms);
         }
         let ack_first = ack_window_first(sequence, self.inbound_count, self.ack_window);
         let connect_reply = if self

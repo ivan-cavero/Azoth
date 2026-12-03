@@ -547,3 +547,35 @@ fn a_ladder_datagram_never_reuses_an_envelope_an_ack_already_carried() {
         "every server datagram after the client's envelope 40 is numbered above it"
     );
 }
+
+#[test]
+fn acks_leave_at_most_once_per_coalescing_window() {
+    // The reference ACKs once 50 ms have passed since its last ACK. Three client
+    // datagrams at +100, +110 and +160 ms get an ACK, none, and an ACK.
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let acked = |session: &mut RepSession, envelope: u16, at: u32| {
+        let client = Datagram::new(
+            Envelope::new(envelope, Compression::Plaintext),
+            vec![MessageRecord::new(0, vec![0_u8; 8]).with_reliable()],
+        )
+        .encode()
+        .expect("the client datagram encodes");
+        !session
+            .on_app_data(&client, clock + at)
+            .expect("the session answers")
+            .is_empty()
+    };
+    assert!(
+        acked(&mut session, 40, 100),
+        "the first datagram is acknowledged"
+    );
+    assert!(
+        !acked(&mut session, 41, 110),
+        "10 ms later is inside the window"
+    );
+    assert!(
+        acked(&mut session, 42, 160),
+        "60 ms after the last ACK it leaves again"
+    );
+}
