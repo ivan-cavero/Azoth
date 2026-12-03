@@ -281,3 +281,19 @@ Client build: 1.460.6033.6024067, SHA-256 `30fe6461f929ba44178376a72f0765dc5da28
   en vuelo, o sea que los ACK del cliente sí liquidan los records. Siguen los
   `State(InGame) is timeout` cada 30 s (esperado: es actividad de mundo, no transporte;
   `research/docs/AFTER-INGAME.md`).
+
+- **L18 (2026-12-03) - la hora del servidor.** El `0x1098` vivo trae un marco que el
+  atlas no describía: 16 bytes de actor id, luego `00 01 <tipo>`, luego la cabeza de dos
+  `u64`; el marcador está en el offset 17 del payload del record, no en 0 ni en 24, así que
+  `parse_inbound_request` de Python (que prueba 0 y 24) lo acierta por casualidad. El
+  decodificador nuevo BUSCA el marcador y devuelve la cabeza. Medido además que los 16 bytes
+  ANTES del marcador NO son la palabra de la cabeza en ningún orden de bytes probado
+  (big-endian, little-endian y cruzados): por eso no se llaman target.
+  Cambios: `everfall-wire::typed_message`, `everfall_sim::WorldClock` (origen capturado +
+  tiempo transcurrido, saturante), `RepSession::answer_time` que compone `0x1096`/`0x1097`
+  desde el reloj y los manda fiables, y `everfall-netd` que responde en cuanto aprende la
+  faceta. Commit `38e10005`; atlas `ff4fbfca`.
+  Lo que NO está medido: la unidad y la época de `time_of_day`. El atlas guarda la
+  aritmética (ns contra una época ~2000-06-02) y la rechaza como medición; por eso el campo
+  sigue `layout-only` y `WorldClock` usa el origen de la captura como valor ELEGIDO.
+  PENDIENTE: la prueba en vivo (`time reply sent`, y si los timeouts de `InGame` cambian).
