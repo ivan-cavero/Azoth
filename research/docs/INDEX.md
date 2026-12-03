@@ -17,6 +17,8 @@
 
 ## Protocol and client
 
+- [After InGame](AFTER-INGAME.md) — what the client asks for once in the world, what keeps
+  `InGame` alive, and the order of work for an authoritative server.
 - [Client contract](CLIENT_CONTRACT.md) — observed HTTP and client data shapes.
 - [Capture](CAPTURE.md) — official passive capture procedure.
 - [PAK format](PAK-FORMAT.md) — measured archive and asset formats.

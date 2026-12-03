@@ -1,0 +1,74 @@
+# After InGame: what the client asks for and what keeps it alive
+
+Client build 1.460.6033.6024067 (installed `30fe6461…`, private copy `97f17df3…`).
+Evidence: `.azoth/logs/runs/run-20261203-python-ms/` (Python world, `t_ms` timestamps,
+`InGame` + 26 `Slice:` lines) and `.azoth/logs/runs/run-20261203-envelope-ahead/` (Rust,
+`InGame`, 0 `Slice:`, 4 `State(InGame) is timeout`). Every row says measured or inferred.
+
+## 1. What keeps InGame alive
+
+| Fact | Evidence | Word |
+| --- | --- | --- |
+| `FUN_1464470d0` is a generic per-state timeout: it counts intervals and frames against the state's configured limit and logs `State(%s) is timeout : frames 10, currentTimeoutIntervalCount %d` | `reverse/builds/30fe6461…/functions/1464470d0-1464471de.c` | measured (decompile) |
+| Its one caller `FUN_14643f760` passes, for state `0xe`, a timestamp from the connection object (`[ctx+0x1000]`, vtable `+0xd0`); every other state passes the state-entry time (`ctx+0x1538`) | `…/functions/14643f760-14643fa64.c` | measured (decompile) |
+| So in that state the clock is "time since the connection last saw activity", not "time in state" | follows from the two rows above | inferred |
+| Python: 0 timeouts in 90 s; it streams replicated state (`0x08`) continuously (466 replayed bundles + a 387-bundle state loop) | python-ms run | measured |
+| Rust: a timeout every 30 s; it sends the `0x15d` ping and the `SM_CLOCK_SYNC` keepalive each second and only ONE `0x08` | envelope-ahead run | measured |
+| Therefore the ping and the keepalive are not the activity the timer reads; replicated state is the leading candidate | the contrast above | inferred; name vtable `+0xd0` to close it |
+
+The `InGame` timeout is patched to never disconnect (`patch-timeout-watchdog.py`), so this is
+not what blocks play today. It is what a real server must satisfy without a patch.
+
+## 2. The world itself
+
+The `Slice:` lines are the client instantiating replicated entities
+(`slices/remoteplayer.dynamicslice`, …). They come from `0x08` replicated-state bundles. Python
+replays 466 of them from the capture; Rust authors one (the local player's 9-fragment record).
+A world needs the server to own and send the entities around the player, under interest
+management. This is the largest piece of work and the core of an authoritative server.
+
+## 3. What the client asks for after InGame (Python run, first 90 s)
+
+Names from `research/derived/wire-type-names.json` (registration hook) unless marked.
+
+| Wire | Name | t after InGame | Python answers with |
+| --- | --- | --- | --- |
+| `0x1098` | `TimeComponentServerFacet_SyncToClient` | 0.39 s | replay: `0x1096` `SyncTimeChange`, `0x1097` `SyncDayPhase` (deferred, +9.2 s) |
+| `0x9d3` | `PlayerSettingsComponentServerFacet_ReceiveSettingsFromClient` | 0.39 s | nothing (client tells the server) |
+| `0x9fc` | `ContractsComponentServerFacet_LookupContractsByParticipant` | 0.62 s | `0x8e6` `ContractsComponentClientFacet_OnLookupContractsByParticipant` |
+| `0xa95` | `ObjectivesComponentServerFacet_SetObjectiveAutoPinning` | 0.62 s | nothing |
+| `0x10b0` | `TraversalComponentServerFacet_SyncIsAutoTraversalEnabled` | 0.93 s | nothing |
+| `0x101a` | `SpectatedPlayerComponentServerFacet_SetIsPublic` | 0.93 s | nothing |
+| `0x187c` / `0x187f` | `MountComponentServerFacet_OnMountDashToggleChanged` / `…SlowWalkChanged` | 0.93 s | nothing |
+| `0x102e` | `SocialComponentServerFacet_RequestStreamerModeDataSync` | 1.41 s | replay |
+| `0x102f` | `SocialComponentServerFacet_SendAvailableTitlesToClient` | 1.41 s | replay: `0x1033` `ReceiveAvailableTitles` |
+| `0x192c` | `SocialComponentServerFacet_RequestCrossplayPermissionsDataSync` | 1.41 s | replay |
+| `0x66b` | `VoiceChatComponentServerFacet_RegisterVoiceChatService` | 1.41 s | replay: `0x1067` `OnVoiceChatServiceRegistered` |
+| `0x3e6` | `ActionListComponentServerFacet_SetInputsThrottled` | 1.42 s | nothing |
+| `0x635` | `ActionListComponentServerFacet_ReceiveInputFromClient` | 1.42 s | nothing (this is player input) |
+| `0xf7f`, `0x446` | client-facet names in the map (`Paperdoll…HandleThrowableWarningExpire`, `Charge…ClientSyncServerState`) | 1.4 s | nothing; names suspect for a client→server message |
+| `0x1a59` | `CompanyCompensateMessage` | 1.45 s | nothing |
+| `0xad8`, `0xe37`, `0xc14`, `0x34b`, `0x1557` | Twitch / Guilds / MetaAchievement ×2 / Groups requests | 5–25 s | nothing |
+| `0x12f6` | `IncapacitatedCharacterComponentServerFacet_TestActivate` | 5.7 s | nothing |
+| `0xf82` | `PlayerComponentServerFacet_RequestSetIsLookingThroughLoadout` | 6.4 s | nothing |
+| `0x183` | `GlobalStorageComponentServerFacet_SetReplicateStorage` | 11 s | nothing |
+| `0x8f9` | `TerritoryDetectorComponentServerFacet_AttemptTerritoryUnlock` | 11 s | nothing |
+| `0x5c` | `VitalsComponentServerFacet_RequestSetInvulnerability` | 12.7 s | nothing |
+| `0xa39` | `ObjectivesComponentServerFacet_NotifyOpenUiScreen` | 17.5 s | nothing |
+| `0x2f` `0x30` `0x1d` `0x23` `0x38` `0x41` `0x61` `0x74` | unnamed, 4-byte (body-less signals) | 0.9–13.7 s | nothing |
+
+Python answers 6 of 38 request types, all by replaying a captured response. A real server
+answers each one from its own state; most are the client reporting a setting or a UI event
+and need no reply beyond acceptance.
+
+## 4. Order of work for a real server
+
+1. **Transport that cannot lose a message**: resend unacknowledged reliable datagrams,
+   correct ACK coalescing, a monotonic clock. The L16 stall happened because one lost
+   datagram was never resent.
+2. **Time**: the server owns world time; answer `0x1098` with `0x1096`/`0x1097` authored from
+   the simulation clock (their cards exist in `everfall-wire`).
+3. **InGame liveness**: name vtable `+0xd0` and send what it counts, from the simulation.
+4. **The local player's state stream** (`0x08`), authored every tick from `everfall-sim`.
+5. **Entities around the player** under interest management: the world.
+6. **The request table above**, one meaning card per row.
