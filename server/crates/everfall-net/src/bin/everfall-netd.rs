@@ -30,7 +30,7 @@ use std::fs;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use everfall_net::{Milestone, RsaIdentity, Server};
 use everfall_world::ladder::CapturedRungs;
@@ -54,15 +54,20 @@ fn stamp() -> String {
         .unwrap_or_else(|_| String::from("(no-clock)"))
 }
 
-/// The server clock in milliseconds, wrapped to the Carrier's `u32` field.
-fn clock_ms() -> u32 {
-    let millis = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis());
-    (millis & 0xFFFF_FFFF) as u32
+/// The server clock: milliseconds since the process started, wrapped to the
+/// Carrier's `u32` field.
+///
+/// Monotonic on purpose. Every deadline in the session (pacing, keepalive,
+/// heartbeat, ACK window, resends) is a difference of two readings, and a wall
+/// clock that steps (NTP, a manual change) would fire or freeze them all at once.
+/// The client only ever sees differences too: the `SM_CLOCK_SYNC` value the
+/// reference sends is its own monotonic milliseconds.
+fn clock_ms(start: Instant) -> u32 {
+    (start.elapsed().as_millis() & 0xFFFF_FFFF) as u32
 }
 
 fn main() -> ExitCode {
+    let start = Instant::now();
     let port = match port_from_args_or_env() {
         Ok(port) => port,
         Err(message) => {
@@ -112,7 +117,7 @@ fn main() -> ExitCode {
         // poll. The session still refuses an early record, so this only wakes it.
         let wait_ms = if server.is_connected() {
             session
-                .ladder_wait_ms(clock_ms())
+                .ladder_wait_ms(clock_ms(start))
                 .map_or(IDLE_STEP_MS, |ms| u64::from(ms).min(IDLE_STEP_MS))
         } else {
             IDLE_STEP_MS
@@ -130,7 +135,7 @@ fn main() -> ExitCode {
                         Milestone::Connected => log(format_args!("Connected")),
                         Milestone::ApplicationData(data) => {
                             log(format_args!("application data: {} bytes", data.len()));
-                            answer(&mut session, &mut server, &data);
+                            answer(&mut session, &mut server, &data, start);
                         }
                         Milestone::CloseNotify => log(format_args!("close_notify")),
                     }
@@ -142,14 +147,14 @@ fn main() -> ExitCode {
             }
         }
         if server.is_connected() {
-            pump_ladder(&mut session, &mut server);
+            pump_ladder(&mut session, &mut server, start);
         }
     }
 }
 
 /// Send the post-registration datagram the session's clock says is due.
-fn pump_ladder(session: &mut RepSession, server: &mut Server) {
-    match session.tick(clock_ms()) {
+fn pump_ladder(session: &mut RepSession, server: &mut Server, start: Instant) {
+    match session.tick(clock_ms(start)) {
         Ok(replies) => {
             for reply in replies {
                 match server.send_application_data(&reply) {
@@ -167,10 +172,10 @@ fn pump_ladder(session: &mut RepSession, server: &mut Server) {
 /// The world's answer also carries what the datagram CONTAINED, which is printed
 /// before the replies leave: the inbound side is the measurement, and this
 /// function reports it without touching a reply byte.
-fn answer(session: &mut RepSession, server: &mut Server, data: &[u8]) {
+fn answer(session: &mut RepSession, server: &mut Server, data: &[u8], start: Instant) {
     let was_answered = session.v3_responded();
     let connect_replies = session.connect_replies();
-    match session.on_app_data_reported(data, clock_ms()) {
+    match session.on_app_data_reported(data, clock_ms(start)) {
         Ok(answer) => {
             report_inbound(&answer);
             if answer.replies.is_empty() {
