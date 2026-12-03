@@ -30,6 +30,7 @@ mod carrier;
 mod framing;
 mod lz4;
 mod opaque;
+mod registration_request;
 mod state_bundle;
 mod state_component;
 mod system;
@@ -44,6 +45,9 @@ pub use crate::carrier::{
 pub use crate::framing::{RECORD_TYPE_MARKER, Reader, WireError, Writer, typed_record};
 pub use crate::lz4::{Lz4Error, decompress_block};
 pub use crate::opaque::Opaque;
+pub use crate::registration_request::{
+    BuildTag, REGISTRATION_REQUEST_WIRE_ID, RegistrationRequest,
+};
 pub use crate::state_bundle::{
     Bundle, BundleError, CARRIER_HEADROOM, CHUNK_LIMIT, DATAGRAM_CEILING, Fragment, FragmentExtent,
     FragmentPayload, PROLOGUE_HEAD, PROLOGUE_TAIL, Record, STATE_BUNDLE_TYPE, StateComponent,

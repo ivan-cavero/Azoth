@@ -107,6 +107,11 @@ pub enum WireError {
         /// The type index the caller asked for.
         type_index: u64,
     },
+    /// A field holds a value its measured layout does not allow.
+    Unexpected {
+        /// The field holding the value.
+        field: &'static str,
+    },
 }
 
 impl fmt::Display for WireError {
@@ -137,6 +142,9 @@ impl fmt::Display for WireError {
                     f,
                     "state type {type_index} is not one this component carries"
                 )
+            }
+            Self::Unexpected { field } => {
+                write!(f, "field {field} does not hold its measured value")
             }
         }
     }

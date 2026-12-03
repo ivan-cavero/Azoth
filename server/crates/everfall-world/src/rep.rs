@@ -43,22 +43,14 @@ use core::fmt;
 use everfall_wire::generated::FlowWorldEntryRungRegistration;
 use everfall_wire::{
     CarrierError, Compression, Datagram, Envelope, Lz4Error, MF_DATA_CHANNEL, MF_RELIABLE,
-    MessageRecord, Opaque, RECORD_TYPE_MARKER, SM_CLOCK_SYNC, SM_CT_ACKS, SYSTEM_CHANNEL,
-    WireError, acceptance_flight, clock_sync, connect_request_welcome, ct_acks, decode_records,
-    decompress_block, is_connect_request, typed_record,
+    MessageRecord, Opaque, RECORD_TYPE_MARKER, RegistrationRequest, SM_CLOCK_SYNC, SM_CT_ACKS,
+    SYSTEM_CHANNEL, WireError, acceptance_flight, clock_sync, connect_request_welcome, ct_acks,
+    decode_records, decompress_block, is_connect_request, typed_record,
 };
 
 use crate::ladder::{HEARTBEAT_PERIOD_MS, HEARTBEAT_TICK_STEP, LadderError, PostV3Ladder};
 
-/// The wire id of the client's `RegistrationRequestV3Msg`, which opens the ladder.
-///
-/// The Atlas card `flow.world-entry.rung.registration` lists it as the alias
-/// `wire:0x13`, but gives the request body no layout of its own, so the id is the
-/// only thing the server can recognise it by. The live client's request carries
-/// the marker `00 01 13` in the first bytes of its record payload (measured on the
-/// official corpus record `0x0_T0x13_W.bin` and on the live retry datagram in
-/// `.azoth/logs/world.log.fix2`).
-pub const REGISTRATION_REQUEST_WIRE_ID: u32 = 0x13;
+pub use everfall_wire::REGISTRATION_REQUEST_WIRE_ID;
 
 /// The smallest record payload a registration request can be.
 ///
@@ -77,15 +69,6 @@ const REGISTRATION_MARKER_WINDOW: usize = 64;
 /// reference's own default, kept so a private server identifies itself in the
 /// client's own format.
 pub const SERVER_VERSION: &str = "[RETAIL].Javelin.1.400.6031.6004151";
-
-/// The 32-byte session token placeholder the registration response carries.
-///
-/// The reference echoes the client's `session_uuid` here when its (uncarded)
-/// request parses, and falls back to this stub otherwise; the Atlas marks the
-/// slot's captured value fully redacted, so the content is lost. Since the
-/// request body has no card this server does not parse, the stub is used and the
-/// choice is stated here rather than hidden.
-pub const SESSION_TOKEN: [u8; 32] = *b"AZOTH-stub-session-token-32bytes";
 
 /// The card's measured `unresolved_u64` field (f2): `0x0b888d68706c415b`.
 const REGISTRATION_UNRESOLVED_U64: u64 = 0x0B88_8D68_706C_415B;
@@ -253,6 +236,9 @@ pub enum RepParseError {
     Lz4(Lz4Error),
     /// The record run after the envelope did not decode.
     Records(CarrierError),
+    /// The registration request did not decode, or carried no session uuid, so
+    /// there is no token to answer it with.
+    Registration(WireError),
 }
 
 impl fmt::Display for RepParseError {
@@ -261,6 +247,7 @@ impl fmt::Display for RepParseError {
             Self::Envelope(source) => write!(f, "envelope: {source}"),
             Self::Lz4(source) => write!(f, "lz4 body: {source}"),
             Self::Records(source) => write!(f, "record run: {source}"),
+            Self::Registration(source) => write!(f, "registration request: {source}"),
         }
     }
 }
@@ -270,6 +257,7 @@ impl std::error::Error for RepParseError {
         match self {
             Self::Envelope(source) | Self::Records(source) => Some(source),
             Self::Lz4(source) => Some(source),
+            Self::Registration(source) => Some(source),
         }
     }
 }
@@ -292,6 +280,8 @@ pub enum ReceivedVerdict {
     ConnectRequestAfterFirst,
     /// The registration response already went out; this retry needs no answer.
     RegistrationAlreadyAnswered,
+    /// The registration request did not decode, so it was not answered.
+    RegistrationUndecoded,
     /// The record asks the server for no answer of its own (client ACKs, clock sync).
     NoAnswerNeeded,
 }
@@ -311,6 +301,7 @@ impl ReceivedVerdict {
                 "ignored: only the first connect request of a datagram is answered"
             }
             Self::RegistrationAlreadyAnswered => "ignored: registration already answered",
+            Self::RegistrationUndecoded => "NOT answered: registration request did not decode",
             Self::NoAnswerNeeded => "ignored: no answer of its own",
         }
     }
@@ -468,11 +459,19 @@ fn process(request: &RepRequest<'_>) -> Result<Outcome, RepError> {
         )?);
         outcome.had_connect_request = true;
     }
-    if !registrations.is_empty() && !request.v3_done {
-        outcome.replies.push(registration_response(
-            request.client_env_seq.wrapping_add(1),
-        )?);
-        outcome.answered_v3 = true;
+    if let Some(first) = registrations.first()
+        && !request.v3_done
+    {
+        match session_token(first) {
+            Ok(token) => {
+                outcome.replies.push(registration_response(
+                    request.client_env_seq.wrapping_add(1),
+                    token,
+                )?);
+                outcome.answered_v3 = true;
+            }
+            Err(error) => outcome.parse_error = Some(RepParseError::Registration(error)),
+        }
     }
     let needs_ack = request.handshake_done
         && connect_requests.is_empty()
@@ -494,6 +493,10 @@ fn process(request: &RepRequest<'_>) -> Result<Outcome, RepError> {
                 None
             },
             registration: outcome.answered_v3,
+            registration_undecoded: matches!(
+                outcome.parse_error,
+                Some(RepParseError::Registration(_))
+            ),
             acked: acknowledged,
             connect_reply: request.connect_reply,
         },
@@ -508,6 +511,8 @@ struct Answered {
     connect_request: Option<usize>,
     /// The `0x3` response answered the registration request in this datagram.
     registration: bool,
+    /// The registration request in this datagram did not decode.
+    registration_undecoded: bool,
     /// `SM_CT_ACKS` acknowledged this datagram.
     acked: bool,
     /// Whether a connect request in this datagram was allowed an answer.
@@ -523,6 +528,8 @@ impl Answered {
         if is_registration_request(record) {
             return if self.registration {
                 ReceivedVerdict::AnsweredRegistration
+            } else if self.registration_undecoded {
+                ReceivedVerdict::RegistrationUndecoded
             } else {
                 ReceivedVerdict::RegistrationAlreadyAnswered
             };
@@ -567,12 +574,13 @@ fn needs_acknowledgement(record: &MessageRecord) -> bool {
         || !matches!(record.system_message_id(), Some(SM_CT_ACKS | SM_CLOCK_SYNC))
 }
 
-/// True when a record carries the (uncarded) V3 registration request.
+/// True when a record carries the V3 registration request.
 ///
-/// The request body has no card, so it is recognised by the typed-envelope marker
-/// for wire `0x13` in the head of the record payload, together with the coarse
-/// size floor. Both captured request forms carry it: the official corpus record
-/// at payload offset 20 and the live retry body at offset 24.
+/// Recognised by the typed-envelope marker for wire `0x13` in the head of the
+/// record payload, together with the coarse size floor. Both captured request
+/// forms carry it: the official 1.365 corpus record at payload offset 20 and the
+/// live retry body at offset 24. Only the retry form, the one 1.400 and 1.460
+/// clients send, is decoded ([`RegistrationRequest`]).
 fn is_registration_request(record: &MessageRecord) -> bool {
     if record.channel() != 0 {
         return false;
@@ -584,10 +592,26 @@ fn is_registration_request(record: &MessageRecord) -> bool {
     let marker = [
         RECORD_TYPE_MARKER[0],
         RECORD_TYPE_MARKER[1],
-        REGISTRATION_REQUEST_WIRE_ID as u8,
+        REGISTRATION_REQUEST_WIRE_ID,
     ];
     let window = &payload[..payload.len().min(REGISTRATION_MARKER_WINDOW)];
     window.windows(marker.len()).any(|window| window == marker)
+}
+
+/// The token the registration response echoes: the session uuid the client signed
+/// its request with, as 32 ASCII hex characters.
+///
+/// The reference does the same (`rep.py`, V3 branch of `handle_app_data`), and
+/// against the Python world the client then ingests the ladder; with a fixed stub
+/// in this slot it ingests the `0x3` and nothing after it
+/// (`odd/tasks/carrier-inbound.md` L11). There is no fallback: a request without a
+/// session uuid is reported, not answered with an invented token.
+fn session_token(record: &MessageRecord) -> Result<[u8; 32], WireError> {
+    RegistrationRequest::decode(record.payload())?
+        .session_token()
+        .ok_or(WireError::Unexpected {
+            field: "client_signature",
+        })
 }
 
 /// Build the `wire 0x3` registration response datagram.
@@ -595,13 +619,13 @@ fn is_registration_request(record: &MessageRecord) -> bool {
 /// The body comes from the Atlas card's generated codec; the record is a reliable
 /// channel-0 record whose payload is the typed envelope (`VLQ32 length`, the type
 /// marker, the type, the body).
-fn registration_response(envelope_seq: u16) -> Result<Vec<u8>, RepError> {
+fn registration_response(envelope_seq: u16, session_token: [u8; 32]) -> Result<Vec<u8>, RepError> {
     let card = FlowWorldEntryRungRegistration {
         unresolved_u32: 0,
         unresolved_u64: REGISTRATION_UNRESOLVED_U64,
         unresolved_block: Opaque::new(
             "flow.world-entry.rung.registration.unresolved_block",
-            SESSION_TOKEN.to_vec(),
+            session_token.to_vec(),
         ),
         server_version: SERVER_VERSION.to_owned(),
         trailing_bool_0: false,
@@ -1023,11 +1047,11 @@ mod tests {
     }
 
     #[test]
-    fn a_registration_request_is_reported_as_answered_by_the_0x3_response() {
+    fn a_registration_request_without_a_session_uuid_is_reported_not_answered() {
         let mut payload = vec![0u8; 68];
         payload[20] = RECORD_TYPE_MARKER[0];
         payload[21] = RECORD_TYPE_MARKER[1];
-        payload[22] = REGISTRATION_REQUEST_WIRE_ID as u8;
+        payload[22] = REGISTRATION_REQUEST_WIRE_ID;
         let app = Datagram::new(
             Envelope::new(7, Compression::Plaintext),
             vec![MessageRecord::new(0, payload).with_reliable()],
@@ -1036,13 +1060,19 @@ mod tests {
         .expect("the registration datagram encodes");
 
         let answer = handle_app_data_reported(&request(&app, ConnectReply::Allowed))
-            .expect("the registration is answered");
+            .expect("an undecodable registration is not a server error");
 
-        assert_eq!(answer.replies.len(), 1);
+        // The marker is there but the measured identity layout is not, so there is
+        // no session uuid to echo and no invented token is sent in its place.
+        assert!(answer.replies.is_empty());
+        assert!(matches!(
+            answer.parse_error,
+            Some(RepParseError::Registration(_))
+        ));
         assert_eq!(answer.records.len(), 1);
         assert_eq!(
             answer.records[0].verdict,
-            ReceivedVerdict::AnsweredRegistration
+            ReceivedVerdict::RegistrationUndecoded
         );
         assert_eq!(answer.records[0].system_message_id, None);
     }
@@ -1069,7 +1099,7 @@ mod tests {
         let mut payload = vec![0u8; 68];
         payload[20] = RECORD_TYPE_MARKER[0];
         payload[21] = RECORD_TYPE_MARKER[1];
-        payload[22] = REGISTRATION_REQUEST_WIRE_ID as u8;
+        payload[22] = REGISTRATION_REQUEST_WIRE_ID;
         assert!(is_registration_request(&MessageRecord::new(0, payload)));
 
         // Same bytes on a different channel, or below the size floor, are not it.

@@ -13,16 +13,14 @@
 //!
 //! The expected replies are the reference's own bytes
 //! (`services/world/src/azoth_world/rep.py::handle_app_data`), so the Rust path is
-//! checked against the implementation it was ported from. The one deliberate
-//! difference is the registration body's 32-byte token: the reference echoes the
-//! client's `session_uuid`, which lives in an uncarded request body this server
-//! does not parse, so the card's redacted slot is filled with the reference's own
-//! stub. The expected bytes below carry that stub.
+//! checked against the implementation it was ported from, including the
+//! registration body's 32-byte token: the client's session uuid without dashes
+//! (`17148200ab8f402099426fcc87cbf9f4`), read from the request's `client_signature`.
 
 use everfall_wire::Datagram;
 use everfall_world::{
     CONNECT_REPLY_COOLDOWN_MS, ConnectReply, REGISTRATION_REQUEST_WIRE_ID, RepRequest, RepSession,
-    SERVER_VERSION, SESSION_TOKEN, handle_app_data,
+    SERVER_VERSION, handle_app_data,
 };
 
 /// The real `SM_CONNECT_REQUEST` datagram, envelope sequence 2.
@@ -40,7 +38,7 @@ const EXPECTED_FLIGHT: &str =
     "80010002200005030000ffff99479cb90421000503000100000000000502180006400002000206";
 
 /// The expected registration response built from the `flow.world-entry.rung.registration` card.
-const EXPECTED_REGISTRATION: &str = "80010006210059000000000058000103000000000b888d68706c415b20415a4f54482d737475622d73657373696f6e2d746f6b656e2d33326279746573235b52455441494c5d2e4a6176656c696e2e312e3430302e363033312e3630303431353100000000";
+const EXPECTED_REGISTRATION: &str = "80010006210059000000000058000103000000000b888d68706c415b203137313438323030616238663430323039393432366663633837636266396634235b52455441494c5d2e4a6176656c696e2e312e3430302e363033312e3630303431353100000000";
 
 /// The expected stand-alone `SM_CT_ACKS` for the V3 datagram.
 const EXPECTED_CT_ACKS: &str = "80010005200006030000ffff400005000506";
@@ -126,7 +124,11 @@ fn the_registration_reply_is_the_card_the_atlas_names() {
     let card = everfall_wire::generated::FlowWorldEntryRungRegistration::decode(body)
         .expect("the reply body is the registration card");
     assert_eq!(card.server_version, SERVER_VERSION);
-    assert_eq!(card.unresolved_block.len(), SESSION_TOKEN.len());
+    assert_eq!(
+        card.unresolved_block.len(),
+        32,
+        "the session uuid as 32 hex characters"
+    );
     assert_eq!(
         card.unresolved_block.id(),
         "flow.world-entry.rung.registration.unresolved_block"
