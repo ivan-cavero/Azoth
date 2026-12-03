@@ -13,45 +13,27 @@ Command: `python ef.py`. Decision record: `docs/adr/0010-rust-authoritative-pyth
   compare against, not the game. It gets no new features.
 - Client build: 1.460.6033.6024067, private copy `97f17df3…` (= Steam install).
 
-## The blocker: the client ACKs Rust's ladder but never ingests it
+## Milestone, 2026-12-03: the Rust server takes the client into the world
 
-Source: `odd/tasks/carrier-inbound.md` L10, evidence `.azoth/logs/ingress-{python,rust}.log`,
-`world-python-arm.log`, `netd-rust-arm.log` (2026-11-09).
+Measured (`odd/tasks/carrier-inbound.md` L16, `.azoth/logs/runs/run-20261203-envelope-ahead/`):
+against `everfall-netd` the client goes `WaitingForActorGameConnection` -> `WaitingForSpawnPoint`
+-> `WaitingForPlayerSpawn` -> `InGame` (`OnConnectionSucceed`); the `0x65c` and `0x663` handlers
+run (`65c=1 setter=1 663=1`, as with Python). Three causes, each named and fixed today:
 
-| | Python world | `everfall-netd` |
-| --- | --- | --- |
-| Records sent | 3,943 replay + 5,103 resends | 465, zero resends |
-| Client app-data ingress `FUN_146AF3310` | 847, rising | **1, frozen** |
-| Client ACKs | yes | yes, 457 envelopes `0x6`..`0x1d4` |
-| Rung reached | 17 → `InGame` | 15 `WaitingForActorGameConnection` |
-
-Measured: the client receives and Carrier-ACKs our datagrams, but they never reach the
-Carrier app-data ingress, so the `0x65c` self-ident never dispatches. The bodies match the
-reference byte for byte, so the defect is in the envelope/record context, not a body.
-
-Not yet separated: "Rust's datagrams are shaped wrong" versus "Rust sends too little"
-(one state-bundle record vs hundreds; no resends).
+| Cause | Fix |
+| --- | --- |
+| `0x3` token was a stub; the reference echoes the client's session uuid | `df6635cc` (correct, not the blocker) |
+| ping waited 300 ms, from the reference's switched-off `POST_V3_ENABLED` path | `12e7fe8f` |
+| **ACK/data envelope collision**: ACKs echo the client envelope, data reused those numbers | `e84731d0`, `transport.carrier.outbound-envelope` |
 
 ## Next
 
-**First post-registration message ingested from Rust (2026-12-03, L13, measured live).**
-The reference sends the `0x15d` in the same burst as the `0x3`; Rust waited 300 ms because
-it ported the reference's switched-off `POST_V3_ENABLED` path. With the ping sent at once the
-client answers it (pong, ch0 `65 c5 0b 2b`), the first message it has ever taken from Rust
-after the `0x3`. It still times out in rung 15; Python leaves rung 15 165 ms after the `0x3`.
-The token echo (L12) stays: correct, but not the blocker.
-
-Correction (L14): the ingress probe (`FUN_146AF3310`) read 0 for a whole session in which the
-client did consume the `0x3` and the ping, so it is not a general ingest counter.
-
-Measured (L15): the L38 handler probe reads `65c=0 setter=0 663=0` against Rust (Python: 1/1/1),
-while the same client answers the ping. The cut is between the ping and `0x40a`..`0x663`.
-
-The step: millisecond timestamps in the Python world log, then a time-aligned diff of the pong -> `0x40a` -> `0x65c` stretch against
-`.azoth/logs/runs/run-20261203-python-raw/python-stream.jsonl` (Python gates `0x40a` on the
-pong and sends `0xa4`, `0x14f`, `0x18a6` between `0x651` and `0x663`; Rust does not).
-
-Still open after that: terrain does not stream (0 `Slice:` lines, gate 6).
+Terrain does not stream (0 `Slice:` lines) and `State(InGame) is timeout` repeats every 30 s:
+Rust stops sending after the ladder, while Python keeps a state stream and answers the
+client's requests. The step: name what the client asks for after `InGame` and what keeps
+`InGame` alive, from `.azoth/logs/runs/run-20261203-python-ms/` (ms-aligned Python stream), one
+meaning card at a time. Then the transport work from the Rust review: resends, ACK
+coalescing fix, monotonic clock, per-peer sessions, the 20 ms tick.
 
 ## Named, 2026-10-26 (kept)
 

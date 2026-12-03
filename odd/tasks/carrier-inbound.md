@@ -253,3 +253,22 @@ Client build: 1.460.6033.6024067, SHA-256 `30fe6461f929ba44178376a72f0765dc5da28
   Sospechosos ya visibles: Python manda el `0x40a` solo después del pong y tras ~16 datagramas
   del cliente; manda dos `0x15d` antes (seq 1 y 2), así que su `0x40a` va con seq 3 y el de Rust
   con seq 2; y entre `0x651` y `0x663` manda `0xa4`, `0x14f`, `0x18a6`, `0xa4`.
+
+- **L16 (2026-12-03, en vivo) — RESUELTO: el cliente entra en el mundo contra el servidor Rust.**
+  Causa, con nombre: **colisión de envelope entre el ACK y los datos**. Las respuestas
+  `SM_CT_ACKS` llevan el número de envelope DEL CLIENTE; el contador de datos de Rust se fijaba
+  una sola vez (V3 + 1) y avanzaba de uno en uno, así que alcanzaba números que un ACK ya había
+  usado. Reconstruido de `run-20261203-65c-handler/netd.log` (µs): ACK env 7 a +4,0 ms, ACK env 8
+  (eco del pong del cliente) a +6,0 ms y el `0x40a` con **env 8** a +41,5 ms. El ping (env 7) salió
+  antes que su ACK y llegó (pong); el `0x40a` salió después y no. Sin reenvíos, el canal fiable
+  se quedó esperando la seq 2 y nada posterior (`0x65c`, `0x663`) llegó a su handler. Lo mismo
+  explica L12: con 300 ms de retraso los ACK 6/7/8 salieron antes que el ping (env 7). Inferido
+  (no hay hook del filtro de duplicados), pero el arreglo lo confirma.
+  Arreglo (`e84731d0`), la regla de la referencia: en cada datagrama entrante tras la V3,
+  `next_out = max(next_out, inbound + 1)` (`rep.py`: `next_out_seq = max(next_out_seq, inbound_env.sequence + 1)`).
+  Medido (`.azoth/logs/runs/run-20261203-envelope-ahead/`, build `97f17df3…`, sin EAC, probe de
+  L38 enganchado antes de Play): `65c=1 setter=1 663=1` (igual que Python); `Game.log`:
+  `WaitingForActorGameConnection` → `WaitingForSpawnPoint` (+266 ms tras la `0x3`) →
+  `WaitingForPlayerSpawn` → `InGame`, `JavelinGame::OnConnectionSucceed`. Queda: 0 líneas
+  `Slice:` (el terreno no carga) y `State(InGame) is timeout` cada 30 s, porque Rust deja de
+  mandar estado al terminar la escalera (Python sigue con su `state-stream`). ladder=281; ch0 in=444; 0; 
