@@ -1,8 +1,9 @@
-# everfall-wire — build and test
+# Everfall server — build and test
 
 `server/` is the Everfall Cargo workspace. `everfall-wire` encodes and decodes
-the named fields of the entry bodies the server must send (`0x3`, `0x663`,
-`0x65c`). `everfall-net` owns DTLS and links OpenSSL (see below).
+named fields. `everfall-net` owns DTLS, links OpenSSL (see below), and builds
+`everfall-netd`. `everfall-sim` holds state with no I/O. `everfall-world` holds
+the dispatcher, the entry ladder, and the REP emitter.
 
 ## Prerequisites
 

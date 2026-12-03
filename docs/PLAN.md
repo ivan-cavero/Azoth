@@ -4,10 +4,11 @@ Private server for New World. The public name is Everfall. An older project
 already uses Azoth (projectazoth.com). What each word refers to is in the
 Names section of `research/atlas/meanings.md`.
 
-The Rust server that lived in `server/` was deleted on 2026-10-25. It sent
-the client a ladder of captured bytes, including a 46,393 byte spawn and a
-self-identification of 21 zeros. Git history keeps the code. The inventory of
-what those bytes were trying to be is `research/atlas/meanings.md`.
+The first Rust server in `server/` was deleted on 2026-10-25: it sent the
+client a ladder of captured bytes, including a 46,393 byte spawn and a
+self-identification of 21 zeros. The workspace came back on 2026-10-31, built
+from named fields only (`everfall-wire`, `-net`, `-sim`, `-world`). Rust is the
+authoritative server; the Python lab is a frozen reference (ADR 0010).
 
 ## What runs today
 

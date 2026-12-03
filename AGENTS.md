@@ -21,9 +21,9 @@ If the request is ambiguous, ask: "¿Lo resuelvo o lo dejamos en guía?"
 
 ## Stack
 
-- **Lab**: Python 3. Gateway, DTLS world, launcher. Command: `python ef.py`.
+- **Lab**: Python 3. Gateway, DTLS world, launcher. Command: `python ef.py`. Frozen reference: it replays a capture (ADR 0010).
 - **Site**: Astro in `platform/web`. Package manager: npm. Never yarn, pnpm, or bun in this repo.
-- **Server**: Rust, not in the tree. A crate appears only after `research/atlas/meanings.md` names its fields.
+- **Server**: Rust, authoritative, `server/` (`everfall-wire`, `-net`, `-sim`, `-world`). A field is encoded only after `research/atlas/meanings.md` names it.
 - **Edge**: Caddy. Steam install is read-only. Private client is `private-client/`. Tools and logs are `.azoth/`.
 - **Formatting**: do not invent a format pass. Match the file you are editing.
 

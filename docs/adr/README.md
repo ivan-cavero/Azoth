@@ -29,3 +29,4 @@ Accepted ADRs on this branch:
 | [0007](0007-testing-doctrine.md) | Scenario/e2e tests over decorative units |
 | [0008](0008-funding-ladder.md) | Funding ladder F0–F4; no pay-to-win |
 | [0009](0009-native-dev-vs-compose.md) | Daily loop = `az.dev`; Compose = Linux/CI/prod |
+| [0010](0010-rust-authoritative-python-oracle.md) | Rust is the authoritative server; Python is a frozen oracle |

@@ -1,80 +1,66 @@
 # Live status
 
-Everfall. Private New World server. `server/` is a Cargo workspace again
-(2026-10-31), one crate: `everfall-wire`. Inventory: `research/atlas/meanings.md`. Command: `python ef.py`.
+Everfall. Private New World server. Inventory: `research/atlas/meanings.md`.
+Command: `python ef.py`. Decision record: `docs/adr/0010-rust-authoritative-python-oracle.md`.
 
-## Now
+## What exists (checked 2026-12-03)
 
-The Python gateway, Python world, and Caddy are the measuring lab (`python ef.py dev`).
-They can put a client into a world by sending captured traffic. That is a rig, not the game.
+- **Rust server**, `server/`, four crates: `everfall-wire` (codecs), `everfall-net`
+  (DTLS/UDP, binary `everfall-netd`), `everfall-sim` (state, no I/O), `everfall-world`
+  (dispatcher, ladder, REP emitter). `cargo test`: 150 passed, 0 failed.
+- **Python lab** (`python ef.py dev`): gateway, world, Caddy. It replays a capture. It put
+  the 1.460 client in the world with a body for 26 min (2026-11-09). It is the oracle we
+  compare against, not the game. It gets no new features.
+- Client build: 1.460.6033.6024067, private copy `97f17df3…` (= Steam install).
 
-**The lab runs 1.460 now.** On 2026-10-26 the private copy was refreshed from
-Steam (`patch-dtls-disk.py restore`, then `apply` at `0x145DCF9F5`) and reproduces
-`97f17df3…` exactly. Install and lab copy are the same build for the first time.
+## The blocker: the client ACKs Rust's ladder but never ingests it
 
-## Measured run, 2026-10-26 10:00
+Source: `odd/tasks/carrier-inbound.md` L10, evidence `.azoth/logs/ingress-{python,rust}.log`,
+`world-python-arm.log`, `netd-rust-arm.log` (2026-11-09).
 
-Launched without the patch set, which is what the run below records. Evidence in
-`.azoth/logs/runs/run-20261026-1460-ladder/`.
-
-Rungs 14→17 in order: `StartREPConnection` → `WaitingForREPConnection` → (15)
-`WaitingForActorGameConnection` → (16) `WaitingForSpawnPoint` → (17)
-`WaitingForPlayerSpawn`, then `OnCampfireLoginComplete, ownership=permanent`, then
-`State(WaitingForPlayerSpawn) is timeout: frames 10` → `Disconnected`.
-
-**Rung 15 is confirmed on 1.460** and closed itself with no forced gate. **Auth is no
-longer the wall**: the persona login completes and the client renders character select.
-**Rung 17 is passed and the world renders** (2026-10-26). The 120 s timeout was never
-the bundle: `ClientContext::Initialize` self-cleans when a predicate returns 0, so every
-bundle was dropped with `clientContext == nullptr`; the world-phase patch set fixes that.
-**`-Watch` now works (2026-11-09)**: the EOS stub points at the build-scoped resolver
-(`0x1444F8B20`) and the launcher waits for `OnCampfireLoginComplete` plus 60 s, so
-`python ef.py game` reached character select, Play, the ladder and `InGame` with a body,
-staying up 26 min with 0 disconnects (baseline: 19 s). Terrain still does not stream
-(0 `Slice:` lines, gate 6).
-
-## Named, 2026-10-26
-
-Two ladder wire types had no name and now do, through the client's own registration
-hook (GUID to name, validated on the proven controls `0x663` and `0x65c`):
-
-| Wire | Name | Trait |
+| | Python world | `everfall-netd` |
 | --- | --- | --- |
-| `0x651` | `ReceivePlayerSpawnPointMsg` | `ClientViewListenerTrait` |
-| `0x18a6` | `GridTrackingComponentClientFacet_UpdatePhasing` | `ClientMessages` |
+| Records sent | 3,943 replay + 5,103 resends | 465, zero resends |
+| Client app-data ingress `FUN_146AF3310` | 847, rising | **1, frozen** |
+| Client ACKs | yes | yes, 457 envelopes `0x6`..`0x1d4` |
+| Rung reached | 17 → `InGame` | 15 `WaitingForActorGameConnection` |
 
-`0x651` has no body; `0x18a6` is a 40-byte periodic record with unnamed fields.
-**The type table is one name per wire**: all 3,390 named types carry a single answer, because
-the "ambiguity" was the reader taking eight qwords from the table base instead of the
-lambda's own 48-byte row. No settled name changed.
+Measured: the client receives and Carrier-ACKs our datagrams, but they never reach the
+Carrier app-data ingress, so the `0x65c` self-ident never dispatches. The bodies match the
+reference byte for byte, so the defect is in the envelope/record context, not a body.
 
-The spawn's **48 fragments are named too**: a fragment's second varint is a type-table
-index, so the hook names it — 47 distinct types, all `*ReplicatedState`. The boundaries
-are not derivable from the bytes, because a fragment has no length field at all; they
-were measured live. The position is in fragment 36, `ALCReplicatedState`.
+Not yet separated: "Rust's datagrams are shaped wrong" versus "Rust sends too little"
+(one state-bundle record vs hundreds; no resends).
 
 ## Next
 
-**The entry path is mapped; the first Rust crate exists.** `everfall-wire` (2026-10-31)
-encodes and decodes the laid-out fields; `cargo test` round-trips the three entry bodies
-the server must SEND (`0x3`, `0x663`, `0x65c`) byte-exactly. The atlas closed the
-client-facing entry side: the channel document and region HTTP bodies are inventoried
-(with the smallest must-own set to reach character select), registration `0x3` is laid out
-to the byte (`server_version` named), and `0x65c`'s 56x56 grid is a consumed spawn layout.
+Diff the two servers' **plaintext datagrams** offline, from the logs above, record by
+record from the first post-registration send: envelope type/flags/seq, compression, record
+channel/flags/system/length. The first divergence names the defect. No client run needed.
+If the logs cannot answer it, the run that can is: `everfall-netd` sends the Python
+datagram stream through its own stack. Ingested → the ladder content is wrong; not ingested
+→ the transport is wrong.
 
-Interaction layouts decoded the same night (all `partial` - writer and reader agree, no live
-record): Groups, Entitlement/Store, Ability/Progression, Trade, Mount + remaining Paperdoll,
-Journal (Objectives 30 / Contracts 16), Territory (Interactor 47 / Detector 5), Crafting,
-Inventories/GlobalStorage, Social (50), Vitals (25), Aoi, Paperdoll, the Contracts
-sub-codecs and the prefix-varint width table. Only `0x5de` and `0xf37` are `measured`.
+Still open after that: terrain does not stream (0 `Slice:` lines, gate 6).
 
-The long tail is the next step: one card + one fixture per remaining message. Plan and
-per-system method: `research/docs/INTERACTION-DECOMP-PLAN.md`; the decoded layouts, each
-with its build and evidence word, are rows in `research/atlas/meanings.md` § *The interaction contract*.
+## Named, 2026-10-26 (kept)
 
-## Do not
+| Wire | Name |
+| --- | --- |
+| `0x651` | `ReceivePlayerSpawnPointMsg` (no body) |
+| `0x18a6` | `GridTrackingComponentClientFacet_UpdatePhasing` (40 B, fields unnamed) |
 
-Never add a crate or field the atlas does not name, or embed an unnamed byte
-string in a crate (a raw run is an `Opaque` with its Atlas id). Send a datagram
-because a capture contained it. Rename the resource Azoth. Read `docs/archive/`
-or `docs/journal/raw/` whole.
+The type table is one name per wire (3,390 types). The spawn's 48 fragments are 47
+`*ReplicatedState` types; position is fragment 36, `ALCReplicatedState`. Fragment
+boundaries were measured live; the bytes carry no length.
+
+Interaction layouts are mostly `partial` (writer and reader agree, no live record). Plan:
+`research/docs/INTERACTION-DECOMP-PLAN.md`.
+
+## Rules for this phase
+
+- Every byte the Rust server sends has a name and an explanation in `meanings.md`. A byte
+  we cannot explain is a bug, even if the client accepts it.
+- Never send a datagram because a capture contained it. Replay belongs to the lab.
+- Never add a crate or field the atlas does not name. A raw run is an `Opaque` with its id.
+- Do not rename the resource Azoth. Do not read `docs/archive/` or `docs/journal/raw/` whole.
