@@ -715,6 +715,22 @@ impl RepSession {
         }
     }
 
+    /// Keep the next outbound envelope above the client's latest one.
+    ///
+    /// An `SM_CT_ACKS` reply carries the CLIENT's envelope sequence, so a data
+    /// datagram numbered at or below the latest inbound envelope shares its number
+    /// with an ACK the client may already have taken. Measured 2026-12-03
+    /// (`odd/tasks/carrier-inbound.md` L16): the ACK for the client's envelope 8
+    /// left 35 ms before the `0x40a`, also envelope 8, and nothing from the `0x40a`
+    /// on reached a handler. The reference applies the same rule on every inbound
+    /// datagram (`next_out_seq = max(next_out_seq, inbound + 1)` in `rep.py`).
+    fn keep_envelope_ahead_of(&mut self, inbound: u16) {
+        let next = inbound.wrapping_add(1);
+        if next.wrapping_sub(self.post_v3_envelope_seq).cast_signed() > 0 {
+            self.post_v3_envelope_seq = next;
+        }
+    }
+
     /// Give the session the post-registration rungs to send after the V3 answer.
     pub fn set_ladder(&mut self, ladder: PostV3Ladder) {
         self.ladder = Some(ladder);
@@ -954,6 +970,8 @@ impl RepSession {
                 self.next_heartbeat_at_ms =
                     Some(clock_ms.wrapping_add(ladder.heartbeat().first_offset_ms()));
             }
+        } else if self.v3_responded {
+            self.keep_envelope_ahead_of(sequence);
         }
         Ok(outcome.into_answer())
     }

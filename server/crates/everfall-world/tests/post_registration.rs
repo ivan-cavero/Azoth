@@ -20,8 +20,8 @@
 use std::fs;
 use std::path::PathBuf;
 
-use everfall_wire::Datagram;
 use everfall_wire::generated::{FlowWorldEntryRungLevelInfo, FlowWorldEntryRungSelfIdentification};
+use everfall_wire::{Compression, Datagram, Envelope, MessageRecord};
 use everfall_world::Decision;
 use everfall_world::ladder::{
     CHUNK_GAP_MS, CapturedRungs, HEARTBEAT_OFFSET_MS, MESSAGE_INTERVAL_MS, PostV3Ladder, Rung,
@@ -513,5 +513,37 @@ fn the_ladder_comes_out_at_the_reference_pacing() {
     assert!(
         chunk_counts.windows(2).all(|pair| pair[0] == pair[1]),
         "every chunk of a rung declares the same total: {chunk_counts:?}"
+    );
+}
+
+/// The Carrier envelope sequence of one datagram.
+fn envelope(datagram: &[u8]) -> u16 {
+    u16::from_be_bytes([datagram[2], datagram[3]])
+}
+
+#[test]
+fn a_ladder_datagram_never_reuses_an_envelope_an_ack_already_carried() {
+    // The ACK reply echoes the client's envelope, so the server's own datagrams
+    // must stay above it: measured 2026-12-03, a 0x40a that reused the envelope
+    // of an earlier ACK was the first record that never reached its handler.
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let client = Datagram::new(
+        Envelope::new(40, Compression::Plaintext),
+        vec![MessageRecord::new(0, vec![0_u8; 8]).with_reliable()],
+    )
+    .encode()
+    .expect("the client datagram encodes");
+    session
+        .on_app_data(&client, clock)
+        .expect("the session answers");
+
+    let later: Vec<Vec<u8>> = (1..200)
+        .flat_map(|elapsed| session.tick(clock + elapsed).expect("tick"))
+        .collect();
+    assert!(!later.is_empty(), "the ladder keeps sending");
+    assert!(
+        later.iter().all(|datagram| envelope(datagram) > 40),
+        "every server datagram after the client's envelope 40 is numbered above it"
     );
 }
