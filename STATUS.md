@@ -41,8 +41,11 @@ client answers it (pong, ch0 `65 c5 0b 2b`), the first message it has ever taken
 after the `0x3`. It still times out in rung 15; Python leaves rung 15 165 ms after the `0x3`.
 The token echo (L12) stays: correct, but not the blocker.
 
-The step: rerun with the ingress probe attached at character select BEFORE Play, to count
-what the client ingests after the pong, and diff the pong -> `0x40a` -> `0x65c` stretch against
+Correction (L14): the ingress probe (`FUN_146AF3310`) read 0 for a whole session in which the
+client did consume the `0x3` and the ping, so it is not a general ingest counter.
+
+The step: the L38 handler probe (`frida-carrier-65c-handler.py`), which says directly whether
+Rust's `0x65c` reaches its handler, and diff the pong -> `0x40a` -> `0x65c` stretch against
 `.azoth/logs/runs/run-20261203-python-raw/python-stream.jsonl` (Python gates `0x40a` on the
 pong and sends `0xa4`, `0x14f`, `0x18a6` between `0x651` and `0x663`; Rust does not).
 

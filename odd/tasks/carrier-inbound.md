@@ -222,3 +222,19 @@ Client build: 1.460.6033.6024067, SHA-256 `30fe6461f929ba44178376a72f0765dc5da28
   Play (como en L12), para ver cuántos mensajes ingiere tras el pong; y comparar con Python el
   tramo pong → `0x40a` → `0x65c` (Python solo manda `0x40a` después del pong, y entre `0x651`
   y `0x663` manda `0xa4`, `0x14f`, `0x18a6`, `0xa4`, que Rust no manda).
+
+- **L14 (2026-12-03, en vivo) — la sonda de ingress NO cuenta todo lo que el cliente consume.**
+  Sonda `frida-carrier-appdata-ingress.py` enganchada en character select ANTES de Play
+  (`.azoth/logs/runs/run-20261203-probe-before-play/`), viva 37 sondeos de 10 s:
+  `ingress=0 deframe=0 parse=0` en toda la sesión. En esa misma sesión el cliente **sí**
+  consumió la `0x3` (`Game.log`: `received registration response from REP`) y el `0x15d`
+  (manda el pong `65 c5 0b 2b …` en ch0 flags `0x21`). Así que `FUN_146AF3310` no es "el"
+  camino de entrega de mensajes: L10/L12 ("ingress congelado en 1") midieron un camino que
+  Python usa y Rust no, no la ingesta en general. Python no comprime (5.773 salientes, todos
+  `0x80`), así que la diferencia no es LZ4. Las conclusiones de L10–L12 que dependen de ese
+  contador quedan en duda; lo que sigue en pie es el estado del cliente (rung 15, timeout cada
+  120 s) y el pong.
+
+  **Siguiente instrumento:** el probe ya validado en L38, `frida-carrier-65c-handler.py` (handler
+  `0x65c` `FUN_146455ec0` + setter), que responde directamente si el `0x65c` de Rust llega a su
+  handler. Con Python dio `65c=1, setter=1`.
