@@ -34,7 +34,10 @@ use std::time::{Duration, Instant};
 
 use everfall_net::{Milestone, RsaIdentity, Server};
 use everfall_world::ladder::CapturedRungs;
-use everfall_world::{Decision, PostV3Ladder, RepAnswer, RepSession, WorldClock};
+use everfall_world::{
+    ACTION_LIST_INPUT_WIRE_ID, Decision, InputError, InputObservation, PostV3Ladder,
+    ReceivedRecord, RepAnswer, RepSession, WorldClock,
+};
 
 /// Default port: the client's measured REP address.
 const DEFAULT_PORT: u16 = 9000;
@@ -82,6 +85,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let mut input_log = InputLog::default();
     let bind = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
 
     let certificate = match RsaIdentity::generate() {
@@ -141,7 +145,7 @@ fn main() -> ExitCode {
                         Milestone::Connected => log(format_args!("Connected")),
                         Milestone::ApplicationData(data) => {
                             log(format_args!("application data: {} bytes", data.len()));
-                            answer(&mut session, &mut server, &data, start);
+                            answer(&mut session, &mut server, &data, start, &mut input_log);
                         }
                         Milestone::CloseNotify => log(format_args!("close_notify")),
                     }
@@ -194,13 +198,19 @@ fn pump_ladder(session: &mut RepSession, server: &mut Server, start: Instant) {
 /// The world's answer also carries what the datagram CONTAINED, which is printed
 /// before the replies leave: the inbound side is the measurement, and this
 /// function reports it without touching a reply byte.
-fn answer(session: &mut RepSession, server: &mut Server, data: &[u8], start: Instant) {
+fn answer(
+    session: &mut RepSession,
+    server: &mut Server,
+    data: &[u8],
+    start: Instant,
+    input_log: &mut InputLog,
+) {
     let was_answered = session.v3_responded();
     let connect_replies = session.connect_replies();
     let time_facet = session.time_facet();
     match session.on_app_data_reported(data, clock_ms(start)) {
         Ok(answer) => {
-            report_inbound(&answer);
+            report_inbound(&answer, input_log);
             for result in &answer.journal {
                 match result {
                     Ok(record) => log(format_args!(
@@ -307,7 +317,7 @@ const TIME_ACTOR_WORD0: u64 = 0xbf85_314b_bc4a_951a;
 ///
 /// The verdict comes from the same pass that decided the replies, so this line
 /// cannot disagree with what actually went out. It reports, it never decides.
-fn report_inbound(answer: &RepAnswer) {
+fn report_inbound(answer: &RepAnswer, input_log: &mut InputLog) {
     log(format_args!(
         "inbound datagram: envelope {}, {}, {} record(s)",
         answer
@@ -336,6 +346,259 @@ fn report_inbound(answer: &RepAnswer) {
             hex_head(&record.head),
             record.verdict.as_str()
         ));
+        for line in input_log.observe(record) {
+            log(format_args!("{line}"));
+        }
+    }
+}
+
+/// Distance at which an idle anchor change is significant (spawn/teleport-scale).
+const INPUT_LOG_IDLE_STEP: f32 = 1.0;
+
+/// Distance at which continued movement logs another line (prevents 20 Hz flood).
+const INPUT_LOG_MOVING_STEP: f32 = 25.0;
+
+/// Log every Nth malformed input after the first, so bad input stays visible without flood.
+const INPUT_LOG_MALFORMED_EVERY: u64 = 100;
+
+/// Maximum payload bytes captured in the bounded channel-1 hex line.
+const INPUT_PAYLOAD_HEX_LIMIT: usize = 512;
+
+/// Movement state of one channel-1 input observation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InputState {
+    Idle,
+    Moving,
+}
+
+impl InputState {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Moving => "moving",
+        }
+    }
+}
+
+/// What changed since the last logged input observation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InputChange {
+    Quiet,
+    State,
+    Position,
+}
+
+/// State last written to the input operator line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LoggedInput {
+    state: InputState,
+    position: Option<(f32, f32)>,
+}
+
+/// Low-noise read-only reporter for channel-1 `0x635` input records.
+#[derive(Debug, Default)]
+struct InputLog {
+    records: u64,
+    parsed: u64,
+    malformed: u64,
+    last_logged: Option<LoggedInput>,
+    malformed_kinds: Vec<&'static str>,
+}
+
+impl InputLog {
+    /// Observe one received record and return the lines that are newsworthy.
+    fn observe(&mut self, record: &ReceivedRecord) -> Vec<String> {
+        let Some(observation) = record.input.as_ref() else {
+            return Vec::new();
+        };
+        self.records = self.records.saturating_add(1);
+        match observation {
+            InputObservation::Idle { body_len, .. } => {
+                self.parsed = self.parsed.saturating_add(1);
+                let change = self.due(InputState::Idle, None);
+                if change == InputChange::Quiet {
+                    return Vec::new();
+                }
+                let mut lines =
+                    vec![self.format_line(InputState::Idle.as_str(), 0, None, None, *body_len)];
+                if change == InputChange::State
+                    && let Some(line) = format_payload_line(
+                        InputState::Idle.as_str(),
+                        "0x635",
+                        record.input_payload.as_deref(),
+                    )
+                {
+                    lines.push(line);
+                }
+                lines
+            }
+            InputObservation::Movement {
+                body_len,
+                marker_offset,
+                yaw,
+                pitch,
+                x,
+                y,
+                samples,
+                ..
+            } => {
+                self.parsed = self.parsed.saturating_add(1);
+                let state = if *samples > 1 {
+                    InputState::Moving
+                } else {
+                    InputState::Idle
+                };
+                let change = self.due(state, Some((*x, *y)));
+                if change == InputChange::Quiet {
+                    return Vec::new();
+                }
+                let mut lines = vec![self.format_line(
+                    state.as_str(),
+                    *samples,
+                    Some((*x, *y, *yaw, *pitch)),
+                    Some(*marker_offset),
+                    *body_len,
+                )];
+                if change == InputChange::State
+                    && let Some(line) = format_payload_line(
+                        state.as_str(),
+                        "0x635",
+                        record.input_payload.as_deref(),
+                    )
+                {
+                    lines.push(line);
+                }
+                lines
+            }
+            InputObservation::Malformed { error } => {
+                self.malformed = self.malformed.saturating_add(1);
+                let kind = malformed_kind(error);
+                let first_of_kind = !self.malformed_kinds.contains(&kind);
+                if first_of_kind {
+                    self.malformed_kinds.push(kind);
+                }
+                let periodic =
+                    self.malformed != 1 && self.malformed.is_multiple_of(INPUT_LOG_MALFORMED_EVERY);
+                if !first_of_kind && !periodic {
+                    return Vec::new();
+                }
+                let wire_id = ACTION_LIST_INPUT_WIRE_ID;
+                let malformed = self.malformed;
+                let records = self.records;
+                let parsed = self.parsed;
+                let mut lines = vec![format!(
+                    "input: channel=1 type={wire_id:#x} malformed count={malformed} records={records} parsed={parsed} last={error}"
+                )];
+                if first_of_kind
+                    && let Some(line) =
+                        format_payload_line("malformed", "unknown", record.input_payload.as_deref())
+                {
+                    lines.push(line);
+                }
+                lines
+            }
+        }
+    }
+
+    /// Classify a valid observation as a transition, a significant move, or quiet.
+    fn due(&mut self, state: InputState, position: Option<(f32, f32)>) -> InputChange {
+        let change = if let Some(last) = self.last_logged {
+            if last.state == state {
+                match (last.position, position) {
+                    (None, None) => InputChange::Quiet,
+                    (Some((lx, ly)), Some((x, y))) => {
+                        let step = match state {
+                            InputState::Moving => INPUT_LOG_MOVING_STEP,
+                            InputState::Idle => INPUT_LOG_IDLE_STEP,
+                        };
+                        let dx = x - lx;
+                        let dy = y - ly;
+                        if dx * dx + dy * dy < step * step {
+                            InputChange::Quiet
+                        } else {
+                            InputChange::Position
+                        }
+                    }
+                    _ => InputChange::State,
+                }
+            } else {
+                InputChange::State
+            }
+        } else {
+            InputChange::State
+        };
+        if change != InputChange::Quiet {
+            self.last_logged = Some(LoggedInput { state, position });
+        }
+        change
+    }
+
+    fn format_line(
+        &self,
+        state: &str,
+        samples: usize,
+        values: Option<(f32, f32, f32, f32)>,
+        marker: Option<usize>,
+        body_len: usize,
+    ) -> String {
+        use std::fmt::Write as _;
+        let wire_id = ACTION_LIST_INPUT_WIRE_ID;
+        let mut out = format!("input: channel=1 type={wire_id:#x} {state} samples={samples}");
+        match (values, marker) {
+            (Some((x, y, yaw, pitch)), Some(marker)) => {
+                write!(
+                    out,
+                    " x={x:.4} y={y:.4} yaw={yaw:.4} pitch={pitch:.4} marker={marker} body={body_len}"
+                )
+                .expect("writing into a String cannot fail");
+            }
+            _ => {
+                write!(out, " marker=none body={body_len}")
+                    .expect("writing into a String cannot fail");
+            }
+        }
+        write!(
+            out,
+            " records={} parsed={} malformed={}",
+            self.records, self.parsed, self.malformed
+        )
+        .expect("writing into a String cannot fail");
+        out
+    }
+}
+
+/// Format the bounded full-payload hex line for one channel-1 observation.
+fn format_payload_line(state: &str, type_label: &str, payload: Option<&[u8]>) -> Option<String> {
+    use std::fmt::Write as _;
+    let payload = payload?;
+    let len = payload.len();
+    let shown_len = len.min(INPUT_PAYLOAD_HEX_LIMIT);
+    let mut out = format!("input: payload channel=1 type={type_label} state={state} len={len}");
+    if len > INPUT_PAYLOAD_HEX_LIMIT {
+        write!(out, " shown={shown_len} truncated=true")
+            .expect("writing into a String cannot fail");
+    }
+    out.push_str(" hex=");
+    for byte in &payload[..shown_len] {
+        write!(out, "{byte:02x}").expect("writing into a String cannot fail");
+    }
+    Some(out)
+}
+
+/// Stable short name for a malformed-input error variant.
+fn malformed_kind(error: &InputError) -> &'static str {
+    match error {
+        InputError::TruncatedContainer { .. } => "truncated-container",
+        InputError::LengthMismatch { .. } => "length-mismatch",
+        InputError::CrcMismatch { .. } => "crc-mismatch",
+        InputError::Frame(_) => "frame",
+        InputError::MarkerMismatch => "marker-mismatch",
+        InputError::WrongWireId { .. } => "wrong-wire-id",
+        InputError::BodyTooShort { .. } => "body-too-short",
+        InputError::AmbiguousMovementMarker => "ambiguous-marker",
+        InputError::TruncatedMovementBlock { .. } => "truncated-movement-block",
+        InputError::InvalidCoordinate { .. } => "invalid-coordinate",
+        _ => "other",
     }
 }
 
@@ -527,4 +790,204 @@ fn post_v3_ladder(actor_guid: Option<[u8; 16]>) -> Result<PostV3Ladder, String> 
         &Decision::Accepted,
     )
     .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use everfall_world::{InputError, ReceivedVerdict};
+
+    fn input_record(input: InputObservation, payload: Option<Vec<u8>>) -> ReceivedRecord {
+        ReceivedRecord {
+            index: 0,
+            channel: 1,
+            flags: 0x20,
+            system_message_id: None,
+            payload_len: payload.as_ref().map_or(0, Vec::len),
+            head: Vec::new(),
+            verdict: ReceivedVerdict::NoAnswerNeeded,
+            input: Some(input),
+            input_payload: payload,
+        }
+    }
+
+    #[test]
+    fn input_log_reports_transitions_and_never_floods_at_sample_rate() {
+        let mut log = InputLog::default();
+        let idle = input_record(
+            InputObservation::Idle {
+                target: [0; 16],
+                body_len: 93,
+            },
+            None,
+        );
+        let first = log.observe(&idle);
+        assert_eq!(first.len(), 1, "first idle line");
+        assert!(first[0].contains("channel=1 type=0x635 idle samples=0"));
+        assert!(first[0].contains("marker=none"));
+        assert!(log.observe(&idle).is_empty(), "repeat idle is silent");
+
+        let moving = input_record(
+            InputObservation::Movement {
+                target: [0; 16],
+                body_len: 381,
+                marker_offset: 101,
+                yaw: -2.6885,
+                pitch: -0.0,
+                x: 9_344.765,
+                y: 2783.2764,
+                samples: 5,
+            },
+            None,
+        );
+        let entered = log.observe(&moving);
+        assert_eq!(entered.len(), 1, "idle -> moving transition");
+        assert!(entered[0].contains("moving samples=5 x=9344.7646 y=2783.2764"));
+        assert!(entered[0].contains("marker=101"));
+        assert!(
+            log.observe(&moving).is_empty(),
+            "repeat moving sample is silent"
+        );
+
+        let mut next = moving.clone();
+        if let Some(InputObservation::Movement { x, .. }) = &mut next.input {
+            *x += 1.0;
+        }
+        assert!(log.observe(&next).is_empty(), "small step is silent");
+
+        let mut far = moving.clone();
+        if let Some(InputObservation::Movement { x, .. }) = &mut far.input {
+            *x += 30.0;
+        }
+        assert!(
+            !log.observe(&far).is_empty(),
+            "significant position jump logs once"
+        );
+
+        let anchor = input_record(
+            InputObservation::Movement {
+                target: [0; 16],
+                body_len: 91,
+                marker_offset: 63,
+                yaw: -2.6885,
+                pitch: -0.0,
+                x: 9_341.441,
+                y: 2790.1104,
+                samples: 1,
+            },
+            None,
+        );
+        let stopped = log.observe(&anchor);
+        assert_eq!(stopped.len(), 1, "moving -> idle transition");
+        assert!(stopped[0].contains("idle samples=1 x=9341.4414 y=2790.1104"));
+    }
+
+    #[test]
+    fn payload_hex_line_is_exact_and_truncates_at_512_bytes() {
+        let short = format_payload_line("idle", "0x635", Some(&[0xde, 0xad, 0xbe, 0xef]))
+            .expect("short payload line");
+        assert_eq!(
+            short,
+            "input: payload channel=1 type=0x635 state=idle len=4 hex=deadbeef"
+        );
+
+        let big = vec![0xab; 513];
+        let truncated =
+            format_payload_line("moving", "0x635", Some(&big)).expect("truncated payload line");
+        let expected = format!(
+            "input: payload channel=1 type=0x635 state=moving len=513 shown=512 truncated=true hex={}",
+            "ab".repeat(512)
+        );
+        assert_eq!(truncated, expected);
+        assert!(format_payload_line("idle", "0x635", None).is_none());
+    }
+
+    #[test]
+    fn payload_hex_is_logged_once_per_state_transition_not_per_sample() {
+        let mut log = InputLog::default();
+        let idle = input_record(
+            InputObservation::Idle {
+                target: [0; 16],
+                body_len: 93,
+            },
+            Some(vec![0x11; 121]),
+        );
+        let first = log.observe(&idle);
+        assert_eq!(first.len(), 2, "state line plus payload hex");
+        assert!(first[0].contains("idle samples=0"));
+        assert!(first[1].contains("type=0x635 state=idle len=121 hex="));
+        assert!(!first[1].contains("truncated"));
+        assert!(
+            log.observe(&idle).is_empty(),
+            "repeated state does not repeat payload hex"
+        );
+
+        let moving = input_record(
+            InputObservation::Movement {
+                target: [0; 16],
+                body_len: 381,
+                marker_offset: 101,
+                yaw: -2.6885,
+                pitch: -0.0,
+                x: 9_344.765,
+                y: 2783.2764,
+                samples: 5,
+            },
+            Some(vec![0xab; 600]),
+        );
+        let entered = log.observe(&moving);
+        assert_eq!(entered.len(), 2, "transition adds payload hex once");
+        assert!(entered[1].contains("type=0x635 state=moving len=600 shown=512 truncated=true"));
+
+        let mut far = moving.clone();
+        if let Some(InputObservation::Movement { x, .. }) = &mut far.input {
+            *x += 30.0;
+        }
+        let jumped = log.observe(&far);
+        assert_eq!(
+            jumped.len(),
+            1,
+            "position-only jump has no second payload hex"
+        );
+        assert!(jumped[0].contains("moving samples=5"));
+    }
+
+    #[test]
+    fn malformed_channel_one_records_are_counted_without_flooding() {
+        let mut log = InputLog::default();
+        let bad = input_record(
+            InputObservation::Malformed {
+                error: InputError::CrcMismatch {
+                    declared: 1,
+                    computed: 2,
+                },
+            },
+            Some(vec![0xaa; 64]),
+        );
+        let first = log.observe(&bad);
+        assert_eq!(first.len(), 2, "first malformed kind logs payload hex once");
+        assert!(first[0].contains("malformed count=1"));
+        assert!(first[1].contains("state=malformed len=64 hex="));
+        for _ in 2..INPUT_LOG_MALFORMED_EVERY {
+            assert!(log.observe(&bad).is_empty(), "malformed repeats are silent");
+        }
+        let hundredth = log.observe(&bad);
+        assert_eq!(hundredth.len(), 1, "periodic summary has no payload hex");
+        assert!(hundredth[0].contains("malformed count=100"));
+        assert!(hundredth[0].contains("records=100"));
+
+        let other_kind = input_record(
+            InputObservation::Malformed {
+                error: InputError::LengthMismatch {
+                    declared: 5,
+                    actual: 4,
+                },
+            },
+            Some(vec![0xbb; 10]),
+        );
+        let new_kind = log.observe(&other_kind);
+        assert_eq!(new_kind.len(), 2, "first malformed of a new kind logs hex");
+        assert!(new_kind[0].contains("malformed count=101"));
+        assert!(new_kind[1].contains("state=malformed len=10 hex=bbbbbbbbbbbbbbbbbbbb"));
+    }
 }

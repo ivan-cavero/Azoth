@@ -26,6 +26,7 @@
 //! prefix-varint message type) is framing owned by [`framing`] and is never a
 //! field.
 
+mod action_list_input;
 mod carrier;
 mod framing;
 mod lz4;
@@ -38,6 +39,13 @@ mod typed_message;
 
 pub mod generated;
 
+pub use crate::action_list_input::{
+    ACTION_LIST_INPUT_BODY_ID, ACTION_LIST_INPUT_WIRE_ID, ActionListInput, InputError,
+    InputMovement, InputMovementSample, MOVEMENT_BLOCK_SIZE, MOVEMENT_BUFFER_MAX_SAMPLES,
+    MOVEMENT_BUFFER_MAX_STEP, MOVEMENT_FRAME_OFFSET, MOVEMENT_MARKER, MOVEMENT_PITCH_OFFSET,
+    MOVEMENT_X_OFFSET, MOVEMENT_Y_OFFSET, MOVEMENT_YAW_OFFSET, POSITION_MAX, POSITION_MIN,
+    parse_action_list_input,
+};
 pub use crate::carrier::{
     CarrierError, Compression, Datagram, Envelope, MF_CHUNKS, MF_CONNECTING, MF_DATA_CHANNEL,
     MF_NO_LENGTH, MF_RELIABLE, MF_SEQUENTIAL_ID, MF_SEQUENTIAL_REL_ID, MessageRecord,

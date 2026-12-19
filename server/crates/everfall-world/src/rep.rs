@@ -48,10 +48,11 @@ use everfall_wire::generated::{
     FlowWorldEntryRungRegistration, MsgTimeSyncDayPhase, MsgTimeSyncTimeChange,
 };
 use everfall_wire::{
-    CarrierError, Envelope, Lz4Error, MessageRecord, Opaque, RECORD_TYPE_MARKER,
+    CarrierError, Envelope, InputError, Lz4Error, MessageRecord, Opaque, RECORD_TYPE_MARKER,
     RegistrationRequest, SM_CLOCK_SYNC, SM_CT_ACKS, SYSTEM_CHANNEL, WireError, acceptance_flight,
     acknowledged_envelopes, clock_sync, connect_request_welcome, ct_acks, decode_records,
-    decode_typed_request, decompress_block, is_connect_request, typed_record,
+    decode_typed_request, decompress_block, is_connect_request, parse_action_list_input,
+    typed_record,
 };
 
 use crate::ladder::{
@@ -313,8 +314,48 @@ impl ReceivedVerdict {
     }
 }
 
+/// The read-only observation of one channel-1 input record.
+///
+/// Observation only: none of these values feeds a reply, an acknowledgement or
+/// the journal. The movement fields are the measured wire contents, in the wire
+/// frame (`wire = accessor + (-2.2002, 3.3777)`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum InputObservation {
+    /// A valid `0x635` input record with no `0.05` movement marker (idle/pre-load).
+    Idle {
+        /// The 16-byte actor target from the container.
+        target: [u8; 16],
+        /// Opaque input body length in bytes.
+        body_len: usize,
+    },
+    /// A valid `0x635` input record carrying the measured movement block.
+    Movement {
+        /// The 16-byte actor target from the container.
+        target: [u8; 16],
+        /// Opaque input body length in bytes.
+        body_len: usize,
+        /// Body-relative offset of the `0.05` marker.
+        marker_offset: usize,
+        /// Camera yaw in radians at `marker + 4`, measured from +Y.
+        yaw: f32,
+        /// Camera pitch in radians at `marker + 8`.
+        pitch: f32,
+        /// Newest world x in the wire frame.
+        x: f32,
+        /// Newest world y in the wire frame.
+        y: f32,
+        /// Number of measured movement buffer samples (1 idle anchor, up to 5 moving).
+        samples: usize,
+    },
+    /// A channel-1 record whose payload did not parse as a `0x635` input.
+    Malformed {
+        /// Why the fail-closed parser rejected it.
+        error: InputError,
+    },
+}
+
 /// One record the client sent, with the verdict the session reached for it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ReceivedRecord {
     /// Position in the datagram's record run, from 0.
     pub index: usize,
@@ -330,10 +371,14 @@ pub struct ReceivedRecord {
     pub head: Vec<u8>,
     /// What the session did with the record.
     pub verdict: ReceivedVerdict,
+    /// Read-only channel-1 input observation, when the record rode on channel 1.
+    pub input: Option<InputObservation>,
+    /// Raw payload bytes only for channel-1 records, for bounded operator hex capture.
+    pub input_payload: Option<Vec<u8>>,
 }
 
 /// One inbound datagram as the server saw it: what it parsed into, and why not.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct RepAnswer {
     /// Local journal outcomes, independent of Carrier acknowledgements.
@@ -633,8 +678,39 @@ fn report_records(records: &[MessageRecord], answered: &Answered) -> Vec<Receive
             payload_len: record.payload().len(),
             head: record.payload()[..record.payload().len().min(RECORD_HEAD_BYTES)].to_vec(),
             verdict: answered.verdict(index, record),
+            input: observe_input(record),
+            input_payload: (record.channel() == 1).then(|| record.payload().to_vec()),
         })
         .collect()
+}
+
+/// Observe a channel-1 record read-only; never touches a verdict or reply.
+fn observe_input(record: &MessageRecord) -> Option<InputObservation> {
+    if record.channel() != 1 {
+        return None;
+    }
+    match parse_action_list_input(record.payload()) {
+        Ok(input) => {
+            let body_len = input.body.len();
+            match input.movement {
+                Some(movement) => Some(InputObservation::Movement {
+                    target: input.target,
+                    body_len,
+                    marker_offset: movement.marker_offset,
+                    yaw: movement.yaw,
+                    pitch: movement.pitch,
+                    x: movement.newest.x,
+                    y: movement.newest.y,
+                    samples: movement.buffer.len(),
+                }),
+                None => Some(InputObservation::Idle {
+                    target: input.target,
+                    body_len,
+                }),
+            }
+        }
+        Err(error) => Some(InputObservation::Malformed { error }),
+    }
 }
 
 /// True when a record should be acknowledged at the transport level.
@@ -2224,5 +2300,164 @@ mod tests {
             0,
             vec![0u8; 8]
         )));
+    }
+
+    /// Real 119-byte channel-1 `0x635` input record from
+    /// `services/world/tests/test_rep.py::TestClientRecordContainer`.
+    const CAPTURED_CHANNEL1_INPUT: &str = "3f331f2d0000006f1a954abc4b3185bfbe37c3d8592618e00001b518fbde4b9a600d428fbf85314bbc4a951a00000000003c00000135000000000007ffff01200c3d3e000000000f01f7080000d7e04f40200f01013300808080803d4ccccdc02c107e800000004611f5c4452e61c42c09030000000101";
+
+    fn live_journal_session() -> RepSession {
+        let mut session = RepSession::with_journal(OBSERVED_ACTOR_GUID, [11, 12]);
+        session.handshake_done = true;
+        session.v3_responded = true;
+        session
+    }
+
+    fn deliver_channel_record(
+        session: &mut RepSession,
+        channel: u8,
+        payload: Vec<u8>,
+        sequence: u16,
+    ) -> RepAnswer {
+        let record = MessageRecord::new(channel, payload).with_sequence(sequence);
+        let app = Datagram::new(Envelope::new(7, Compression::Plaintext), vec![record])
+            .encode()
+            .expect("datagram");
+        session.on_app_data_reported(&app, 100).expect("REP")
+    }
+
+    #[test]
+    fn a_channel_one_input_record_is_observed_without_touching_journal_or_reply() {
+        let input_payload = hex_bytes(CAPTURED_CHANNEL1_INPUT);
+        let mut session = live_journal_session();
+        assert_eq!(
+            session.seed_tracked_objectives([11, 12]),
+            Some(Decision::Accepted)
+        );
+        let answer = deliver_channel_record(&mut session, 1, input_payload, 1);
+        assert!(
+            answer.journal.is_empty(),
+            "channel 1 never enters the journal"
+        );
+        assert_eq!(
+            session
+                .tracked_objectives()
+                .expect("state")
+                .collect::<Vec<_>>(),
+            vec![11, 12],
+            "the journal selection is unchanged"
+        );
+        let record = &answer.records[0];
+        assert_eq!(record.channel, 1);
+        assert!(
+            matches!(record.input, Some(InputObservation::Movement { .. })),
+            "expected parsed movement observation, got {:?}",
+            record.input
+        );
+        let observation = record.input.as_ref().expect("movement observation");
+        let InputObservation::Movement {
+            target,
+            body_len,
+            marker_offset,
+            yaw,
+            pitch,
+            x,
+            y,
+            samples,
+        } = observation
+        else {
+            return;
+        };
+        assert_eq!(*target, OBSERVED_ACTOR_GUID);
+        assert_eq!(*body_len, 91);
+        assert_eq!(*marker_offset, 63);
+        assert!((*yaw - -2.6885).abs() < 0.0001, "yaw {yaw}");
+        assert!((*pitch - 0.0).abs() < 0.0001, "pitch {pitch}");
+        assert!((*x - 9_341.441).abs() < 0.001, "x {x}");
+        assert!((*y - 2_790.11).abs() < 0.001, "y {y}");
+        assert_eq!(*samples, 1, "one anchor sample, not the moving buffer");
+    }
+
+    #[test]
+    fn a_malformed_channel_one_record_is_counted_quietly_and_gets_no_new_reply() {
+        let input_payload = hex_bytes(CAPTURED_CHANNEL1_INPUT);
+        let mut valid_session = live_journal_session();
+        let valid = deliver_channel_record(&mut valid_session, 1, input_payload.clone(), 1);
+
+        let mut malformed_payload = input_payload;
+        malformed_payload[0] ^= 0xff;
+        let mut bad_session = live_journal_session();
+        let malformed = deliver_channel_record(&mut bad_session, 1, malformed_payload, 1);
+
+        assert_eq!(
+            malformed.replies, valid.replies,
+            "a corrupt channel-1 payload does not change ACK/ignore behaviour"
+        );
+        assert_eq!(malformed.parse_error, None);
+        assert!(malformed.journal.is_empty());
+        assert_eq!(malformed.records.len(), 1);
+        assert!(
+            matches!(
+                malformed.records[0].input,
+                Some(InputObservation::Malformed {
+                    error: InputError::CrcMismatch { .. }
+                })
+            ),
+            "malformed input: {:?}",
+            malformed.records[0].input
+        );
+        // The session survives and still accepts the next valid record.
+        let next =
+            deliver_channel_record(&mut bad_session, 1, hex_bytes(CAPTURED_CHANNEL1_INPUT), 2);
+        assert!(matches!(
+            next.records[0].input,
+            Some(InputObservation::Movement { .. })
+        ));
+    }
+
+    #[test]
+    fn a_datagram_mixing_channel_zero_journal_and_channel_one_input_keeps_journal_behaviour() {
+        let tracking = client_tracking_payload(
+            OBSERVED_ACTOR_GUID,
+            OBSERVED_FACET_ID,
+            OBSERVED_ACTOR_WORD,
+            &[11],
+        );
+        let input_payload = hex_bytes(CAPTURED_CHANNEL1_INPUT);
+        let records = vec![
+            MessageRecord::new(0, tracking)
+                .with_reliable()
+                .with_reliable_sequence(5),
+            MessageRecord::new(1, input_payload).with_sequence(1),
+        ];
+        let app = Datagram::new(Envelope::new(7, Compression::Plaintext), records)
+            .encode()
+            .expect("datagram");
+
+        let mut session = live_journal_session();
+        assert_eq!(
+            session.seed_tracked_objectives([11, 12]),
+            Some(Decision::Accepted)
+        );
+        let answer = session.on_app_data_reported(&app, 100).expect("REP");
+
+        assert_eq!(answer.journal.len(), 1, "the 0x5b2 is still dispatched");
+        let decision = answer.journal[0].as_ref().expect("accepted decision");
+        assert_eq!(decision.card, MsgObjectivesUpdateTrackedObjectives::UID);
+        assert_eq!(decision.decision, Decision::Accepted);
+        assert_eq!(
+            session
+                .tracked_objectives()
+                .expect("state")
+                .collect::<Vec<_>>(),
+            vec![11],
+            "only the channel-0 request changed the selection"
+        );
+        assert_eq!(answer.records.len(), 2);
+        assert!(answer.records[0].input.is_none());
+        assert!(matches!(
+            answer.records[1].input,
+            Some(InputObservation::Movement { .. })
+        ));
     }
 }
