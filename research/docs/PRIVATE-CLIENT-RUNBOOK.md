@@ -1,8 +1,9 @@
 # Private client runbook — REP carrier live attempt
 
 Operational reference for one narrow experiment: **point the real New World
-client's REP connection at the Rust server in `server/crates/everfall-net` and
-watch whether the client passes REP registration.** The server now runs the
+client's REP connection at `everfall-worldd` (transport in
+`server/crates/everfall-net`) and watch whether the client passes REP
+registration.** The server now runs the
 Carrier layer: it answers the Carrier `SM_CONNECT_REQUEST` with the acceptance
 flight (`SM_CLOCK_SYNC` + `SM_CONNECT_ACK` + `SM_CT_ACKS`) and answers the
 client's V3 registration (`wire 0x13`) with the `0x3` response from the Atlas
@@ -111,7 +112,8 @@ python ef.py caddy start
 
 # 3. start the REP server on 127.0.0.1:9000 (leave it in the foreground)
 cd server
-cargo run -p everfall-worldd
+cargo run -p everfall-worldd -- [port] <32-hex actor GUID> <objective ids...>
+#    trial build:    .\target\debug\everfall-worldd.exe [port] <actor> <ids...>
 #    port override:  cargo run -p everfall-worldd -- 9000
 #    or:             $env:EVERFALL_NET_PORT = '9000'
 
@@ -131,13 +133,21 @@ to disk. `everfall-net` links a **prebuilt OpenSSL development package** (the
 Windows OpenSSL installer, e.g. `ShiningLight.OpenSSL.Dev`); it does not build
 OpenSSL from source, and the package is a prerequisite like the Windows SDK.
 
+Operator notes: `everfall-worldd [port] <32-hex actor GUID> <objective ids...>`
+seeds initial tracked objectives (at most 8); `EVERFALL_INPUT_VERBOSE=1` adds
+one line per parsed channel-1 `0x635` record. Every per-peer log line ends with
+` (peer <addr>)`. Lint and test gate from `server/` (2026-12-19: 256 tests pass,
+clippy clean): `cargo test --workspace --offline --locked`,
+`cargo clippy --workspace --all-targets --offline --locked -- -D warnings`,
+`cargo fmt --check`.
+
 ## What to watch (server stdout, timestamped)
 
 | Line | Meaning |
 | --- | --- |
 | `datagram received: N bytes from …` | the client's DTLS stack reached our port and sent bytes |
 | `flight sent: N bytes to …` | we answered with a real DTLS record |
-| `Connected` | the DTLS 1.2 handshake completed end-to-end |
+| `Connected (peer …)` | the DTLS 1.2 handshake completed end-to-end for that peer |
 | `application data: N bytes` | a decrypted Carrier datagram reached the world |
 | `rep reply sent: N bytes` | the world answered with the acceptance flight or the registration response |
 | `registration answered: …` | the `0x3` response went out; the client should leave `WaitingForREPConnection` |
@@ -146,7 +156,8 @@ OpenSSL from source, and the package is a prerequisite like the Windows SDK.
 | `post-registration ladder armed: N record(s) …` | the post-V3 rungs loaded and framed from the committed corpus, plus the repeating heartbeat |
 | `ladder sent: N bytes` | one post-V3 datagram went out on the server's clock: the `0x15d` heartbeat 300 ms after the registration, then the plan's first rung one message interval (30 ms) later, then one datagram per interval (4 ms between chunks of one message, 30 ms between messages). The 17-byte line that repeats once a second is the `SM_CLOCK_SYNC` keepalive; the 25-byte one that repeats once a second is the `0x15d` heartbeat |
 | `no carrier reply` | the datagram carried no message this layer answers (e.g. a piggyback ACK) |
-| `fatal Error: …` | OpenSSL gave up; the connection must be dropped |
+| `Closed: <reason> (peer …)` | a per-peer DTLS fatal error retired that peer; other peers keep running |
+| `fatal Error: …` | process-level failure (bind/step); the daemon exits |
 
 The expected shape of a successful run is: `datagram received` (ClientHello)
 → `flight sent` (HelloVerifyRequest / cookie) → `datagram received` (ClientHello
@@ -335,10 +346,14 @@ captured datagrams** through the carrier layer and assert the reply bytes:
 - `everfall-wire/tests/carrier_parity.rs` pins the envelope/record framing against
   the same captures.
 
+`cargo test -p everfall-worldd` covers per-peer `Sessions`, fixed 20 ms
+`TickSchedule` (including overruns), and `Closed` peer isolation.
+
 `cargo test -p everfall-net` runs
 `openssl_dtls12_handshake_and_round_trip_over_loopback`: an `openssl`-crate DTLS
 1.2 client against this server over loopback, asserting `Connected` on both sides
-plus one application-data round trip, and
-`certificate_is_rsa_2048_with_cn_new_world`, which pins the certificate shape.
+plus one application-data round trip; a two-client per-peer test covers two
+concurrent remote addresses; and `certificate_is_rsa_2048_with_cn_new_world`
+pins the certificate shape.
 Both require the prebuilt OpenSSL development package (see `server/README.md`);
 with it installed, a plain shell with no environment variables runs them.

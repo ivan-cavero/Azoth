@@ -1,5 +1,18 @@
 # Plan: per-peer sessions, a 20 ms world tick, `everfall-worldd`
 
+## Status 2026-12-19
+
+S1–S6 are done and committed on `main`: `2096f615` (socket outside OpenSSL +
+FIFO inbox), `3139a696` (one DTLS session per peer), `e7fba843` (binary moved to
+`everfall-worldd`, `time` authorized, `everfall-netd` retired), `0ac855c8`
+(`Sessions` with one `RepSession` per peer), `f2938b79` (fixed 20 ms
+`TickSchedule`, overruns, summary), `8d7354bf` (`Milestone::Closed { peer,
+reason }`, `ConnectionReset` as no datagram, fatal write retires the peer).
+Gate live `run-20261219-worldd-gate/` **PASS** (evidence in `server/README.md`).
+R7 (`under ~600 lines`) was superseded: the moved binary includes
+`InputLog`/`MotionTracker` and its tests, so `everfall-worldd/src` is ~2.2k
+lines (2,294 currently). The historical plan below is unchanged.
+
 Spec-first and disposable: this file is not kept in sync once the work is done. Intended home: `docs/plans/worldd-restructure.md` (the planning agent may write only `PLAN.md`; move it there).
 
 ## Requirements (from the request, verbatim)
