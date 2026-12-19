@@ -23,6 +23,7 @@
 //! The port comes from the first CLI argument, else `EVERFALL_NET_PORT`, else
 //! `9000`.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::process::ExitCode;
@@ -30,16 +31,17 @@ use std::time::{Duration, Instant};
 
 use everfall_net::{Milestone, RsaIdentity, Server};
 use everfall_world::{
-    ACTION_LIST_INPUT_WIRE_ID, Decision, InputError, InputObservation, ReceivedRecord, RepAnswer,
-    RepSession, WorldClock,
+    ACTION_LIST_INPUT_WIRE_ID, InputError, InputObservation, ReceivedRecord, RepAnswer, WorldClock,
 };
 
 mod config;
 mod corpus;
 mod log;
+mod sessions;
 
 use crate::config::{InputVerbosity, input_verbosity_from_env, port_from_args_or_env, trial_args};
 use crate::corpus::{hex_bytes, post_v3_ladder};
+use crate::sessions::{Outgoing, Pumped, Sessions, TrialConfig};
 
 /// The idle poll when no ladder record is imminent (~50 Hz).
 const IDLE_STEP_MS: u64 = 20;
@@ -65,14 +67,24 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let mut session = match trial_session(trial_args()) {
-        Ok(session) => session,
+    let trial = match trial_config(trial_args()) {
+        Ok(trial) => trial,
         Err(message) => {
             eprintln!("{message}");
             return ExitCode::FAILURE;
         }
     };
-    let mut input_log = InputLog::new(input_verbosity_from_env());
+    match trial.validate() {
+        Ok(Some(decision)) => log::log(format_args!(
+            "initial tracked objectives seeded by the server: {decision:?}"
+        )),
+        Ok(None) => {}
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::FAILURE;
+        }
+    }
+    let verbosity = input_verbosity_from_env();
     let bind = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
 
     let certificate = match RsaIdentity::generate() {
@@ -95,64 +107,43 @@ fn main() -> ExitCode {
         "everfall-worldd listening on {bind} (DTLS 1.2, RSA 2048 self-signed CN=New World, minted in memory)"
     ));
 
-    match post_v3_ladder(session.actor_guid()) {
+    let ladder = match post_v3_ladder(trial.actor_guid) {
         Ok(ladder) => {
             let rungs = ladder.records().len();
-            session.set_ladder(ladder);
             log::log(format_args!(
                 "post-registration ladder armed: {rungs} record(s) after the 0x15d heartbeat (0x40a calendar, 0x1be coatlicue timing, self-ident 0x65c, spawn point 0x651, 0xa4 client add entry, 0x14f time synch, 0x18a6 grid tracking, 0xa4 client add entry, level info 0x663, spawn baseline 0x08, emitted state 0x08; periodic stream rotates 0x98/0x9a/0x9c/0x9e)"
             ));
+            Some(ladder)
         }
-        Err(error) => log::log(format_args!(
-            "post-registration ladder unavailable, answering registration only: {error}"
-        )),
-    }
-
-    let mut active_peer: Option<SocketAddr> = None;
+        Err(error) => {
+            log::log(format_args!(
+                "post-registration ladder unavailable, answering registration only: {error}"
+            ));
+            None
+        }
+    };
+    let mut sessions = Sessions::new(trial, ladder);
+    let mut input_logs: HashMap<SocketAddr, InputLog> = HashMap::new();
 
     loop {
         // Sleep at most until the next ladder record is due, so the reference's
         // 4 ms chunk gap is honoured instead of being rounded up to the idle
         // poll. The session still refuses an early record, so this only wakes it.
-        let wait_ms = if active_peer.is_some_and(|peer| server.is_connected(peer)) {
-            session
-                .ladder_wait_ms(clock_ms(start))
-                .map_or(IDLE_STEP_MS, |ms| u64::from(ms).min(IDLE_STEP_MS))
-        } else {
-            IDLE_STEP_MS
-        };
+        let wait_ms = sessions
+            .wait_ms(clock_ms(start))
+            .map_or(IDLE_STEP_MS, |ms| u64::from(ms).min(IDLE_STEP_MS));
         match server.step(Duration::from_millis(wait_ms.max(1))) {
             Ok(events) => {
-                for event in events {
-                    match event {
-                        Milestone::Datagram { from, bytes } => {
-                            log::log(format_args!("datagram received: {bytes} bytes from {from}"));
-                        }
-                        Milestone::FlightSent { to, bytes } => {
-                            log::log(format_args!("flight sent: {bytes} bytes to {to}"));
-                        }
-                        Milestone::Connected { peer } => {
-                            active_peer = Some(peer);
-                            log::log(format_args!("Connected"));
-                        }
-                        Milestone::ApplicationData { peer, data } => {
-                            log::log(format_args!("application data: {} bytes", data.len()));
-                            answer(
-                                &mut session,
-                                &mut server,
-                                peer,
-                                &data,
-                                start,
-                                &mut input_log,
-                            );
-                        }
-                        Milestone::CloseNotify { peer } => {
-                            if active_peer == Some(peer) {
-                                active_peer = None;
-                            }
-                            log::log(format_args!("close_notify"));
-                        }
-                    }
+                if let Err(error) = handle_events(
+                    events,
+                    &mut sessions,
+                    &mut server,
+                    &mut input_logs,
+                    start,
+                    verbosity,
+                ) {
+                    log::log(format_args!("fatal Error: {error}"));
+                    return ExitCode::FAILURE;
                 }
             }
             Err(error) => {
@@ -160,119 +151,175 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
-        if let Some(peer) = active_peer
-            && server.is_connected(peer)
-        {
-            pump_ladder(&mut session, &mut server, peer, start);
-        }
+        pump_ladder(&mut sessions, &mut server, start);
     }
 }
 
-/// Send the post-registration datagram the session's clock says is due, then
-/// every reliable record whose ACK is overdue.
-fn pump_ladder(session: &mut RepSession, server: &mut Server, peer: SocketAddr, start: Instant) {
+/// Route one step's transport events to their peer sessions and replies.
+fn handle_events(
+    events: Vec<Milestone>,
+    sessions: &mut Sessions,
+    server: &mut Server,
+    input_logs: &mut HashMap<SocketAddr, InputLog>,
+    start: Instant,
+    verbosity: InputVerbosity,
+) -> Result<(), String> {
+    for event in events {
+        match event {
+            Milestone::Datagram { from, bytes } => {
+                log::log_peer(
+                    from,
+                    format_args!("datagram received: {bytes} bytes from {from}"),
+                );
+            }
+            Milestone::FlightSent { to, bytes } => {
+                log::log_peer(to, format_args!("flight sent: {bytes} bytes to {to}"));
+            }
+            Milestone::Connected { peer } => {
+                log::log_peer(peer, format_args!("Connected"));
+                sessions.connect(peer)?;
+                input_logs.insert(peer, InputLog::new(verbosity));
+            }
+            Milestone::ApplicationData { peer, data } => {
+                log::log_peer(peer, format_args!("application data: {} bytes", data.len()));
+                let outgoing = sessions.on_app_data(peer, &data, clock_ms(start));
+                if !matches!(&outgoing, Outgoing::Dropped) {
+                    let input_log = input_logs
+                        .entry(peer)
+                        .or_insert_with(|| InputLog::new(verbosity));
+                    answer(sessions, server, peer, outgoing, start, input_log);
+                }
+            }
+            Milestone::CloseNotify { peer } => {
+                sessions.remove(peer);
+                input_logs.remove(&peer);
+                log::log_peer(peer, format_args!("close_notify"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Send each peer's due post-registration datagram, then every reliable record
+/// whose ACK is overdue.
+fn pump_ladder(sessions: &mut Sessions, server: &mut Server, start: Instant) {
     let now = clock_ms(start);
-    match session.tick(now) {
-        Ok(replies) => {
-            for reply in replies {
-                match server.send_application_data(peer, &reply) {
-                    Ok(sent) => log::log(format_args!("ladder sent: {sent} bytes")),
-                    Err(error) => log::log(format_args!("ladder send failed: {error}")),
+    for action in sessions.pump(now) {
+        match action {
+            Pumped::Ladder { peer, datagram } => {
+                match server.send_application_data(peer, &datagram) {
+                    Ok(sent) => log::log_peer(peer, format_args!("ladder sent: {sent} bytes")),
+                    Err(error) => {
+                        log::log_peer(peer, format_args!("ladder send failed: {error}"));
+                    }
                 }
             }
-        }
-        Err(error) => log::log(format_args!("ladder error: {error}")),
-    }
-    match session.resend_due(now) {
-        Ok(resends) => {
-            for resend in resends {
-                match server.send_application_data(peer, &resend) {
-                    Ok(sent) => log::log(format_args!(
-                        "resent: {sent} bytes ({} reliable record(s) in flight)",
-                        session.in_flight()
-                    )),
-                    Err(error) => log::log(format_args!("resend failed: {error}")),
-                }
+            Pumped::Resend {
+                peer,
+                datagram,
+                in_flight,
+            } => match server.send_application_data(peer, &datagram) {
+                Ok(sent) => log::log_peer(
+                    peer,
+                    format_args!("resent: {sent} bytes ({in_flight} reliable record(s) in flight)"),
+                ),
+                Err(error) => log::log_peer(peer, format_args!("resend failed: {error}")),
+            },
+            Pumped::LadderError { peer, error } => {
+                log::log_peer(peer, format_args!("ladder error: {error}"));
+            }
+            Pumped::ResendError { peer, error } => {
+                log::log_peer(peer, format_args!("resend error: {error}"));
             }
         }
-        Err(error) => log::log(format_args!("resend error: {error}")),
     }
 }
 
-/// Hand one decrypted datagram to the world and send every reply it returns.
+/// Hand one decrypted datagram's answer to the world and send every reply it
+/// returns.
 ///
 /// The world's answer also carries what the datagram CONTAINED, which is printed
 /// before the replies leave: the inbound side is the measurement, and this
 /// function reports it without touching a reply byte.
 fn answer(
-    session: &mut RepSession,
+    sessions: &mut Sessions,
     server: &mut Server,
     peer: SocketAddr,
-    data: &[u8],
+    outgoing: Outgoing,
     start: Instant,
     input_log: &mut InputLog,
 ) {
-    let was_answered = session.v3_responded();
-    let connect_replies = session.connect_replies();
-    let time_facet = session.time_facet();
-    match session.on_app_data_reported(data, clock_ms(start)) {
-        Ok(answer) => {
-            report_inbound(&answer, input_log);
+    match outgoing {
+        Outgoing::Dropped => {}
+        Outgoing::Error(error) => {
+            log::log_peer(peer, format_args!("rep error: {error}"));
+        }
+        Outgoing::Answered {
+            answer,
+            retained_objectives,
+            time_taught,
+            time_facet,
+            connect_answered,
+            v3_answered_now,
+        } => {
+            report_inbound(peer, &answer, input_log);
             for result in &answer.journal {
                 match result {
-                    Ok(record) => log::log(format_args!(
-                        "journal: {} decision={:?}",
-                        record.card, record.decision
-                    )),
-                    Err(error) => log::log(format_args!("journal: ignored ({error})")),
+                    Ok(record) => log::log_peer(
+                        peer,
+                        format_args!("journal: {} decision={:?}", record.card, record.decision),
+                    ),
+                    Err(error) => {
+                        log::log_peer(peer, format_args!("journal: ignored ({error})"));
+                    }
                 }
             }
-            if !answer.journal.is_empty()
-                && let Some(ids) = session.tracked_objectives()
-            {
-                log::log(format_args!(
-                    "journal: retained={:x?} application=unverified",
-                    ids.collect::<Vec<_>>()
-                ));
+            if let Some(ids) = retained_objectives {
+                log::log_peer(
+                    peer,
+                    format_args!("journal: retained={ids:x?} application=unverified"),
+                );
             }
             if answer.replies.is_empty() {
-                log::log(format_args!("no carrier reply"));
+                log::log_peer(peer, format_args!("no carrier reply"));
             }
-            for reply in answer.replies {
-                match server.send_application_data(peer, &reply) {
-                    Ok(sent) => log::log(format_args!("rep reply sent: {sent} bytes")),
-                    Err(error) => log::log(format_args!("rep reply failed: {error}")),
+            for reply in &answer.replies {
+                match server.send_application_data(peer, reply) {
+                    Ok(sent) => log::log_peer(peer, format_args!("rep reply sent: {sent} bytes")),
+                    Err(error) => log::log_peer(peer, format_args!("rep reply failed: {error}")),
                 }
             }
-            if answer.time_facet.is_some() && answer.time_facet != time_facet {
-                answer_time(session, server, peer, start);
+            if time_taught {
+                answer_time(sessions, server, peer, time_facet, start);
+            }
+            if let Some(count) = connect_answered {
+                log::log_peer(
+                    peer,
+                    format_args!(
+                        "connect request answered ({count}): acceptance flight sent{}",
+                        if count == 1 {
+                            ""
+                        } else {
+                            " again -- the client asked for a Carrier connection after the REP one was accepted"
+                        }
+                    ),
+                );
+            }
+            if v3_answered_now {
+                log::log_peer(
+                    peer,
+                    format_args!(
+                        "registration answered: the client should now pass WaitingForREPConnection"
+                    ),
+                );
+                log::log_peer(
+                    peer,
+                    format_args!(
+                        "===== ACTOR CONNECTION WINDOW OPEN: every record the client sends from here is logged below, answered or not, until its actor game connection times out ====="
+                    ),
+                );
             }
         }
-        Err(error) => log::log(format_args!("rep error: {error}")),
-    }
-    if session.connect_replies() != connect_replies {
-        // The FIRST answer opens the REP Carrier connection. Any later one is the
-        // client asking for a second, or asking again for the same one: that is the
-        // measurement that decides whether `WaitingForActorGameConnection` is a
-        // Carrier handshake this server owes an answer to, or a condition the client
-        // owns. Report it by name so the live attempt says which one it saw.
-        log::log(format_args!(
-            "connect request answered ({}): acceptance flight sent{}",
-            session.connect_replies(),
-            if session.connect_replies() == 1 {
-                ""
-            } else {
-                " again -- the client asked for a Carrier connection after the REP one was accepted"
-            }
-        ));
-    }
-    if !was_answered && session.v3_responded() {
-        log::log(format_args!(
-            "registration answered: the client should now pass WaitingForREPConnection"
-        ));
-        log::log(format_args!(
-            "===== ACTOR CONNECTION WINDOW OPEN: every record the client sends from here is logged below, answered or not, until its actor game connection times out ====="
-        ));
     }
 }
 
@@ -282,33 +329,43 @@ fn answer(
 /// measured capture implies and `elapsed` is this process's own monotonic time, so
 /// the value is authored here and not replayed. What the counter's unit is stays
 /// unmeasured (see `everfall_sim::WorldClock` and `research/atlas/meanings.md`).
-fn answer_time(session: &mut RepSession, server: &mut Server, peer: SocketAddr, start: Instant) {
+fn answer_time(
+    sessions: &mut Sessions,
+    server: &mut Server,
+    peer: SocketAddr,
+    facet: Option<u64>,
+    start: Instant,
+) {
     let clock = WorldClock::with_captured_origin();
-    let now = clock.time_of_day(start.elapsed());
-    let facet = session.time_facet();
-    match session.answer_time(
-        session.actor_word().unwrap_or(TIME_ACTOR_WORD0),
-        now,
-        clock_ms(start),
-    ) {
+    let time_of_day = clock.time_of_day(start.elapsed());
+    let now = clock_ms(start);
+    match sessions.answer_time(peer, TIME_ACTOR_WORD0, time_of_day, now) {
         Ok(replies) => {
             if replies.is_empty() {
-                log::log(format_args!(
-                    "time replies deferred until the chunk burst ends: facet {facet:?}, time_of_day {now}"
-                ));
+                log::log_peer(
+                    peer,
+                    format_args!(
+                        "time replies deferred until the chunk burst ends: facet {facet:?}, time_of_day {time_of_day}"
+                    ),
+                );
                 return;
             }
             for reply in replies {
                 match server.send_application_data(peer, &reply) {
-                    Ok(sent) => log::log(format_args!("time reply sent: {sent} bytes")),
-                    Err(error) => log::log(format_args!("time reply failed: {error}")),
+                    Ok(sent) => {
+                        log::log_peer(peer, format_args!("time reply sent: {sent} bytes"));
+                    }
+                    Err(error) => {
+                        log::log_peer(peer, format_args!("time reply failed: {error}"));
+                    }
                 }
             }
-            log::log(format_args!(
-                "time answered: facet {facet:?}, time_of_day {now}"
-            ));
+            log::log_peer(
+                peer,
+                format_args!("time answered: facet {facet:?}, time_of_day {time_of_day}"),
+            );
         }
-        Err(error) => log::log(format_args!("time reply error: {error}")),
+        Err(error) => log::log_peer(peer, format_args!("time reply error: {error}")),
     }
 }
 
@@ -324,37 +381,43 @@ const TIME_ACTOR_WORD0: u64 = 0xbf85_314b_bc4a_951a;
 ///
 /// The verdict comes from the same pass that decided the replies, so this line
 /// cannot disagree with what actually went out. It reports, it never decides.
-fn report_inbound(answer: &RepAnswer, input_log: &mut InputLog) {
-    log::log(format_args!(
-        "inbound datagram: envelope {}, {}, {} record(s)",
-        answer
-            .envelope_sequence
-            .map_or_else(|| String::from("(undecoded)"), |seq| seq.to_string()),
-        if answer.compressed {
-            "lz4"
-        } else {
-            "plaintext"
-        },
-        answer.records.len()
-    ));
+fn report_inbound(peer: SocketAddr, answer: &RepAnswer, input_log: &mut InputLog) {
+    log::log_peer(
+        peer,
+        format_args!(
+            "inbound datagram: envelope {}, {}, {} record(s)",
+            answer
+                .envelope_sequence
+                .map_or_else(|| String::from("(undecoded)"), |seq| seq.to_string()),
+            if answer.compressed {
+                "lz4"
+            } else {
+                "plaintext"
+            },
+            answer.records.len()
+        ),
+    );
     if let Some(error) = &answer.parse_error {
-        log::log(format_args!("inbound datagram NOT PARSED: {error}"));
+        log::log_peer(peer, format_args!("inbound datagram NOT PARSED: {error}"));
     }
     for record in &answer.records {
         let system = record
             .system_message_id
             .map_or_else(String::new, |id| format!(" sys {id:#04x}"));
-        log::log(format_args!(
-            "    record {}: channel {} flags {:#04x}{system} payload {} bytes head {} -> {}",
-            record.index,
-            record.channel,
-            record.flags,
-            record.payload_len,
-            hex_head(&record.head),
-            record.verdict.as_str()
-        ));
+        log::log_peer(
+            peer,
+            format_args!(
+                "    record {}: channel {} flags {:#04x}{system} payload {} bytes head {} -> {}",
+                record.index,
+                record.channel,
+                record.flags,
+                record.payload_len,
+                hex_head(&record.head),
+                record.verdict.as_str()
+            ),
+        );
         for line in input_log.observe(record) {
-            log::log(format_args!("{line}"));
+            log::log_peer(peer, format_args!("{line}"));
         }
     }
 }
@@ -873,9 +936,9 @@ fn hex_head(bytes: &[u8]) -> String {
     out
 }
 
-fn trial_session(mut args: impl Iterator<Item = String>) -> Result<RepSession, String> {
+fn trial_config(mut args: impl Iterator<Item = String>) -> Result<TrialConfig, String> {
     let Some(actor) = args.next() else {
-        return Ok(RepSession::new());
+        return Ok(TrialConfig::default());
     };
     let invalid = "expected a 16-byte actor GUID in hex after the port";
     if actor.len() != 32 || !actor.is_ascii() {
@@ -888,19 +951,10 @@ fn trial_session(mut args: impl Iterator<Item = String>) -> Result<RepSession, S
                 .map_err(|_| "expected hexadecimal objective IDs".to_owned())
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut session = RepSession::with_journal(guid, catalog.clone());
-    if !catalog.is_empty() {
-        match session.seed_tracked_objectives(catalog) {
-            Some(Decision::Rejected(rejection)) => {
-                return Err(format!("initial tracked selection rejected: {rejection:?}"));
-            }
-            Some(decision) => log::log(format_args!(
-                "initial tracked objectives seeded by the server: {decision:?}"
-            )),
-            None => return Err("trial session has no player journal".into()),
-        }
-    }
-    Ok(session)
+    Ok(TrialConfig {
+        actor_guid: Some(guid),
+        catalog,
+    })
 }
 
 #[cfg(test)]
@@ -1281,6 +1335,29 @@ mod tests {
         assert_eq!(new_kind.len(), 2, "first malformed of a new kind logs hex");
         assert!(new_kind[0].contains("malformed count=101"));
         assert!(new_kind[1].contains("state=malformed len=10 hex=bbbbbbbbbbbbbbbbbbbb"));
+    }
+
+    #[test]
+    fn trial_config_requires_a_guid_before_objective_ids() {
+        assert_eq!(
+            trial_config(std::iter::empty()).expect("no trial"),
+            TrialConfig::default()
+        );
+        let parsed = trial_config(
+            ["00112233445566778899aabbccddeeff", "0xaa", "bb"]
+                .into_iter()
+                .map(String::from),
+        )
+        .expect("trial config");
+        assert_eq!(
+            parsed.actor_guid,
+            Some([
+                0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd,
+                0xee, 0xff,
+            ])
+        );
+        assert_eq!(parsed.catalog, vec![0xaa, 0xbb]);
+        assert!(trial_config(["abc"].into_iter().map(String::from)).is_err());
     }
 
     #[test]
