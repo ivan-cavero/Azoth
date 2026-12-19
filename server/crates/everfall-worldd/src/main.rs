@@ -38,10 +38,12 @@ mod config;
 mod corpus;
 mod log;
 mod sessions;
+mod tick;
 
 use crate::config::{InputVerbosity, input_verbosity_from_env, port_from_args_or_env, trial_args};
 use crate::corpus::{hex_bytes, post_v3_ladder};
 use crate::sessions::{Outgoing, Pumped, Sessions, TrialConfig};
+use crate::tick::{TickSchedule, TickStats, world_tick};
 
 /// The idle poll when no ladder record is imminent (~50 Hz).
 const IDLE_STEP_MS: u64 = 20;
@@ -124,15 +126,21 @@ fn main() -> ExitCode {
     };
     let mut sessions = Sessions::new(trial, ladder);
     let mut input_logs: HashMap<SocketAddr, InputLog> = HashMap::new();
+    let mut tick = TickSchedule::new(Instant::now());
+    let mut tick_stats = TickStats::new();
 
     loop {
-        // Sleep at most until the next ladder record is due, so the reference's
-        // 4 ms chunk gap is honoured instead of being rounded up to the idle
-        // poll. The session still refuses an early record, so this only wakes it.
+        if let Some(index) = tick.due(Instant::now()) {
+            world_tick(index, tick.overruns(), &mut tick_stats);
+        }
+        // Sleep at most until the next ladder record or world tick is due, so the
+        // reference's 4 ms chunk gap is honoured instead of being rounded up to
+        // the idle poll. The session still refuses an early record.
         let wait_ms = sessions
             .wait_ms(clock_ms(start))
             .map_or(IDLE_STEP_MS, |ms| u64::from(ms).min(IDLE_STEP_MS));
-        match server.step(Duration::from_millis(wait_ms.max(1))) {
+        let timeout = step_timeout(tick.wait(Instant::now()), wait_ms);
+        match server.step(timeout) {
             Ok(events) => {
                 if let Err(error) = handle_events(
                     events,
@@ -153,6 +161,14 @@ fn main() -> ExitCode {
         }
         pump_ladder(&mut sessions, &mut server, start);
     }
+}
+
+/// Combine the next world-tick deadline with the session deadline. The socket
+/// wait must never be zero (Windows rejects `set_read_timeout(Some(0))`).
+fn step_timeout(tick_wait: Duration, session_wait_ms: u64) -> Duration {
+    tick_wait
+        .min(Duration::from_millis(session_wait_ms))
+        .max(Duration::from_millis(1))
 }
 
 /// Route one step's transport events to their peer sessions and replies.
@@ -1335,6 +1351,31 @@ mod tests {
         assert_eq!(new_kind.len(), 2, "first malformed of a new kind logs hex");
         assert!(new_kind[0].contains("malformed count=101"));
         assert!(new_kind[1].contains("state=malformed len=10 hex=bbbbbbbbbbbbbbbbbbbb"));
+    }
+
+    #[test]
+    fn step_timeout_combines_tick_and_session_deadlines_without_zero() {
+        assert_eq!(
+            step_timeout(Duration::from_millis(19), 4),
+            Duration::from_millis(4)
+        );
+        assert_eq!(
+            step_timeout(Duration::from_millis(7), 20),
+            Duration::from_millis(7)
+        );
+        assert_eq!(step_timeout(Duration::ZERO, 20), Duration::from_millis(1));
+        assert_eq!(
+            step_timeout(Duration::from_millis(19), 0),
+            Duration::from_millis(1)
+        );
+        assert_eq!(
+            step_timeout(Duration::from_millis(20), 0),
+            Duration::from_millis(1)
+        );
+        assert_eq!(
+            step_timeout(Duration::from_millis(20), 20),
+            Duration::from_millis(20)
+        );
     }
 
     #[test]
