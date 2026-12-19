@@ -85,7 +85,7 @@ reached the loaded 311 B `0x635` form (marker 91, samples 1) at rest and then mo
 4.5 s W hold: moving 401–409 B (marker 101, samples 5, 94 verbose lines, 0 malformed), braking
 351/341 B, and a net position change of 22.9939 u from `(9341.4336, 2790.1025)` to
 `(9351.5010, 2769.4297)`, visible in screenshots. Limits: private DTLS-patched client copy, not
-stock; movement is client-side and the server does not yet validate position authority;
+stock; movement was client-side at A1 (F3 below adds server-side validation);
 `[WARNING] Slice:` stayed 0 in the log despite rendered UI; stock, independent A/B repetition,
 per-ID mapping and direct stream/fragment application remain open.
 
@@ -114,10 +114,55 @@ Honest limits: `world tick summary` at ticks 3000/6000/9000 reports
 `overruns=0` (no tick duration >20 ms) and `schedule_overruns=3000/6000/9000`
 because Windows timer granularity (~15.6 ms) starts almost every tick
 microseconds late; `TickSchedule` has no logical drift, but OS granularity is an
-open limitation. `world_tick` is still a skeleton (measures/logs only; gameplay
-arrives with F3+). The client is the private DTLS-patched copy, not stock; after
-a forced `Stop-Process` kill, worldd kept resending in-flight records without
-`Closed`/fatal until stopped (no clean `close_notify`).
+open limitation. `world_tick` now validates and logs movement per peer (F3)
+but still has no gameplay. The client is the private DTLS-patched copy, not
+stock; after a forced `Stop-Process` kill, worldd kept resending in-flight
+records without `Closed`/fatal until stopped (no clean `close_notify`).
+
+## Movement authority, 2026-12-19 (F3)
+
+F3 is four commits: `537e4146` ports the measured policy into
+`everfall-sim::movement` (`MovementValidator`: 12 u/s sustained speed, 50 u
+teleport step, 500 ms window; `DesyncTracker`: 2 u error floor plus prediction
+lead, 5 sustained samples; `LoadGate`; `CorrectionPolicy`: freeze at 5
+violations, disconnect at 20, resume after 3 plausible claims); `d54373e5`
+tracks `PeerMovement` per peer in `everfall-world` and drains one claim per
+datagram in `world_tick` (bounded monotonic FIFO, no pacing/journal change);
+`c3322f4c` pauses the record-1 state-stream pump on FREEZE and resumes on
+recovery without breaking an in-flight burst, and seeds movement from the
+spawn's `spawn_position_wire()` accessor; `bdfa0993` adds the opt-in
+`EVERFALL_MOVEMENT_FORCE_FILE` lever (off when unset/blank, contents `x,y` in
+wire-frame coordinates, e.g. `9400.5,2700.25`; re-read every world tick;
+clearing/deleting the file restores the previous position). Logs:
+`movement-ready`, `movement-live`, `movement-held`, `movement-desync`,
+`movement-decision` (`hold`/`freeze`/`disconnect`/`accept`),
+`movement-forced`, `movement-force-released`, `movement-simulation-summary`,
+`movement-disconnect`; `world tick summary` still reports tick timing.
+
+Live F3d evidence (`.azoth/logs/runs/run-20261219-f3d-authority/`; binary
+SHA-256 `D9EDCE1A23D9A0A92814931FAC459E8B03CA03D122BC25A08CEE254BB46D315D`,
+`worldd.err` 0 B, private DTLS-patched copy `97f17df3...`, not stock; clean
+environment, EAC Stopped): healthy W 4.5 s control moved 22.9939 u from
+`(9341.4336,2790.1025)` to `(9351.5010,2769.4297)` with
+`samples=1001 adopted=1001 held=0 violations=0 stream_flowing=true` and 0
+held/desync decisions. Force file `9400.5,2700.25` produced `movement-held ...
+84.775 u ... violations=1`, `movement-desync error_u=84.775 threshold_u=2.000
+streak=5`, `movement-decision action=freeze ... violations=5
+stream_flowing=false`, then on release `restore_position=(9351.501,2769.430)`
+and `accept ... recovered after 3 plausible claims` (`held=12 violations=12
+stream_flowing=true`). Record-1 stopped for 0.514 s (last chunk 22:50:53.277,
+next first chunk 22:50:53.791; zero 1114/635 B chunks in the frozen window, ≈2
+bursts not delivered) while the 25 B heartbeat and 17 B keepalive kept leaving;
+no `Disconnect` (12 < 20), no `fatal`/`panic`/`Closed`; 13 bursts after
+recovery. The W 1.5 s after recovery moved only ~0.065 u because the character
+was stuck against the plank (“Carga excesiva”). Workspace tests 330 pass,
+clippy/fmt clean, `test-build-trial.ps1` PASS.
+
+Honest limits: no stock client; no live two-client trial yet (multi-peer
+behavior is covered by session/movement/stream tests); no world or other-entity
+replication; `world_tick` validates and logs movement but has no gameplay yet;
+Windows timer granularity still makes `schedule_overruns` ≈ ticks; the known
+`0 [WARNING] Slice:` false negative in `private-run.py` remains.
 
 ## Trial builds
 
@@ -134,8 +179,10 @@ From `server/`: `cargo run -p everfall-worldd -- [port] <32-hex actor GUID>
 <objective ids...>`, or run `target/debug/everfall-worldd.exe` with the same
 arguments. The port is `argv[1]`, else `EVERFALL_NET_PORT`, else 9000; the
 server always binds `127.0.0.1`. `EVERFALL_INPUT_VERBOSE=1` adds one line per
-parsed channel-1 `0x635` record. Every per-peer log line ends with
-` (peer <addr>)`.
+parsed channel-1 `0x635` record. `EVERFALL_MOVEMENT_FORCE_FILE=<path>` enables
+the off-by-default desync lever (`x,y` in wire coordinates; re-read each tick;
+empty/missing/blank disables and restores the previous position). Every
+per-peer log line ends with ` (peer <addr>)`.
 
 ## Tests
 
@@ -146,9 +193,8 @@ cargo clippy --workspace --all-targets --offline --locked -- -D warnings
 cargo fmt --check
 ```
 
-On 2026-12-19 the workspace passed 256 tests, 0 failed (including `everfall-net`
-lib 8, handshake 4, `everfall-worldd` 23); clippy and `test-build-trial.ps1`
-passed. `cargo clippy` and `cargo fmt --check` do not link; they run on any
+On 2026-12-19 the workspace passed 330 tests, 0 failed; clippy, `cargo fmt
+--check` and `test-build-trial.ps1` passed. `cargo clippy` and `cargo fmt --check` do not link; they run on any
 machine with the pinned toolchain. `cargo test` links a Windows executable and
 requires the Windows SDK above.
 

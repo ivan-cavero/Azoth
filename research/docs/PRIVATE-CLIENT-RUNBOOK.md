@@ -135,9 +135,17 @@ OpenSSL from source, and the package is a prerequisite like the Windows SDK.
 
 Operator notes: `everfall-worldd [port] <32-hex actor GUID> <objective ids...>`
 seeds initial tracked objectives (at most 8); `EVERFALL_INPUT_VERBOSE=1` adds
-one line per parsed channel-1 `0x635` record. Every per-peer log line ends with
-` (peer <addr>)`. Lint and test gate from `server/` (2026-12-19: 256 tests pass,
-clippy clean): `cargo test --workspace --offline --locked`,
+one line per parsed channel-1 `0x635` record. `EVERFALL_MOVEMENT_FORCE_FILE=<path>`
+enables the off-by-default movement force lever for desync trials: write `x,y`
+in wire-frame coordinates (e.g. `9400.5,2700.25`) to that file while worldd
+runs; it is re-read every tick and should produce `movement-forced`, then
+`movement-held`/`movement-desync` and a frozen stream after 5 impossible claims
+(no disconnect while under 20); emptying/deleting the file logs
+`movement-force-released`, restores the previous position, and after 3 plausible
+claims the stream resumes (`accept ... recovered after 3 plausible claims`). An
+unset/blank/unreadable file leaves the position unchanged. Every per-peer log
+line ends with ` (peer <addr>)`. Lint and test gate from `server/` (2026-12-19:
+330 tests pass, clippy and fmt clean): `cargo test --workspace --offline --locked`,
 `cargo clippy --workspace --all-targets --offline --locked -- -D warnings`,
 `cargo fmt --check`.
 
@@ -158,6 +166,11 @@ clippy clean): `cargo test --workspace --offline --locked`,
 | `no carrier reply` | the datagram carried no message this layer answers (e.g. a piggyback ACK) |
 | `Closed: <reason> (peer …)` | a per-peer DTLS fatal error retired that peer; other peers keep running |
 | `fatal Error: …` | process-level failure (bind/step); the daemon exits |
+| `movement-ready: …` / `movement-simulation-summary: …` | per-peer movement authority seeded from the spawn position; periodic counters `samples/adopted/held/violations/stream_flowing/pending/dropped` |
+| `movement-held …` / `movement-desync …` / `movement-decision …` | validation outcome: `hold` on implausible movement, `freeze` pauses record-1 at 5 violations, `accept … recovered` resumes after 3 plausible claims, `disconnect` at 20 violations |
+| `movement-forced …` / `movement-force-released …` | force lever applied/removed; release restores the previous server position |
+| `movement-disconnect: retired from sessions after Disconnect` | peer retired after reaching 20 violations |
+| `world tick summary: ticks=… overruns=… schedule_overruns=… max_us=… avg_us=…` | periodic 20 ms tick timing report |
 
 The expected shape of a successful run is: `datagram received` (ClientHello)
 → `flight sent` (HelloVerifyRequest / cookie) → `datagram received` (ClientHello
