@@ -1,0 +1,663 @@
+//! Per-peer movement policy plumbing: `0x635` observations in, tick-drained state out.
+//!
+//! This composes the pure policy ported in `everfall-sim`:
+//! [`LoadGate`], [`MovementSimulator`], [`DesyncTracker`] and [`CorrectionPolicy`].
+//! It performs no I/O: the driver hands it a decoded [`InputObservation`] with a
+//! monotonic millisecond timestamp and drains it from the fixed 20 ms tick.
+//!
+//! The tracker is calibrated with offset `(0, 0)` by construction: the claim and
+//! the server's held position are both in the wire frame. As in `rep.py:3410-3422`,
+//! the driver feeds at most one movement claim per datagram and `PeerMovement`
+//! additionally drops any claim whose timestamp is not strictly newer than the
+//! last queued claim, so a repeated timestamp cannot bypass validation and adopt
+//! a sub-teleport jump. The desync truth is the simulator's position BEFORE
+//! `consume`, matching Python's `movement_truth`: on rejected claims it is the
+//! held position, and on accepted large steps the error is the attempted step
+//! (the correction decision still measures the claim against the adopted
+//! position). The first unseeded claim has no prior truth and compares against
+//! itself (error 0).
+//!
+//! `ReferenceOffset`, `PredictiveSimulator`, `YawAwareSimulator` and the
+//! event-driven bundle correction are not part of this port. In F3b the
+//! correction decision is computed and logged only; pausing the state stream on
+//! `Freeze`/`Disconnect` belongs to F3c, as does seeding from the spawn baseline.
+//! Until then the first movement claim defines the server's position
+//! (`Authority::Client`).
+
+use std::collections::VecDeque;
+
+use everfall_sim::{
+    Authority, CorrectionAction, CorrectionPolicy, DesyncLimits, DesyncTracker, LoadGate,
+    LoadSignal, MovementSimulator, PlanarOffset, PlanarPoint, Verdict,
+};
+
+use crate::rep::InputObservation;
+
+/// Most pending movement claims kept per peer before the oldest is dropped.
+pub const MAX_PENDING_CLAIMS: usize = 64;
+
+/// Period between low-noise `movement-simulation-summary` lines.
+pub const SUMMARY_PERIOD_MS: u64 = 10_000;
+
+/// One movement sample waiting for the next tick, with the driver's timestamp.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct PendingClaim {
+    point: PlanarPoint,
+    at_ms: u64,
+}
+
+/// Per-peer movement state: load gate, authoritative simulator, desync tracker,
+/// correction policy and a bounded pending-claim queue.
+#[derive(Debug)]
+pub struct PeerMovement {
+    gate: LoadGate,
+    simulator: MovementSimulator,
+    tracker: DesyncTracker,
+    policy: CorrectionPolicy,
+    pending: VecDeque<PendingClaim>,
+    dropped_inputs: u64,
+    dropped_nonmonotonic: u64,
+    last_at_ms: Option<u64>,
+    held_logged: bool,
+    live_logged: bool,
+    desync_logged: bool,
+    last_action: Option<CorrectionAction>,
+    next_summary_at_ms: u64,
+}
+
+impl PeerMovement {
+    /// A peer with no position, no observations and an unseeded simulator.
+    #[must_use]
+    pub fn new() -> Self {
+        let tracker = DesyncTracker::new(DesyncLimits {
+            offset: Some(PlanarOffset::new(0.0, 0.0)),
+            ..DesyncLimits::default()
+        })
+        .expect("default desync limits are valid");
+        Self {
+            gate: LoadGate::new(),
+            simulator: MovementSimulator::new(),
+            tracker,
+            policy: CorrectionPolicy::default(),
+            pending: VecDeque::new(),
+            dropped_inputs: 0,
+            dropped_nonmonotonic: 0,
+            last_at_ms: None,
+            held_logged: false,
+            live_logged: false,
+            desync_logged: false,
+            last_action: None,
+            next_summary_at_ms: 0,
+        }
+    }
+
+    /// Feed one decoded `0x635` observation. Idle and malformed records only
+    /// feed the load gate; a movement sample with a strictly newer timestamp is
+    /// queued for the next tick. A repeated or older timestamp is dropped and
+    /// counted in `dropped_nonmonotonic`. Returns the low-noise
+    /// `movement-ready` line on that one-time transition.
+    pub fn observe_input(&mut self, observation: &InputObservation, at_ms: u64) -> Vec<String> {
+        let events = self.feed_load_gate(observation, at_ms);
+        let InputObservation::Movement { x, y, .. } = observation else {
+            return events;
+        };
+        if self.last_at_ms.is_some_and(|last| at_ms <= last) {
+            self.dropped_nonmonotonic = self.dropped_nonmonotonic.saturating_add(1);
+            return events;
+        }
+        self.last_at_ms = Some(at_ms);
+        if self.gate.is_ready() {
+            if self.pending.len() >= MAX_PENDING_CLAIMS {
+                self.pending.pop_front();
+                self.dropped_inputs = self.dropped_inputs.saturating_add(1);
+            }
+            self.pending.push_back(PendingClaim {
+                point: PlanarPoint::new(*x, *y),
+                at_ms,
+            });
+        }
+        events
+    }
+
+    /// Feed one observation to the load gate only; never queues or validates a
+    /// claim. The driver uses this for extra movement records in one datagram
+    /// after the first claim.
+    pub fn observe_gate(&mut self, observation: &InputObservation, at_ms: u64) -> Vec<String> {
+        self.feed_load_gate(observation, at_ms)
+    }
+
+    fn feed_load_gate(&mut self, observation: &InputObservation, at_ms: u64) -> Vec<String> {
+        match observation {
+            InputObservation::Movement { x, y, .. } => {
+                let mut events = Vec::new();
+                if self.gate.observe(LoadSignal::Ready, at_ms) {
+                    let after_ms = self.gate.ready_after_ms().unwrap_or(0);
+                    let observations = self.gate.observations();
+                    events.push(format!(
+                        "movement-ready: after_ms={after_ms} observations={observations} position=({x:.3}, {y:.3}) source=channel-1 position marker"
+                    ));
+                }
+                events
+            }
+            InputObservation::Idle { .. } | InputObservation::Malformed { .. } => {
+                let _ = self.gate.observe(LoadSignal::NotReady, at_ms);
+                Vec::new()
+            }
+        }
+    }
+
+    /// Drain this peer's pending claims in arrival order and return transition
+    /// and summary lines. Never logs per sample unless a transition changes.
+    pub fn drain(&mut self, now_ms: u64) -> Vec<String> {
+        let mut events = Vec::new();
+        while let Some(claim) = self.pending.pop_front() {
+            // Python parity: movement_truth is the simulator position before
+            // consume. The first unseeded claim has no prior truth, so it is
+            // compared with itself (error 0).
+            let truth_before = self.simulator.position();
+            let result = self.simulator.consume(claim.point, claim.at_ms);
+            let truth = truth_before.unwrap_or(result.position);
+            let report = self.tracker.observe(claim.point, truth);
+            let decision = self.policy.observe(&result, Some(claim.point));
+
+            if result.rejected {
+                if !self.held_logged {
+                    self.held_logged = true;
+                    let px = result.position.x;
+                    let py = result.position.y;
+                    let cx = claim.point.x;
+                    let cy = claim.point.y;
+                    events.push(format!(
+                        "movement-held: reason={} claim=({cx:.3}, {cy:.3}) position=({px:.3}, {py:.3}) violations={}",
+                        result.reason, result.violations
+                    ));
+                }
+            } else {
+                self.held_logged = false;
+                if !self.live_logged {
+                    self.live_logged = true;
+                    let px = result.position.x;
+                    let py = result.position.y;
+                    events.push(format!(
+                        "movement-live: position=({px:.3}, {py:.3}) authority={} moved_u={:.3}",
+                        authority_str(result.authority),
+                        result.moved
+                    ));
+                }
+            }
+
+            if report.verdict == Verdict::Correct {
+                if !self.desync_logged {
+                    self.desync_logged = true;
+                    let cx = claim.point.x;
+                    let cy = claim.point.y;
+                    let tx = truth.x;
+                    let ty = truth.y;
+                    events.push(format!(
+                        "movement-desync: error_u={:.3} threshold_u={:.3} streak={} claim=({cx:.3}, {cy:.3}) truth=({tx:.3}, {ty:.3})",
+                        report.error, report.threshold, report.streak
+                    ));
+                }
+            } else {
+                self.desync_logged = false;
+            }
+
+            if self.last_action != Some(decision.action) {
+                self.last_action = Some(decision.action);
+                events.push(format!(
+                    "movement-decision: action={} reason={} violations={} divergence_u={:.3} stream_flowing={}",
+                    action_str(decision.action),
+                    decision.reason,
+                    decision.violations,
+                    decision.error,
+                    self.policy.stream_should_flow()
+                ));
+            }
+        }
+
+        if self.simulator.samples() > 0 && now_ms >= self.next_summary_at_ms {
+            self.next_summary_at_ms = now_ms.saturating_add(SUMMARY_PERIOD_MS);
+            events.push(self.summary_line());
+        }
+        events
+    }
+
+    /// Number of movement claims waiting for the next tick.
+    #[must_use]
+    pub fn pending_len(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// Movement claims dropped because the bounded queue was full.
+    #[must_use]
+    pub const fn dropped_inputs(&self) -> u64 {
+        self.dropped_inputs
+    }
+
+    /// Movement claims dropped because their timestamp was not strictly newer.
+    #[must_use]
+    pub const fn dropped_nonmonotonic(&self) -> u64 {
+        self.dropped_nonmonotonic
+    }
+
+    /// Whether the load gate has seen a position claim.
+    #[must_use]
+    pub const fn is_ready(&self) -> bool {
+        self.gate.is_ready()
+    }
+
+    /// The server's held position, or `None` before the first movement claim.
+    #[must_use]
+    pub const fn position(&self) -> Option<PlanarPoint> {
+        self.simulator.position()
+    }
+
+    /// Who decided the currently held position.
+    #[must_use]
+    pub const fn authority(&self) -> Authority {
+        self.simulator.authority()
+    }
+
+    /// Implausible claims seen by this peer.
+    #[must_use]
+    pub const fn violations(&self) -> u32 {
+        self.simulator.violations()
+    }
+
+    /// Claims processed by this peer's simulator.
+    #[must_use]
+    pub const fn samples(&self) -> u32 {
+        self.simulator.samples()
+    }
+
+    /// Claims adopted by this peer's simulator.
+    #[must_use]
+    pub const fn adopted(&self) -> u32 {
+        self.simulator.adopted()
+    }
+
+    /// Claims refused and held by this peer's simulator.
+    #[must_use]
+    pub const fn held(&self) -> u32 {
+        self.simulator.held()
+    }
+
+    /// Whether the correction policy has computed the frozen state.
+    #[must_use]
+    pub const fn is_frozen(&self) -> bool {
+        self.policy.is_frozen()
+    }
+
+    /// Whether the state stream should flow; F3b only computes this value.
+    #[must_use]
+    pub const fn stream_should_flow(&self) -> bool {
+        self.policy.stream_should_flow()
+    }
+
+    /// Last correction action computed for this peer.
+    #[must_use]
+    pub const fn last_action(&self) -> Option<CorrectionAction> {
+        self.last_action
+    }
+
+    fn summary_line(&self) -> String {
+        let position = match self.simulator.position() {
+            Some(point) => format!("({:.3}, {:.3})", point.x, point.y),
+            None => "(none)".to_owned(),
+        };
+        format!(
+            "movement-simulation-summary: position={position} authority={} samples={} adopted={} held={} violations={} stream_flowing={} pending={} dropped={} dropped_nonmonotonic={}",
+            authority_str(self.simulator.authority()),
+            self.simulator.samples(),
+            self.simulator.adopted(),
+            self.simulator.held(),
+            self.simulator.violations(),
+            self.policy.stream_should_flow(),
+            self.pending.len(),
+            self.dropped_inputs,
+            self.dropped_nonmonotonic
+        )
+    }
+}
+
+impl Default for PeerMovement {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+const fn authority_str(authority: Authority) -> &'static str {
+    match authority {
+        Authority::Unknown => "unknown",
+        Authority::Client => "client",
+        Authority::Held => "held",
+    }
+}
+
+const fn action_str(action: CorrectionAction) -> &'static str {
+    match action {
+        CorrectionAction::Accept => "accept",
+        CorrectionAction::Hold => "hold",
+        CorrectionAction::Freeze => "freeze",
+        CorrectionAction::Disconnect => "disconnect",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use everfall_wire::InputError;
+
+    fn movement(x: f32, y: f32) -> InputObservation {
+        InputObservation::Movement {
+            target: [0xab; 16],
+            body_len: 283,
+            marker_offset: 101,
+            yaw: -2.6885,
+            pitch: -0.0,
+            x,
+            y,
+            samples: 5,
+        }
+    }
+
+    fn idle() -> InputObservation {
+        InputObservation::Idle {
+            target: [0xab; 16],
+            body_len: 93,
+        }
+    }
+
+    fn malformed() -> InputObservation {
+        InputObservation::Malformed {
+            error: InputError::MarkerMismatch,
+        }
+    }
+
+    fn assert_close(actual: f32, expected: f32, tolerance: f32) {
+        assert!(
+            (actual - expected).abs() <= tolerance,
+            "expected {expected}, got {actual}"
+        );
+    }
+
+    #[test]
+    fn idle_and_malformed_feed_the_gate_but_never_queue_a_claim() {
+        let mut peer = PeerMovement::new();
+        assert!(peer.observe_input(&idle(), 0).is_empty());
+        assert!(peer.observe_input(&malformed(), 50).is_empty());
+        assert!(!peer.is_ready());
+        assert_eq!(peer.pending_len(), 0);
+        assert!(peer.drain(50).is_empty());
+        assert_eq!(peer.samples(), 0);
+        assert_eq!(peer.position(), None);
+
+        let ready = peer.observe_input(&movement(9341.434, 2790.1025), 100);
+        assert_eq!(ready.len(), 1);
+        assert!(ready[0].starts_with("movement-ready: "));
+        assert!(ready[0].contains("observations=3"));
+        assert_eq!(peer.pending_len(), 1);
+        assert!(peer.observe_input(&idle(), 150).is_empty());
+        assert!(peer.is_ready());
+        assert_eq!(peer.pending_len(), 1);
+    }
+
+    #[test]
+    fn movement_ready_line_is_emitted_once() {
+        let mut peer = PeerMovement::new();
+        let first = peer.observe_input(&movement(9341.434, 2790.1025), 0);
+        assert_eq!(first.len(), 1);
+        for _ in 0..4 {
+            assert!(
+                peer.observe_input(&movement(9341.434, 2790.1025), 20)
+                    .is_empty()
+            );
+        }
+    }
+
+    #[test]
+    fn the_real_a1_walk_updates_the_server_position_with_zero_violations() {
+        // Run A1: anchor (LOADED_311 at rest) then a clean 4.5 s W hold at 20 Hz
+        // from (9341.4336, 2790.1025) to (9351.5010, 2769.4297), 22.9939 u.
+        let start_x = 9341.434_f32;
+        let start_y = 2790.1025_f32;
+        let end_x = 9351.501_f32;
+        let end_y = 2769.4297_f32;
+        let mut peer = PeerMovement::new();
+        let mut lines = Vec::new();
+        for i in 0..=90_u32 {
+            let fraction = f64::from(i) / 90.0;
+            let x =
+                (f64::from(start_x) + (f64::from(end_x) - f64::from(start_x)) * fraction) as f32;
+            let y =
+                (f64::from(start_y) + (f64::from(end_y) - f64::from(start_y)) * fraction) as f32;
+            let at_ms = u64::from(i) * 50;
+            lines.extend(peer.observe_input(&movement(x, y), at_ms));
+            lines.extend(peer.drain(at_ms));
+        }
+        let position = peer.position().expect("position is set");
+        assert_eq!(peer.violations(), 0);
+        assert_eq!(peer.held(), 0);
+        assert_eq!(peer.adopted(), 91);
+        assert_eq!(peer.samples(), 91);
+        assert_eq!(peer.authority(), Authority::Client);
+        assert_eq!(peer.last_action(), Some(CorrectionAction::Accept));
+        assert!(peer.stream_should_flow());
+        assert_close(position.x, end_x, 1e-3);
+        assert_close(position.y, end_y, 1e-3);
+        assert_eq!(peer.pending_len(), 0);
+
+        let count = |prefix: &str| lines.iter().filter(|line| line.starts_with(prefix)).count();
+        assert_eq!(count("movement-ready"), 1);
+        assert_eq!(count("movement-live"), 1);
+        assert_eq!(count("movement-decision"), 1);
+        assert_eq!(count("movement-simulation-summary"), 1);
+        assert_eq!(lines.len(), 4, "no per-sample log at 20 Hz");
+    }
+
+    #[test]
+    fn a_teleport_builds_hold_freeze_disconnect_and_desync_without_mutating_position() {
+        let mut peer = PeerMovement::new();
+        let mut lines = Vec::new();
+        peer.observe_input(&movement(0.0, 0.0), 0);
+        lines.extend(peer.drain(0));
+        assert_eq!(peer.violations(), 0);
+        assert!(peer.stream_should_flow());
+
+        for i in 0..20_u64 {
+            let at_ms = 50 + i * 50;
+            peer.observe_input(&movement(0.0, 900.0), at_ms);
+            lines.extend(peer.drain(at_ms));
+        }
+        assert_eq!(peer.violations(), 20);
+        assert_eq!(peer.held(), 20);
+        assert_eq!(peer.position(), Some(PlanarPoint::new(0.0, 0.0)));
+        assert!(peer.is_frozen());
+        assert!(!peer.stream_should_flow());
+        assert_eq!(peer.last_action(), Some(CorrectionAction::Disconnect));
+
+        let held: Vec<_> = lines
+            .iter()
+            .filter(|line| line.starts_with("movement-held"))
+            .collect();
+        assert_eq!(held.len(), 1, "held is a transition, not per sample");
+        let desync: Vec<_> = lines
+            .iter()
+            .filter(|line| line.starts_with("movement-desync"))
+            .collect();
+        assert_eq!(
+            desync.len(),
+            1,
+            "desync logged once on the sustained episode"
+        );
+        let decisions: Vec<_> = lines
+            .iter()
+            .filter(|line| line.starts_with("movement-decision"))
+            .collect();
+        assert_eq!(decisions.len(), 4, "accept, hold, freeze, disconnect");
+        assert!(decisions[0].contains("action=accept"));
+        assert!(decisions[1].contains("action=hold"));
+        assert!(decisions[2].contains("action=freeze"));
+        assert!(decisions[3].contains("action=disconnect"));
+        assert!(decisions[3].contains("stream_flowing=false"));
+    }
+
+    #[test]
+    fn a_single_rejection_is_held_and_the_stream_still_flows() {
+        let mut peer = PeerMovement::new();
+        peer.observe_input(&movement(10.0, 10.0), 0);
+        peer.drain(0);
+        peer.observe_input(&movement(10.0, 310.0), 50);
+        let lines = peer.drain(50);
+        assert!(lines.iter().any(|line| line.starts_with("movement-held")));
+        assert_eq!(peer.violations(), 1);
+        assert_eq!(peer.authority(), Authority::Held);
+        assert!(peer.stream_should_flow());
+        assert_eq!(peer.last_action(), Some(CorrectionAction::Hold));
+    }
+
+    #[test]
+    fn pending_queue_is_bounded_and_drops_the_oldest_claims() {
+        let mut peer = PeerMovement::new();
+        peer.observe_input(&movement(0.0, 0.0), 0);
+        peer.drain(0);
+        for i in 0..80_u32 {
+            let x = f64::from(i) as f32;
+            peer.observe_input(&movement(x, 0.0), u64::from(i + 1) * 500);
+        }
+        assert_eq!(peer.pending_len(), MAX_PENDING_CLAIMS);
+        assert_eq!(peer.dropped_inputs(), 80 - MAX_PENDING_CLAIMS as u64);
+        // 80 claims i=0..79: the oldest 16 are dropped, so i=16 is first and
+        // i=79 is last.
+        assert_eq!(peer.pending.front().map(|claim| claim.point.x), Some(16.0));
+        assert_eq!(peer.pending.back().map(|claim| claim.point.x), Some(79.0));
+        let lines = peer.drain(10_000);
+        assert_eq!(peer.pending_len(), 0);
+        assert_eq!(peer.samples(), 1 + MAX_PENDING_CLAIMS as u32);
+        assert_eq!(peer.violations(), 0);
+        assert_eq!(peer.position(), Some(PlanarPoint::new(79.0, 0.0)));
+        assert!(lines.iter().any(|line| line.contains("dropped=16")));
+    }
+
+    #[test]
+    fn non_monotonic_timestamps_are_dropped_before_the_simulator() {
+        let mut peer = PeerMovement::new();
+        peer.observe_input(&movement(0.0, 0.0), 0);
+        peer.drain(0);
+        // A plausible 10 u step over 1 s is adopted.
+        peer.observe_input(&movement(0.0, 10.0), 1000);
+        peer.drain(1000);
+        assert_eq!(peer.position(), Some(PlanarPoint::new(0.0, 10.0)));
+        assert_eq!(peer.samples(), 2);
+        assert_eq!(peer.violations(), 0);
+
+        // Repeated timestamp with a 39 u jump (< teleport): must not be queued.
+        let repeated = peer.observe_input(&movement(0.0, 49.0), 1000);
+        assert!(repeated.is_empty());
+        assert_eq!(peer.pending_len(), 0);
+        assert_eq!(peer.dropped_nonmonotonic(), 1);
+        assert!(peer.drain(1000).is_empty());
+
+        // Decreasing timestamp with a 29 u jump (< teleport): also dropped.
+        assert!(peer.observe_input(&movement(0.0, -19.0), 500).is_empty());
+        assert_eq!(peer.pending_len(), 0);
+        assert_eq!(peer.dropped_nonmonotonic(), 2);
+        assert_eq!(peer.position(), Some(PlanarPoint::new(0.0, 10.0)));
+        assert_eq!(peer.samples(), 2);
+        assert_eq!(peer.violations(), 0);
+
+        // A strictly newer timestamp is accepted again.
+        peer.observe_input(&movement(0.0, 20.0), 2000);
+        peer.drain(2000);
+        assert_eq!(peer.position(), Some(PlanarPoint::new(0.0, 20.0)));
+        assert_eq!(peer.samples(), 3);
+
+        let summary = peer.drain(10_000);
+        assert!(summary.iter().any(|line| {
+            line.contains("position=(0.000, 20.000)") && line.contains("dropped_nonmonotonic=2")
+        }));
+    }
+
+    #[test]
+    fn observe_gate_feeds_the_gate_without_queueing_a_claim() {
+        let mut peer = PeerMovement::new();
+        let ready = peer.observe_gate(&movement(1.0, 2.0), 0);
+        assert_eq!(ready.len(), 1);
+        assert!(ready[0].starts_with("movement-ready"));
+        assert!(peer.is_ready());
+        assert_eq!(peer.pending_len(), 0);
+        assert!(peer.observe_gate(&movement(3.0, 4.0), 50).is_empty());
+        assert_eq!(peer.pending_len(), 0);
+        assert!(peer.drain(50).is_empty());
+        assert_eq!(peer.samples(), 0);
+    }
+
+    #[test]
+    fn desync_truth_is_the_server_position_before_consume() {
+        let mut peer = PeerMovement::new();
+        peer.observe_input(&movement(0.0, 0.0), 0);
+        let mut lines = peer.drain(0);
+        // Five plausible 10 u steps at 1 s intervals: accepted by the simulator
+        // (10 u/s, single-sample window), yet each claim is 10 u from the
+        // pre-consume truth, so the tracker reports one sustained desync.
+        for i in 1..=5_u32 {
+            let at_ms = u64::from(i) * 1000;
+            let y = (f64::from(i) * 10.0) as f32;
+            peer.observe_input(&movement(0.0, y), at_ms);
+            lines.extend(peer.drain(at_ms));
+        }
+        assert_eq!(peer.violations(), 0);
+        assert_eq!(peer.held(), 0);
+        assert_eq!(peer.adopted(), 6);
+        assert_eq!(peer.position(), Some(PlanarPoint::new(0.0, 50.0)));
+        assert_eq!(peer.last_action(), Some(CorrectionAction::Accept));
+        assert!(!lines.iter().any(|line| line.starts_with("movement-held")));
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|line| line.starts_with("movement-desync"))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn summary_is_emitted_every_ten_seconds_not_every_sample() {
+        let mut peer = PeerMovement::new();
+        peer.observe_input(&movement(0.0, 0.0), 0);
+        let first = peer.drain(0);
+        assert_eq!(
+            first
+                .iter()
+                .filter(|line| line.starts_with("movement-simulation-summary"))
+                .count(),
+            1
+        );
+        assert!(
+            !peer
+                .drain(9_999)
+                .iter()
+                .any(|line| line.starts_with("movement-simulation-summary"))
+        );
+        assert_eq!(
+            peer.drain(10_000)
+                .iter()
+                .filter(|line| line.starts_with("movement-simulation-summary"))
+                .count(),
+            1
+        );
+        assert!(
+            !peer
+                .drain(20_000 - 1)
+                .iter()
+                .any(|line| line.starts_with("movement-simulation-summary"))
+        );
+        assert_eq!(
+            peer.drain(20_000)
+                .iter()
+                .filter(|line| line.starts_with("movement-simulation-summary"))
+                .count(),
+            1
+        );
+    }
+}

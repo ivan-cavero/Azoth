@@ -60,6 +60,11 @@ fn clock_ms(start: Instant) -> u32 {
     (start.elapsed().as_millis() & 0xFFFF_FFFF) as u32
 }
 
+/// Monotonic milliseconds since the process started, full u64 range, for movement.
+fn elapsed_ms(start: Instant) -> u64 {
+    u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
 fn main() -> ExitCode {
     let start = Instant::now();
     let port = match port_from_args_or_env() {
@@ -131,7 +136,13 @@ fn main() -> ExitCode {
 
     loop {
         if let Some(index) = tick.due(Instant::now()) {
-            world_tick(index, tick.overruns(), &mut tick_stats);
+            world_tick(
+                index,
+                tick.overruns(),
+                &mut tick_stats,
+                &mut sessions,
+                elapsed_ms(start),
+            );
         }
         // Sleep at most until the next ladder record or world tick is due, so the
         // reference's 4 ms chunk gap is honoured instead of being rounded up to
@@ -284,6 +295,9 @@ fn answer(
             v3_answered_now,
         } => {
             report_inbound(peer, &answer, input_log);
+            for line in sessions.observe_inputs(peer, &answer.records, elapsed_ms(start)) {
+                log::log_peer(peer, format_args!("{line}"));
+            }
             for result in &answer.journal {
                 match result {
                     Ok(record) => log::log_peer(

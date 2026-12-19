@@ -3,7 +3,10 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 
-use everfall_world::{Decision, PostV3Ladder, RepAnswer, RepError, RepSession};
+use everfall_world::{
+    Decision, InputObservation, PeerMovement, PostV3Ladder, ReceivedRecord, RepAnswer, RepError,
+    RepSession,
+};
 
 fn collect_objectives(ids: impl Iterator<Item = u64>) -> Vec<u64> {
     ids.collect()
@@ -44,10 +47,17 @@ impl TrialConfig {
     }
 }
 
-/// One REP session per connected peer, plus the shared captured ladder.
+/// One peer's REP session and its movement policy state.
+#[derive(Debug)]
+struct PeerState {
+    session: RepSession,
+    movement: PeerMovement,
+}
+
+/// One REP session and movement policy per connected peer, plus the shared ladder.
 #[derive(Debug)]
 pub(crate) struct Sessions {
-    by_peer: HashMap<SocketAddr, RepSession>,
+    by_peer: HashMap<SocketAddr, PeerState>,
     ladder: Option<PostV3Ladder>,
     trial: TrialConfig,
 }
@@ -102,13 +112,20 @@ impl Sessions {
         }
     }
 
-    /// Create the peer's fresh REP session and arm it with a clone of the ladder.
+    /// Create the peer's fresh REP session and movement state and arm the ladder.
+    ///
+    /// The movement simulator starts unseeded: the first movement claim defines
+    /// the server's position. Seeding from the captured spawn baseline is F3c.
     pub(crate) fn connect(&mut self, peer: SocketAddr) -> Result<(), String> {
         let (mut session, _seeded) = self.trial.new_session()?;
         if let Some(ladder) = self.ladder.clone() {
             session.set_ladder(ladder);
         }
-        self.by_peer.insert(peer, session);
+        let state = PeerState {
+            session,
+            movement: PeerMovement::new(),
+        };
+        self.by_peer.insert(peer, state);
         Ok(())
     }
 
@@ -121,15 +138,16 @@ impl Sessions {
     pub(crate) fn wait_ms(&self, now: u32) -> Option<u32> {
         self.by_peer
             .values()
-            .filter_map(|session| session.ladder_wait_ms(now))
+            .filter_map(|state| state.session.ladder_wait_ms(now))
             .min()
     }
 
     /// Hand one application datagram to its peer's session.
     pub(crate) fn on_app_data(&mut self, peer: SocketAddr, data: &[u8], now: u32) -> Outgoing {
-        let Some(session) = self.by_peer.get_mut(&peer) else {
+        let Some(state) = self.by_peer.get_mut(&peer) else {
             return Outgoing::Dropped;
         };
+        let session = &mut state.session;
         let was_answered = session.v3_responded();
         let connect_replies_before = session.connect_replies();
         let time_facet_before = session.time_facet();
@@ -168,11 +186,61 @@ impl Sessions {
         time_of_day: u64,
         clock_ms: u32,
     ) -> Result<Vec<Vec<u8>>, RepError> {
-        let Some(session) = self.by_peer.get_mut(&peer) else {
+        let Some(state) = self.by_peer.get_mut(&peer) else {
             return Ok(Vec::new());
         };
-        let actor_word = session.actor_word().unwrap_or(fallback_actor_word);
-        session.answer_time(actor_word, time_of_day, clock_ms)
+        let actor_word = state.session.actor_word().unwrap_or(fallback_actor_word);
+        state.session.answer_time(actor_word, time_of_day, clock_ms)
+    }
+
+    /// Feed the channel-1 observations carried by one datagram to the peer's
+    /// movement state, stamped with the driver's monotonic milliseconds.
+    ///
+    /// Like Python's `_observe_movement_claim` (`rep.py:3410-3422`), at most one
+    /// `Movement` claim per datagram becomes a queued claim; later movement
+    /// records in the same datagram only feed the load gate. Idle and malformed
+    /// records feed the gate and never queue.
+    pub(crate) fn observe_inputs(
+        &mut self,
+        peer: SocketAddr,
+        records: &[ReceivedRecord],
+        at_ms: u64,
+    ) -> Vec<String> {
+        let Some(state) = self.by_peer.get_mut(&peer) else {
+            return Vec::new();
+        };
+        let mut events = Vec::new();
+        let mut claimed_movement = false;
+        for record in records {
+            let Some(observation) = record.input.as_ref() else {
+                continue;
+            };
+            if matches!(observation, InputObservation::Movement { .. }) {
+                if claimed_movement {
+                    events.extend(state.movement.observe_gate(observation, at_ms));
+                    continue;
+                }
+                claimed_movement = true;
+            }
+            events.extend(state.movement.observe_input(observation, at_ms));
+        }
+        events
+    }
+
+    /// Drain every peer's pending movement claims in deterministic peer order.
+    pub(crate) fn drain_movement(&mut self, now_ms: u64) -> Vec<(SocketAddr, String)> {
+        let mut addresses: Vec<SocketAddr> = self.by_peer.keys().copied().collect();
+        addresses.sort_unstable();
+        let mut events = Vec::new();
+        for peer in addresses {
+            let Some(state) = self.by_peer.get_mut(&peer) else {
+                continue;
+            };
+            for line in state.movement.drain(now_ms) {
+                events.push((peer, line));
+            }
+        }
+        events
     }
 
     /// Pump every peer's due ladder datagrams and overdue resends.
@@ -181,9 +249,10 @@ impl Sessions {
         addresses.sort_unstable();
         let mut actions = Vec::new();
         for peer in addresses {
-            let Some(session) = self.by_peer.get_mut(&peer) else {
+            let Some(state) = self.by_peer.get_mut(&peer) else {
                 continue;
             };
+            let session = &mut state.session;
             match session.tick(now) {
                 Ok(replies) => {
                     for datagram in replies {
@@ -358,19 +427,257 @@ mod tests {
             .by_peer
             .get_mut(&peer_a)
             .expect("session A")
+            .session
             .seed_tracked_objectives(Vec::<u64>::new());
         assert_eq!(cleared, Some(Decision::Accepted));
         let a: Vec<u64> = sessions
             .by_peer
             .get(&peer_a)
-            .and_then(|session| session.tracked_objectives().map(collect_objectives))
+            .and_then(|state| state.session.tracked_objectives().map(collect_objectives))
             .expect("A tracked");
         let b: Vec<u64> = sessions
             .by_peer
             .get(&peer_b)
-            .and_then(|session| session.tracked_objectives().map(collect_objectives))
+            .and_then(|state| state.session.tracked_objectives().map(collect_objectives))
             .expect("B tracked");
         assert!(a.is_empty());
         assert_eq!(b, vec![0xaa, 0xbb]);
+    }
+
+    fn movement_observation(x: f32, y: f32) -> everfall_world::InputObservation {
+        everfall_world::InputObservation::Movement {
+            target: [0xab; 16],
+            body_len: 283,
+            marker_offset: 101,
+            yaw: -2.6885,
+            pitch: -0.0,
+            x,
+            y,
+            samples: 5,
+        }
+    }
+
+    fn movement_record(x: f32, y: f32) -> ReceivedRecord {
+        ReceivedRecord {
+            index: 0,
+            channel: 1,
+            flags: 0x20,
+            system_message_id: None,
+            payload_len: 311,
+            head: Vec::new(),
+            verdict: everfall_world::ReceivedVerdict::NoAnswerNeeded,
+            input: Some(movement_observation(x, y)),
+            input_payload: None,
+        }
+    }
+
+    fn assert_close(actual: f32, expected: f32, tolerance: f32) {
+        assert!(
+            (actual - expected).abs() <= tolerance,
+            "expected {expected}, got {actual}"
+        );
+    }
+
+    #[test]
+    fn two_peers_keep_independent_movement_state_and_remove_isolates() {
+        let mut sessions = Sessions::new(TrialConfig::default(), None);
+        let peer_a = peer(27_010);
+        let peer_b = peer(27_011);
+        sessions.connect(peer_a).expect("connect A");
+        sessions.connect(peer_b).expect("connect B");
+
+        // A walks the real A1 trajectory: 91 samples at 20 Hz, 22.9939 u.
+        let start_x = 9341.434_f32;
+        let start_y = 2790.1025_f32;
+        let end_x = 9351.501_f32;
+        let end_y = 2769.4297_f32;
+        for i in 0..=90_u32 {
+            let fraction = f64::from(i) / 90.0;
+            let x =
+                (f64::from(start_x) + (f64::from(end_x) - f64::from(start_x)) * fraction) as f32;
+            let y =
+                (f64::from(start_y) + (f64::from(end_y) - f64::from(start_y)) * fraction) as f32;
+            let at_ms = u64::from(i) * 50;
+            sessions.observe_inputs(peer_a, &[movement_record(x, y)], at_ms);
+            let drained = sessions.drain_movement(at_ms);
+            assert!(drained.iter().all(|(peer, _)| *peer == peer_a));
+        }
+
+        // B stands at (0, 0), then insists on a 900 u teleport 20 times.
+        let ready = sessions.observe_inputs(peer_b, &[movement_record(0.0, 0.0)], 0);
+        assert_eq!(ready.len(), 1, "movement-ready for B");
+        sessions.drain_movement(0);
+        let mut b_lines = Vec::new();
+        for i in 0..20_u64 {
+            let at_ms = 50 + i * 50;
+            sessions.observe_inputs(peer_b, &[movement_record(0.0, 900.0)], at_ms);
+            for (peer, line) in sessions.drain_movement(at_ms) {
+                if peer == peer_b {
+                    b_lines.push(line);
+                }
+            }
+        }
+
+        let a = &sessions.by_peer[&peer_a].movement;
+        assert_eq!(a.violations(), 0);
+        assert_eq!(a.authority(), everfall_world::Authority::Client);
+        let a_position = a.position().expect("A position");
+        assert_close(a_position.x, end_x, 1e-3);
+        assert_close(a_position.y, end_y, 1e-3);
+        assert!(a.stream_should_flow());
+
+        let b = &sessions.by_peer[&peer_b].movement;
+        assert_eq!(b.violations(), 20);
+        assert_eq!(
+            b.position(),
+            Some(everfall_world::PlanarPoint::new(0.0, 0.0))
+        );
+        assert!(!b.stream_should_flow());
+        assert_eq!(
+            b.last_action(),
+            Some(everfall_world::CorrectionAction::Disconnect)
+        );
+        assert!(b_lines.iter().any(|line| line.starts_with("movement-held")));
+        assert!(
+            b_lines
+                .iter()
+                .any(|line| line.starts_with("movement-desync"))
+        );
+        assert!(
+            b_lines
+                .iter()
+                .any(|line| line.contains("action=disconnect"))
+        );
+
+        // Queue one pending A claim, then retire A: B is untouched.
+        sessions.observe_inputs(peer_a, &[movement_record(end_x, end_y)], 5000);
+        assert_eq!(sessions.by_peer[&peer_a].movement.pending_len(), 1);
+        let b_position = sessions.by_peer[&peer_b].movement.position();
+        let b_violations = sessions.by_peer[&peer_b].movement.violations();
+        assert!(sessions.remove(peer_a));
+        assert!(!sessions.remove(peer_a));
+        assert!(!sessions.by_peer.contains_key(&peer_a));
+        assert!(
+            sessions
+                .observe_inputs(peer_a, &[movement_record(0.0, 0.0)], 5000)
+                .is_empty()
+        );
+        let after = sessions.drain_movement(10_000);
+        assert!(after.iter().all(|(peer, _)| *peer == peer_b));
+        assert_eq!(sessions.by_peer[&peer_b].movement.position(), b_position);
+        assert_eq!(
+            sessions.by_peer[&peer_b].movement.violations(),
+            b_violations
+        );
+    }
+
+    #[test]
+    fn two_movement_records_in_one_datagram_adopt_only_the_first() {
+        let mut sessions = Sessions::new(TrialConfig::default(), None);
+        let peer_addr = peer(27_030);
+        sessions.connect(peer_addr).expect("connect");
+        let records = [movement_record(10.0, 10.0), movement_record(30.0, 30.0)];
+        let events = sessions.observe_inputs(peer_addr, &records, 0);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|line| line.starts_with("movement-ready"))
+                .count(),
+            1
+        );
+        let movement = &sessions.by_peer[&peer_addr].movement;
+        assert_eq!(movement.pending_len(), 1, "only one claim queued");
+        assert_eq!(
+            movement.dropped_nonmonotonic(),
+            0,
+            "the second record never becomes a claim"
+        );
+        sessions.drain_movement(0);
+        let movement = &sessions.by_peer[&peer_addr].movement;
+        assert_eq!(
+            movement.position(),
+            Some(everfall_world::PlanarPoint::new(10.0, 10.0))
+        );
+        assert_eq!(movement.samples(), 1);
+        assert_eq!(movement.violations(), 0);
+    }
+
+    #[test]
+    fn drain_movement_orders_peers_deterministically() {
+        let mut sessions = Sessions::new(TrialConfig::default(), None);
+        let peer_a = peer(27_020);
+        let peer_b = peer(27_021);
+        sessions.connect(peer_a).expect("connect A");
+        sessions.connect(peer_b).expect("connect B");
+        sessions.observe_inputs(peer_b, &[movement_record(2.0, 2.0)], 0);
+        sessions.observe_inputs(peer_a, &[movement_record(1.0, 1.0)], 0);
+        let events = sessions.drain_movement(0);
+        let peers: Vec<SocketAddr> = events.iter().map(|(peer, _)| *peer).collect();
+        let mut sorted = peers.clone();
+        sorted.sort_unstable();
+        assert_eq!(peers, sorted);
+        assert!(peers.contains(&peer_a));
+        assert!(peers.contains(&peer_b));
+    }
+
+    #[test]
+    fn draining_movement_does_not_change_pacing_journal_time_acks_or_stream_bytes() {
+        let trial = TrialConfig {
+            actor_guid: Some([0x44; 16]),
+            catalog: vec![0xaa, 0xbb],
+        };
+        let ladder = post_v3_ladder(Some([0x44; 16])).expect("ladder loads");
+        let mut a = Sessions::new(trial.clone(), Some(ladder.clone()));
+        let mut b = Sessions::new(trial, Some(ladder));
+        let peer_addr = peer(27_012);
+        for sessions in [&mut a, &mut b] {
+            sessions.connect(peer_addr).expect("connect");
+            let flight = answered_replies(sessions.on_app_data(
+                peer_addr,
+                &hex_bytes(CONNECT_REQUEST),
+                CLOCK_MS,
+            ));
+            assert_eq!(flight.len(), 1);
+            let registration = answered_replies(sessions.on_app_data(
+                peer_addr,
+                &hex_bytes(V3_REGISTRATION),
+                CLOCK_MS + 100,
+            ));
+            assert_eq!(registration.len(), 2);
+        }
+
+        // Only A receives movement observations, and its queue is drained by the
+        // world tick. B keeps no movement state.
+        let ready = a.observe_inputs(peer_addr, &[movement_record(9341.434, 2790.1025)], 1000);
+        assert_eq!(ready.len(), 1);
+        let mut stats = crate::tick::TickStats::new();
+        crate::tick::world_tick(0, 0, &mut stats, &mut a, 1000);
+        assert!(a.by_peer[&peer_addr].movement.position().is_some());
+        assert_eq!(b.by_peer[&peer_addr].movement.position(), None);
+        assert_eq!(a.by_peer[&peer_addr].movement.samples(), 1);
+
+        let now = CLOCK_MS + 500;
+        assert_eq!(a.wait_ms(now), b.wait_ms(now));
+        let tracked = |sessions: &Sessions| {
+            sessions.by_peer[&peer_addr]
+                .session
+                .tracked_objectives()
+                .map(collect_objectives)
+        };
+        assert_eq!(tracked(&a), tracked(&b));
+        assert_eq!(
+            a.answer_time(peer_addr, 0x1111, 123_456_789, now)
+                .expect("time reply A"),
+            b.answer_time(peer_addr, 0x1111, 123_456_789, now)
+                .expect("time reply B")
+        );
+        let out_a = answered_replies(a.on_app_data(peer_addr, &hex_bytes(CONNECT_REQUEST), now));
+        let out_b = answered_replies(b.on_app_data(peer_addr, &hex_bytes(CONNECT_REQUEST), now));
+        assert_eq!(out_a, out_b, "ACK/reply bytes unchanged by movement drain");
+
+        let pumped_a = format!("{:?}", a.pump(now));
+        let pumped_b = format!("{:?}", b.pump(now));
+        assert_eq!(pumped_a, pumped_b, "ladder/pump pacing bytes unchanged");
+        assert_ne!(pumped_a, "[]", "the ladder was armed for both peers");
     }
 }

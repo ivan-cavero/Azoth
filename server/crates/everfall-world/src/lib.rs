@@ -23,6 +23,7 @@
 mod dispatcher;
 pub mod emitter;
 pub mod ladder;
+mod movement;
 pub mod rep;
 
 pub use crate::dispatcher::{
@@ -33,11 +34,12 @@ pub use crate::ladder::{
     CapturedRungs, HEARTBEAT_OFFSET_MS, HEARTBEAT_PERIOD_MS, HEARTBEAT_TICK_STEP, Heartbeat,
     LadderError, PlannedRecord, PostV3Ladder, Rung,
 };
+pub use crate::movement::{MAX_PENDING_CLAIMS, PeerMovement, SUMMARY_PERIOD_MS};
 pub use crate::rep::{
     CONNECT_REPLY_COOLDOWN_MS, ConnectReply, InputObservation, RECORD_HEAD_BYTES,
     REGISTRATION_REQUEST_WIRE_ID, ReceivedRecord, ReceivedVerdict, RepAnswer, RepError,
     RepParseError, RepRequest, RepSession, SERVER_VERSION, ack_window_first, handle_app_data,
     handle_app_data_reported,
 };
-pub use everfall_sim::{Decision, WorldClock};
+pub use everfall_sim::{Authority, CorrectionAction, Decision, PlanarPoint, WorldClock};
 pub use everfall_wire::{ACTION_LIST_INPUT_WIRE_ID, InputError};

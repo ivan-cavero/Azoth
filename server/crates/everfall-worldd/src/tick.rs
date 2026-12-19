@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant};
 
 use crate::log;
+use crate::sessions::Sessions;
 
 /// The fixed world tick period.
 pub(crate) const WORLD_TICK_PERIOD: Duration = Duration::from_millis(20);
@@ -112,11 +113,21 @@ impl TickStats {
     }
 }
 
-/// Run one world tick and record its measured duration.
-pub(crate) fn world_tick(index: u64, schedule_overruns: u64, stats: &mut TickStats) {
+/// Run one world tick, draining pending movement claims, and record its duration.
+///
+/// Only the movement queues are touched: REP pacing, deadlines, journal, time
+/// and ACKs stay in `RepSession` and are unchanged here.
+pub(crate) fn world_tick(
+    index: u64,
+    schedule_overruns: u64,
+    stats: &mut TickStats,
+    sessions: &mut Sessions,
+    now_ms: u64,
+) {
     let started = Instant::now();
-    // The simulation hook is empty until time and the 0x08 stream land; sessions
-    // are intentionally not touched here.
+    for (peer, line) in sessions.drain_movement(now_ms) {
+        log::log_peer(peer, format_args!("{line}"));
+    }
     let duration = started.elapsed();
     for line in stats.record(index, duration, schedule_overruns) {
         log::log(format_args!("{line}"));
@@ -228,7 +239,8 @@ mod tests {
     #[test]
     fn world_tick_records_one_measured_tick() {
         let mut stats = TickStats::new();
-        world_tick(0, 0, &mut stats);
+        let mut sessions = Sessions::new(crate::sessions::TrialConfig::default(), None);
+        world_tick(0, 0, &mut stats, &mut sessions, 0);
         assert_eq!(stats.ticks, 1);
     }
 }
