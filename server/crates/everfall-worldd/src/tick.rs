@@ -150,6 +150,14 @@ pub(crate) fn world_tick(
             disconnected.push(peer);
         }
     }
+    if index > 0 && index.is_multiple_of(500) {
+        let registry = sessions.world_state();
+        let frozen = registry.peers().filter(|(_, view)| view.frozen).count();
+        log::log(format_args!(
+            "world-state: peers={} frozen={frozen}",
+            registry.len()
+        ));
+    }
     let duration = started.elapsed();
     for line in stats.record(index, duration, schedule_overruns) {
         log::log(format_args!("{line}"));

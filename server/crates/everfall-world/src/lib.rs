@@ -41,5 +41,7 @@ pub use crate::rep::{
     RepParseError, RepRequest, RepSession, SERVER_VERSION, ack_window_first, handle_app_data,
     handle_app_data_reported,
 };
-pub use everfall_sim::{Authority, CorrectionAction, Decision, PlanarPoint, WorldClock};
+pub use everfall_sim::{
+    Authority, CorrectionAction, Decision, PeerId, PeerView, PlanarPoint, WorldClock, WorldState,
+};
 pub use everfall_wire::{ACTION_LIST_INPUT_WIRE_ID, InputError};

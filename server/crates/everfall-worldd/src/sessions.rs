@@ -4,8 +4,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::net::SocketAddr;
 
 use everfall_world::{
-    Decision, InputObservation, PeerMovement, PostV3Ladder, ReceivedRecord, RepAnswer, RepError,
-    RepSession,
+    Decision, InputObservation, PeerId, PeerMovement, PostV3Ladder, ReceivedRecord, RepAnswer,
+    RepError, RepSession, WorldState,
 };
 
 use crate::config::MovementForce;
@@ -49,9 +49,10 @@ impl TrialConfig {
     }
 }
 
-/// One peer's REP session and its movement policy state.
+/// One peer's REP session, local id and movement policy state.
 #[derive(Debug)]
 struct PeerState {
+    id: PeerId,
     session: RepSession,
     movement: PeerMovement,
     stream_flowing: bool,
@@ -72,6 +73,10 @@ pub(crate) struct Sessions {
     by_peer: HashMap<SocketAddr, PeerState>,
     ladder: Option<PostV3Ladder>,
     trial: TrialConfig,
+    /// Per-peer movement views, keyed by local peer id.
+    world: WorldState,
+    /// Next local peer id counter (saturating, collision-checked).
+    next_peer: u64,
     /// Peers currently held by the deliberate force lever.
     forced_peers: BTreeSet<SocketAddr>,
     /// Whether the force lever was engaged on any peer; lets the off path skip
@@ -126,9 +131,33 @@ impl Sessions {
             by_peer: HashMap::new(),
             ladder,
             trial,
+            world: WorldState::new(),
+            next_peer: 0,
             forced_peers: BTreeSet::new(),
             force_engaged: false,
         }
+    }
+
+    fn allocate_peer_id(&mut self) -> PeerId {
+        let mut candidate = self.next_peer;
+        loop {
+            let id = PeerId::new(candidate);
+            if !self.by_peer.values().any(|state| state.id == id) {
+                self.next_peer = candidate.saturating_add(1);
+                return id;
+            }
+            candidate = if candidate == u64::MAX {
+                0
+            } else {
+                candidate + 1
+            };
+        }
+    }
+
+    /// The per-peer movement views recorded for the last drained tick.
+    #[must_use]
+    pub(crate) fn world_state(&self) -> &WorldState {
+        &self.world
     }
 
     /// Create the peer's fresh REP session and movement state and arm the ladder.
@@ -146,7 +175,11 @@ impl Sessions {
             }
             session.set_ladder(ladder);
         }
+        let id = self.allocate_peer_id();
+        let initial_view = movement.view();
+        self.world.record(id, initial_view);
         let state = PeerState {
+            id,
             session,
             movement,
             stream_flowing: true,
@@ -155,14 +188,15 @@ impl Sessions {
         Ok(())
     }
 
-    /// Retire the peer's session, returning whether one existed.
+    /// Retire the peer's session, its world-state entry and its forced flag.
     pub(crate) fn remove(&mut self, peer: SocketAddr) -> bool {
-        let removed = self.by_peer.remove(&peer).is_some();
-        if removed {
-            self.forced_peers.remove(&peer);
-            self.force_engaged = !self.forced_peers.is_empty();
-        }
-        removed
+        let Some(state) = self.by_peer.remove(&peer) else {
+            return false;
+        };
+        self.world.remove(state.id);
+        self.forced_peers.remove(&peer);
+        self.force_engaged = !self.forced_peers.is_empty();
+        true
     }
 
     /// Smallest session deadline in milliseconds, or `None` when none is armed.
@@ -324,6 +358,8 @@ impl Sessions {
                 state.session.set_player_state_flowing(flowing, clock_ms);
                 state.stream_flowing = flowing;
             }
+            let view = state.movement.view();
+            self.world.record(state.id, view);
             for line in lines {
                 outcome.lines.push((peer, line));
             }
@@ -569,6 +605,17 @@ mod tests {
         );
     }
 
+    fn a1_claim(index: u32) -> (f32, f32) {
+        const START_X: f32 = 9341.434;
+        const START_Y: f32 = 2790.1025;
+        const END_X: f32 = 9351.501;
+        const END_Y: f32 = 2769.4297;
+        let fraction = f64::from(index) / 90.0;
+        let x = (f64::from(START_X) + (f64::from(END_X) - f64::from(START_X)) * fraction) as f32;
+        let y = (f64::from(START_Y) + (f64::from(END_Y) - f64::from(START_Y)) * fraction) as f32;
+        (x, y)
+    }
+
     #[test]
     fn two_peers_keep_independent_movement_state_and_remove_isolates() {
         let mut sessions = Sessions::new(TrialConfig::default(), None);
@@ -750,6 +797,20 @@ mod tests {
         assert!(a.by_peer[&peer_addr].movement.position().is_some());
         assert_eq!(b.by_peer[&peer_addr].movement.position(), b_seed);
         assert_eq!(a.by_peer[&peer_addr].movement.samples(), 1);
+        let a_id = a.by_peer[&peer_addr].id;
+        assert_eq!(a.world_state().len(), 1);
+        assert!(
+            a.world_state()
+                .peer(a_id)
+                .is_some_and(|view| view.samples == 1 && view.violations == 0)
+        );
+        let b_id = b.by_peer[&peer_addr].id;
+        assert_eq!(b.world_state().len(), 1);
+        assert!(
+            b.world_state()
+                .peer(b_id)
+                .is_some_and(|view| view.position == b_seed && view.samples == 0)
+        );
 
         let now = CLOCK_MS + 500;
         assert_eq!(a.wait_ms(now), b.wait_ms(now));
@@ -1372,5 +1433,189 @@ mod tests {
         assert!(sessions.forced_peers.is_empty());
         assert!(!sessions.force_engaged);
         assert_eq!(sessions.by_peer[&peer_a].movement.position(), Some(seed));
+    }
+
+    #[test]
+    fn world_state_tracks_two_peers_independently_through_world_tick() {
+        let ladder = post_v3_ladder(None).expect("ladder loads");
+        let seed = ladder
+            .spawn_position_wire()
+            .expect("spawn position readable");
+        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let peer_a = peer(27_090);
+        let peer_b = peer(27_091);
+        sessions.connect(peer_a).expect("connect A");
+        sessions.connect(peer_b).expect("connect B");
+        let id_a = sessions.by_peer[&peer_a].id;
+        let id_b = sessions.by_peer[&peer_b].id;
+        assert_ne!(id_a, id_b);
+        assert_eq!(sessions.world_state().len(), 2);
+        let initial = *sessions.world_state().peer(id_a).expect("initial A view");
+        assert_eq!(initial.position, Some(seed));
+        assert_eq!(initial.authority, everfall_world::Authority::Held);
+        assert!(!initial.frozen);
+        assert_eq!(
+            (
+                initial.violations,
+                initial.samples,
+                initial.adopted,
+                initial.held
+            ),
+            (0, 0, 0, 0)
+        );
+        assert_eq!(sessions.world_state().peer(id_b), Some(&initial));
+
+        let mut stats = crate::tick::TickStats::new();
+        let clock = CLOCK_MS + 500;
+        for i in 0..=90_u32 {
+            let (x, y) = a1_claim(i);
+            let at_ms = u64::from(i) * 50;
+            sessions.observe_inputs(peer_a, &[movement_record(x, y)], at_ms);
+            let disconnected = crate::tick::world_tick(
+                u64::from(i),
+                0,
+                &mut stats,
+                &mut sessions,
+                at_ms,
+                clock,
+                None,
+            );
+            assert!(disconnected.is_empty());
+        }
+        let (end_x, end_y) = a1_claim(90);
+        let view_a = *sessions.world_state().peer(id_a).expect("A view");
+        let position_a = view_a.position.expect("A position");
+        assert_close(position_a.x, end_x, 1e-3);
+        assert_close(position_a.y, end_y, 1e-3);
+        assert_eq!(view_a.authority, everfall_world::Authority::Client);
+        assert!(!view_a.frozen);
+        assert_eq!(view_a.violations, 0);
+        assert_eq!(view_a.samples, 91);
+        assert_eq!(view_a.adopted, 91);
+        assert_eq!(view_a.held, 0);
+        let view_b = *sessions.world_state().peer(id_b).expect("B view");
+        assert_eq!(view_b.position, Some(seed));
+        assert_eq!(view_b.authority, everfall_world::Authority::Held);
+        assert_eq!(view_b.samples, 0);
+        assert_eq!(view_b.violations, 0);
+
+        // B walks; A's view stays byte-identical.
+        for i in 0..=90_u32 {
+            let (x, y) = a1_claim(i);
+            let at_ms = 5000 + u64::from(i) * 50;
+            sessions.observe_inputs(peer_b, &[movement_record(x, y)], at_ms);
+            let disconnected = crate::tick::world_tick(
+                200 + u64::from(i),
+                0,
+                &mut stats,
+                &mut sessions,
+                at_ms,
+                clock,
+                None,
+            );
+            assert!(disconnected.is_empty());
+        }
+        let view_b = *sessions.world_state().peer(id_b).expect("B final view");
+        let position_b = view_b.position.expect("B position");
+        assert_close(position_b.x, end_x, 1e-3);
+        assert_close(position_b.y, end_y, 1e-3);
+        assert_eq!(view_b.samples, 91);
+        assert_eq!(view_b.violations, 0);
+        assert_eq!(
+            sessions.world_state().peer(id_a),
+            Some(&view_a),
+            "B moving does not touch A's view"
+        );
+
+        assert!(sessions.remove(peer_a));
+        assert_eq!(sessions.world_state().len(), 1);
+        assert_eq!(sessions.world_state().peer(id_a), None);
+        assert_eq!(sessions.world_state().peer(id_b), Some(&view_b));
+        assert!(sessions.remove(peer_b));
+        assert!(sessions.world_state().is_empty());
+        assert_eq!(sessions.world_state().peers().count(), 0);
+    }
+
+    #[test]
+    fn world_state_freeze_and_disconnect_touch_only_the_offender() {
+        let ladder = post_v3_ladder(None).expect("ladder loads");
+        let seed = ladder
+            .spawn_position_wire()
+            .expect("spawn position readable");
+        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let healthy = peer(27_092);
+        let offender = peer(27_093);
+        sessions.connect(healthy).expect("connect healthy");
+        sessions.connect(offender).expect("connect offender");
+        let healthy_id = sessions.by_peer[&healthy].id;
+        let offender_id = sessions.by_peer[&offender].id;
+        let healthy_view = *sessions
+            .world_state()
+            .peer(healthy_id)
+            .expect("healthy view");
+        assert_eq!(healthy_view.position, Some(seed));
+
+        let clock = CLOCK_MS + 500;
+        let mut stats = crate::tick::TickStats::new();
+        let forced_point = everfall_world::PlanarPoint::new(9400.5, 2700.25);
+        let force = MovementForce::for_peer(offender, forced_point);
+        let disconnected =
+            crate::tick::world_tick(0, 0, &mut stats, &mut sessions, 0, clock, Some(force));
+        assert!(disconnected.is_empty());
+        assert_eq!(
+            sessions
+                .world_state()
+                .peer(offender_id)
+                .expect("offender")
+                .position,
+            Some(forced_point)
+        );
+        assert_eq!(
+            sessions.world_state().peer(healthy_id).expect("healthy"),
+            &healthy_view
+        );
+
+        let mut disconnected_peers = Vec::new();
+        for i in 1..=20_u32 {
+            let at_ms = 1000 + u64::from(i) * 50;
+            sessions.observe_inputs(offender, &[movement_record(9341.434, 2790.1025)], at_ms);
+            let disconnected = crate::tick::world_tick(
+                u64::from(i),
+                0,
+                &mut stats,
+                &mut sessions,
+                at_ms,
+                clock,
+                Some(force),
+            );
+            if !disconnected.is_empty() {
+                assert_eq!(i, 20, "disconnect lands on violation 20");
+                assert_eq!(disconnected, vec![offender]);
+                disconnected_peers = disconnected;
+            }
+            if i == 5 {
+                let view = *sessions
+                    .world_state()
+                    .peer(offender_id)
+                    .expect("offender view");
+                assert!(view.frozen);
+                assert_eq!(view.violations, 5);
+                assert_eq!(view.samples, 5);
+                assert_eq!(view.adopted, 0);
+                assert_eq!(view.held, 5);
+                assert_eq!(view.position, Some(forced_point));
+                assert_eq!(
+                    sessions.world_state().peer(healthy_id),
+                    Some(&healthy_view),
+                    "healthy view untouched at offender Freeze"
+                );
+            }
+        }
+        assert_eq!(disconnected_peers, vec![offender]);
+        assert_eq!(sessions.world_state().len(), 1);
+        assert_eq!(sessions.world_state().peer(offender_id), None);
+        assert_eq!(sessions.world_state().peer(healthy_id), Some(&healthy_view));
+        assert!(!sessions.by_peer.contains_key(&offender));
+        assert!(sessions.by_peer.contains_key(&healthy));
     }
 }

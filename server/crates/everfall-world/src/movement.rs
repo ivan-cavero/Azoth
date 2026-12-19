@@ -29,7 +29,7 @@ use std::collections::VecDeque;
 
 use everfall_sim::{
     Authority, CorrectionAction, CorrectionPolicy, DesyncLimits, DesyncTracker, LoadGate,
-    LoadSignal, MovementSimulator, PlanarOffset, PlanarPoint, Verdict,
+    LoadSignal, MovementSimulator, PeerView, PlanarOffset, PlanarPoint, Verdict,
 };
 
 use crate::rep::InputObservation;
@@ -341,6 +341,20 @@ impl PeerMovement {
         std::mem::take(&mut self.disconnect_requested)
     }
 
+    /// Snapshot the getters into a `WorldState` peer view.
+    #[must_use]
+    pub const fn view(&self) -> PeerView {
+        PeerView {
+            position: self.simulator.position(),
+            authority: self.simulator.authority(),
+            frozen: self.policy.is_frozen(),
+            violations: self.simulator.violations(),
+            samples: self.simulator.samples(),
+            adopted: self.simulator.adopted(),
+            held: self.simulator.held(),
+        }
+    }
+
     /// Whether the deliberate provocation currently holds this peer's position.
     #[must_use]
     pub const fn is_force_active(&self) -> bool {
@@ -560,6 +574,17 @@ mod tests {
         assert_close(position.x, end_x, 1e-3);
         assert_close(position.y, end_y, 1e-3);
         assert_eq!(peer.pending_len(), 0);
+
+        let view = peer.view();
+        assert_eq!(view.authority, Authority::Client);
+        assert!(!view.frozen);
+        assert_eq!(view.violations, 0);
+        assert_eq!(view.samples, 91);
+        assert_eq!(view.adopted, 91);
+        assert_eq!(view.held, 0);
+        let view_position = view.position.expect("view position");
+        assert_close(view_position.x, end_x, 1e-3);
+        assert_close(view_position.y, end_y, 1e-3);
 
         let count = |prefix: &str| lines.iter().filter(|line| line.starts_with(prefix)).count();
         assert_eq!(count("movement-ready"), 1);
@@ -794,6 +819,14 @@ mod tests {
         assert_eq!(peer.position(), Some(forced));
         assert_eq!(peer.last_action(), Some(CorrectionAction::Freeze));
         assert!(!peer.stream_should_flow());
+        let frozen_view = peer.view();
+        assert_eq!(frozen_view.position, Some(forced));
+        assert_eq!(frozen_view.authority, Authority::Held);
+        assert!(frozen_view.frozen);
+        assert_eq!(frozen_view.violations, 5);
+        assert_eq!(frozen_view.samples, 6);
+        assert_eq!(frozen_view.adopted, 1);
+        assert_eq!(frozen_view.held, 5);
         assert_eq!(
             lines
                 .iter()
@@ -849,6 +882,14 @@ mod tests {
         }
         assert_eq!(peer.violations(), 5);
         assert_eq!(peer.authority(), Authority::Client);
+        let view = peer.view();
+        assert!(!view.frozen, "3 clean claims clear the frozen view");
+        assert_eq!(view.violations, 5);
+        assert_eq!(view.samples, 9);
+        assert_eq!(view.adopted, 4);
+        assert_eq!(view.held, 5);
+        assert_eq!(view.authority, Authority::Client);
+        assert_eq!(view.position, peer.position());
         let position = peer.position().expect("position restored and adopted");
         assert!(
             (f64::from(position.x) - (f64::from(seed.x) + 0.10)).abs() < 1e-3,
