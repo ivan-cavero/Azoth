@@ -118,6 +118,115 @@ fn two_openssl_clients_get_their_own_pong() {
 }
 
 #[test]
+fn garbage_from_second_address_does_not_break_first_client() {
+    use std::sync::mpsc;
+
+    let identity = RsaIdentity::generate().expect("server identity");
+    let mut server =
+        Server::bind("127.0.0.1:0".parse().expect("server addr"), &identity).expect("bind server");
+    let server_addr = server.local_addr().expect("server local addr");
+    let stop = Arc::new(AtomicBool::new(false));
+    let (closed_tx, closed_rx) = mpsc::channel();
+    let server_thread = {
+        let stop = Arc::clone(&stop);
+        thread::spawn(move || {
+            let mut milestones = Vec::new();
+            while !stop.load(Ordering::Relaxed) {
+                let events = server
+                    .step(Duration::from_millis(100))
+                    .expect("server step failed");
+                for event in &events {
+                    if let Milestone::Closed { peer, .. } = event {
+                        closed_tx.send(*peer).expect("report closed peer");
+                    }
+                    if let Milestone::ApplicationData { peer, data } = event
+                        && let Some(reply) = reply_for(data)
+                    {
+                        server
+                            .send_application_data(*peer, reply)
+                            .expect("queue pong");
+                    }
+                }
+                milestones.extend(events);
+            }
+            milestones
+        })
+    };
+
+    let (ready_tx, ready_rx) = mpsc::channel();
+    let (go_tx, go_rx) = mpsc::channel();
+    let client_thread = thread::spawn(move || -> Result<bool, NetError> {
+        let mut stream = connect_client(server_addr)?;
+        if !exchange(&mut stream, PING, PONG)? {
+            return Ok(false);
+        }
+        ready_tx.send(()).expect("ready signal");
+        go_rx.recv().expect("go signal");
+        exchange(&mut stream, PING, PONG)
+    });
+
+    ready_rx.recv_timeout(DEADLINE).expect("client ready");
+    let garbage = UdpSocket::bind("127.0.0.1:0").expect("bind garbage socket");
+    let garbage_peer = garbage.local_addr().expect("garbage addr");
+    // A fatal DTLS alert record from a second address forces a per-peer SSL error.
+    let fatal_alert = [0x15, 0xfe, 0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 40];
+    garbage
+        .send_to(&fatal_alert, server_addr)
+        .expect("send invalid DTLS record");
+    assert_eq!(
+        closed_rx
+            .recv_timeout(DEADLINE)
+            .expect("garbage peer Closed"),
+        garbage_peer
+    );
+    go_tx.send(()).expect("go signal");
+
+    let connected = client_thread
+        .join()
+        .expect("client thread panicked")
+        .expect("client run");
+    stop.store(true, Ordering::Relaxed);
+    let milestones = server_thread.join().expect("server thread panicked");
+
+    assert!(connected, "first client lost its round trip after garbage");
+    let peer = milestone_peer_for(&milestones, PING).expect("first client peer");
+    let pings = milestones
+        .iter()
+        .filter(|milestone| {
+            matches!(
+                milestone,
+                Milestone::ApplicationData { peer: p, data }
+                    if *p == peer && data.as_slice() == PING
+            )
+        })
+        .count();
+    assert!(
+        pings >= 2,
+        "server saw both pings from {peer}: {milestones:?}"
+    );
+    let closed_reason = milestones.iter().find_map(|milestone| match milestone {
+        Milestone::Closed { peer: p, reason } if *p == garbage_peer => Some(reason),
+        _ => None,
+    });
+    let closed_reason = closed_reason.expect("server reported Closed for garbage peer");
+    assert!(
+        closed_reason.contains("dtls error"),
+        "Closed reason should name a DTLS error: {closed_reason:?}"
+    );
+    assert!(
+        !closed_reason.contains('\n') && !closed_reason.contains('\r'),
+        "Closed reason must be one line: {closed_reason:?}"
+    );
+    assert!(
+        !milestones.iter().any(|milestone| matches!(
+            milestone,
+            Milestone::Closed { peer: p, .. } if *p == peer
+        )),
+        "first client {peer} was closed: {milestones:?}"
+    );
+}
+
+#[test]
 fn certificate_is_rsa_2048_with_cn_new_world() {
     let identity = RsaIdentity::generate().expect("identity");
     let certificate = identity.certificate();
@@ -187,6 +296,12 @@ fn reply_for(ping: &[u8]) -> Option<&'static [u8]> {
 
 /// Run the `openssl` client to `Connected` plus one application-data round trip.
 fn run_client(server_addr: SocketAddr, outbound: &[u8], expected: &[u8]) -> Result<bool, NetError> {
+    let mut stream = connect_client(server_addr)?;
+    exchange(&mut stream, outbound, expected)
+}
+
+/// Run the `openssl` DTLS client handshake up to `Connected`.
+fn connect_client(server_addr: SocketAddr) -> Result<SslStream<UdpTransport>, NetError> {
     let context = SslContext::builder(SslMethod::dtls_client())
         .map_err(NetError::Stack)?
         .build();
@@ -222,7 +337,15 @@ fn run_client(server_addr: SocketAddr, outbound: &[u8], expected: &[u8]) -> Resu
             )));
         }
     }
+    Ok(stream)
+}
 
+/// Send one application payload and wait for its exact reply.
+fn exchange(
+    stream: &mut SslStream<UdpTransport>,
+    outbound: &[u8],
+    expected: &[u8],
+) -> Result<bool, NetError> {
     stream.ssl_write(outbound).map_err(NetError::Ssl)?;
 
     let deadline = Instant::now() + DEADLINE;

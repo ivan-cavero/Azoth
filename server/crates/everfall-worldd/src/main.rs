@@ -211,6 +211,11 @@ fn handle_events(
                 input_logs.remove(&peer);
                 log::log_peer(peer, format_args!("close_notify"));
             }
+            Milestone::Closed { peer, reason } => {
+                sessions.remove(peer);
+                input_logs.remove(&peer);
+                log::log_peer(peer, format_args!("Closed: {reason}"));
+            }
         }
     }
     Ok(())
@@ -1351,6 +1356,46 @@ mod tests {
         assert_eq!(new_kind.len(), 2, "first malformed of a new kind logs hex");
         assert!(new_kind[0].contains("malformed count=101"));
         assert!(new_kind[1].contains("state=malformed len=10 hex=bbbbbbbbbbbbbbbbbbbb"));
+    }
+
+    #[test]
+    fn closed_event_retires_only_the_failed_peer() {
+        let peer_a: SocketAddr = "127.0.0.1:27010".parse().expect("peer A");
+        let peer_b: SocketAddr = "127.0.0.1:27011".parse().expect("peer B");
+        let mut sessions = Sessions::new(TrialConfig::default(), None);
+        sessions.connect(peer_a).expect("connect A");
+        sessions.connect(peer_b).expect("connect B");
+        let mut input_logs = HashMap::new();
+        input_logs.insert(peer_a, InputLog::default());
+        input_logs.insert(peer_b, InputLog::default());
+        let identity = RsaIdentity::generate().expect("identity");
+        let mut server = Server::bind("127.0.0.1:0".parse().expect("bind addr"), &identity)
+            .expect("bind server");
+
+        let result = handle_events(
+            vec![Milestone::Closed {
+                peer: peer_a,
+                reason: String::from("dtls error: test"),
+            }],
+            &mut sessions,
+            &mut server,
+            &mut input_logs,
+            Instant::now(),
+            InputVerbosity::Summary,
+        );
+
+        assert!(result.is_ok());
+        assert!(!input_logs.contains_key(&peer_a));
+        assert!(input_logs.contains_key(&peer_b));
+        assert_eq!(input_logs.len(), 1);
+        assert!(matches!(
+            sessions.on_app_data(peer_a, &[], 0),
+            Outgoing::Dropped
+        ));
+        assert!(!matches!(
+            sessions.on_app_data(peer_b, &[], 0),
+            Outgoing::Dropped
+        ));
     }
 
     #[test]

@@ -28,6 +28,9 @@ const MAX_APPLICATION: usize = 2_048;
 /// Largest UDP payload read into the transport inbox in one datagram.
 const MAX_DATAGRAM: usize = 65_535;
 
+/// Maximum bytes kept from a fatal per-peer error reason in `Closed`.
+const MAX_CLOSED_REASON_BYTES: usize = 200;
+
 /// DTLS path MTU advertised to OpenSSL. Small enough to stay under any
 /// loopback limit; large enough for the handshake flights.
 const MTU: u32 = 1_200;
@@ -66,9 +69,16 @@ pub enum Milestone {
         /// Remote address that closed its session.
         peer: SocketAddr,
     },
+    /// A peer's DTLS session failed and was removed without affecting others.
+    Closed {
+        /// Remote address whose session failed.
+        peer: SocketAddr,
+        /// Fatal per-peer error that ended the session.
+        reason: String,
+    },
 }
 
-/// A fatal error while driving the server. Any source ends the run.
+/// A fatal error while driving the server or one peer session.
 #[derive(Debug)]
 pub enum NetError {
     /// The UDP socket failed.
@@ -125,6 +135,7 @@ pub struct Server {
     context: SslContext,
     recv_buffer: Vec<u8>,
     peers: HashMap<SocketAddr, Peer>,
+    pending_closed: Vec<(SocketAddr, String)>,
 }
 
 impl Server {
@@ -147,6 +158,7 @@ impl Server {
             context,
             recv_buffer: vec![0u8; MAX_DATAGRAM],
             peers: HashMap::new(),
+            pending_closed: Vec::new(),
         })
     }
 
@@ -166,6 +178,10 @@ impl Server {
 
     /// Queue application data for `peer`.
     ///
+    /// A transient OpenSSL `WANT_READ`/`WANT_WRITE` error is returned without
+    /// closing the peer. A fatal OpenSSL error removes only that peer and queues
+    /// a [`Milestone::Closed`] milestone for the next [`Self::step`].
+    ///
     /// # Errors
     ///
     /// Returns [`NetError::Io`] with [`io::ErrorKind::NotConnected`] for an
@@ -180,7 +196,16 @@ impl Server {
         let Some(state) = self.peers.get_mut(&peer) else {
             return Err(unknown_peer(peer));
         };
-        state.stream.ssl_write(data).map_err(NetError::Ssl)
+        match state.stream.ssl_write(data) {
+            Ok(bytes) => Ok(bytes),
+            Err(error) if wants_io(&error) => Err(NetError::Ssl(error)),
+            Err(error) => {
+                let reason = sanitize_closed_reason(&format!("dtls error: {error}"));
+                self.peers.remove(&peer);
+                self.pending_closed.push((peer, reason));
+                Err(NetError::Ssl(error))
+            }
+        }
     }
 
     /// Remove `peer` and its DTLS session, returning whether it was present.
@@ -195,17 +220,7 @@ impl Server {
         self.socket.set_read_timeout(Some(max_wait))?;
         match self.socket.recv_from(&mut self.recv_buffer) {
             Ok((bytes, from)) => Ok(Some((from, self.recv_buffer[..bytes].to_vec()))),
-            // A read timeout means "no datagram yet". Windows reports a UDP
-            // read timeout as `TimedOut` (WSAETIMEDOUT); Unix reports
-            // `WouldBlock`.
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
-                ) =>
-            {
-                Ok(None)
-            }
+            Err(error) if is_no_datagram_error(&error) => Ok(None),
             Err(error) => Err(NetError::Io(error)),
         }
     }
@@ -226,14 +241,21 @@ impl Server {
     /// peer: accept while unconnected (always called, so OpenSSL's DTLS
     /// retransmit timer runs without a datagram), then read application data
     /// until `WantRead`. A peer that sends `close_notify` is removed after the
-    /// step. Returns the milestones observed this step.
+    /// step; a per-peer fatal DTLS error emits [`Milestone::Closed`], removes
+    /// only that peer and lets the rest of the step continue. Returns the
+    /// milestones observed this step.
     ///
     /// # Errors
     ///
-    /// Returns [`NetError`] if the socket fails or OpenSSL reports a fatal
-    /// error. Fatal errors still end the run.
+    /// Returns [`NetError`] only for a truly global failure: a central socket
+    /// error that is not a timeout/would-block/Windows reset, or failure to
+    /// create a new peer session (socket clone/OpenSSL setup).
     pub fn step(&mut self, max_wait: Duration) -> Result<Vec<Milestone>, NetError> {
-        let mut events = Vec::new();
+        let mut events: Vec<Milestone> = self
+            .pending_closed
+            .drain(..)
+            .map(|(peer, reason)| Milestone::Closed { peer, reason })
+            .collect();
 
         if let Some((from, datagram)) = self.receive(max_wait)? {
             self.ensure_peer(from)?.stream.get_mut().queue(datagram);
@@ -246,8 +268,20 @@ impl Server {
             let Some(state) = self.peers.get_mut(&address) else {
                 continue;
             };
-            if state.advance(address, &mut events)? {
-                closed.push(address);
+            match state.advance(address, &mut events) {
+                Ok(is_closed) => {
+                    if is_closed {
+                        closed.push(address);
+                    }
+                }
+                Err(error) => {
+                    state.stream.get_mut().drain_events(&mut events);
+                    events.push(Milestone::Closed {
+                        peer: address,
+                        reason: sanitize_closed_reason(&error.to_string()),
+                    });
+                    closed.push(address);
+                }
             }
         }
         for address in closed {
@@ -256,6 +290,34 @@ impl Server {
 
         Ok(events)
     }
+}
+
+/// Keep a fatal per-peer reason to one bounded, single log line.
+fn sanitize_closed_reason(reason: &str) -> String {
+    let mut out = String::with_capacity(reason.len().min(MAX_CLOSED_REASON_BYTES));
+    for character in reason.chars() {
+        let character = if character.is_control() {
+            ' '
+        } else {
+            character
+        };
+        if out.len() + character.len_utf8() > MAX_CLOSED_REASON_BYTES {
+            break;
+        }
+        out.push(character);
+    }
+    out
+}
+
+/// `true` when a UDP read produced no datagram and should be retried:
+/// timeouts (Windows reports them as `TimedOut`/WSAETIMEDOUT, Unix as
+/// `WouldBlock`) and Windows's `ConnectionReset` after an ICMP port-unreachable
+/// for a client that already quit.
+fn is_no_datagram_error(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock | io::ErrorKind::ConnectionReset
+    )
 }
 
 /// The error for addressing a peer that has no DTLS session.
@@ -506,5 +568,122 @@ mod tests {
         assert!(server.remove(address));
         assert!(!server.remove(address));
         assert!(!server.is_connected(address));
+    }
+
+    #[test]
+    fn no_datagram_socket_errors_include_connection_reset() {
+        for kind in [
+            io::ErrorKind::TimedOut,
+            io::ErrorKind::WouldBlock,
+            io::ErrorKind::ConnectionReset,
+        ] {
+            assert!(
+                is_no_datagram_error(&io::Error::from(kind)),
+                "{kind:?} must be treated as no datagram"
+            );
+        }
+        assert!(!is_no_datagram_error(&io::Error::from(
+            io::ErrorKind::PermissionDenied
+        )));
+    }
+
+    #[test]
+    fn closed_reason_is_bounded_to_one_line() {
+        let raw = format!("dtls error: first\nsecond\r\t{}", "é".repeat(200));
+        let sanitized = sanitize_closed_reason(&raw);
+        assert!(sanitized.len() <= MAX_CLOSED_REASON_BYTES);
+        assert!(sanitized.starts_with("dtls error: first second"));
+        assert!(!sanitized.chars().any(char::is_control));
+    }
+
+    #[test]
+    fn fatal_write_retires_peer_once_and_next_send_is_not_connected() {
+        let identity = RsaIdentity::generate().expect("identity");
+        let mut server = Server::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), &identity)
+            .expect("bind server");
+        let address = loopback().local_addr().expect("peer addr");
+        let socket = server.socket.try_clone().expect("clone socket");
+        let peer = Peer::new(socket, address, &server.context).expect("peer session");
+        server.peers.insert(address, peer);
+
+        let error = server
+            .send_application_data(address, b"before handshake")
+            .expect_err("write before handshake fails");
+        assert!(
+            matches!(error, NetError::Ssl(_)),
+            "unexpected error: {error}"
+        );
+        assert!(!server.peers.contains_key(&address));
+
+        let events = server
+            .step(Duration::from_millis(1))
+            .expect("step drains pending Closed");
+        let closed: Vec<&String> = events
+            .iter()
+            .filter_map(|event| match event {
+                Milestone::Closed { peer, reason } if *peer == address => Some(reason),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(closed.len(), 1, "Closed emitted exactly once: {events:?}");
+        assert!(closed[0].contains("dtls error"));
+        assert!(!closed[0].chars().any(char::is_control));
+
+        let next = server
+            .send_application_data(address, b"again")
+            .expect_err("removed peer is unknown");
+        assert!(matches!(
+            next,
+            NetError::Io(ref io_error) if io_error.kind() == io::ErrorKind::NotConnected
+        ));
+        let second = server.step(Duration::from_millis(1)).expect("second step");
+        assert!(
+            !second
+                .iter()
+                .any(|event| matches!(event, Milestone::Closed { .. })),
+            "Closed must not repeat: {second:?}"
+        );
+    }
+
+    #[test]
+    fn garbage_datagram_closes_its_peer_and_step_succeeds() {
+        let identity = RsaIdentity::generate().expect("identity");
+        let mut server = Server::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), &identity)
+            .expect("bind server");
+        let server_addr = server.local_addr().expect("server addr");
+        let sender = loopback();
+        let sender_addr = sender.local_addr().expect("sender addr");
+
+        let garbage = [0x15, 0xfe, 0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 40];
+        sender.send_to(&garbage, server_addr).expect("send garbage");
+        let events = server
+            .step(Duration::from_millis(100))
+            .expect("step survives garbage");
+        let reason = events
+            .iter()
+            .find_map(|event| match event {
+                Milestone::Closed { peer, reason } if *peer == sender_addr => Some(reason.as_str()),
+                _ => None,
+            })
+            .unwrap_or("(no Closed)");
+        assert!(
+            reason.contains("dtls error"),
+            "expected a DTLS reason for {sender_addr}: {reason:?}"
+        );
+        assert!(
+            !reason.contains('\n')
+                && !reason.contains('\r')
+                && !reason.chars().any(char::is_control),
+            "reason must be one bounded line: {reason:?}"
+        );
+        assert!(reason.len() <= MAX_CLOSED_REASON_BYTES);
+        assert!(!server.is_connected(sender_addr));
+        assert!(server.peers.is_empty());
+        assert!(
+            server
+                .step(Duration::from_millis(1))
+                .expect("next step")
+                .is_empty()
+        );
     }
 }
