@@ -1,12 +1,14 @@
 //! A single-connection OpenSSL DTLS 1.2 server driven from a blocking loop.
 //!
 //! No Tokio, no async. OpenSSL owns the state machine and drives it through a
-//! `Read + Write` transport ([`UdpPeer`]) that reads one datagram per call and
-//! writes one datagram per call, which preserves DTLS record boundaries over
-//! UDP. [`Server::step`] advances the handshake or reads application data for
-//! up to the socket's read timeout, then reports the milestones it observed.
+//! `Read + Write` transport ([`UdpPeer`]) that pops one queued datagram per call
+//! and writes one datagram per call, which preserves DTLS record boundaries over
+//! UDP. [`Server::step`] reads at most one datagram from the socket for up to
+//! the socket's read timeout, advances the handshake, drains application data,
+//! then reports the milestones it observed.
 //! The binary prints them with timestamps; the `handshake` test asserts on them.
 
+use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, UdpSocket};
 use std::time::Duration;
@@ -20,6 +22,9 @@ use crate::cert::RsaIdentity;
 
 /// Largest application-data payload read from the peer in one record.
 const MAX_APPLICATION: usize = 2_048;
+
+/// Largest UDP payload read into the transport inbox in one datagram.
+const MAX_DATAGRAM: usize = 65_535;
 
 /// DTLS path MTU advertised to OpenSSL. Small enough to stay under any
 /// loopback limit; large enough for the handshake flights.
@@ -154,20 +159,18 @@ impl Server {
         self.stream.ssl_write(data).map_err(NetError::Ssl)
     }
 
-    /// Drive one step: advance the handshake, then read application data, for
-    /// up to `max_wait`. Returns the milestones observed this step.
+    /// Drive one step: read at most one datagram from the socket, advance the
+    /// handshake, then read application data, for up to `max_wait`. Returns
+    /// the milestones observed this step.
     ///
     /// # Errors
     ///
     /// Returns [`NetError`] if the socket fails or OpenSSL reports a fatal
     /// error.
     pub fn step(&mut self, max_wait: Duration) -> Result<Vec<Milestone>, NetError> {
-        self.stream
-            .get_mut()
-            .socket
-            .set_read_timeout(Some(max_wait))?;
-
         let mut events = Vec::new();
+
+        self.stream.get_mut().receive(max_wait)?;
 
         if !self.connected {
             match self.stream.accept() {
@@ -182,14 +185,22 @@ impl Server {
 
         if self.connected {
             let mut buffer = [0u8; MAX_APPLICATION];
-            match self.stream.ssl_read(&mut buffer) {
-                Ok(0) => events.push(Milestone::CloseNotify),
-                Ok(bytes) => events.push(Milestone::ApplicationData(buffer[..bytes].to_vec())),
-                Err(error) if wants_io(&error) => {}
-                Err(error) if error.code() == ErrorCode::ZERO_RETURN => {
-                    events.push(Milestone::CloseNotify);
+            loop {
+                match self.stream.ssl_read(&mut buffer) {
+                    Ok(0) => {
+                        events.push(Milestone::CloseNotify);
+                        break;
+                    }
+                    Ok(bytes) => {
+                        events.push(Milestone::ApplicationData(buffer[..bytes].to_vec()));
+                    }
+                    Err(error) if wants_io(&error) => break,
+                    Err(error) if error.code() == ErrorCode::ZERO_RETURN => {
+                        events.push(Milestone::CloseNotify);
+                        break;
+                    }
+                    Err(error) => return Err(NetError::Ssl(error)),
                 }
-                Err(error) => return Err(NetError::Ssl(error)),
             }
         }
 
@@ -215,7 +226,8 @@ fn wants_io(error: &SslError) -> bool {
     matches!(error.code(), ErrorCode::WANT_READ | ErrorCode::WANT_WRITE)
 }
 
-/// A UDP transport for OpenSSL's memory BIO: one datagram per read and write.
+/// A UDP transport for OpenSSL's memory BIO: the socket is read once by
+/// [`Server::step`] into an inbox, and OpenSSL pops datagrams from it.
 ///
 /// The peer address is learned from the first inbound datagram (the server
 /// socket is unconnected), and every milestone the transport observes is queued
@@ -224,6 +236,8 @@ fn wants_io(error: &SslError) -> bool {
 struct UdpPeer {
     socket: UdpSocket,
     peer: Option<SocketAddr>,
+    recv_buffer: Vec<u8>,
+    inbox: VecDeque<Vec<u8>>,
     events: Vec<Milestone>,
 }
 
@@ -232,8 +246,36 @@ impl UdpPeer {
         Self {
             socket,
             peer: None,
+            recv_buffer: vec![0u8; MAX_DATAGRAM],
+            inbox: VecDeque::new(),
             events: Vec::new(),
         }
+    }
+
+    /// Read at most one datagram from the socket into the inbox, waiting up to
+    /// `max_wait`. A timeout leaves the inbox empty so OpenSSL can still run
+    /// its retransmit timer.
+    fn receive(&mut self, max_wait: Duration) -> io::Result<()> {
+        self.socket.set_read_timeout(Some(max_wait))?;
+        match self.socket.recv_from(&mut self.recv_buffer) {
+            Ok((bytes, from)) => {
+                if self.peer.is_none() {
+                    self.peer = Some(from);
+                }
+                self.events.push(Milestone::Datagram { from, bytes });
+                self.inbox.push_back(self.recv_buffer[..bytes].to_vec());
+            }
+            // A read timeout means "no datagram yet". Windows reports a UDP
+            // read timeout as `TimedOut` (WSAETIMEDOUT); Unix reports
+            // `WouldBlock`.
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+                ) => {}
+            Err(error) => return Err(error),
+        }
+        Ok(())
     }
 
     /// Move the queued transport milestones into `events`.
@@ -244,23 +286,12 @@ impl UdpPeer {
 
 impl Read for UdpPeer {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        match self.socket.recv_from(buf) {
-            Ok((bytes, from)) => {
-                if self.peer.is_none() {
-                    self.peer = Some(from);
-                }
-                self.events.push(Milestone::Datagram { from, bytes });
-                Ok(bytes)
-            }
-            // A read timeout means "no datagram yet", which is exactly
-            // retriable for OpenSSL's DTLS state machine. Windows reports a
-            // UDP read timeout as `TimedOut` (WSAETIMEDOUT); OpenSSL's BIO
-            // only treats `WouldBlock` as retriable, so normalise it here.
-            Err(error) if error.kind() == io::ErrorKind::TimedOut => {
-                Err(io::Error::from(io::ErrorKind::WouldBlock))
-            }
-            Err(error) => Err(error),
-        }
+        let Some(datagram) = self.inbox.pop_front() else {
+            return Err(io::Error::from(io::ErrorKind::WouldBlock));
+        };
+        let bytes = datagram.len().min(buf.len());
+        buf[..bytes].copy_from_slice(&datagram[..bytes]);
+        Ok(bytes)
     }
 }
 
@@ -279,5 +310,88 @@ impl Write for UdpPeer {
 
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::Ipv4Addr;
+
+    fn loopback() -> UdpSocket {
+        UdpSocket::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).expect("bind loopback")
+    }
+
+    #[test]
+    fn transport_read_pops_inbox_in_order_then_would_block() {
+        let mut transport = UdpPeer::new(loopback());
+        transport.inbox.push_back(vec![1, 2, 3]);
+        transport.inbox.push_back(vec![4]);
+        let mut buffer = [0u8; 8];
+
+        assert_eq!(transport.read(&mut buffer).expect("first datagram"), 3);
+        assert_eq!(&buffer[..3], &[1, 2, 3]);
+        assert_eq!(transport.read(&mut buffer).expect("second datagram"), 1);
+        assert_eq!(&buffer[..1], &[4]);
+        let error = transport.read(&mut buffer).expect_err("empty inbox");
+        assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
+    }
+
+    #[test]
+    fn socket_receive_queues_datagram_and_write_replies_to_sender() {
+        let receiver = loopback();
+        let receiver_addr = receiver.local_addr().expect("receiver addr");
+        let sender = loopback();
+        let sender_addr = sender.local_addr().expect("sender addr");
+        let mut transport = UdpPeer::new(receiver);
+
+        sender
+            .send_to(b"hello", receiver_addr)
+            .expect("send datagram");
+        transport
+            .receive(Duration::from_millis(100))
+            .expect("receive datagram");
+
+        assert_eq!(transport.peer, Some(sender_addr));
+        assert!(matches!(
+            transport.events.as_slice(),
+            [Milestone::Datagram { from, bytes: 5 }] if *from == sender_addr
+        ));
+        assert_eq!(transport.inbox.len(), 1);
+
+        let mut buffer = [0u8; 8];
+        assert_eq!(transport.read(&mut buffer).expect("queued datagram"), 5);
+        assert_eq!(&buffer[..5], b"hello");
+
+        assert_eq!(transport.write(b"pong").expect("write reply"), 4);
+        sender
+            .set_read_timeout(Some(Duration::from_millis(100)))
+            .expect("sender timeout");
+        let mut reply = [0u8; 8];
+        let (bytes, from) = sender.recv_from(&mut reply).expect("receive reply");
+        assert_eq!(bytes, 4);
+        assert_eq!(from, receiver_addr);
+        assert_eq!(&reply[..4], b"pong");
+        assert!(matches!(
+            transport.events.as_slice(),
+            [Milestone::Datagram { .. }, Milestone::FlightSent { to, bytes: 4 }] if *to == sender_addr
+        ));
+    }
+
+    #[test]
+    fn transport_write_without_peer_is_not_connected() {
+        let mut transport = UdpPeer::new(loopback());
+        let error = transport.write(b"x").expect_err("no peer learned yet");
+        assert_eq!(error.kind(), io::ErrorKind::NotConnected);
+    }
+
+    #[test]
+    fn receive_timeout_leaves_inbox_empty() {
+        let mut transport = UdpPeer::new(loopback());
+        transport
+            .receive(Duration::from_millis(1))
+            .expect("timeout is not an error");
+        assert!(transport.inbox.is_empty());
+        assert!(transport.events.is_empty());
+        assert_eq!(transport.peer, None);
     }
 }
