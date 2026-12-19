@@ -3166,47 +3166,74 @@ heads), the type varint is two bytes `b5 18` = 1589 = `0x635`, and the body star
 offset 28. The new read-only Rust parser validates all four fields fail-closed before reading
 the body.
 
-**Movement block (measured on the 2026-10-14/18 lab captures; partial for a full 1.460 body).**
-The body is variable-length, so the block is located by the unique f32 BE marker `0.05`
-(`3d 4c cc cd`), not by a fixed offset: measured at body offset 91 in the dominant 311-byte
-payload and 93 in a 313-byte payload, and 0 of 213,202 lab records carried more than one marker.
-Four big-endian f32 follow: `+4` camera yaw in radians (measured from +Y; forward is
+**Movement block (measured on the 2026-10-14/18 lab captures and on the full 1.460
+python-stream payloads; the four field meanings are measured, while a live 1.460 moving capture
+and application remain partial).** The body is variable-length, so the block is located by the
+unique f32 BE marker `0.05` (`3d 4c cc cd`), not by a fixed offset: measured at body offset 91
+in the dominant 311-byte payload and 93 in a 313-byte payload, and 0 of 213,202 lab records
+carried more than one marker. In the same installed 1.460 build
+(`30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`),
+`.azoth/logs/runs/run-20261203-python-raw/python-stream.jsonl` holds 2,069 channel-1 `0x635`
+records: 337 markerless pre-load, 1,732 single-marker, 0 with more than one marker. Four
+big-endian f32 follow: `+4` camera yaw in radians (measured from +Y; forward is
 `(-sin(yaw), cos(yaw))`), `+8` camera pitch in radians (recorded, not used for planar movement),
 `+12` world x, `+16` world y. The real `LOADED_311` fixture carries yaw -2.9299 rad (-167.87
 deg) at +4 and pitch -0.0122 rad (-0.70 deg) at +8; `services/world/tests/test_alc.py` and
 `alc.py::MovementState.camera_yaw/camera_pitch` pin that order (the 2026-10-18
 `the_movement_block_is_pitch_yaw_x_y_20261018` prose that labels +4 pitch/+8 yaw contradicted
 its own measured ranges and the fixture; corrected 2026-12-19 in
-`research/atlas/client-functions.json`). The full block width required is 28 bytes from the
-marker (`alc.py::MOVEMENT_BLOCK_SIZE`): the two f32 at marker+20 and marker+24 were measured
-zero and are required present (a cut at 20..27 fails closed) but are not named or exposed. A
-body with no marker is the idle/pre-load form and yields no movement sample.
+`research/atlas/client-functions.json`). The named fields end at `marker + 20`. Bytes
+`marker + 20..+28` are an unnamed variable trailer, **not two measured-zero f32**: the 1.460
+payloads carry values such as `2bc1030000000101`, `2c1c030000000101` and
+`2bd3030000000101`. `MOVEMENT_BLOCK_SIZE = 28` is kept only as the conservative cut bound
+matching `alc.py` (a body cut at 20..27 still fails closed as `TruncatedMovementBlock`); only
+the four floats at +4/+8/+12/+16 are named or exposed. A body with no marker is the idle/pre-load
+form and yields no movement sample.
 
 **Buffer (measured, 20 Hz, newest first).** Starting at `marker + 12` are `(x, y)` pairs: the
-first is the newest sample or the spawn anchor; up to five further entries are found by scanning
-`[prev + 50, prev + 80)` bytes for a plausible pair (`0 <= coord <= 65536`) within 20 wire units
-of the previous entry. Each further entry is `[f32 BE x][f32 BE y]` followed by a trailer,
-about 63..64 bytes apart; the measured moving form is five entries in a 403..412-byte payload
-(body 381; the `MOVING` body wrapped in the 28-byte container is 409 bytes). The idle marker
-form has one anchor entry (payload 311, body 283), not five. Validated 2026-10-18 against the
-client's own position accessor polled at 20 Hz during a 23 u walk: 600/600 entries within 0.5 u
-across 120 messages. The frame difference is constant: `wire = accessor + (-2.2002, +3.3777)`;
-the server stays in the wire frame and the constant exists only for comparison.
+first is the newest sample or the spawn anchor; up to five entries total (newest plus up to four
+older) are found by scanning `[prev + 50, prev + 128)` bytes for a finite plausible pair
+(`0 <= coord <= 65536`) within 20 wire units of the previous entry. The 1.460 python-stream
+measured strides span 51..122 bytes (dominant 80..88): e.g. payload 488 B/body 460/marker 112
+has samples at body offsets 124, 205, 285, 365, 445 (strides 81/80/80/80), and payload 521
+B/body 493/marker 117 has samples at 129, 217, 304, 391, 478 (strides 88/87/87/87); a few 421-428
+B records reach 115-122. The earlier `[prev + 50, prev + 80)` window missed those moving
+samples. Equal consecutive pairs are accepted: the stationary 351/353 B forms at marker 91
+repeat the same `(x, y)` pair in up to five frames at 51..53-byte strides, so `samples > 1` is
+not motion. Each further entry is `[f32 BE x][f32 BE y]` followed by a variable delta trailer,
+not a fixed 63..64-byte stride. The loaded 1.460 form is one anchor entry: payload 311 B, body
+283, marker 91 (1,424 of 2,069 records; newest 9341.410/2783.580, yaw -0.7456, pitch -0.2923);
+the moving surface ranges 353..556 B; the 400-556 B range includes bodies with 3, 4 or 5
+samples (e.g. 488 B and 521 B carry five; other 407/410/421/428/449/454 B forms carry three or
+four), and the 351/353 B forms carry five identical samples at the anchor (51-53 B strides). The
+2026-10-18 accessor validation (600/600
+entries within 0.5 u over 120 messages during a 23 u walk) measured the 1.400-era capture, and
+`wire = accessor + (-2.2002, +3.3777)` is partial for 1.460 until re-polled; the server stays
+in the wire frame. Note: `services/world/src/azoth_world/javelin/alc.py` is the frozen reference
+and still scans `[prev + 50, prev + 80)` and comments marker+20/+24 as zero f32;
+`everfall-wire` is the updated measurement and `services/world` is not edited here.
 
-**1.460 run F and the remaining partial edge.** Installed build
+**1.460 run F, F1b and the remaining partial edge.** Installed build
 `30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`, evidence
 `.azoth/logs/runs/run-20261219-journal-F/netd.log`: 7,197 channel-1 records (7,193 flags 0x20,
 4 flags 0x08), payload lengths 94..154 B only: 94 (148), 109 (1), 119 (1), 121 (7019), 124 (1),
-139 (1), 154 (26). The dominant 121 B idle/pre-load payload is 28 + 93 body; its logged head
-shows target `1a954abc4b3185bf...`, but only 16 payload bytes were kept per record, so no full
-1.460 body (idle or moving) exists in run F, the 121 B body is assumed no-marker, and no
-403..412 B movement payload appears in run F. The moving form is measured on the 1.400-era lab
-captures, not yet on a full 1.460 body. `everfall_wire::parse_action_list_input` is read-only:
-it validates the container, returns the movement block/buffer when present, and keeps the rest
-of the body opaque with id `msg.action-list-receive-input-from-client.body`; it emits nothing
-and changes no authoritative behaviour. The delta frames above stay opaque, so this card remains
-`candidate` / `layout`, and the next capture must log full channel-1 payload bytes (not only
-16-byte heads) for a 121 B idle body and a 403..412 B moving body under W.
+139 (1), 154 (26); only 16-byte heads were kept per record. Run F1b
+(`.azoth/logs/runs/run-20261219-f1b-movement/`) shows 119/121 B payloads with bodies 91/93 and
+markers 63/65, one sample each, with `malformed=0`; the earlier statement that "the 121 B body
+is assumed no-marker" is withdrawn: both 119 and 121 B carry a marker and one anchor sample.
+`everfall_wire::parse_action_list_input` is read-only: it validates the container, returns the
+movement block/buffer when present with the widened `[cursor + 50, cursor + 128)` window, and
+keeps the rest of the body opaque with id `msg.action-list-receive-input-from-client.body`; it
+emits nothing and changes no authoritative behaviour. F1c in `everfall-netd` adds first-time
+payload hex per `(payload_len, marker_offset, samples)` shape (1024-byte bound, at most 128
+shapes with an omitted counter) and `EVERFALL_INPUT_VERBOSE=1` per-record short lines; its
+`InputState` moving compares the current position with ~20 records earlier (~1 s at 20 Hz),
+enters after 3 consecutive windows with net displacement >= 3.0 u, exits after 10 low-net
+records (~0.5 s) at <= 1.5 u, resets on a >20 u teleport, and is not driven by `samples > 1`;
+no live run was made for F1c. The delta frames above stay opaque, so this
+card remains `candidate` / `layout`. Still partial: a live F1c full 121 B body hex and a
+400+ B moving payload under W, the 1.460 accessor/frame-offset check, and the delta reference
+baseline.
 
 ## `0x16a0` is measured as far as its nested service types, and stops there (2026-11-09)
 

@@ -10,8 +10,8 @@ include!("fixtures/action_list_inputs.rs");
 
 use everfall_wire::{
     ACTION_LIST_INPUT_BODY_ID, ActionListInput, InputError, MOVEMENT_BLOCK_SIZE,
-    MOVEMENT_FRAME_OFFSET, MOVEMENT_PITCH_OFFSET, MOVEMENT_X_OFFSET, MOVEMENT_Y_OFFSET,
-    MOVEMENT_YAW_OFFSET, parse_action_list_input,
+    MOVEMENT_FRAME_OFFSET, MOVEMENT_MARKER, MOVEMENT_PITCH_OFFSET, MOVEMENT_X_OFFSET,
+    MOVEMENT_Y_OFFSET, MOVEMENT_YAW_OFFSET, parse_action_list_input,
 };
 
 const OBSERVED_ACTOR_GUID: [u8; 16] = [
@@ -147,17 +147,113 @@ fn a_valid_preload_payload_without_the_marker_is_idle_not_an_error() {
 }
 
 #[test]
-fn the_measured_121_byte_idle_length_without_marker_has_no_movement() {
-    // Run F logged 121-byte channel-1 payloads (head e3dfce6e 00000071 1a954abc...)
-    // but not their body, so this is a synthetic container over 93 opaque bytes
-    // with the measured length and actor target. It pins only the idle answer.
-    let body = vec![0u8; 93];
+fn the_measured_121_byte_idle_length_carries_marker_at_65_and_one_sample() {
+    // Run F1b logged 119/121-byte channel-1 payloads with bodies 91/93 and
+    // markers 63/65; the full 121-byte body was not captured, so this synthetic
+    // body keeps the measured 93-byte length and marker offset 65.
+    let mut body = vec![0u8; 93];
+    body[65..69].copy_from_slice(&MOVEMENT_MARKER);
+    place_pair(&mut body, 65 + 12, 9_341.5, 2_790.0);
+    body[65 + 20..65 + 28].copy_from_slice(&[0x2c, 0x09, 0x03, 0, 0, 0, 0x01, 0x01]);
     let payload = wrap_body(&body);
     assert_eq!(payload.len(), 121);
-    let input = parse_action_list_input(&payload).expect("idle-shaped payload parses");
+    let input = parse_action_list_input(&payload).expect("121-byte idle payload parses");
     assert_eq!(input.target, OBSERVED_ACTOR_GUID);
     assert_eq!(input.body.len(), 93);
-    assert!(input.movement.is_none());
+    let block = movement(&input);
+    assert_eq!(block.marker_offset, 65);
+    assert_close(block.newest.x, 9_341.5, 0.001, "newest x");
+    assert_close(block.newest.y, 2_790.0, 0.001, "newest y");
+    assert_eq!(block.buffer.len(), 1, "121-byte idle form keeps one sample");
+    assert_eq!(block.buffer[0], block.newest);
+}
+
+#[test]
+fn a_real_1460_stream_loaded_311_payload_keeps_one_anchor() {
+    let payload = hex_bytes(STREAM_1460_311);
+    assert_eq!(payload.len(), 311);
+    let input = parse_action_list_input(&payload).expect("1.460 311 B payload parses");
+    assert_eq!(input.target, OBSERVED_ACTOR_GUID);
+    assert_eq!(input.body.len(), 283);
+    let block = movement(&input);
+    assert_eq!(block.marker_offset, 91);
+    assert_close(block.yaw, -0.745_631, 0.000_1, "yaw");
+    assert_close(block.pitch, -0.292_299, 0.000_1, "pitch");
+    assert_close(block.newest.x, 9_341.41, 0.001, "newest x");
+    assert_close(block.newest.y, 2_783.58, 0.001, "newest y");
+    assert_eq!(block.buffer.len(), 1, "loaded 311 B form is one anchor");
+    assert_eq!(block.buffer[0], block.newest);
+}
+
+#[test]
+fn real_1460_stream_moving_payloads_yield_five_samples_across_the_new_window() {
+    let cases = [
+        (
+            "488 B",
+            STREAM_1460_488,
+            488,
+            460,
+            112,
+            -2.693_323_f32,
+            0.093_352_f32,
+            9_342.005_f32,
+            2_784.732_f32,
+            9_342.128_f32,
+            2_784.822_f32,
+        ),
+        (
+            "521 B",
+            STREAM_1460_521,
+            521,
+            493,
+            117,
+            -0.826_802_f32,
+            -0.220_849_f32,
+            9_341.542_f32,
+            2_783.896_f32,
+            9_341.25_f32,
+            2_783.649_f32,
+        ),
+    ];
+    for (
+        name,
+        hex,
+        payload_len,
+        body_len,
+        marker,
+        yaw,
+        pitch,
+        newest_x,
+        newest_y,
+        oldest_x,
+        oldest_y,
+    ) in cases
+    {
+        let payload = hex_bytes(hex);
+        assert_eq!(payload.len(), payload_len, "{name} payload length");
+        let input = parse_action_list_input(&payload).expect("1.460 moving payload parses");
+        assert_eq!(input.body.len(), body_len, "{name} body length");
+        let block = movement(&input);
+        assert_eq!(block.marker_offset, marker, "{name} marker offset");
+        assert_close(block.yaw, yaw, 0.000_1, "yaw");
+        assert_close(block.pitch, pitch, 0.000_1, "pitch");
+        assert_close(block.newest.x, newest_x, 0.001, "newest x");
+        assert_close(block.newest.y, newest_y, 0.001, "newest y");
+        assert_eq!(
+            block.buffer.len(),
+            5,
+            "{name} has five samples newest first"
+        );
+        assert_eq!(block.buffer[0], block.newest);
+        assert_close(block.buffer[4].x, oldest_x, 0.001, "oldest x");
+        assert_close(block.buffer[4].y, oldest_y, 0.001, "oldest y");
+        for pair in block.buffer.windows(2) {
+            let dx = pair[1].x - pair[0].x;
+            let dy = pair[1].y - pair[0].y;
+            let step = (dx * dx + dy * dy).sqrt();
+            assert!(step > 0.0 && step < 1.0, "{name} consecutive step {step}");
+        }
+    }
 }
 
 #[test]
@@ -381,8 +477,8 @@ fn the_buffer_step_limit_is_20_and_a_larger_step_is_not_a_sample() {
 }
 
 #[test]
-fn the_buffer_search_window_is_50_inclusive_and_80_exclusive() {
-    for (gap, expected) in [(49, 1), (50, 2), (79, 2), (80, 1)] {
+fn the_buffer_search_window_is_50_inclusive_and_128_exclusive() {
+    for (gap, expected) in [(49, 1), (50, 2), (127, 2), (128, 1)] {
         let input = parse_action_list_input(&wrap_body(&body_with_second_sample(gap, 100.5)))
             .expect("window body parses");
         assert_eq!(
@@ -413,9 +509,17 @@ fn the_buffer_is_capped_at_five_measured_samples() {
 }
 
 #[test]
+fn the_block_tail_is_an_unnamed_variable_trailer_inside_the_cut_bound() {
+    let mut full = movement_body(0.0, 0.0, 100.0, 200.0);
+    full[16 + 20..16 + 28].copy_from_slice(&[0x2c, 0x09, 0x03, 0, 0, 0, 0x01, 0x01]);
+    let input = parse_action_list_input(&wrap_body(&full)).expect("nonzero trailer accepted");
+    assert_eq!(movement(&input).buffer.len(), 1);
+}
+
+#[test]
 fn cuts_at_block_tail_20_to_27_reject_with_valid_crc_and_length() {
     let full = movement_body(0.0, 0.0, 100.0, 200.0);
-    assert_eq!(full.len(), 16 + MOVEMENT_BLOCK_SIZE, "full measured block");
+    assert_eq!(full.len(), 16 + MOVEMENT_BLOCK_SIZE, "28-byte cut bound");
     for cut in 20..MOVEMENT_BLOCK_SIZE {
         let payload = wrap_body(&full[..16 + cut]);
         let declared_len =
@@ -449,6 +553,9 @@ fn every_real_fixture_has_the_full_28_byte_block() {
         ("LOADED_313", LOADED_313),
         ("CAPTURED_119", CAPTURED_119),
         ("MOVING_BODY", MOVING_BODY),
+        ("STREAM_1460_311", STREAM_1460_311),
+        ("STREAM_1460_488", STREAM_1460_488),
+        ("STREAM_1460_521", STREAM_1460_521),
     ] {
         let payload = if name == "MOVING_BODY" {
             wrap_body(&hex_bytes(hex))

@@ -16,21 +16,27 @@
 //!   at `+8`, world x at `+12`, world y at `+16`. The yaw is measured from +Y
 //!   (forward is `(-sin(yaw), cos(yaw))`); the wire position is 2D;
 //! * the newest-first movement buffer anchored at `marker + 12`: the anchor or
-//!   newest `(x, y)` pair followed by up to five samples about 63 bytes apart,
-//!   measured at 20 Hz. Each further entry carries only its `(x, y)` pair; yaw
-//!   and pitch belong to the block head.
+//!   newest `(x, y)` pair followed by up to five samples at variable strides.
+//!   Each further entry carries its `(x, y)` pair; yaw and pitch belong to the
+//!   block head. The named block ends at `marker + 20`; bytes `+20..+28` are an
+//!   unnamed variable trailer kept inside the `MOVEMENT_BLOCK_SIZE` cut bound.
 //!
 //! Everything else in the body (shared head, delta frames, trailers) is kept as
 //! one [`Opaque`] run with its Atlas id. A body with no marker is a valid idle or
 //! pre-load form and yields `movement: None`; more than one marker, a cut block,
 //! a non-finite value or an implausible coordinate is an error, never guessed.
 //!
-//! Evidence build note: the movement layout and buffer were measured on the
-//! 2026-10-14/18 lab captures (client code 1.400-era); the 1.460 installed build
-//! (`30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`) run F
-//! logged only the 16-byte head of its channel-1 records (payloads 94..154 B,
-//! dominant 121 B, no movement body), so the 1.460 moving body remains partial
-//! until a full payload is captured.
+//! Evidence: the movement layout was first measured on the 2026-10-14/18 lab
+//! captures (client code 1.400-era). The installed 1.460 build
+//! (`30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`)
+//! captured in `.azoth/logs/runs/run-20261203-python-raw/python-stream.jsonl`
+//! pins the loaded 311-byte shape (body 283, marker 91, one anchor: 1,424 of
+//! 2,069 channel-1 records) and moving 400-556-byte shapes with up to five
+//! samples at measured strides 51..122 B (e.g. 488 B body 460 marker 112 strides
+//! 81/80/80/80; 521 B body 493 marker 117 strides 88/87/87/87). Its trailer bytes
+//! vary (`2bc1030000000101`, `2bd3030000000101`). Run F1b
+//! (`.azoth/logs/runs/run-20261219-f1b-movement/`) measured 119/121-byte idle
+//! records with bodies 91/93 and markers 63/65.
 
 use crate::framing::{RECORD_TYPE_MARKER, Reader, WireError};
 use crate::opaque::Opaque;
@@ -67,17 +73,20 @@ pub const MOVEMENT_X_OFFSET: usize = 12;
 /// Measured over 197,810 samples: the block is marker, yaw, pitch, x, y.
 pub const MOVEMENT_Y_OFFSET: usize = 16;
 
-/// Full measured movement block width in bytes from the marker: the same 28 bytes
-/// `alc.py::MOVEMENT_BLOCK_SIZE` requires (marker + yaw/pitch/x/y at +4/+8/+12/+16
-/// plus two measured-zero f32 at +20/+24). The trailing two are required PRESENT
-/// but are not named or exposed; only the four measured fields are read.
+/// Conservative 28-byte cut bound from the marker, matching `alc.py::MOVEMENT_BLOCK_SIZE`.
+/// The named fields occupy `+4..+20` (yaw, pitch, x, y); `+20..+28` is an
+/// unnamed variable trailer measured on 1.460 payloads
+/// (`2c09030000000101`, `2bc1030000000101`), not two measured f32 zeros. It is
+/// required present by the cut bound and neither named nor exposed.
 pub const MOVEMENT_BLOCK_SIZE: usize = 28;
 
 /// Minimum distance between consecutive buffer entries' x offsets.
 const MOVEMENT_BUFFER_MIN_GAP: usize = 50;
 
 /// Exclusive upper bound on the search window for the next entry.
-const MOVEMENT_BUFFER_MAX_WINDOW: usize = 80;
+/// Measured 1.460 strides span 51..122 bytes across the python-stream
+/// payloads; 128 is the bounded window above every measured stride.
+const MOVEMENT_BUFFER_MAX_WINDOW: usize = 128;
 
 /// Largest planar step between consecutive buffer entries, in wire units.
 pub const MOVEMENT_BUFFER_MAX_STEP: f32 = 20.0;
@@ -184,7 +193,7 @@ pub enum InputError {
     },
     /// The body carried more than one `0.05` marker.
     AmbiguousMovementMarker,
-    /// The movement marker was present but the 20-byte block did not fit.
+    /// The movement marker was present but the 28-byte cut bound did not fit.
     TruncatedMovementBlock {
         /// Body-relative marker offset.
         marker_offset: usize,
@@ -350,9 +359,10 @@ fn is_plausible(value: f32) -> bool {
 
 /// Locate the unique marker and decode the block and its newest-first buffer.
 ///
-/// Requires the full measured `MOVEMENT_BLOCK_SIZE` (28 bytes) like `alc.py`, even
-/// though only the four named floats at `+4/+8/+12/+16` are exposed; a body cut
-/// at `marker+20..+27` therefore fails closed as `TruncatedMovementBlock`.
+/// Requires the `MOVEMENT_BLOCK_SIZE` 28-byte cut bound like `alc.py`, even
+/// though only the four named floats at `+4/+8/+12/+16` are exposed and
+/// `+20..+28` is an unnamed trailer; a body cut at `marker+20..+27` therefore
+/// fails closed as `TruncatedMovementBlock`.
 fn parse_movement(body: &[u8]) -> Result<Option<InputMovement>, InputError> {
     let mut markers = body
         .windows(MOVEMENT_MARKER.len())
@@ -410,6 +420,10 @@ struct FoundSample {
 }
 
 /// Find the first plausible consecutive `(x, y)` pair in the measured window.
+///
+/// Equal pairs are accepted: the 1.460 loaded buffer repeats the same anchor
+/// pair in consecutive frames at 51..53-byte strides while the player stands
+/// still. Those are real buffer entries; motion classification is separate.
 fn find_next_sample(
     body: &[u8],
     cursor: usize,
