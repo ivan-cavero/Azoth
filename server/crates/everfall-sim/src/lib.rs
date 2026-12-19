@@ -1,10 +1,11 @@
-//! Objective state and client-reported state, and the rules that apply a change.
+//! Objective state, client-reported state, and movement policy.
 //!
-//! This crate owns the world's objective bookkeeping and the reports the client
-//! sends about itself, and nothing else. It reads no file, opens no socket, and
-//! encodes no bytes: a change arrives as a domain value and leaves as a
-//! [`Decision`]. That is the point of the boundary -- the game rules here cannot
-//! be welded to a wire layout, because this crate cannot name one.
+//! This crate owns the world's objective bookkeeping, the reports the client
+//! sends about itself, and the movement rules (plausibility, desync, correction).
+//! It reads no file, opens no socket, and encodes no bytes: a change arrives as a
+//! domain value and leaves as a [`Decision`]. That is the point of the boundary --
+//! the game rules here cannot be welded to a wire layout, because this crate
+//! cannot name one.
 //!
 //! Every bound below is the atlas's, not a guess:
 //! `msg.objectives-update-tracked-objectives` states at most 8 tracked ids, and
@@ -14,10 +15,17 @@
 
 mod client_state;
 mod clock;
+mod movement;
 mod objectives;
 
 pub use crate::client_state::{ClientState, ScreenId};
 pub use crate::clock::{CAPTURED_ORIGIN_NS, WorldClock};
+pub use crate::movement::{
+    Authority, ConfigError, CorrectionAction, CorrectionDecision, CorrectionLimits,
+    CorrectionPolicy, DesyncLimits, DesyncReport, DesyncTracker, LoadGate, LoadSignal,
+    MovementLimits, MovementSimulator, MovementValidator, PlanarOffset, PlanarPoint,
+    SimulationResult, Validation, Verdict,
+};
 pub use crate::objectives::{
     ActorId, Decision, Dropped, ObjectiveId, ObjectiveRequest, PIN_FLAG_LIMIT, Rejection, Sim,
     TRACKED_LIMIT, TrackedObjectives,
