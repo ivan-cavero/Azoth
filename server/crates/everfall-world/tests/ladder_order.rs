@@ -82,16 +82,26 @@ fn wire_body(wire_id: u32) -> Vec<u8> {
     hex_bytes(&rest[..end])
 }
 
-/// The captured `0x9e` state bundle body, marker included.
-fn state_bundle_body() -> Vec<u8> {
+/// One captured `0x08` state bundle body, marker included.
+fn bundle_body(source: &str) -> Vec<u8> {
     let text = read("research/fixtures/wire/wire-fixtures.json");
-    let needle = "\"source\": \"0x9e_T0x8_R.bin\"";
-    let at = text.find(needle).expect("bundle source present");
+    let needle = format!("\"source\": \"{source}\"");
+    let at = text.find(&needle).expect("bundle source present");
     let body_key = "\"body\": \"";
     let body_at = text[..at].rfind(body_key).expect("body before source") + body_key.len();
     let rest = &text[body_at..];
     let end = rest.find('"').expect("closing quote after body");
     hex_bytes(&rest[..end])
+}
+
+/// The four record-1 variants in stream order: 0x98, 0x9a, 0x9c, 0x9e.
+fn state_bundle_bodies() -> [Vec<u8>; 4] {
+    [
+        bundle_body("0x98_T0x8_R.bin"),
+        bundle_body("0x9a_T0x8_R.bin"),
+        bundle_body("0x9c_T0x8_R.bin"),
+        bundle_body("0x9e_T0x8_R.bin"),
+    ]
 }
 
 /// The nine measured `(key, type_index, payload_len)` extents of the bundle.
@@ -145,6 +155,7 @@ fn captured_actor_guid() -> [u8; 16] {
 }
 
 fn ladder() -> PostV3Ladder {
+    let states = state_bundle_bodies();
     PostV3Ladder::from_captured(
         &CapturedRungs {
             ping: &wire_body(PING_WIRE_ID),
@@ -156,7 +167,7 @@ fn ladder() -> PostV3Ladder {
             grid_tracking: &wire_body(0x18a6),
             level_info: &wire_body(LEVEL_INFO_WIRE_ID),
             spawn_baseline: &spawn_baseline(),
-            state_bundle: &state_bundle_body(),
+            state_bundles: [&states[0], &states[1], &states[2], &states[3]],
             actor_guid: captured_actor_guid(),
         },
         &state_extents(),

@@ -236,6 +236,49 @@ fn shortening_the_fixture_updates_the_count_and_payload_length() {
 }
 
 #[test]
+fn the_four_captured_player_bundles_round_trip_and_keep_their_alc_bytes() {
+    let extents = measured_extents();
+    let bodies: Vec<Vec<u8>> = [
+        "0x98_T0x8_R.bin",
+        "0x9a_T0x8_R.bin",
+        "0x9c_T0x8_R.bin",
+        "0x9e_T0x8_R.bin",
+    ]
+    .into_iter()
+    .map(|source| {
+        let body = bundle_body(source);
+        assert_eq!(body.len(), 7_167, "{source} is a record-1 variant");
+        let bundle = Bundle::<LocalPlayerState>::decode(&body, &extents)
+            .expect("variant decodes under the nine extents");
+        let emission = emit(bundle, &Decision::Accepted).expect("variant emits");
+        assert_eq!(
+            emission.encode().expect("encodes"),
+            body,
+            "{source} must round-trip byte for byte, ALC bytes included"
+        );
+        body
+    })
+    .collect();
+
+    let alc_of = |body: &[u8]| {
+        Bundle::<LocalPlayerState>::decode(body, &extents)
+            .expect("decodes")
+            .components()
+            .find_map(LocalPlayerState::alc)
+            .cloned()
+            .expect("ALC component present")
+    };
+    let alc_98 = alc_of(&bodies[0]);
+    assert_eq!(alc_of(&bodies[1]), alc_98);
+    assert_eq!(alc_of(&bodies[2]), alc_98);
+    assert_ne!(
+        alc_of(&bodies[3]),
+        alc_98,
+        "0x9e carries its own ALC bytes, not the 0x98/0x9a/0x9c ones"
+    );
+}
+
+#[test]
 fn a_rejection_emits_the_recorded_bundle_unchanged() {
     let recorded = bundle_body("0x9e_T0x8_R.bin");
     let mut sim = Sim::new((0..9).map(ObjectiveId::new));

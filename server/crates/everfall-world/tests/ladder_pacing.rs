@@ -48,15 +48,24 @@ fn wire_body(wire_id: u32) -> Vec<u8> {
     hex_bytes(&rest[..end])
 }
 
-fn state_bundle_body() -> Vec<u8> {
+fn bundle_body(source: &str) -> Vec<u8> {
     let text = read("research/fixtures/wire/wire-fixtures.json");
-    let needle = "\"source\": \"0x9e_T0x8_R.bin\"";
-    let at = text.find(needle).expect("bundle source present");
+    let needle = format!("\"source\": \"{source}\"");
+    let at = text.find(&needle).expect("bundle source present");
     let key = "\"body\": \"";
     let body_at = text[..at].rfind(key).expect("body before source") + key.len();
     let rest = &text[body_at..];
     let end = rest.find('"').expect("closing quote after body");
     hex_bytes(&rest[..end])
+}
+
+fn state_bundle_bodies() -> [Vec<u8>; 4] {
+    [
+        bundle_body("0x98_T0x8_R.bin"),
+        bundle_body("0x9a_T0x8_R.bin"),
+        bundle_body("0x9c_T0x8_R.bin"),
+        bundle_body("0x9e_T0x8_R.bin"),
+    ]
 }
 
 fn state_extents() -> Vec<(u64, u64, usize)> {
@@ -108,6 +117,7 @@ fn captured_actor_guid() -> [u8; 16] {
 }
 
 fn ladder() -> PostV3Ladder {
+    let states = state_bundle_bodies();
     PostV3Ladder::from_captured(
         &CapturedRungs {
             ping: &wire_body(0x15d),
@@ -119,7 +129,7 @@ fn ladder() -> PostV3Ladder {
             grid_tracking: &wire_body(0x18a6),
             level_info: &wire_body(0x663),
             spawn_baseline: &spawn_baseline(),
-            state_bundle: &state_bundle_body(),
+            state_bundles: [&states[0], &states[1], &states[2], &states[3]],
             actor_guid: captured_actor_guid(),
         },
         &state_extents(),

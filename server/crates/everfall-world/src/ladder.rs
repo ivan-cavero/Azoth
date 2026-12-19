@@ -122,6 +122,14 @@ pub const STATE_STREAM_SEQ_FLOOR: u64 = 0x80;
 /// that stamp turns amber at about 2 s.
 pub const STATE_STREAM_PERIOD_MS: u32 = 250;
 
+/// Number of record-1 state bundle variants, in the reference's stream order:
+/// `0x98`, `0x9a`, `0x9c`, `0x9e`.
+pub const STATE_BUNDLE_VARIANT_COUNT: usize = 4;
+
+/// The variant the one-shot plan rung carries: the last captured bundle,
+/// `0x9e`, as the reference sends it on entry. Only the periodic stream rotates.
+const PLAN_STATE_VARIANT: usize = STATE_BUNDLE_VARIANT_COUNT - 1;
+
 /// One Carrier record of a periodic state send: its payload and, when the
 /// payload is over the single-record limit, its chunk position.
 pub type StateChunk = (Vec<u8>, Option<Chunk>);
@@ -227,8 +235,9 @@ pub struct CapturedRungs<'a> {
     /// The full `0x08` spawn baseline, `00 01 08` marker included
     /// (`corpus:0x2a_T0x8_R.bin`).
     pub spawn_baseline: &'a [u8],
-    /// The `0x08` state bundle body (`0x9e_T0x8_R.bin`).
-    pub state_bundle: &'a [u8],
+    /// The four record-1 `0x08` state bundle bodies in stream order:
+    /// `0x98_T0x8_R.bin`, `0x9a_T0x8_R.bin`, `0x9c_T0x8_R.bin`, `0x9e_T0x8_R.bin`.
+    pub state_bundles: [&'a [u8]; STATE_BUNDLE_VARIANT_COUNT],
     /// The session actor GUID in wire order, the 16 bytes `0xa4` carries.
     pub actor_guid: [u8; 16],
 }
@@ -344,11 +353,14 @@ impl PlannedRecord {
 pub struct PostV3Ladder {
     heartbeat: Heartbeat,
     plan: Vec<PlannedRecord>,
-    /// The typed local-player bundle, kept so the stream can re-emit it with a
-    /// fresh replication counter instead of only sending it once as a rung.
-    state: Option<Bundle<LocalPlayerState>>,
-    /// The next counter the stream will hand the bundle.
+    /// The four typed local-player bundles in stream order (`0x98`, `0x9a`,
+    /// `0x9c`, `0x9e`), kept so the stream can rotate and re-emit each with a
+    /// fresh replication counter instead of only sending one once as a rung.
+    state: Option<[Bundle<LocalPlayerState>; STATE_BUNDLE_VARIANT_COUNT]>,
+    /// The next counter the stream will hand a bundle.
     next_state_seq: u64,
+    /// Index of the variant the next periodic burst uses; starts at `0x98`.
+    next_state_variant: usize,
     /// The decoded spawn baseline, re-encoded with the sealed identity before
     /// any spawn record is sent.
     spawn: Option<Bundle<SpawnBaselineState>>,
@@ -363,15 +375,16 @@ pub struct PostV3Ladder {
 impl PostV3Ladder {
     /// Build the ladder from the captured corpus bodies, through the cards.
     ///
-    /// The two message bodies are the committed corpus records; they are decoded
+    /// The message bodies are the committed corpus records; they are decoded
     /// into their generated cards and re-encoded, so the emitted bytes are the
-    /// server's framing, not a copied record. The state bundle is decoded and
-    /// re-emitted by [`emit`], so a body byte is a typed component, not a replay.
+    /// server's framing, not a copied record. Each of the four record-1 state
+    /// bundles is decoded under the same measured extents and re-emitted by
+    /// [`emit`], so a body byte is a typed component, not a replay.
     ///
     /// # Errors
     /// Returns [`LadderError`] when a captured body does not match its card, when
-    /// the bundle's extents do not agree with it, or when the emitter refuses the
-    /// decision.
+    /// any state variant's bundle does not decode under the extents, or when the
+    /// emitter refuses the decision.
     pub fn from_captured(
         rungs: &CapturedRungs<'_>,
         state_extents: &[(u64, u64, usize)],
@@ -403,9 +416,21 @@ impl PostV3Ladder {
                 payload_len,
             })
             .collect();
-        let bundle = Bundle::<LocalPlayerState>::decode(rungs.state_bundle, &extents)?;
-        let emission = emit(bundle, decision)?;
-        Self::from_emission(
+        let mut states = Vec::with_capacity(STATE_BUNDLE_VARIANT_COUNT);
+        for (index, body) in rungs.state_bundles.iter().enumerate() {
+            let bundle = Bundle::<LocalPlayerState>::decode(body, &extents)
+                .map_err(|source| LadderError::StateBundle { index, source })?;
+            let emission = emit(bundle, decision)?;
+            states.push(emission.state().clone());
+        }
+        let states: [Bundle<LocalPlayerState>; STATE_BUNDLE_VARIANT_COUNT] = states
+            .try_into()
+            .map_err(
+                |states: Vec<Bundle<LocalPlayerState>>| LadderError::StateBundleCount {
+                    found: states.len(),
+                },
+            )?;
+        Self::from_states(
             &heartbeat,
             &calendar_connected,
             &coatlicue_timing,
@@ -416,11 +441,15 @@ impl PostV3Ladder {
             &level_info,
             spawn_baseline,
             rungs.actor_guid,
-            &emission,
+            states,
         )
     }
 
-    /// Build the ladder from already-decoded card values and an emission.
+    /// Build the ladder from already-decoded card values and one emission.
+    ///
+    /// The four stream variants are all the supplied emission, so a call site
+    /// that holds one bundle keeps working; [`Self::from_captured`] passes the
+    /// four distinct captured variants through `from_states`.
     ///
     /// # Errors
     /// Returns [`LadderError`] when a card refuses to encode or the spawn
@@ -441,6 +470,38 @@ impl PostV3Ladder {
         spawn_baseline: Bundle<SpawnBaselineState>,
         actor_guid: [u8; 16],
         state: &Emission,
+    ) -> Result<Self, LadderError> {
+        Self::from_states(
+            heartbeat,
+            calendar_connected,
+            coatlicue_timing,
+            self_identification,
+            client_add_entry,
+            time_synch,
+            grid_tracking,
+            level_info,
+            spawn_baseline,
+            actor_guid,
+            std::array::from_fn(|_| state.state().clone()),
+        )
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one argument per ladder rung body"
+    )]
+    fn from_states(
+        heartbeat: &FlowWorldEntryRungPing,
+        calendar_connected: &FlowWorldEntryRungCalendarConnected,
+        coatlicue_timing: &FlowWorldEntryRungCoatlicueTiming,
+        self_identification: &FlowWorldEntryRungSelfIdentification,
+        client_add_entry: &MsgClientAddEntry,
+        time_synch: &MsgTimeSynch0x14f,
+        grid_tracking: &MsgGridTrackingUpdatePhasing,
+        level_info: &FlowWorldEntryRungLevelInfo,
+        spawn_baseline: Bundle<SpawnBaselineState>,
+        actor_guid: [u8; 16],
+        states: [Bundle<LocalPlayerState>; STATE_BUNDLE_VARIANT_COUNT],
     ) -> Result<Self, LadderError> {
         let mut body = Vec::new();
         calendar_connected.encode(&mut body)?;
@@ -480,11 +541,11 @@ impl PostV3Ladder {
         }
         let spawn_payload = bundle_record_payload_from_inner(&spawn_inner)?;
 
-        // The rung carries the bundle EXACTLY as captured, counter included: it
-        // is the first state the client sees and the reference sends it that way.
-        // Only the periodic stream below re-counters a bundle.
-        let bundle = state.state().clone();
-        let state_payload = state_record_payload(&bundle)?;
+        // The one-shot rung carries the 0x9e variant EXACTLY as captured,
+        // counter included: it is the first state the client sees and the
+        // reference sends it that way. Only the periodic stream below rotates
+        // and re-counters the four variants.
+        let state_payload = state_record_payload(&states[PLAN_STATE_VARIANT])?;
 
         Ok(Self {
             heartbeat: Heartbeat {
@@ -505,8 +566,9 @@ impl PostV3Ladder {
                 (Rung::Spawn, spawn_payload),
                 (Rung::State, state_payload),
             ]),
-            state: Some(bundle),
+            state: Some(states),
             next_state_seq: STATE_STREAM_SEQ_FLOOR,
+            next_state_variant: 0,
             spawn: Some(spawn_baseline),
             spawn_sealed: false,
             actor_guid,
@@ -618,12 +680,14 @@ impl PostV3Ladder {
         self.spawn_sealed
     }
 
-    /// Replace the journal selection for subsequent periodic bundles.
-    /// Already framed chunks and the entry ladder stay immutable.
+    /// Replace the journal selection in all four stream variants for subsequent
+    /// periodic bursts. Already framed chunks and the entry ladder stay immutable.
     ///
     /// # Errors
-    /// Fails if the trial has no player objectives or the selection exceeds eight IDs.
+    /// Fails if the trial has no player objectives in any variant or the
+    /// selection exceeds eight IDs.
     pub fn set_tracked_objectives(&mut self, ids: Vec<u64>) -> Result<(), LadderError> {
+        let mut ids = ids;
         if ids.len() > everfall_sim::TRACKED_LIMIT {
             return Err(WireError::OutOfRange {
                 field: "objective_ids",
@@ -632,49 +696,37 @@ impl PostV3Ladder {
             }
             .into());
         }
-        let objectives = self
-            .state
-            .as_mut()
-            .and_then(|bundle| {
-                bundle
-                    .components_mut()
-                    .find_map(LocalPlayerState::objectives_mut)
-            })
-            .ok_or(EmitError::MissingObjectives)?;
-        // Type 3857: group 1, member 1 precedes all other modeled members.
-        if objectives.group_mask == 0 {
-            objectives.group_mask = 1 << 1;
-            objectives.groups.push(CodecObjectivesReplicatedStateGroup {
-                entry_mask: 0,
-                entries: Vec::new(),
-            });
+        let states = self.state.as_mut().ok_or(EmitError::MissingObjectives)?;
+        if states.iter().any(|bundle| {
+            bundle
+                .components()
+                .find_map(LocalPlayerState::objectives)
+                .is_none()
+        }) {
+            return Err(EmitError::MissingObjectives.into());
         }
-        let group = objectives
-            .groups
-            .first_mut()
-            .ok_or(EmitError::MissingObjectives)?;
-        let entry = CodecObjectivesReplicatedStateEntry::TrackedObjectives(
-            CodecObjectivesTrackedObjectives::Snapshot { counter: None, ids },
-        );
-        if group.entry_mask & (1 << 1) == 0 {
-            group.entry_mask |= 1 << 1;
-            group.entries.insert(0, entry);
-        } else {
-            *group
-                .entries
-                .first_mut()
-                .ok_or(EmitError::MissingObjectives)? = entry;
+        let last = states.len().saturating_sub(1);
+        for (index, bundle) in states.iter_mut().enumerate() {
+            let bundle_ids = if index == last {
+                std::mem::take(&mut ids)
+            } else {
+                ids.clone()
+            };
+            replace_tracked_objectives(bundle, bundle_ids)?;
         }
         Ok(())
     }
 
     /// The chunked records of one periodic local-player state send.
     ///
-    /// The bundle is re-emitted from its typed components with a FRESH replication
-    /// counter, because the client's unreliable-replication gate drops a bundle
-    /// whose counter is not strictly greater than its high-water and the capture's
-    /// own counters (1..53) are already behind it. The values, the record id and
-    /// the fragment keys are the world's; only the counter is new.
+    /// Successive bursts rotate the four captured record-1 variants in the
+    /// reference's stream order: `0x98`, `0x9a`, `0x9c`, `0x9e`, then
+    /// repeat starting at `0x98`. The selected bundle is re-emitted from its
+    /// typed components with a FRESH replication counter, because the client's
+    /// unreliable-replication gate drops a bundle whose counter is not strictly
+    /// greater than its high-water and the capture's own counters (1..53) are
+    /// already behind it. Each variant keeps its own ALC bytes; only the counter
+    /// is new.
     ///
     /// Returns one entry per Carrier record, already cut at the measured chunk
     /// size, so a transport sends them 4 ms apart in the order given.
@@ -682,11 +734,18 @@ impl PostV3Ladder {
     /// # Errors
     /// Returns [`LadderError`] when the bundle or the chunk count refuses a value.
     pub fn state_stream_chunks(&mut self) -> Result<Vec<StateChunk>, LadderError> {
-        let Some(bundle) = self.state.clone() else {
+        let Some(states) = self.state.as_ref() else {
             return Ok(Vec::new());
         };
+        let count = states.len();
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let variant = self.next_state_variant % count;
+        let bundle = states[variant].clone();
         let seq = self.next_state_seq;
         self.next_state_seq = self.next_state_seq.wrapping_add(1);
+        self.next_state_variant = (variant + 1) % count;
         let payload = state_record_payload(&bundle.with_replication_seq(seq))?;
         let mut out = Vec::new();
         if payload.len() <= SINGLE_RECORD_LIMIT {
@@ -779,6 +838,42 @@ impl PostV3Ladder {
     }
 }
 
+/// Replace the tracked-objectives member in one typed local-player bundle.
+fn replace_tracked_objectives(
+    bundle: &mut Bundle<LocalPlayerState>,
+    ids: Vec<u64>,
+) -> Result<(), LadderError> {
+    let objectives = bundle
+        .components_mut()
+        .find_map(LocalPlayerState::objectives_mut)
+        .ok_or(EmitError::MissingObjectives)?;
+    // Type 3857: group 1, member 1 precedes all other modeled members.
+    if objectives.group_mask == 0 {
+        objectives.group_mask = 1 << 1;
+        objectives.groups.push(CodecObjectivesReplicatedStateGroup {
+            entry_mask: 0,
+            entries: Vec::new(),
+        });
+    }
+    let group = objectives
+        .groups
+        .first_mut()
+        .ok_or(EmitError::MissingObjectives)?;
+    let entry = CodecObjectivesReplicatedStateEntry::TrackedObjectives(
+        CodecObjectivesTrackedObjectives::Snapshot { counter: None, ids },
+    );
+    if group.entry_mask & (1 << 1) == 0 {
+        group.entry_mask |= 1 << 1;
+        group.entries.insert(0, entry);
+    } else {
+        *group
+            .entries
+            .first_mut()
+            .ok_or(EmitError::MissingObjectives)? = entry;
+    }
+    Ok(())
+}
+
 /// Frame one record payload into the typed envelope: a VLQ32 length, the type
 /// marker, the prefix-varint wire type, then the body.
 fn framed(wire_id: u32, body: &[u8]) -> Result<Vec<u8>, LadderError> {
@@ -788,9 +883,9 @@ fn framed(wire_id: u32, body: &[u8]) -> Result<Vec<u8>, LadderError> {
 /// Frame the typed state bundle as a record payload: the VLQ32 length and then
 /// the bundle's own marker, prologue and records.
 ///
-/// The state rung and the stream that follows it both go through here, so they
-/// cannot drift: the rung is the same bytes as the stream with a different
-/// counter.
+/// The one-shot state rung and every rotated stream variant go through here, so
+/// their framing cannot drift; they differ only in the captured variant and the
+/// fresh replication counter.
 fn state_record_payload<T: StateComponent>(bundle: &Bundle<T>) -> Result<Vec<u8>, LadderError> {
     let inner = bundle.encode()?;
     bundle_record_payload_from_inner(&inner)
@@ -940,6 +1035,18 @@ pub enum LadderError {
         /// The field or shape that failed.
         field: &'static str,
     },
+    /// A captured state variant did not decode under the measured extents.
+    StateBundle {
+        /// Zero-based variant index in stream order (0x98, 0x9a, 0x9c, 0x9e).
+        index: usize,
+        /// The bundle framing error.
+        source: BundleError,
+    },
+    /// The ladder did not receive one state bundle per stream variant.
+    StateBundleCount {
+        /// How many bundles were supplied.
+        found: usize,
+    },
 }
 
 impl From<WireError> for LadderError {
@@ -979,6 +1086,15 @@ impl fmt::Display for LadderError {
             Self::NoSuchRecord { index } => write!(f, "no planned record at index {index}"),
             Self::UnsealedSpawn => write!(f, "the spawn baseline identity is not sealed"),
             Self::SpawnIdentity { field } => write!(f, "spawn baseline identity: {field}"),
+            Self::StateBundle { index, source } => {
+                write!(f, "state bundle variant {index}: {source}")
+            }
+            Self::StateBundleCount { found } => {
+                write!(
+                    f,
+                    "state bundles: expected {STATE_BUNDLE_VARIANT_COUNT} variants, found {found}"
+                )
+            }
         }
     }
 }
@@ -987,7 +1103,7 @@ impl std::error::Error for LadderError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Card(source) => Some(source),
-            Self::Bundle(source) => Some(source),
+            Self::Bundle(source) | Self::StateBundle { source, .. } => Some(source),
             Self::Emission(source) => Some(source),
             Self::Carrier(source) => Some(source),
             _ => None,

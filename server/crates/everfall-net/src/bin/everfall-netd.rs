@@ -113,7 +113,7 @@ fn main() -> ExitCode {
             let rungs = ladder.records().len();
             session.set_ladder(ladder);
             log(format_args!(
-                "post-registration ladder armed: {rungs} record(s) after the 0x15d heartbeat (0x40a calendar, 0x1be coatlicue timing, self-ident 0x65c, spawn point 0x651, 0xa4 client add entry, 0x14f time synch, 0x18a6 grid tracking, 0xa4 client add entry, level info 0x663, spawn baseline 0x08, emitted state 0x08)"
+                "post-registration ladder armed: {rungs} record(s) after the 0x15d heartbeat (0x40a calendar, 0x1be coatlicue timing, self-ident 0x65c, spawn point 0x651, 0xa4 client add entry, 0x14f time synch, 0x18a6 grid tracking, 0xa4 client add entry, level info 0x663, spawn baseline 0x08, emitted state 0x08; periodic stream rotates 0x98/0x9a/0x9c/0x9e)"
             ));
         }
         Err(error) => log(format_args!(
@@ -965,7 +965,7 @@ fn wire_body(text: &str, wire_id: u32) -> Option<Vec<u8>> {
     hex_bytes(&rest[..end]).ok()
 }
 
-/// The captured `0x9e` state bundle body, marker included.
+/// One captured `0x08` state bundle body, marker included.
 fn state_bundle_body(text: &str, source: &str) -> Option<Vec<u8>> {
     let needle = format!("\"source\": \"{source}\"");
     let at = text.find(&needle)?;
@@ -1011,10 +1011,11 @@ fn number(field: &str) -> u64 {
 ///
 /// The message bodies are decoded into their Atlas cards by
 /// [`PostV3Ladder::from_captured`], the spawn baseline is decoded with
-/// `SPAWN_BASELINE_EXTENTS` there, and the small state rung is re-emitted from
-/// typed components, so the bytes are the server's even though the values are
-/// still the capture's. Without a trial journal the actor GUID falls back to
-/// the captured `0xa4` template.
+/// `SPAWN_BASELINE_EXTENTS` there, and the four record-1 state variants
+/// (`0x98`, `0x9a`, `0x9c`, `0x9e`) are re-emitted from typed components, so
+/// the bytes are the server's even though the values are still the capture's.
+/// Without a trial journal the actor GUID falls back to the captured `0xa4`
+/// template.
 fn post_v3_ladder(actor_guid: Option<[u8; 16]>) -> Result<PostV3Ladder, String> {
     let bodies = read_text("research/fixtures/wire/wire-bodies.json")?;
     let ping = wire_body(&bodies, 0x15d).ok_or("0x15d body absent")?;
@@ -1036,7 +1037,18 @@ fn post_v3_ladder(actor_guid: Option<[u8; 16]>) -> Result<PostV3Ladder, String> 
     let actor_guid = actor_guid.unwrap_or(captured_actor);
 
     let bundles = read_text("research/fixtures/wire/wire-fixtures.json")?;
-    let state = state_bundle_body(&bundles, "0x9e_T0x8_R.bin").ok_or("0x9e bundle absent")?;
+    let state_raw = [
+        state_bundle_body(&bundles, "0x98_T0x8_R.bin").ok_or("0x98 bundle absent")?,
+        state_bundle_body(&bundles, "0x9a_T0x8_R.bin").ok_or("0x9a bundle absent")?,
+        state_bundle_body(&bundles, "0x9c_T0x8_R.bin").ok_or("0x9c bundle absent")?,
+        state_bundle_body(&bundles, "0x9e_T0x8_R.bin").ok_or("0x9e bundle absent")?,
+    ];
+    let state_bundles = [
+        &state_raw[0][..],
+        &state_raw[1][..],
+        &state_raw[2][..],
+        &state_raw[3][..],
+    ];
 
     let fragments = read_text("research/derived/state-bundle-fragments.json")?;
     let extents = fragment_extents(&fragments);
@@ -1058,7 +1070,7 @@ fn post_v3_ladder(actor_guid: Option<[u8; 16]>) -> Result<PostV3Ladder, String> 
             grid_tracking: &grid_tracking,
             level_info: &level_info,
             spawn_baseline: &spawn_baseline,
-            state_bundle: &state,
+            state_bundles,
             actor_guid,
         },
         &extents,
@@ -1445,5 +1457,19 @@ mod tests {
         assert_eq!(new_kind.len(), 2, "first malformed of a new kind logs hex");
         assert!(new_kind[0].contains("malformed count=101"));
         assert!(new_kind[1].contains("state=malformed len=10 hex=bbbbbbbbbbbbbbbbbbbb"));
+    }
+
+    #[test]
+    fn post_v3_ladder_loads_the_four_rotating_state_variants() {
+        let mut plan = post_v3_ladder(None).expect("all four state variants load");
+        for burst in 0..4 {
+            let chunks = plan.state_stream_chunks().expect("burst");
+            assert_eq!(chunks.len(), 7, "variant {burst} stays seven chunks");
+            assert_eq!(
+                chunks.last().expect("last chunk").0.len(),
+                570,
+                "variant {burst} keeps the same geometry"
+            );
+        }
     }
 }

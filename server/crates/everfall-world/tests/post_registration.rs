@@ -9,7 +9,9 @@
 //!   `research/fixtures/wire/wire-bodies.json`, decoded into the generated card
 //!   and re-encoded, so no body byte is a bare vector;
 //! * the state rung is the emitter's own `Emission` over the captured `0x9e`
-//!   bundle, so its `0x08` bytes come from typed components, not a replay;
+//!   bundle, and the periodic stream rotates the four captured record-1
+//!   variants `0x98`/`0x9a`/`0x9c`/`0x9e` with a fresh counter, so the
+//!   `0x08` bytes come from typed components, not a replay;
 //! * the rungs are ordered and paced with the reference's constants, and a rung
 //!   over the measured 256-byte single-record limit is split into the
 //!   `MF_CHUNKS` chunks the client reassembles.
@@ -88,16 +90,32 @@ fn wire_body(wire_id: u32) -> Vec<u8> {
     hex_bytes(&rest[..end])
 }
 
-/// The captured `0x9e` state bundle body, marker included.
-fn state_bundle_body() -> Vec<u8> {
+/// One captured `0x08` state bundle body, marker included.
+fn bundle_body(source: &str) -> Vec<u8> {
     let text = read("research/fixtures/wire/wire-fixtures.json");
-    let needle = "\"source\": \"0x9e_T0x8_R.bin\"";
-    let at = text.find(needle).expect("bundle source present");
+    let needle = format!("\"source\": \"{source}\"");
+    let at = text.find(&needle).expect("bundle source present");
     let body_key = "\"body\": \"";
     let body_at = text[..at].rfind(body_key).expect("body before source") + body_key.len();
     let rest = &text[body_at..];
     let end = rest.find('"').expect("closing quote after body");
     hex_bytes(&rest[..end])
+}
+
+/// The four record-1 variants in stream order: 0x98, 0x9a, 0x9c, 0x9e.
+fn state_bundle_bodies() -> [Vec<u8>; 4] {
+    [
+        bundle_body("0x98_T0x8_R.bin"),
+        bundle_body("0x9a_T0x8_R.bin"),
+        bundle_body("0x9c_T0x8_R.bin"),
+        bundle_body("0x9e_T0x8_R.bin"),
+    ]
+}
+
+/// The captured `0x9e` state bundle body, the snapshot the other tests use as
+/// their baseline.
+fn state_bundle_body() -> Vec<u8> {
+    bundle_body("0x9e_T0x8_R.bin")
 }
 
 /// The nine measured `(key, type_index, payload_len)` extents of the bundle.
@@ -155,7 +173,10 @@ fn captured_actor_guid() -> [u8; 16] {
         .expect("the 0xa4 body is the 16-byte actor GUID")
 }
 
-fn ladder_with_actor(actor_guid: [u8; 16]) -> PostV3Ladder {
+fn ladder_result_from_states(
+    actor_guid: [u8; 16],
+    states: &[Vec<u8>; 4],
+) -> Result<PostV3Ladder, LadderError> {
     PostV3Ladder::from_captured(
         &CapturedRungs {
             ping: &wire_body(PING_WIRE_ID),
@@ -167,13 +188,17 @@ fn ladder_with_actor(actor_guid: [u8; 16]) -> PostV3Ladder {
             grid_tracking: &wire_body(GRID_TRACKING_WIRE_ID),
             level_info: &wire_body(LEVEL_INFO_WIRE_ID),
             spawn_baseline: &spawn_baseline(),
-            state_bundle: &state_bundle_body(),
+            state_bundles: [&states[0], &states[1], &states[2], &states[3]],
             actor_guid,
         },
         &state_extents(),
         &Decision::Accepted,
     )
-    .expect("the captured corpus builds the ladder")
+}
+
+fn ladder_with_actor(actor_guid: [u8; 16]) -> PostV3Ladder {
+    let states = state_bundle_bodies();
+    ladder_result_from_states(actor_guid, &states).expect("the captured corpus builds the ladder")
 }
 
 fn ladder() -> PostV3Ladder {
@@ -1214,6 +1239,37 @@ fn periodic_selection(known: u64) -> Vec<u8> {
     first_streamed_bundle(&mut session, end)
 }
 
+/// Drive the session until `count` complete periodic state bundles after `end`
+/// are reassembled, in send order.
+fn streamed_bundles_after(session: &mut RepSession, end: u32, count: usize) -> Vec<Vec<u8>> {
+    let mut out = Vec::with_capacity(count);
+    let mut joined = Vec::new();
+    let mut remaining = 0usize;
+    for now in end + 1..=end + 4_000 {
+        for data in session.tick(now).expect("stream") {
+            if is_keepalive(&data) || is_heartbeat(&data) {
+                continue;
+            }
+            let datagram = Datagram::decode(&data).expect("chunk");
+            let record = &datagram.records()[0];
+            if joined.is_empty() {
+                assert_eq!(state_record_id(record.payload()), Some(1));
+                remaining = usize::from(record.num_chunks());
+            }
+            joined.extend_from_slice(record.payload());
+            remaining -= 1;
+            if remaining == 0 {
+                out.push(std::mem::take(&mut joined));
+                if out.len() == count {
+                    return out;
+                }
+            }
+        }
+    }
+    assert_eq!(out.len(), count, "captured {count} periodic bursts");
+    out
+}
+
 /// Drive the session until the first chunked periodic state bundle after `end`
 /// is reassembled.
 fn first_streamed_bundle(session: &mut RepSession, end: u32) -> Vec<u8> {
@@ -1460,6 +1516,231 @@ fn the_periodic_state_stream_carries_the_seeded_selection_without_a_client_reque
     assert_eq!(
         plan_objectives.groups[0].entries, original.groups[0].entries,
         "seeding does not touch the entry ladder"
+    );
+}
+
+fn fragment_extents() -> Vec<everfall_wire::FragmentExtent> {
+    state_extents()
+        .into_iter()
+        .map(
+            |(key, type_index, payload_len)| everfall_wire::FragmentExtent {
+                key,
+                type_index,
+                payload_len,
+            },
+        )
+        .collect()
+}
+
+/// Drive a fresh session through the plan and capture the next periodic bursts.
+fn bursts_after_entry(session: &mut RepSession, plan: PostV3Ladder, count: usize) -> Vec<Vec<u8>> {
+    let end = plan.records().last().expect("plan").offset_ms();
+    session.set_ladder(plan);
+    session
+        .on_app_data(&hex_bytes(CONNECT_REQUEST), 0)
+        .expect("connect");
+    session
+        .on_app_data(&hex_bytes(V3_REGISTRATION), 0)
+        .expect("register");
+    for now in 0..=end {
+        session.tick(now).expect("entry");
+    }
+    streamed_bundles_after(session, end, count)
+}
+
+#[test]
+fn the_periodic_state_stream_rotates_the_four_variants_in_the_reference_order() {
+    use everfall_wire::{Bundle, LocalPlayerState, Reader};
+
+    let mut session = RepSession::new();
+    let bursts = bursts_after_entry(&mut session, ladder(), 6);
+    let sources = state_bundle_bodies();
+    let extents = fragment_extents();
+    let order = [0usize, 1, 2, 3, 0, 1];
+
+    let mut seqs = Vec::new();
+    for (burst_index, payload) in bursts.iter().enumerate() {
+        let variant = order[burst_index];
+        let mut frame = Reader::new(payload);
+        let size = frame.prefix_varint("length").expect("length");
+        assert_eq!(size, frame.remaining() as u64);
+        let inner = &payload[frame.position()..];
+        let bundle = Bundle::<LocalPlayerState>::decode(inner, &extents).expect("burst decodes");
+        let seq = bundle.replication_seq();
+        assert_eq!(
+            seq,
+            everfall_world::ladder::STATE_STREAM_SEQ_FLOOR + burst_index as u64
+        );
+        seqs.push(seq);
+
+        let source = Bundle::<LocalPlayerState>::decode(&sources[variant], &extents)
+            .expect("captured variant decodes");
+        let expected = source.with_replication_seq(seq).encode().expect("encodes");
+        assert_eq!(
+            inner, expected,
+            "burst {burst_index} preserves source variant {variant} byte for byte"
+        );
+
+        assert_eq!(
+            payload.len(),
+            7_170,
+            "every variant keeps the same record payload length"
+        );
+        assert_eq!(payload.len() % 1_100, 570, "last chunk payload");
+    }
+    assert!(seqs.windows(2).all(|pair| pair[1] > pair[0]));
+
+    let encode_at = |variant: usize, seq: u64| {
+        Bundle::<LocalPlayerState>::decode(&sources[variant], &extents)
+            .expect("captured variant decodes")
+            .with_replication_seq(seq)
+            .encode()
+            .expect("encodes")
+    };
+    let b98 = encode_at(0, 0x80);
+    let b9a = encode_at(1, 0x80);
+    let b9c = encode_at(2, 0x80);
+    let b9e = encode_at(3, 0x80);
+    assert_eq!(b98, b9a);
+    assert_eq!(b98, b9c);
+    let differing: Vec<usize> = (0..b98.len()).filter(|&i| b98[i] != b9e[i]).collect();
+    assert_eq!(
+        differing,
+        vec![5_359, 5_360, 5_361],
+        "only the 3-byte ALC fragment key16/type11 payload distinguishes 0x98 from 0x9e"
+    );
+}
+
+#[test]
+fn the_seeded_tracked_selection_reaches_all_four_rotating_bundles() {
+    use everfall_wire::generated::{
+        CodecObjectivesReplicatedStateEntry, CodecObjectivesTrackedObjectives,
+    };
+    use everfall_wire::{Bundle, LocalPlayerState, Reader};
+
+    let guid = 42u128.to_le_bytes();
+    let mut session = RepSession::with_journal(guid, [11, 12]);
+    assert_eq!(
+        session.seed_tracked_objectives([11, 12]),
+        Some(Decision::Accepted)
+    );
+    let bursts = bursts_after_entry(&mut session, ladder(), 5);
+    let sources = state_bundle_bodies();
+    let baseline_extents = fragment_extents();
+    let mut tracked_extents = baseline_extents.clone();
+    tracked_extents
+        .iter_mut()
+        .find(|extent| extent.type_index == 3857)
+        .expect("3857")
+        .payload_len += 3 + 8 * 2;
+
+    let original: Vec<_> = Bundle::<LocalPlayerState>::decode(&sources[3], &baseline_extents)
+        .expect("baseline")
+        .components()
+        .find_map(LocalPlayerState::objectives)
+        .expect("objectives")
+        .groups[0]
+        .entries
+        .clone();
+    let alc_of = |bundle: &Bundle<LocalPlayerState>| {
+        bundle
+            .components()
+            .find_map(LocalPlayerState::alc)
+            .cloned()
+            .expect("ALC component")
+    };
+    let order = [0usize, 1, 2, 3, 0];
+    for (burst_index, payload) in bursts.iter().enumerate() {
+        let variant = order[burst_index];
+        let mut frame = Reader::new(payload);
+        let size = frame.prefix_varint("length").expect("length");
+        assert_eq!(size, frame.remaining() as u64);
+        let bundle =
+            Bundle::<LocalPlayerState>::decode(&payload[frame.position()..], &tracked_extents)
+                .expect("tracked burst decodes");
+        assert_eq!(
+            bundle.replication_seq(),
+            everfall_world::ladder::STATE_STREAM_SEQ_FLOOR + burst_index as u64
+        );
+        let objectives = bundle
+            .components()
+            .find_map(LocalPlayerState::objectives)
+            .expect("objectives");
+        let entries = &objectives.groups[0].entries;
+        assert_eq!(
+            entries[0],
+            CodecObjectivesReplicatedStateEntry::TrackedObjectives(
+                CodecObjectivesTrackedObjectives::Snapshot {
+                    counter: None,
+                    ids: vec![11, 12]
+                }
+            ),
+            "burst {burst_index} (variant {variant}) carries the tracked replacement"
+        );
+        assert_eq!(entries[1..], original[..]);
+
+        let source = Bundle::<LocalPlayerState>::decode(&sources[variant], &baseline_extents)
+            .expect("captured variant");
+        assert_eq!(
+            alc_of(&bundle),
+            alc_of(&source),
+            "burst {burst_index} keeps variant {variant}'s own ALC bytes"
+        );
+        assert_eq!(
+            payload.len(),
+            7_170 + 3 + 8 * 2,
+            "tracked snapshot adds the same geometry to every variant"
+        );
+    }
+}
+
+#[test]
+fn tracked_objective_counts_keep_the_same_last_datagram_size_for_every_variant() {
+    use everfall_world::ladder::build_datagram;
+
+    let cases: [(Option<usize>, usize); 5] = [
+        (None, 584),
+        (Some(0), 587),
+        (Some(1), 595),
+        (Some(5), 627),
+        (Some(6), 635),
+    ];
+    for (selected, expected_datagram_len) in cases {
+        let mut plan = ladder();
+        if let Some(count) = selected {
+            plan.set_tracked_objectives((0..count as u64).collect())
+                .expect("selection fits");
+        }
+        for burst in 0..4 {
+            let chunks = plan.state_stream_chunks().expect("burst");
+            assert_eq!(chunks.len(), 7, "every variant is seven chunks");
+            let (payload, chunk) = chunks.last().expect("last chunk");
+            let last = chunk.expect("last chunk is chunked");
+            assert_eq!((last.index(), last.count()), (6, 7));
+            let datagram = build_datagram(payload, Some(last), 1, 1, 1).expect("frames");
+            assert_eq!(
+                datagram.len(),
+                expected_datagram_len,
+                "selection {selected:?}, burst {burst} (variant {})",
+                burst % 4
+            );
+        }
+    }
+}
+
+#[test]
+fn a_malformed_state_variant_names_its_index() {
+    let mut states = state_bundle_bodies();
+    states[1].pop();
+    let error = ladder_result_from_states(captured_actor_guid(), &states)
+        .expect_err("a truncated 0x9a variant must fail");
+    assert!(
+        matches!(error, LadderError::StateBundle { index: 1, .. }),
+        "got {error:?}"
+    );
+    assert!(
+        error.to_string().contains("state bundle variant 1"),
+        "the message names the variant: {error}"
     );
 }
 
