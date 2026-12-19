@@ -64,6 +64,13 @@ TARGETS: dict[int, str] = {
     # The only remaining server->client type in the corpus: a map of notification
     # pairs. It is S2C, so its body is in the committed corpus.
     0xca4: "EventNotificationComponentClientFacet_SyncNotifications",
+    # The rung-17 and time/contracts messages the Python render runs replay.
+    0xa4: "ClientAddEntryMsg",
+    0x14f: "TimeSynchMsg",
+    0x18a6: "GridTrackingComponentClientFacet_UpdatePhasing",
+    0x8e6: "ContractsComponentClientFacet_OnLookupContractsByParticipant",
+    0x1096: "TimeComponentClientFacet_SyncTimeChange",
+    0x1097: "TimeComponentClientFacet_SyncDayPhase",
     0x8: "ReplicatedStateBundle (spawn record)",
     0x5de: "AttributeComponentServerFacet_RequestSpendAttributePoints",
     0xf37: "PaperdollComponentServerFacet_ServerEquipItem",

@@ -1,11 +1,12 @@
 {
-  "$comment": "The 48 fragments of the spawn record (state bundle type 0x8, record id 1, 46,393 payload bytes), named. Boundaries measured live 2026-10-18 and stored in .azoth/captures/probes/frag-spawn.jsonl (25 byte-identical copies); the capture is gitignored, so this file is the committed record of it. A fragment's second varint is a type-table index, which is why the wire-type naming tool resolves it. Regenerate with `python ef.py re message-names` over the type indices below, or see meanings.md 'The 48 spawn fragments, named'.",
+  "$comment": "The 48 fragments of the spawn record (state bundle type 0x8, record id 1, 46,393 payload bytes), named. Boundaries measured live 2026-10-18 and stored in .azoth/captures/probes/frag-spawn.jsonl (25 byte-identical copies); the capture is gitignored, so this file is the committed record of it. Each fragment's header_size and payload_length are derived by scripts/export/export-spawn-fragments.py from off_in_payload and the prefix varints, verified against wire-bodies.json wire 0x8 (corpus:0x2a_T0x8_R.bin). local_player_uuid and actor_id name the two 16-byte write spans. A fragment's second varint is a type-table index, which is why the wire-type naming tool resolves it. Regenerate with python ef.py run export-spawn-fragments, or see meanings.md 'The 48 spawn fragments, named'.",
   "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
   "record": {
     "type": 8,
     "record_id": 1,
     "fragment_count": 48,
-    "payload_bytes": 46393
+    "payload_bytes": 46393,
+    "record_header_bytes": 2
   },
   "distinct_type_indices": 47,
   "named": 48,
@@ -24,7 +25,9 @@
         "MusicalPerformancePlayerComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 2
+      "off_in_payload": 2,
+      "header_size": 3,
+      "payload_length": 20
     },
     {
       "n": 2,
@@ -36,7 +39,9 @@
         "ObjectiveInteractorComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 25
+      "off_in_payload": 25,
+      "header_size": 3,
+      "payload_length": 143
     },
     {
       "n": 3,
@@ -48,7 +53,9 @@
         "AttributeComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 171
+      "off_in_payload": 171,
+      "header_size": 3,
+      "payload_length": 106
     },
     {
       "n": 4,
@@ -60,7 +67,9 @@
         "ReactionTrackingReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 280
+      "off_in_payload": 280,
+      "header_size": 3,
+      "payload_length": 37
     },
     {
       "n": 5,
@@ -72,7 +81,9 @@
         "CooldownTimersComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 320
+      "off_in_payload": 320,
+      "header_size": 3,
+      "payload_length": 5910
     },
     {
       "n": 6,
@@ -84,7 +95,9 @@
         "GuildsComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 6233
+      "off_in_payload": 6233,
+      "header_size": 3,
+      "payload_length": 11
     },
     {
       "n": 7,
@@ -96,7 +109,9 @@
         "PlayerAppearanceComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 6247
+      "off_in_payload": 6247,
+      "header_size": 3,
+      "payload_length": 25
     },
     {
       "n": 8,
@@ -108,7 +123,9 @@
         "ContainerComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 6275
+      "off_in_payload": 6275,
+      "header_size": 3,
+      "payload_length": 7
     },
     {
       "n": 9,
@@ -121,7 +138,9 @@
         "ProgressionComponentServerFacet_Debug_ModifyExp"
       ],
       "name_ambiguous": true,
-      "off_in_payload": 6285
+      "off_in_payload": 6285,
+      "header_size": 3,
+      "payload_length": 4751
     },
     {
       "n": 10,
@@ -133,7 +152,9 @@
         "GroupsComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 11039
+      "off_in_payload": 11039,
+      "header_size": 3,
+      "payload_length": 44
     },
     {
       "n": 11,
@@ -145,7 +166,9 @@
         "SocialReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 11086
+      "off_in_payload": 11086,
+      "header_size": 3,
+      "payload_length": 12
     },
     {
       "n": 12,
@@ -157,7 +180,9 @@
         "StatMultiplierTableComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 11101
+      "off_in_payload": 11101,
+      "header_size": 3,
+      "payload_length": 529
     },
     {
       "n": 13,
@@ -169,7 +194,9 @@
         "WaypointsComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 11633
+      "off_in_payload": 11633,
+      "header_size": 3,
+      "payload_length": 14
     },
     {
       "n": 14,
@@ -181,7 +208,9 @@
         "CurrencyComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 11650
+      "off_in_payload": 11650,
+      "header_size": 3,
+      "payload_length": 10
     },
     {
       "n": 15,
@@ -193,7 +222,9 @@
         "EntitlementComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 11663
+      "off_in_payload": 11663,
+      "header_size": 3,
+      "payload_length": 12
     },
     {
       "n": 16,
@@ -205,7 +236,9 @@
         "VitalsComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 11678
+      "off_in_payload": 11678,
+      "header_size": 2,
+      "payload_length": 67
     },
     {
       "n": 17,
@@ -217,7 +250,9 @@
         "PlayerComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 11747
+      "off_in_payload": 11747,
+      "header_size": 3,
+      "payload_length": 88
     },
     {
       "n": 18,
@@ -229,7 +264,9 @@
         "ItemSkinningComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 11838
+      "off_in_payload": 11838,
+      "header_size": 3,
+      "payload_length": 18
     },
     {
       "n": 19,
@@ -241,7 +278,9 @@
         "AudioProxyComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 11859
+      "off_in_payload": 11859,
+      "header_size": 3,
+      "payload_length": 3
     },
     {
       "n": 20,
@@ -253,7 +292,9 @@
         "GlobalStorageComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 11865
+      "off_in_payload": 11865,
+      "header_size": 3,
+      "payload_length": 650
     },
     {
       "n": 21,
@@ -265,7 +306,9 @@
         "InstancedSlayerScriptReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 12518
+      "off_in_payload": 12518,
+      "header_size": 3,
+      "payload_length": 10
     },
     {
       "n": 22,
@@ -277,7 +320,9 @@
         "ContainerComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 12531
+      "off_in_payload": 12531,
+      "header_size": 3,
+      "payload_length": 17173
     },
     {
       "n": 23,
@@ -289,7 +334,9 @@
         "GdeMetadataReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 29707
+      "off_in_payload": 29707,
+      "header_size": 2,
+      "payload_length": 38
     },
     {
       "n": 24,
@@ -301,7 +348,9 @@
         "TransmogComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 29747
+      "off_in_payload": 29747,
+      "header_size": 3,
+      "payload_length": 1379
     },
     {
       "n": 25,
@@ -313,7 +362,9 @@
         "StaminaComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 31129
+      "off_in_payload": 31129,
+      "header_size": 3,
+      "payload_length": 26
     },
     {
       "n": 26,
@@ -325,7 +376,9 @@
         "ManaComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 31158
+      "off_in_payload": 31158,
+      "header_size": 3,
+      "payload_length": 18
     },
     {
       "n": 27,
@@ -337,7 +390,9 @@
         "MountComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 31179
+      "off_in_payload": 31179,
+      "header_size": 3,
+      "payload_length": 56
     },
     {
       "n": 28,
@@ -349,7 +404,9 @@
         "LootTrackerComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 31238
+      "off_in_payload": 31238,
+      "header_size": 3,
+      "payload_length": 53
     },
     {
       "n": 29,
@@ -361,7 +418,9 @@
         "FactionComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 31294
+      "off_in_payload": 31294,
+      "header_size": 3,
+      "payload_length": 10
     },
     {
       "n": 30,
@@ -373,7 +432,9 @@
         "PaperdollComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 31307
+      "off_in_payload": 31307,
+      "header_size": 3,
+      "payload_length": 2047
     },
     {
       "n": 31,
@@ -385,7 +446,9 @@
         "PlayerTimeComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 33357
+      "off_in_payload": 33357,
+      "header_size": 3,
+      "payload_length": 26
     },
     {
       "n": 32,
@@ -397,7 +460,9 @@
         "ChatReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 33386
+      "off_in_payload": 33386,
+      "header_size": 3,
+      "payload_length": 6
     },
     {
       "n": 33,
@@ -409,7 +474,9 @@
         "GameEventComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 33395
+      "off_in_payload": 33395,
+      "header_size": 3,
+      "payload_length": 6
     },
     {
       "n": 34,
@@ -421,7 +488,9 @@
         "PlayerArenaReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 33404
+      "off_in_payload": 33404,
+      "header_size": 3,
+      "payload_length": 60
     },
     {
       "n": 35,
@@ -434,7 +503,9 @@
         "RespawnInfo"
       ],
       "name_ambiguous": true,
-      "off_in_payload": 33467
+      "off_in_payload": 33467,
+      "header_size": 3,
+      "payload_length": 4840
     },
     {
       "n": 36,
@@ -446,7 +517,9 @@
         "ALCReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 38310
+      "off_in_payload": 38310,
+      "header_size": 2,
+      "payload_length": 85
     },
     {
       "n": 37,
@@ -458,7 +531,9 @@
         "ChargeComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 38397
+      "off_in_payload": 38397,
+      "header_size": 3,
+      "payload_length": 3
     },
     {
       "n": 38,
@@ -470,7 +545,9 @@
         "MagicComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 38403
+      "off_in_payload": 38403,
+      "header_size": 3,
+      "payload_length": 10
     },
     {
       "n": 39,
@@ -482,7 +559,9 @@
         "AbilityComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 38416
+      "off_in_payload": 38416,
+      "header_size": 3,
+      "payload_length": 986
     },
     {
       "n": 40,
@@ -494,7 +573,9 @@
         "DamageReceiverComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 39405
+      "off_in_payload": 39405,
+      "header_size": 3,
+      "payload_length": 7
     },
     {
       "n": 41,
@@ -506,7 +587,9 @@
         "ObjectivesComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 39415
+      "off_in_payload": 39415,
+      "header_size": 3,
+      "payload_length": 1792
     },
     {
       "n": 42,
@@ -518,7 +601,9 @@
         "PointsAccumulatorComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 41210
+      "off_in_payload": 41210,
+      "header_size": 3,
+      "payload_length": 18
     },
     {
       "n": 43,
@@ -530,7 +615,9 @@
         "CategoricalProgressionReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 41231
+      "off_in_payload": 41231,
+      "header_size": 3,
+      "payload_length": 994
     },
     {
       "n": 44,
@@ -542,7 +629,9 @@
         "AchievementComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 42228
+      "off_in_payload": 42228,
+      "header_size": 3,
+      "payload_length": 2024
     },
     {
       "n": 45,
@@ -554,7 +643,9 @@
         "ItemManagementComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 44255
+      "off_in_payload": 44255,
+      "header_size": 3,
+      "payload_length": 1502
     },
     {
       "n": 46,
@@ -566,7 +657,9 @@
         "RewardTrackComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 45760
+      "off_in_payload": 45760,
+      "header_size": 3,
+      "payload_length": 523
     },
     {
       "n": 47,
@@ -578,7 +671,9 @@
         "ProgressionComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 46286
+      "off_in_payload": 46286,
+      "header_size": 3,
+      "payload_length": 15
     },
     {
       "n": 48,
@@ -590,7 +685,61 @@
         "StatusEffectsComponentReplicatedState"
       ],
       "name_ambiguous": false,
-      "off_in_payload": 46304
+      "off_in_payload": 46304,
+      "header_size": 3,
+      "payload_length": 86
     }
-  ]
+  ],
+  "extents": {
+    "basis": "off_in_payload from the live census; each header decoded from wire-bodies.json wire 0x8 corpus:0x2a_T0x8_R.bin and checked against key/type_index. payload_length = next off - header end.",
+    "bundle_prologue_bytes": 11,
+    "record_header_bytes": 2,
+    "record_header_hex": "0130",
+    "fragment_header_bytes": 141,
+    "fragment_payload_bytes": 46250,
+    "fragment_bytes": 46391,
+    "record_payload_bytes": 46393,
+    "wire_body_bytes": 46404,
+    "verified": true
+  },
+  "local_player_uuid": {
+    "fragment": 17,
+    "key": 9,
+    "type_index": 3935,
+    "type_name": "PlayerComponentReplicatedState",
+    "payload_offset": 33,
+    "length": 16,
+    "type": "guid16",
+    "record_payload_offset": 11783,
+    "record_payload_end": 11799,
+    "record_payload_last_byte": 11798,
+    "wire_body_offset": 11794,
+    "wire_body_end": 11810,
+    "wire_body_last_byte": 11809,
+    "followed_by": {
+      "prefix_len": 10,
+      "name": "Mixed Nuts",
+      "hex": "0a4d69786564204e757473"
+    },
+    "note": "Redacted to zeros in the capture; the selector fills exactly this 16-byte span (followed by the prefixed character name) with the session's character UUID. See services/world/tests/test_local_player_uuid.py."
+  },
+  "actor_id": {
+    "fragment": 23,
+    "key": 0,
+    "type_index": 10,
+    "type_name": "GdeMetadataReplicatedState",
+    "payload_offset": 22,
+    "length": 16,
+    "type": "guid16",
+    "record_payload_offset": 29731,
+    "record_payload_end": 29747,
+    "record_payload_last_byte": 29746,
+    "wire_body_offset": 29742,
+    "wire_body_end": 29758,
+    "wire_body_last_byte": 29757,
+    "anchor_offset_in_fragment_payload": 18,
+    "anchor_hex": "00000002",
+    "measured_hex": "1a954abc4b3185bfbe37c3d8592618e0",
+    "note": "Local player's actor id, preceded by 00 00 00 02 in fragment 23's payload; matches ClientAddEntryMsg (0xa4) and the shared-head local_actor_id_word0."
+  }
 }

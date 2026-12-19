@@ -40,7 +40,8 @@ use crate::generated::{
     CodecSeasonsRewardsTrackedStatReplicatedState, CodecSocialReplicatedState,
     CodecStatusEffectsComponentReplicatedState, CodecTransmogReplicatedState,
 };
-use crate::state_bundle::StateComponent;
+use crate::opaque::Opaque;
+use crate::state_bundle::{FragmentExtent, StateComponent};
 
 impl StateComponent for CodecObjectivesReplicatedState {
     const UID: &'static str = "codec.objectives-replicated-state";
@@ -556,5 +557,484 @@ fn check(found: u64, expected: u64) -> Result<(), WireError> {
         Ok(())
     } else {
         Err(WireError::UnsupportedType { type_index: found })
+    }
+}
+
+/// The 48 measured fragment extents of the spawn baseline record.
+///
+/// Copied from `research/derived/spawn-fragments.json` (client build SHA-256
+/// `30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`):
+/// record id 1, 48 fragments, 46,393 payload bytes. The library cannot read the
+/// JSON, so the widths live here as a constant and the spawn test checks it
+/// against the fixture.
+pub const SPAWN_BASELINE_EXTENTS: [FragmentExtent; 48] = [
+    FragmentExtent {
+        key: 71,
+        type_index: 4878,
+        payload_len: 20,
+    },
+    FragmentExtent {
+        key: 10,
+        type_index: 3829,
+        payload_len: 143,
+    },
+    FragmentExtent {
+        key: 27,
+        type_index: 129,
+        payload_len: 106,
+    },
+    FragmentExtent {
+        key: 31,
+        type_index: 1927,
+        payload_len: 37,
+    },
+    FragmentExtent {
+        key: 45,
+        type_index: 2932,
+        payload_len: 5910,
+    },
+    FragmentExtent {
+        key: 56,
+        type_index: 3147,
+        payload_len: 11,
+    },
+    FragmentExtent {
+        key: 12,
+        type_index: 1195,
+        payload_len: 25,
+    },
+    FragmentExtent {
+        key: 76,
+        type_index: 1755,
+        payload_len: 7,
+    },
+    FragmentExtent {
+        key: 67,
+        type_index: 3681,
+        payload_len: 4751,
+    },
+    FragmentExtent {
+        key: 51,
+        type_index: 1994,
+        payload_len: 44,
+    },
+    FragmentExtent {
+        key: 55,
+        type_index: 4176,
+        payload_len: 12,
+    },
+    FragmentExtent {
+        key: 43,
+        type_index: 1525,
+        payload_len: 529,
+    },
+    FragmentExtent {
+        key: 50,
+        type_index: 4321,
+        payload_len: 14,
+    },
+    FragmentExtent {
+        key: 60,
+        type_index: 3786,
+        payload_len: 10,
+    },
+    FragmentExtent {
+        key: 19,
+        type_index: 3133,
+        payload_len: 12,
+    },
+    FragmentExtent {
+        key: 41,
+        type_index: 15,
+        payload_len: 67,
+    },
+    FragmentExtent {
+        key: 9,
+        type_index: 3935,
+        payload_len: 88,
+    },
+    FragmentExtent {
+        key: 35,
+        type_index: 3765,
+        payload_len: 18,
+    },
+    FragmentExtent {
+        key: 13,
+        type_index: 603,
+        payload_len: 3,
+    },
+    FragmentExtent {
+        key: 77,
+        type_index: 2938,
+        payload_len: 650,
+    },
+    FragmentExtent {
+        key: 29,
+        type_index: 6234,
+        payload_len: 10,
+    },
+    FragmentExtent {
+        key: 61,
+        type_index: 1755,
+        payload_len: 17173,
+    },
+    FragmentExtent {
+        key: 0,
+        type_index: 10,
+        payload_len: 38,
+    },
+    FragmentExtent {
+        key: 74,
+        type_index: 5691,
+        payload_len: 1379,
+    },
+    FragmentExtent {
+        key: 42,
+        type_index: 4297,
+        payload_len: 26,
+    },
+    FragmentExtent {
+        key: 47,
+        type_index: 1652,
+        payload_len: 18,
+    },
+    FragmentExtent {
+        key: 39,
+        type_index: 5620,
+        payload_len: 56,
+    },
+    FragmentExtent {
+        key: 33,
+        type_index: 982,
+        payload_len: 53,
+    },
+    FragmentExtent {
+        key: 49,
+        type_index: 3152,
+        payload_len: 10,
+    },
+    FragmentExtent {
+        key: 62,
+        type_index: 3183,
+        payload_len: 2047,
+    },
+    FragmentExtent {
+        key: 5,
+        type_index: 3290,
+        payload_len: 26,
+    },
+    FragmentExtent {
+        key: 57,
+        type_index: 1566,
+        payload_len: 6,
+    },
+    FragmentExtent {
+        key: 68,
+        type_index: 497,
+        payload_len: 6,
+    },
+    FragmentExtent {
+        key: 4,
+        type_index: 2406,
+        payload_len: 60,
+    },
+    FragmentExtent {
+        key: 20,
+        type_index: 3652,
+        payload_len: 4840,
+    },
+    FragmentExtent {
+        key: 16,
+        type_index: 11,
+        payload_len: 85,
+    },
+    FragmentExtent {
+        key: 48,
+        type_index: 5257,
+        payload_len: 3,
+    },
+    FragmentExtent {
+        key: 32,
+        type_index: 2895,
+        payload_len: 10,
+    },
+    FragmentExtent {
+        key: 46,
+        type_index: 185,
+        payload_len: 986,
+    },
+    FragmentExtent {
+        key: 14,
+        type_index: 1528,
+        payload_len: 7,
+    },
+    FragmentExtent {
+        key: 22,
+        type_index: 3857,
+        payload_len: 1792,
+    },
+    FragmentExtent {
+        key: 1,
+        type_index: 6951,
+        payload_len: 18,
+    },
+    FragmentExtent {
+        key: 65,
+        type_index: 911,
+        payload_len: 994,
+    },
+    FragmentExtent {
+        key: 66,
+        type_index: 3210,
+        payload_len: 2024,
+    },
+    FragmentExtent {
+        key: 2,
+        type_index: 5437,
+        payload_len: 1502,
+    },
+    FragmentExtent {
+        key: 34,
+        type_index: 4913,
+        payload_len: 523,
+    },
+    FragmentExtent {
+        key: 70,
+        type_index: 899,
+        payload_len: 15,
+    },
+    FragmentExtent {
+        key: 44,
+        type_index: 4236,
+        payload_len: 86,
+    },
+];
+
+/// Length of a named GUID span on the wire.
+const GUID16_LEN: usize = 16;
+
+/// Opacity tags for the unnamed bytes around the two identity spans.
+const SPAWN_PLAYER_PREFIX_ID: &str = "envelope.state-bundle.spawn-baseline.player-prefix";
+const SPAWN_PLAYER_SUFFIX_ID: &str = "envelope.state-bundle.spawn-baseline.player-suffix";
+const SPAWN_GDE_PREFIX_ID: &str = "envelope.state-bundle.spawn-baseline.gde-prefix";
+
+fn read_guid16(
+    reader: &mut Reader<'_>,
+    field: &'static str,
+) -> Result<[u8; GUID16_LEN], WireError> {
+    let raw = reader.take(field, GUID16_LEN)?;
+    raw.try_into().map_err(|_| WireError::Truncated {
+        field,
+        need: GUID16_LEN,
+        have: raw.len(),
+    })
+}
+
+/// Fragment key 9 (type index 3935) of the spawn baseline record.
+///
+/// The spawn layout is 33 opaque bytes, the 16-byte `local_player_uuid`, and 39
+/// opaque bytes that begin with the prefixed character name. It is not the
+/// 3-byte player-component card the state stream carries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpawnPlayerComponent {
+    prefix: Opaque,
+    local_player_uuid: [u8; GUID16_LEN],
+    suffix: Opaque,
+}
+
+impl SpawnPlayerComponent {
+    /// `wire-type:3935`, the player component replicated state.
+    pub const TYPE_INDEX: u64 = CodecPlayerComponentReplicatedState::PLAYER_TYPE_INDEX;
+    /// The fragment slot this payload occupies.
+    pub const FRAGMENT_KEY: u64 = 9;
+    /// Bytes before `local_player_uuid`.
+    pub const PREFIX_LEN: usize = 33;
+    /// Bytes in `local_player_uuid`.
+    pub const UUID_LEN: usize = GUID16_LEN;
+    /// Bytes after `local_player_uuid`.
+    pub const SUFFIX_LEN: usize = 39;
+    /// Total fragment payload bytes.
+    pub const PAYLOAD_LEN: usize = Self::PREFIX_LEN + Self::UUID_LEN + Self::SUFFIX_LEN;
+
+    /// The unnamed bytes before the UUID.
+    pub const fn prefix(&self) -> &Opaque {
+        &self.prefix
+    }
+
+    /// The session character UUID, 16 bytes in wire order.
+    pub const fn local_player_uuid(&self) -> [u8; GUID16_LEN] {
+        self.local_player_uuid
+    }
+
+    /// Replace `local_player_uuid` without touching the prefix or suffix.
+    pub fn set_local_player_uuid(&mut self, uuid: [u8; GUID16_LEN]) {
+        self.local_player_uuid = uuid;
+    }
+
+    /// The unnamed 39 bytes after the UUID.
+    pub const fn suffix(&self) -> &Opaque {
+        &self.suffix
+    }
+
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        let prefix = reader.opaque(
+            "local_player_prefix",
+            SPAWN_PLAYER_PREFIX_ID,
+            Self::PREFIX_LEN,
+        )?;
+        let local_player_uuid = read_guid16(reader, "local_player_uuid")?;
+        let suffix = reader.opaque(
+            "local_player_suffix",
+            SPAWN_PLAYER_SUFFIX_ID,
+            Self::SUFFIX_LEN,
+        )?;
+        Ok(Self {
+            prefix,
+            local_player_uuid,
+            suffix,
+        })
+    }
+
+    fn write_to(&self, writer: &mut Writer<'_>) {
+        writer.opaque(&self.prefix);
+        writer.raw(&self.local_player_uuid);
+        writer.opaque(&self.suffix);
+    }
+}
+
+/// Fragment key 0 (type index 10) of the spawn baseline record.
+///
+/// The payload is 22 opaque bytes, with the anchor `00 00 00 02` at offset
+/// 18..22, followed by the 16-byte `actor_id`; there is no suffix.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpawnGdeMetadata {
+    prefix: Opaque,
+    actor_id: [u8; GUID16_LEN],
+}
+
+impl SpawnGdeMetadata {
+    /// `wire-type:10`, the GDE metadata replicated state.
+    pub const TYPE_INDEX: u64 = 10;
+    /// The fragment slot this payload occupies.
+    pub const FRAGMENT_KEY: u64 = 0;
+    /// Bytes before `actor_id`.
+    pub const PREFIX_LEN: usize = 22;
+    /// Bytes in `actor_id`.
+    pub const ACTOR_ID_LEN: usize = GUID16_LEN;
+    /// Total fragment payload bytes.
+    pub const PAYLOAD_LEN: usize = Self::PREFIX_LEN + Self::ACTOR_ID_LEN;
+
+    /// The unnamed bytes before the actor id, anchor included.
+    pub const fn prefix(&self) -> &Opaque {
+        &self.prefix
+    }
+
+    /// The local player's actor GUID, 16 bytes in wire order.
+    pub const fn actor_id(&self) -> [u8; GUID16_LEN] {
+        self.actor_id
+    }
+
+    /// Replace `actor_id` without touching the 22-byte prefix.
+    pub fn set_actor_id(&mut self, actor_id: [u8; GUID16_LEN]) {
+        self.actor_id = actor_id;
+    }
+
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        let prefix = reader.opaque("gde_metadata_prefix", SPAWN_GDE_PREFIX_ID, Self::PREFIX_LEN)?;
+        let actor_id = read_guid16(reader, "actor_id")?;
+        Ok(Self { prefix, actor_id })
+    }
+
+    fn write_to(&self, writer: &mut Writer<'_>) {
+        writer.opaque(&self.prefix);
+        writer.raw(&self.actor_id);
+    }
+}
+
+/// The two typed fragments of the spawn baseline record (record id 1).
+///
+/// The spawn record carries 48 fragments of 47 distinct types. Its layouts
+/// differ from the state-stream cards, so only the two identity-bearing
+/// fragments are typed here; the other 46 stay unrecovered runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SpawnBaselineState {
+    /// Fragment key 9, type index 3935.
+    Player(SpawnPlayerComponent),
+    /// Fragment key 0, type index 10.
+    GdeMetadata(SpawnGdeMetadata),
+}
+
+impl SpawnBaselineState {
+    /// The player component, if this fragment carries it.
+    pub const fn player(&self) -> Option<&SpawnPlayerComponent> {
+        match self {
+            Self::Player(value) => Some(value),
+            Self::GdeMetadata(_) => None,
+        }
+    }
+
+    /// The player component, mutably, if this fragment carries it.
+    pub fn player_mut(&mut self) -> Option<&mut SpawnPlayerComponent> {
+        match self {
+            Self::Player(value) => Some(value),
+            Self::GdeMetadata(_) => None,
+        }
+    }
+
+    /// The GDE metadata component, if this fragment carries it.
+    pub const fn gde_metadata(&self) -> Option<&SpawnGdeMetadata> {
+        match self {
+            Self::GdeMetadata(value) => Some(value),
+            Self::Player(_) => None,
+        }
+    }
+
+    /// The GDE metadata component, mutably, if this fragment carries it.
+    pub fn gde_metadata_mut(&mut self) -> Option<&mut SpawnGdeMetadata> {
+        match self {
+            Self::GdeMetadata(value) => Some(value),
+            Self::Player(_) => None,
+        }
+    }
+}
+
+/// The two type indices the spawn baseline types, ascending.
+const SPAWN_BASELINE_TYPE_INDICES: [u64; 2] = [
+    SpawnGdeMetadata::TYPE_INDEX,
+    SpawnPlayerComponent::TYPE_INDEX,
+];
+
+impl StateComponent for SpawnBaselineState {
+    const UID: &'static str = "envelope.state-bundle.spawn-baseline";
+
+    fn type_indices() -> &'static [u64] {
+        &SPAWN_BASELINE_TYPE_INDICES
+    }
+
+    fn type_index(&self) -> u64 {
+        match self {
+            Self::Player(_) => SpawnPlayerComponent::TYPE_INDEX,
+            Self::GdeMetadata(_) => SpawnGdeMetadata::TYPE_INDEX,
+        }
+    }
+
+    fn read_body(type_index: u64, reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        match type_index {
+            SpawnPlayerComponent::TYPE_INDEX => {
+                Ok(Self::Player(SpawnPlayerComponent::read_from(reader)?))
+            }
+            SpawnGdeMetadata::TYPE_INDEX => {
+                Ok(Self::GdeMetadata(SpawnGdeMetadata::read_from(reader)?))
+            }
+            other => Err(WireError::UnsupportedType { type_index: other }),
+        }
+    }
+
+    fn write_body(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        match self {
+            Self::Player(value) => value.write_to(writer),
+            Self::GdeMetadata(value) => value.write_to(writer),
+        }
+        Ok(())
     }
 }

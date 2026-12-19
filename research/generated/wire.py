@@ -45,6 +45,7 @@ VOCABULARY = (
     'f32le',
     'f64be',
     'prefix_varint',
+    'prefix_varint64',
     'varint',
     'bool_byte',
     'prefixed_bytes',
@@ -64,7 +65,8 @@ CODEC_PATTERNS = (
     '^matrix<(u8|u16be|u16le|u32be|u32le|u64be|u64le|i8|i16be|i32be|i64be|f32be|f32le|f64be|enum8|enum16be|enum32be|bool_byte|prefix_varint|varint)>$',
     '^nested\\([a-z][a-z0-9.-]*\\.[a-z0-9][a-z0-9.-]*\\)$',
     '^counted\\((?:u8|u16be|u16le|u32be|u32le|u64be|u64le|i8|i16be|i32be|i64be|f32be|f32le|f64be|enum8|enum16be|enum32be|bool_byte|prefix_varint|varint|guid16|nested\\([a-z][a-z0-9.-]*\\.[a-z0-9][a-z0-9.-]*\\))\\)$',
-    '^optional\\((?:u8|u16be|u16le|u32be|u32le|u64be|u64le|i8|i16be|i32be|i64be|f32be|f32le|f64be|enum8|enum16be|enum32be|bool_byte|prefix_varint|varint|guid16|nested\\([a-z][a-z0-9.-]*\\.[a-z0-9][a-z0-9.-]*\\))\\)$',
+    '^optional\\((?:u8|u16be|u16le|u32be|u32le|u64be|u64le|i8|i16be|i32be|i64be|f32be|f32le|f64be|enum8|enum16be|enum32be|bool_byte|prefix_varint|prefix_varint64|varint|guid16|nested\\([a-z][a-z0-9.-]*\\.[a-z0-9][a-z0-9.-]*\\))\\)$',
+    '^tracked_list\\(nested\\(codec\\.objectives-tracked-objective\\)\\)$',
     '^masked_counted\\((?:u8|u16be|u16le|u32be|u32le|u64be|u64le|i8|i16be|i32be|i64be|f32be|f32le|f64be|enum8|enum16be|enum32be|bool_byte|prefix_varint|varint|guid16|nested\\([a-z][a-z0-9.-]*\\.[a-z0-9][a-z0-9.-]*\\))\\)$',
     '^opaque\\([a-z][a-z0-9_.-]*\\)$',
 )
@@ -157,7 +159,7 @@ def _lowest_bit(value):
 
 
 def _decode_wide_varint(data, offset):
-    """The client's wide prefix varint (FUN_14087b910): up to eight bytes.
+    """The subset of FUN_14087b910 used by presence masks: up to eight bytes.
 
     The number of leading 1-bits in the first byte gives the continuation count;
     the first byte's low bits are the value's lowest bits and the continuation
@@ -351,6 +353,11 @@ def decode_field(type_name, data, offset=0):
     if type_name == "bool_byte":
         raw, offset = _read_exact(data, offset, 1)
         return raw[0] != 0, offset
+    if type_name == "prefix_varint64":
+        if data[offset:offset + 1] == b"\xff":
+            raw, end = _read_exact(data, offset + 1, 8)
+            return int.from_bytes(raw, "little"), end
+        return _decode_wide_varint(data, offset)
     if type_name == "prefix_varint":
         return _prefix_varint.decode(data, offset)
     if type_name == "varint":
@@ -385,6 +392,19 @@ def decode_field(type_name, data, offset=0):
     match = _COUNTED.match(type_name)
     if match:
         return _decode_sequence(match.group(1), data, offset)
+    if type_name.startswith("tracked_list("):
+        count, start = _prefix_varint.decode(data, offset)
+        if count == 0:
+            counter, start = decode_field("optional(prefix_varint64)", data, start)
+            size, start = _prefix_varint.decode(data, start)
+            if size > 8:
+                raise WireCodecError("tracked snapshot exceeds eight IDs")
+            ids = []
+            for _ in range(size):
+                item, start = decode_field("u64be", data, start)
+                ids.append(item)
+            return {"counter": counter, "ids": ids}, start
+        type_name = type_name.replace("tracked_list", "masked_counted", 1)
     match = _MASKED_COUNTED.match(type_name)
     if match:
         element = match.group(1)
@@ -433,6 +453,13 @@ def encode_field(type_name, value):
         return struct.pack(_STRUCT[type_name], value)
     if type_name == "bool_byte":
         return bytes([1 if value else 0])
+    if type_name == "prefix_varint64":
+        number = int(value)
+        if number >= 1 << 64:
+            raise WireCodecError("prefix_varint64 out of range")
+        if number >= 1 << 56:
+            return b"\xff" + number.to_bytes(8, "little")
+        return _encode_wide_varint(number)
     if type_name == "prefix_varint":
         return _prefix_varint.encode(int(value))
     if type_name == "varint":
@@ -494,6 +521,18 @@ def encode_field(type_name, value):
         for item in items:
             out += encode_field(match.group(1), item)
         return bytes(out)
+    if type_name.startswith("tracked_list("):
+        if isinstance(value, dict):
+            ids = value["ids"]
+            if len(ids) > 8:
+                raise WireCodecError("tracked snapshot exceeds eight IDs")
+            return (_prefix_varint.encode(0)
+                    + encode_field("optional(prefix_varint64)", value.get("counter"))
+                    + _prefix_varint.encode(len(ids))
+                    + b"".join(encode_field("u64be", item) for item in ids))
+        if not value:
+            raise WireCodecError("empty changes require an explicit snapshot")
+        type_name = type_name.replace("tracked_list", "masked_counted", 1)
     match = _MASKED_COUNTED.match(type_name)
     if match:
         element = match.group(1)
@@ -1221,15 +1260,15 @@ CODECS = {
     'codec.objectives-tracked-objective': {
         'name': 'ObjectivesTrackedObjective',
         'fields': (
-            ('id', 'prefix_varint'),
-            ('delta', 'optional(prefix_varint)'),
+            ('id', 'prefix_varint64'),
+            ('delta', 'optional(prefix_varint64)'),
             ('value', 'u64be'),
         ),
     },
     'codec.objectives-tracked-objectives': {
         'name': 'ObjectivesTrackedObjectives',
         'fields': (
-            ('elements', 'masked_counted(nested(codec.objectives-tracked-objective))'),
+            ('elements', 'tracked_list(nested(codec.objectives-tracked-objective))'),
         ),
     },
     'codec.player-component-replicated-state': {

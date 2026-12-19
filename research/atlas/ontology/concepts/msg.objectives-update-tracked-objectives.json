@@ -15,7 +15,7 @@
     "direction": "C2S",
     "transport": "rep"
   },
-  "envelope": "Record envelope (owned by javelin/frame.py, not a body field): typed header 00 01 followed by the prefix varint b2 16, i.e. type_dec 1458. A client channel-0 record carries that typed header at offset 24, after the 8-byte frame head and the 16-byte actor id.",
+  "envelope": "Record envelope (owned by javelin/frame.py, not a body field): client channel-0 container is [u32 BE crc32][u32 BE len][16-byte actor id][00 01][prefix varint b2 16, type_dec 1458][body], typed header at payload offset 24. crc32 is zlib/IEEE over the 37-byte frame and len is 37. Live 2026-12-19 run-20261219-journal-D/netd.log: 45-byte payloads, count 0, CRC 0xf9b3ea55 matches the reconstructed frame head.",
   "fields": [
     {
       "name": "local_facet_id",
@@ -70,6 +70,10 @@
     {
       "type": "capture",
       "ref": "local log .azoth/logs/world.log: channel-0 records for wire 0x5b2 carry 17-byte (count 0) and 65-byte (count 6) bodies, both matching the writer/reader order and codec; extracted by scripts/export/export-wire-bodies.py"
+    },
+    {
+      "type": "log",
+      "ref": "2026-12-19 .azoth/logs/runs/run-20261219-journal-D/netd.log: 13 channel-0 reliable single 45-byte payloads between 15:52:18.930 and 15:52:27.531; head f9 b3 ea 55 00 00 00 25 1a 95 4a bc 4b 31 85 bf matches CRC32 IEEE of the 37-byte 0x5b2 frame (facet 0x180f8d4e573697c6, actor word 0xbf85314bbc4a951a, count 0)"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

@@ -141,6 +141,31 @@ impl RegistrationRequest {
         }
         Some(token)
     }
+
+    /// The character UUID as 16 RFC/network-order bytes, when the field is a
+    /// canonical dashed lower-case UUID.
+    #[must_use]
+    pub fn character_uuid(&self) -> Option<[u8; 16]> {
+        if !is_uuid(&self.character_id) {
+            return None;
+        }
+        let mut bytes = [0_u8; 16];
+        let mut slot = 0;
+        let mut high: Option<u8> = None;
+        for byte in self.character_id.bytes() {
+            if byte == b'-' {
+                continue;
+            }
+            let nibble = hex_nibble(byte)?;
+            if let Some(high_nibble) = high.take() {
+                bytes[slot] = (high_nibble << 4) | nibble;
+                slot += 1;
+            } else {
+                high = Some(nibble);
+            }
+        }
+        (slot == bytes.len()).then_some(bytes)
+    }
 }
 
 /// A `[len:u8][text]` string, the form every string in this request uses.
@@ -150,6 +175,15 @@ fn short_string(reader: &mut Reader<'_>, field: &'static str) -> Result<String, 
     core::str::from_utf8(raw)
         .map(str::to_owned)
         .map_err(|_| WireError::InvalidUtf8 { field })
+}
+
+/// One lower-case hex digit.
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        _ => None,
+    }
 }
 
 /// True for a lower-case `8-4-4-4-12` hex UUID.
@@ -209,6 +243,7 @@ mod tests {
             b"14ebb013eba6473e88e485f6d45a63d0"
         );
         assert_eq!(request.world_id, "00000000-0000-4000-8000-000000000004");
+        assert_eq!(request.character_uuid(), Some([0x11; 16]));
     }
 
     #[test]

@@ -125,6 +125,11 @@
       "kind": "export",
       "file": "export-ladder-fixtures.py"
     },
+    "export-spawn-fragments": {
+      "path": "export/export-spawn-fragments.py",
+      "kind": "export",
+      "file": "export-spawn-fragments.py"
+    },
     "export-spawn-template": {
       "path": "export/export-spawn-template.py",
       "kind": "export",

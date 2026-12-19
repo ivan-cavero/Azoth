@@ -227,7 +227,7 @@ fn tracked_and_completed_model() -> CodecObjectivesReplicatedState {
             entry_mask: 0b0000_0110,
             entries: vec![
                 CodecObjectivesReplicatedStateEntry::TrackedObjectives(
-                    CodecObjectivesTrackedObjectives {
+                    CodecObjectivesTrackedObjectives::Changes {
                         elements: vec![
                             CodecObjectivesTrackedObjective {
                                 id: 3,
@@ -262,12 +262,14 @@ fn encode_model(model: &CodecObjectivesReplicatedState) -> Vec<u8> {
     out
 }
 
-fn tracked(model: &CodecObjectivesReplicatedState) -> &CodecObjectivesTrackedObjectives {
+fn tracked(model: &CodecObjectivesReplicatedState) -> &[CodecObjectivesTrackedObjective] {
     model.groups[0]
         .entries
         .iter()
         .find_map(|entry| match entry {
-            CodecObjectivesReplicatedStateEntry::TrackedObjectives(value) => Some(value),
+            CodecObjectivesReplicatedStateEntry::TrackedObjectives(
+                CodecObjectivesTrackedObjectives::Changes { elements },
+            ) => Some(elements.as_slice()),
             _ => None,
         })
         .expect("the model carries trackedObjectives")
@@ -311,11 +313,8 @@ fn a_tracked_element_count_agrees_with_the_elements_it_carries() {
         "both tracked elements declare their u64"
     );
     let decoded = CodecObjectivesReplicatedState::decode(&raw).expect("our own body decodes");
-    assert_eq!(tracked(&decoded).elements.len(), 2);
-    assert_eq!(
-        u8::try_from(tracked(&decoded).elements.len()).unwrap(),
-        raw[2]
-    );
+    assert_eq!(tracked(&decoded).len(), 2);
+    assert_eq!(u8::try_from(tracked(&decoded).len()).unwrap(), raw[2]);
     assert_eq!(completed(&decoded).elements.len(), 1);
 }
 
@@ -333,7 +332,7 @@ fn nine_elements_carry_one_mask_byte_per_chunk_of_eight() {
         groups: vec![CodecObjectivesReplicatedStateGroup {
             entry_mask: 0b0000_0010,
             entries: vec![CodecObjectivesReplicatedStateEntry::TrackedObjectives(
-                CodecObjectivesTrackedObjectives { elements },
+                CodecObjectivesTrackedObjectives::Changes { elements },
             )],
         }],
     };
@@ -345,7 +344,7 @@ fn nine_elements_carry_one_mask_byte_per_chunk_of_eight() {
     assert_eq!(raw[3], 0xFF, "all eight elements of the first chunk");
     assert_eq!(raw[84], 0x01, "the one element of the second chunk");
     let decoded = CodecObjectivesReplicatedState::decode(&raw).expect("our own body decodes");
-    assert_eq!(tracked(&decoded).elements.len(), 9);
+    assert_eq!(tracked(&decoded).len(), 9);
 }
 
 #[test]
@@ -373,4 +372,90 @@ fn a_delta_presence_byte_above_one_is_refused_as_the_client_refuses_it() {
         CodecObjectivesReplicatedState::decode(&raw),
         Err(WireError::NotBoolean { value: 2, .. })
     ));
+}
+
+#[test]
+fn tracked_entry_keeps_the_full_prefix_integer_separate_from_the_fixed_value() {
+    // Build 30fe6461: 0x140877c30 writes 0xff and a little-endian u64 at 2^56.
+    // These are synthetic layout probes, not a claim about the objective ID.
+    let entry = CodecObjectivesTrackedObjective {
+        id: 0x8123_4567_89ab_cdef,
+        delta: Some(1 << 35),
+        value: 0x1234_5678_9abc_def0,
+    };
+    let expected = [
+        0xff, 0xef, 0xcd, 0xab, 0x89, 0x67, 0x45, 0x23, 0x81, 1, 0xf8, 0, 0, 0, 0, 2, 0x12, 0x34,
+        0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0,
+    ];
+    let mut encoded = Vec::new();
+    entry
+        .encode(&mut encoded)
+        .expect("full-width tracked entry");
+    assert_eq!(encoded, expected);
+    assert_eq!(
+        CodecObjectivesTrackedObjective::decode(&expected),
+        Ok(entry)
+    );
+    for end in 0..expected.len() {
+        assert!(CodecObjectivesTrackedObjective::decode(&expected[..end]).is_err());
+    }
+}
+
+#[test]
+fn tracked_prefix_uses_the_ninth_byte_only_above_56_bits() {
+    for (id, prefix, width) in [
+        ((1_u64 << 56) - 1, 0xfe, 8),
+        (1 << 56, 0xff, 9),
+        (u64::MAX, 0xff, 9),
+    ] {
+        let entry = CodecObjectivesTrackedObjective {
+            id,
+            delta: None,
+            value: 1,
+        };
+        let mut bytes = Vec::new();
+        entry.encode(&mut bytes).expect("encode boundary");
+        assert_eq!(bytes[0], prefix);
+        assert_eq!(bytes.len(), width + 1 + 8);
+        assert_eq!(CodecObjectivesTrackedObjective::decode(&bytes), Ok(entry));
+    }
+}
+
+#[test]
+fn a_tracked_snapshot_has_a_separate_count_and_can_clear_the_list() {
+    for ids in [vec![], vec![0x8123_4567_89ab_cdef], (0..8).collect()] {
+        for counter in [None, Some(1 << 60)] {
+            let member = CodecObjectivesTrackedObjectives::Snapshot {
+                counter,
+                ids: ids.clone(),
+            };
+            let mut out = Vec::new();
+            member.encode(&mut out).expect("snapshot");
+            if counter.is_none() {
+                assert_eq!(&out[..3], &[0, 0, ids.len() as u8]);
+                assert_eq!(
+                    out[3..],
+                    ids.iter()
+                        .flat_map(|id| id.to_be_bytes())
+                        .collect::<Vec<_>>()
+                );
+            }
+            assert_eq!(
+                CodecObjectivesTrackedObjectives::decode(&out).expect("snapshot"),
+                member
+            );
+        }
+    }
+    for invalid in [&[0][..], &[0, 2, 0], &[0, 0, 9], &[0, 0, 1]] {
+        assert!(CodecObjectivesTrackedObjectives::decode(invalid).is_err());
+    }
+    for invalid in [
+        CodecObjectivesTrackedObjectives::Changes { elements: vec![] },
+        CodecObjectivesTrackedObjectives::Snapshot {
+            counter: None,
+            ids: vec![0; 9],
+        },
+    ] {
+        assert!(invalid.encode(&mut Vec::new()).is_err());
+    }
 }

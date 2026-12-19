@@ -1,4 +1,10 @@
 {
+  "tracked_objective_reconciliation_candidate_20261219": {
+    "va": "0x143a6b080",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Static candidate: compare the pending tracked list at +0x5c0 with the player list at +0x400, request removals and additions, then conditionally publish the resulting list through the 0x5b2 builder. See meanings.md, Journal bridge. No runtime application claimed.",
+    "found_by": "Static: tracked member consumer, IsObjectiveTracked registration and virtual dispatch, direct u64 comparison, 0x5b2 builder and writer. No live run."
+  },
   "objectives_replicated_state_candidate_20261102": {
     "va": "0x143a1f0b0",
     "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

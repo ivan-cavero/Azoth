@@ -130,6 +130,7 @@ def _container_element(type_name: str) -> str | None:
     for pattern in (
         r"^counted\((.+)\)$",
         r"^optional\((.+)\)$",
+        r"^tracked_list\((.+)\)$",
         r"^masked_counted\((.+)\)$",
     ):
         match = re.match(pattern, type_name)
@@ -371,7 +372,7 @@ def _lowest_bit(value):
 
 
 def _decode_wide_varint(data, offset):
-    """The client's wide prefix varint (FUN_14087b910): up to eight bytes.
+    """The subset of FUN_14087b910 used by presence masks: up to eight bytes.
 
     The number of leading 1-bits in the first byte gives the continuation count;
     the first byte's low bits are the value's lowest bits and the continuation
@@ -565,6 +566,11 @@ def decode_field(type_name, data, offset=0):
     if type_name == "bool_byte":
         raw, offset = _read_exact(data, offset, 1)
         return raw[0] != 0, offset
+    if type_name == "prefix_varint64":
+        if data[offset:offset + 1] == b"\xff":
+            raw, end = _read_exact(data, offset + 1, 8)
+            return int.from_bytes(raw, "little"), end
+        return _decode_wide_varint(data, offset)
     if type_name == "prefix_varint":
         return _prefix_varint.decode(data, offset)
     if type_name == "varint":
@@ -599,6 +605,19 @@ def decode_field(type_name, data, offset=0):
     match = _COUNTED.match(type_name)
     if match:
         return _decode_sequence(match.group(1), data, offset)
+    if type_name.startswith("tracked_list("):
+        count, start = _prefix_varint.decode(data, offset)
+        if count == 0:
+            counter, start = decode_field("optional(prefix_varint64)", data, start)
+            size, start = _prefix_varint.decode(data, start)
+            if size > 8:
+                raise WireCodecError("tracked snapshot exceeds eight IDs")
+            ids = []
+            for _ in range(size):
+                item, start = decode_field("u64be", data, start)
+                ids.append(item)
+            return {"counter": counter, "ids": ids}, start
+        type_name = type_name.replace("tracked_list", "masked_counted", 1)
     match = _MASKED_COUNTED.match(type_name)
     if match:
         element = match.group(1)
@@ -647,6 +666,13 @@ def encode_field(type_name, value):
         return struct.pack(_STRUCT[type_name], value)
     if type_name == "bool_byte":
         return bytes([1 if value else 0])
+    if type_name == "prefix_varint64":
+        number = int(value)
+        if number >= 1 << 64:
+            raise WireCodecError("prefix_varint64 out of range")
+        if number >= 1 << 56:
+            return b"\xff" + number.to_bytes(8, "little")
+        return _encode_wide_varint(number)
     if type_name == "prefix_varint":
         return _prefix_varint.encode(int(value))
     if type_name == "varint":
@@ -708,6 +734,18 @@ def encode_field(type_name, value):
         for item in items:
             out += encode_field(match.group(1), item)
         return bytes(out)
+    if type_name.startswith("tracked_list("):
+        if isinstance(value, dict):
+            ids = value["ids"]
+            if len(ids) > 8:
+                raise WireCodecError("tracked snapshot exceeds eight IDs")
+            return (_prefix_varint.encode(0)
+                    + encode_field("optional(prefix_varint64)", value.get("counter"))
+                    + _prefix_varint.encode(len(ids))
+                    + b"".join(encode_field("u64be", item) for item in ids))
+        if not value:
+            raise WireCodecError("empty changes require an explicit snapshot")
+        type_name = type_name.replace("tracked_list", "masked_counted", 1)
     match = _MASKED_COUNTED.match(type_name)
     if match:
         element = match.group(1)
@@ -954,6 +992,7 @@ _RUST_SCALARS: dict[str, tuple[str, str, str, str, bool, bool]] = {
     "bitset8": ("u8", "u8", "u8", "0", False, False),
     "bitset16": ("u16", "u16be", "u16be", "0", False, False),
     "bitset32be": ("u32", "u32be", "u32be", "0", False, False),
+    "prefix_varint64": ("u64", "prefix_varint64", "prefix_varint64", "0", True, False),
     "prefix_varint": ("u64", "prefix_varint", "prefix_varint", "0", True, False),
     "varint": ("u64", "varint", "varint", "0", False, False),
     "bool_byte": ("bool", "bool_byte", "u8", "false", False, False),
@@ -974,7 +1013,7 @@ _RUST_MATRIX = re.compile(r"^matrix<(.+)>$")
 _RUST_NESTED = re.compile(r"^nested\((.+)\)$")
 _RUST_COUNTED = re.compile(r"^counted\((.+)\)$")
 _RUST_OPTIONAL = re.compile(r"^optional\((.+)\)$")
-_RUST_MASKED = re.compile(r"^masked_counted\((.+)\)$")
+_RUST_MASKED = re.compile(r"^(?:masked_counted|tracked_list)\((.+)\)$")
 
 
 def rust_type_name(uid: str) -> str:
@@ -1475,12 +1514,63 @@ def _rust_field(field: dict) -> dict:
     raise ValueError(f"codec {codec!r} cannot be rendered to Rust")
 
 
+# Member 1's zero-change branch replaces the list (meanings.md, Tracked full replacement).
+_TRACKED_READ = """
+if count == 0 {
+    let counter = match reader.u8("counter_present")? {
+        0 => None,
+        1 => Some(reader.prefix_varint64("counter")?),
+        _ => return Err(WireError::Unexpected { field: "counter_present" }),
+    };
+    let length = reader.prefix_varint("objective_ids")?;
+    if length > 8 {
+        return Err(WireError::OutOfRange { field: "objective_ids", max: 8, value: length });
+    }
+    let mut ids = Vec::new();
+    for _ in 0..length {
+        ids.push(reader.u64be("objective_id")?);
+    }
+    return Ok(Self::Snapshot { counter, ids });
+}
+"""
+_TRACKED_WRITE = """
+let elements = match self {
+    Self::Snapshot { counter, ids } => {
+        if ids.len() > 8 {
+            return Err(WireError::OutOfRange { field: "objective_ids", max: 8, value: ids.len() as u64 });
+        }
+        writer.prefix_varint(0)?;
+        writer.u8(u8::from(counter.is_some()));
+        if let Some(value) = counter {
+            writer.prefix_varint64(*value)?;
+        }
+        writer.prefix_varint(ids.len() as u64)?;
+        for id in ids {
+            writer.u64be(*id);
+        }
+        return Ok(());
+    }
+    Self::Changes { elements } if elements.is_empty() => {
+        return Err(WireError::Unexpected { field: "empty_changes" });
+    }
+    Self::Changes { elements } => elements,
+};
+"""
+
+
 def _render_card(spec: dict, *, wire: bool) -> list[str]:
     if spec.get("presence"):
         return _render_presence_card(spec, wire=wire)
     uid = spec["uid"]
     type_name = rust_type_name(uid)
     fields = [_rust_field(field) for field in spec["fields"]]
+    tracked = len(fields) == 1 and fields[0]["codec"].startswith("tracked_list(")
+    if tracked:
+        field = fields[0]
+        field["decode"][1:1] = _TRACKED_READ.splitlines()
+        field["encode"] = _TRACKED_WRITE.splitlines() + [
+            line.replace("self.elements", "elements") for line in field["encode"]
+        ]
     has_float = any(field["is_float"] for field in fields)
     bool_fields = sum(1 for field in fields if field["rust_type"] == "bool")
 
@@ -1496,7 +1586,21 @@ def _render_card(spec: dict, *, wire: bool) -> list[str]:
         )
     derive = "Debug, Clone, PartialEq" + ("" if has_float else ", Eq")
     lines.append(f"#[derive({derive})]")
-    lines.append(f"pub struct {type_name} {{")
+    if tracked:
+        lines.extend([
+            f"pub enum {type_name} {{",
+            "/// Replace the entire selection, including an explicit clear.",
+            "Snapshot {",
+            "/// Optional member counter; absence leaves it unchanged.",
+            "counter: Option<u64>,",
+            "/// Complete ordered selection, at most eight IDs.",
+            "ids: Vec<u64>,",
+            "},",
+            "/// Apply a non-empty run of positional changes.",
+            "Changes {",
+        ])
+    else:
+        lines.append(f"pub struct {type_name} {{")
     for field in fields:
         doc = f"Body field `{field['name']}` (`{field['codec']}`)"
         if field["meaning"] == "layout-only":
@@ -1504,7 +1608,10 @@ def _render_card(spec: dict, *, wire: bool) -> list[str]:
         else:
             doc += "."
         lines.append(f"    /// {doc}")
-        lines.append(f"    pub {field['ident']}: {field['rust_type']},")
+        visibility = "" if tracked else "pub "
+        lines.append(f"    {visibility}{field['ident']}: {field['rust_type']},")
+    if tracked:
+        lines.append("}")
     lines.append("}")
     lines.append("")
     lines.append(f"impl {type_name} {{")
@@ -1534,7 +1641,7 @@ def _render_card(spec: dict, *, wire: bool) -> list[str]:
     lines.append(
         "    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {"
     )
-    lines.append("        Ok(Self {")
+    lines.append("        Ok(Self::Changes {" if tracked else "        Ok(Self {")
     for field in fields:
         values = field["decode"]
         if len(values) == 1:

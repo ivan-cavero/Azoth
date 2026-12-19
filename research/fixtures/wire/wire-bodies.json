@@ -23,6 +23,26 @@
       "source": "corpus:0x2a_T0x8_R.bin"
     },
     {
+      "wire_id": 164,
+      "name": "ClientAddEntryMsg",
+      "channel": null,
+      "marker_offset": 0,
+      "header_len": 4,
+      "payload_len": 20,
+      "body": "1a954abc4b3185bfbe37c3d8592618e0",
+      "source": "corpus:0x8_T0xa4_R.bin"
+    },
+    {
+      "wire_id": 335,
+      "name": "TimeSynchMsg",
+      "channel": null,
+      "marker_offset": 0,
+      "header_len": 4,
+      "payload_len": 12,
+      "body": "0b888d688141abb4",
+      "source": "corpus:0x27_T0x14f_R.bin"
+    },
+    {
       "wire_id": 349,
       "name": "PingMsg",
       "channel": null,
@@ -181,6 +201,16 @@
       "payload_len": 110,
       "body": "144e6577576f726c645f5669746165457465726e611e636f61746c696375652f4e6577576f726c645f5669746165457465726e614500000041800000463fc000462028000000000000000000010100009cfa5861781469f265030000000001010100000000c17f9be48f",
       "source": "corpus:0x10_T0x663_R.bin"
+    },
+    {
+      "wire_id": 2278,
+      "name": "ContractsComponentClientFacet_OnLookupContractsByParticipant",
+      "channel": null,
+      "marker_offset": 0,
+      "header_len": 4,
+      "payload_len": 42,
+      "body": "4c0c0ed6478a69dabf85314bbc4a951ae1634370307b4d06a72fd9df005cd942000000000000",
+      "source": "corpus:0x43_T0x8e6_R.bin"
     },
     {
       "wire_id": 2297,
@@ -373,6 +403,16 @@
       "source": "log:rep_traffic.jsonl@2026-10-02T06:43:29Z"
     },
     {
+      "wire_id": 3236,
+      "name": "EventNotificationComponentClientFacet_SyncNotifications",
+      "channel": null,
+      "marker_offset": 0,
+      "header_len": 4,
+      "payload_len": 102,
+      "body": "a0b45ffbd9b3264bbf85314bbc4a951a0af73ab7440000002b23c4d7c2000000060b2132dc000000014101344e000000e25e8b583100000518e4bd0a9d00000018c77f0b9e00000010683169f8000006b16a0c5c7e000017cacbd637dc0000001701",
+      "source": "corpus:0x9_T0xca4_R.bin"
+    },
+    {
       "wire_id": 3895,
       "name": "PaperdollComponentServerFacet_ServerEquipItem",
       "channel": 0,
@@ -413,6 +453,26 @@
       "source": "log:rep_traffic.jsonl@2026-10-14T08:04:21Z"
     },
     {
+      "wire_id": 4246,
+      "name": "TimeComponentClientFacet_SyncTimeChange",
+      "channel": null,
+      "marker_offset": 0,
+      "header_len": 4,
+      "payload_len": 80,
+      "body": "93a3e477cb5fd51ebf85314bbc4a951a40c00000bf80000039f5f5b800005334000000000000fe4c0000000000000e10000007080b879fb33482a0b73e2aaaab3e2aaaab3f5555553f555555",
+      "source": "corpus:0x75_T0x1096_R.bin"
+    },
+    {
+      "wire_id": 4247,
+      "name": "TimeComponentClientFacet_SyncDayPhase",
+      "channel": null,
+      "marker_offset": 0,
+      "header_len": 4,
+      "payload_len": 24,
+      "body": "93a3e477cb5fd51ebf85314bbc4a951a00000002",
+      "source": "corpus:0x76_T0x1097_R.bin"
+    },
+    {
       "wire_id": 4248,
       "name": "TimeComponentServerFacet_SyncToClient",
       "channel": 0,
@@ -423,14 +483,14 @@
       "source": "log:rep_traffic.jsonl@2026-10-02T06:43:07Z"
     },
     {
-      "wire_id": 3236,
-      "name": "EventNotificationComponentClientFacet_SyncNotifications",
+      "wire_id": 6310,
+      "name": "GridTrackingComponentClientFacet_UpdatePhasing",
       "channel": null,
       "marker_offset": 0,
       "header_len": 4,
-      "payload_len": 102,
-      "body": "a0b45ffbd9b3264bbf85314bbc4a951a0af73ab7440000002b23c4d7c2000000060b2132dc000000014101344e000000e25e8b583100000518e4bd0a9d00000018c77f0b9e00000010683169f8000006b16a0c5c7e000017cacbd637dc0000001701",
-      "source": "corpus:0x9_T0xca4_R.bin"
+      "payload_len": 40,
+      "body": "f8cbed57c68b18f4bf85314bbc4a951a010100009cfa5861781469f26503000000000202",
+      "source": "corpus:0x38_T0x18a6_R.bin"
     }
   ]
 }

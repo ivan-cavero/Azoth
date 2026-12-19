@@ -8,7 +8,7 @@
     "spawn record",
     "ReceiveStateBundle"
   ],
-  "summary": "The spawn record that moves the client from WaitingForPlayerSpawn (17) to InGame (18). Wire 0x8 is the state bundle, and the client's own log names it ReceiveStateBundle. The record and its payload layout are verified against the official replay, including the actor id and the position. The 48 internal fragment boundaries are closed as underdetermined.",
+  "summary": "The spawn record that moves the client from WaitingForPlayerSpawn (17) to InGame (18). Wire 0x8 is the state bundle, and the client's own log names it ReceiveStateBundle. The record and its payload layout are verified against the official replay, including the actor id, the local player's redacted UUID span, and the position. The 48 internal fragment boundaries were measured live and committed in research/derived/spawn-fragments.json; each fragment now carries its derived header_size and payload_length (141 + 46,250 + 2 record-head bytes = 46,393).",
   "purpose": "Give the client the local player's full component state so the world appears. This is the server's only lever on where a player starts: the 1 Hz state stream that follows carries no position at all.",
   "authority": "server",
   "lifecycle": {
@@ -62,11 +62,11 @@
       "meaning": "layout-only",
       "where": "wire",
       "offset": "0x10",
-      "size": "46375",
+      "size": "46391",
       "type": "opaque(fragments)",
       "evidence": "partial",
-      "note": "48 concatenated [varint key][varint type_index][payload] fragments with NO length field: a fragment's payload length is implied by its type, which only the client's reader knows. 48 distinct keys, 47 distinct types, keys sparse and all <= 77. The individual boundaries are not recovered; see the evidence for the measured negative result.",
-      "provenance": "legacy status=candidate"
+      "note": "48 concatenated [prefix-varint key][prefix-varint type_index][payload] fragments; a fragment carries NO length field in the bytes. The 48 boundaries and names were measured live (25 byte-identical copies) and committed in research/derived/spawn-fragments.json. Each fragment's header_size and payload_length are derived from off_in_payload and the two prefix varints and verified against the wire-bodies 0x8 body (corpus:0x2a_T0x8_R.bin): 141 header bytes + 46,250 payload bytes = 46,391, plus the 2-byte [01 30] record head = 46,393. The fragment payloads remain opaque; 48 distinct keys, 47 distinct types, keys sparse and all <= 77.",
+      "provenance": "research/derived/spawn-fragments.json; scripts/export/export-spawn-fragments.py; legacy status=candidate"
     },
     {
       "name": "actor_id",
@@ -78,6 +78,17 @@
       "evidence": "measured",
       "note": "Payload offset 29,731. Measured 1a 95 4a bc 4b 31 85 bf be 37 c3 d8 59 26 18 e0, which is byte-identical to the ACTOR_ID constant the deleted crate pinned, and it is preceded at 29,727 by 00 00 00 02 exactly as that crate's census anchor describes. This is the one field a private server must rewrite, and nothing else may move. Sixteen raw bytes, so the shape is carried as guid16. meanings.md 'Rung 17 is passed, and the wall was never the bundle'.",
       "provenance": "legacy status=verified evidence=capture; meanings.md#rung-17-is-passed-and-the-wall-was-never-the-bundle"
+    },
+    {
+      "name": "local_player_uuid",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x0e+11783",
+      "size": 16,
+      "type": "guid16",
+      "evidence": "measured",
+      "note": "Record payload offset 11,783 (fragment 17, key 9, type 3935 PlayerComponentReplicatedState; fragment payload offset 33; wire-bodies 0x8 body offset 11,794..11,809 inclusive). Sixteen raw bytes, redacted to zeros in this capture, immediately followed at payload offset 11,799 by the prefixed character name 0a 'Mixed Nuts'. The client's local-player gate compares this UUID carried by PlayerComponentClientFacet against the character UUID in its local option store; filling exactly this span with AZOTH_REPLAY_LOCAL_PLAYER_UUID=character made the client possess and render the local player. See evidence.",
+      "provenance": "client-functions.json local_player_facet_uuid_field; levers.md AZOTH_REPLAY_LOCAL_PLAYER_UUID=character; services/world/tests/test_local_player_uuid.py; research/derived/spawn-fragments.json local_player_uuid"
     },
     {
       "name": "position_x",
@@ -128,11 +139,19 @@
     },
     {
       "type": "decompile",
-      "ref": "negative result, measured 2026-10-25: recovering the 48 fragment boundaries from the payload was attempted as a constrained search over offsets that parse as [varint key][varint type_index] with keys <= 77. 29,721 offsets qualify, and neither a strictly-ascending-key nor a distinct-key-only walk found a 48-fragment path ending exactly at 46,393 within a 2,000,000-node budget. This reproduces the deleted crate's claim that a fragment cannot be walked from its bytes alone, and it is now a measurement rather than an assertion A second, tighter attempt used the verified actor-id anchor: any fragment header whose payload ends exactly at 29727 (the `00 00 00 02` that precedes the actor id) or at 29731 would be a real boundary. That also fails to discriminate: 1,587 offsets in a 3,000-byte window parse as a valid `[varint key][varint type]` header ending at 29727, and 1,588 end at 29731, because a one-byte key <= 77 plus a one-or-two-byte type is accepted at roughly one offset in three. The anchor therefore does not pin a boundary either."
+      "ref": "byte-only boundary walk negative result, measured 2026-10-25 and still true for the bytes alone: recovering the 48 boundaries from the payload was attempted as a constrained search over offsets that parse as [varint key][varint type_index] with keys <= 77. 29,721 offsets qualify, and neither a strictly-ascending-key nor a distinct-key-only walk found a 48-fragment path ending exactly at 46,393 within a 2,000,000-node budget. The actor-id anchor (ends at 29727/29731) also fails to discriminate. The boundaries were not recovered from the bytes; they were measured live and committed in research/derived/spawn-fragments.json, as recorded by the atlas evidence below."
     },
     {
       "type": "atlas",
-      "ref": "why the boundary set cannot be recovered cheaply, stated once so it is not retried: the fragment header carries no length, so a walk needs each type's payload length, and that length lives only in the client's per-type reader. The deleted crate recorded 16 of the 48 keys (0, 1, 2, 4, 5, 9, 10, 12, 13, 14, 16, 19, 20, 22, 27, 29, 31, and 77 as the maximum) and truncated the rest with an ellipsis, and no commit in git history holds the full list. The remaining work is therefore to read the 47 distinct type deserializers, one per type, which is the same conclusion the deleted crate reached and is now measured rather than inherited."
+      "ref": "extents recovered by measurement, not by the failed walk: research/derived/spawn-fragments.json carries the 48 live-measured boundaries (off_in_payload), all 48 names, and now header_size and payload_length derived by scripts/export/export-spawn-fragments.py from off_in_payload + the two prefix varints and verified against wire-bodies.json wire 0x8 (corpus:0x2a_T0x8_R.bin): 48 headers total 141 B (three are 2 B, forty-five are 3 B), payloads total 46,250 B, fragment bytes 46,391 B, plus the 2-byte record head [01 30] = 46,393 B. The 47 distinct per-type deserializers remain unnamed; the fragment payloads themselves stay opaque."
+    },
+    {
+      "type": "capture",
+      "ref": "spawn baseline coordinate check, wire-bodies.json wire 0x8 source corpus:0x2a_T0x8_R.bin (body 46,404 B after the 3-byte typed header 00 01 08; record payload starts at body 0x0b and is 46,393 B). Fragment 17 (key 9, type 3935 PlayerComponentReplicatedState) starts at payload 11,747 with a 3-byte header; its payload offset 33 is record payload 11,783, wire-body offset 11,794..11,809 inclusive: 16 zero bytes (redacted) followed at payload 11,799 by 0a 'Mixed Nuts'. Fragment 23 (key 0, type 10 GdeMetadataReplicatedState) starts at payload 29,707 with a 2-byte header; its payload offset 22 is record payload 29,731 (wire-body 29,742), 1a954abc4b3185bfbe37c3d8592618e0, preceded at fragment payload offset 18 (record payload 29,727) by the 00 00 00 02 anchor. The baseline uses 0x2a because 0x25_T0x8_R.bin carries a broken marker/preamble (byte at bundle offset 15 is 0x0d, not 0x00) that bundle::decode does not accept."
+    },
+    {
+      "type": "live",
+      "ref": "local_player_uuid measured live and decompiled: client-functions.json local_player_facet_uuid_field (0x14683c8d0) reads entity+0x7d0 as the player UUID immediately followed by [u8 len][display name]; the capture's own record has 16 zero bytes then 0a 'Mixed Nuts' at this span, while other players' UUIDs are clear. levers.md AZOTH_REPLAY_LOCAL_PLAYER_UUID=character fills exactly this redacted 16-byte span via javelin/replay_store.py::fill_local_player_uuid; verified live 2026-10-02 and re-verified 2026-10-07 (gate writerStatus 0->2, managerSetContext 0->2, world rendered and local player possessed). services/world/tests/test_local_player_uuid.py pins that the selector writes exactly one span per local-player bundle at record offsets 0x2E15/0x2E25 (0x2E15 = 11,797 on the 0x2a record, i.e. payload 11,783 + 14-byte record prefix)."
     },
     {
       "type": "capture",
@@ -140,7 +159,7 @@
     },
     {
       "type": "capture",
-      "ref": "the decisive negative, measured exhaustively on the SMALL variant. The capture also carries record_id 1 at 7,167 bytes with a fragment count byte of 9, so the same walk can be run exhaustively on 9 fragments over 7,152 bytes instead of 48 over 46,375. Requiring 9 fragments, 9 distinct keys, 9 distinct types, keys <= 77 and an exact end at 7,152 yields EXACTLY ONE path, and it is degenerate: two fragments with zero-length payloads and a final fragment of 6,983 bytes. A boundary set where the last fragment is 96% of the record is not the real one. That proves the constraint set is INSUFFICIENT rather than merely expensive, and it is why this is closed until the per-type readers are read rather than searched"
+      "ref": "the byte-only negative on the SMALL variant still stands for a walk without live boundaries. The capture also carries record_id 1 at 7,167 bytes with a fragment count byte of 9, so the same walk can be run exhaustively on 9 fragments over 7,152 bytes instead of 48 over 46,375. Requiring 9 fragments, 9 distinct keys, 9 distinct types, keys <= 77 and an exact end at 7,152 yields EXACTLY ONE path, and it is degenerate: two fragments with zero-length payloads and a final fragment of 6,983 bytes. A boundary set where the last fragment is 96% of the record is not the real one, which proves the byte constraint set is INSUFFICIENT; the real boundaries for the 48-fragment baseline are the live-measured ones in research/derived/spawn-fragments.json."
     },
     {
       "type": "log",

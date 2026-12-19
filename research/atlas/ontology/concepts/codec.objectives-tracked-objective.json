@@ -15,15 +15,15 @@
       "name": "id",
       "meaning": "layout-only",
       "where": "wire",
-      "type": "prefix_varint",
+      "type": "prefix_varint64",
       "evidence": "partial",
-      "note": "Read by FUN_14087b910 in the 0x143a69460 element loop and stored at element +0x18. The writer 0x142f882a0 writes it with FUN_140877c30. The code names neither the map key nor what it indexes, so the meaning is not established."
+      "note": "Read by FUN_14087b910 in the 0x143a69460 element loop and stored at element +0x18. The writer 0x142f882a0 writes it with FUN_140877c30. Tracked consumer 0x143a2bd70 uses this as a list position. Completed semantics remain unknown."
     },
     {
       "name": "delta",
       "meaning": "layout-only",
       "where": "wire",
-      "type": "optional(prefix_varint)",
+      "type": "optional(prefix_varint64)",
       "evidence": "partial",
       "note": "A strict zero-or-one presence byte through FUN_1461adf60 (which rejects any byte above 1) followed by one prefix varint when it is 1. The writer 0x142f882a0 delta-codes it against the previous element and writes the client's -1 sentinel instead; the reader maps the sentinel back to the previous id. No live body shows which value it carries."
     },
@@ -33,7 +33,7 @@
       "where": "wire",
       "type": "u64be",
       "evidence": "partial",
-      "note": "Read by FUN_14087af30 (eight raw bytes through the byte-swap FUN_146168b00) only when the chunk mask bit is set; a clear bit creates the entry without it. The writer 0x142f882a0 writes it with FUN_140877280 when the entry's type is below 2. No field is named."
+      "note": "Read by FUN_14087af30 (eight raw bytes through the byte-swap FUN_146168b00) only when the chunk mask bit is set; a clear bit creates the entry without it. The writer 0x142f882a0 writes it with FUN_140877280 when the entry's type is below 2. The tracked consumer appends this payload at slot +8. Tracked-only static candidate: IsObjectiveTracked compares that u64 directly at 0x14165baa0; the 0x5b2 list writer emits slot +8 at 0x143a0464f. Completed semantics remain unknown."
     }
   ],
   "relations": [
@@ -43,6 +43,10 @@
   "confidence": "layout",
   "status": "candidate",
   "evidence": [
+    {
+      "type": "decompile",
+      "ref": "Static width cross-check 2026-12-19: 0x143a695b3 and 0x142f8838b call the 64-bit prefix reader/writer, as do the optional delta helpers at 0x1461adffb and 0x14616844e. The 0xff branch reads/writes eight little-endian payload bytes. No semantic mapping follows from width."
+    },
     {
       "type": "decompile",
       "ref": "Element loop of member reader 0x143a69460 (build 30fe6461): id FUN_14087b910, strict presence FUN_1461adf60, masked u64 FUN_14087af30, chunk mask byte 0x14087a330."

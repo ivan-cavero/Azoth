@@ -6,7 +6,7 @@
     "trackedObjectives member body",
     "vtable 0x148259910 reader +0x30"
   ],
-  "summary": "The `trackedObjectives` member body of the Objectives replicated state in the client reader's NON-ZERO count branch: a prefix-varint element count, one raw mask byte per chunk of eight elements, then that many `codec.objectives-tracked-objective` elements. A zero count selects a DIFFERENT layout (the +0x78 branch 0x143a69f40: an optional delta, then a counted u64 run bounded to 8), which this card does not model, so an empty set must clear the member's presence bit. PROVEN LAYOUT, NOT PROVEN MEANINGS; no live record exists, so the evidence is partial, never measured.",
+  "summary": "Tracked objectives: nonzero masked changes or zero changes followed by the full list. Static layout only; client application is unmeasured.",
   "purpose": "Name the `trackedObjectives` member layout (group 1 member 1 of codec.objectives-replicated-state) so the state card references a record instead of carrying the container's layout itself.",
   "authority": "server",
   "wire": { "transport": "rep" },
@@ -15,9 +15,9 @@
       "name": "elements",
       "meaning": "layout-only",
       "where": "wire",
-      "type": "masked_counted(nested(codec.objectives-tracked-objective))",
+      "type": "tracked_list(nested(codec.objectives-tracked-objective))",
       "evidence": "partial",
-      "note": "The prefix-varint count read by FUN_14087b760, then one raw mask byte per chunk of eight via 0x14087a330, then the elements. The reader is 0x143a69460, the +0x30 slot of member vtable 0x148259910; the writer is +0x28 = 0x142f882a0. The client takes its +0x78 zero branch (0x143a69f40) when the count is zero, so the generated codec models only a non-empty set and an empty set must clear the member's presence bit instead of sending an empty container."
+      "note": "Nonzero count selects masked changes. Zero selects an optional prefix_varint64 member counter (strict flag) and a prefix count of at most eight u64be objective IDs. Zero IDs clears the list."
     }
   ],
   "relations": [
@@ -29,11 +29,15 @@
   "evidence": [
     {
       "type": "decompile",
+      "ref": "Static candidate, 2026-12-19: tracked slot +0x88 at 0x143a2bd70 uses entry id as a vector index (0x143a2bf39), and copies value into slot +8 on append (0x143a2bfa3). The zero branch stores the BE u64 in the same slot (0x143a07d28). The pending list at +0x5c0 feeds IsObjectiveTracked (0x143a6b1f5); 0x14165baa0 compares slot +8 directly. The resulting list at +0x400 feeds the 0x5b2 builder at 0x143a6b2dd. Candidate identity mapping, not live evidence."
+    },
+    {
+      "type": "decompile",
       "ref": "Member reader 0x143a69460 (vtable 0x148259910 +0x30, build 30fe6461): count FUN_14087b760, chunk mask 0x14087a330, then the element loop. No capture sets the member's mask bit; the 'lab cannot drive server-authoritative state' negative in research/atlas/meanings.md explains why."
     },
     {
       "type": "decompile",
-      "ref": "Zero-count branch 0x143a69f40 (vtable +0x78): optional delta via FUN_1461adf60, then FUN_143a07c30 reads a prefix-varint count (refused above 8) and that many u64be via FUN_14087af30. It is a sibling layout, not this card."
+      "ref": "Zero-count branch 0x143a69f40 (vtable +0x78): optional delta via FUN_1461adf60, then FUN_143a07c30 reads a prefix-varint count (refused above 8) and that many u64be via FUN_14087af30. Writer 0x143a4ba00 agrees. The reader resizes before replacing the values; see meanings.md, Tracked full replacement."
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

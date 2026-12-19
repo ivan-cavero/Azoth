@@ -81,8 +81,8 @@ Naming a field removes it from this list. None of these ids is a gameplay noun.
 | `flow.world-entry.rung.greetings.body` | GridMate greeting. Not a game event. | partial |
 | `flow.world-entry.rung.self-identification.body` | The 21 bytes the lab carries, against a real record that is **12,706 bytes**, now laid out to the byte (2026-10-26): **135-byte prefix + a 56 x 56 grid of big-endian `u32` (12,544 bytes) + 27-byte tail**, which sums to the record exactly. Proven three ways that agree cell for cell: a live Frida probe read the decoded `std::vector<u32>` span as 12,544 with `struct+0x00 = 56`; the record's `0xFFFFFFFF` runs sit on a **224-byte row lattice** (56 runs, one per row, at phase `0x87`); and **56 of 56 rows** begin with an empty cell. Cells are a small enum -- only eight distinct values, `0xFFFFFFFF` (1,716, empty) plus big-endian `0`..`6` -- and the wire is **big-endian** while the struct is host little-endian, measured by matching the probe's cells `0..23` against the record bytes. The earlier "off by exactly one byte" is **withdrawn**: it was the modulo-4 remainder of a wrong model, and there is no orphan byte. The grid's *per-value* meaning is what remains unnamed. **Consumer found, 2026-10-29:** the grid is a **consumed spawn-distribution layout**, not write-only - the handler delegates `FUN_146455ec0` ->(0x1464568d2) `FUN_14167cc70` ->(0x14167d07c) `FUN_1417abe30` ->(0x1417abfde) `FUN_141680460` ->(0x1416806be) `FUN_14173edd0` (reads the vector, side = round(sqrt(count)) = 56) and ->(0x141680728) `FUN_141680f70` **CalculateEvenDistributionPosition** (reads the side, the vector begin/end, and each cell value as a `std::map` group key at `0x141681246`; maps a cell index to world by `14336.0/56 = 256` units) -> `FUN_141681aa0` (final x,y,z). A cell value (`0`..`6`, `0xFFFFFFFF` empty) is a **categorical spawn-group key**; the per-value meaning of `0`..`6` is still unnamed. **Direction corrected:** `0x65c` is **server -> client** (the 1.365 replay marks it `R`; `replay_store.py` counts it among the server->client messages), so a server **encodes** this body - which is why the grid had to be understood. | body and grid role measured; per-value grid ids still unnamed |
 | `flow.world-entry.rung.level-info.unexplained` | **Measured live on 1.460, 2026-10-26** by reading the decoded struct out of `FUN_146447ac0`. Named and closed: the two strings are `NewWorld_VitaeEterna` (size 20) and `coatlicue/NewWorld_VitaeEterna` (size 30); the four `u32` at `0x38/0x3c/0x40/0x44` are **floats to the client** (the struct holds `0x45000000` etc. while the record holds the bytes reversed, so the byte swap happens in the deserializer, not the handler) and equal 2048.0, 16.0, 12272.0, 10250.0; the dedup key at struct `+0xa8` is `0xC17F9BE48F` = `record[0x66:0x6e]` big-endian, confirming the wire→struct link for the one field the lab already rewrites; and struct `+0xa0..+0xa3` = `[1,1,1,0]`, which occurs at exactly one offset in the record (`0x62`), so the old 10-byte "tag block" at `0x5c` is really 6 unnamed bytes plus those four flags. **Still unnamed:** what the four floats describe. The geometric reading (`2048/16 = 128`, `12272/16 = 767`) suggested world coordinates and that is now **refuted**: across 7,216 position samples the player sits at x 9023..9362, y 2743..3027, z 58..88, and 12272/10250 are outside every range. The `u64` at `0x48`, the 6 bytes at `0x5c` and the `0x50` flags remain unnamed. The handler `FUN_146447ac0` itself reads only `+0xa1`, `+0xa2` and `+0xa8`, but a **second reader** widens the client's read set (2026-10-29): `FUN_146449f90` = `LoadContextAndLevel` (`0x146449f90-0x14644a44a`) reads the decoded `+0x28` (level path -> `G` vtable `+0x168` at `0x14644a205`), the four floats (decoded `+0x50` -> `Javelin::SectorDataManager` vtable `+0x18` at `0x14644a10e`), the decoded `+0x60` u64 and `+0x68` sub-object (-> `clientContext` Initialize `FUN_14171c670` at `0x14644a1a8`), and the whole struct (-> `G` vtable `+0x1b8` at `0x14644a21b` plus a heap copy at `G+0x1c0`). The floats now have a **consumer** but still **no name** (`Javelin::SectorDataManager` has no vftable RTTI, so its `+0x18` body is not statically reachable); candidate only: a sector/level extent rectangle x 2048..12272, y 16..10250, which fits all 7,216 position samples. The `u64`/6 bytes/`0x50` flags have **no consumer found** (write-only carry). | floats have a consumer but no name; consumer map widened 2026-10-29 |
-| `flow.world-entry.rung.spawn.body` | Spawn record id 1. The record and its payload layout are verified against the official replay, and **all 48 fragments are now named** (2026-10-26): a fragment's second varint is a type-table index and the registration hook names it, giving 47 distinct types, every one a `*ReplicatedState`. The boundaries, previously closed as underdetermined from the bytes, were measured live. See "The 48 spawn fragments, named". | layout verified, all 48 fragments named |
-| `flow.world-entry.rung.state-stream.body` | The resend of that spawn, about once a second. The quiet cable is measured. The body is the spawn. **Authored in Rust 2026-12-03** (`PostV3Ladder::state_stream_chunks`): after the plan drains, the session re-emits the SAME typed bundle (record id 1, the nine authored fragments) every `STATE_STREAM_PERIOD_MS` = 250 ms, chunked at the measured 1100-byte cut with a 4 ms gap, and the ONLY byte that changes is the replication counter, re-encoded as a prefix varint (never overwritten in place). The counter starts at `STATE_STREAM_SEQ_FLOOR` = 0x80, one past every captured counter, because the client's unreliable-replication gate drops a bundle whose counter is not strictly greater than its high-water. The plan's own state rung keeps the capture's counter, because that is what the reference sends first. Effect on the client is NOT measured yet: no live run since the stream landed. | body authored in Rust; effect not yet measured live |
+| `flow.world-entry.rung.spawn.body` | Spawn record id 1. The record and its payload layout are verified against the official replay, and **all 48 fragments are now named** (2026-10-26): a fragment's second varint is a type-table index and the registration hook names it, giving 47 distinct types, every one a `*ReplicatedState`. The boundaries, previously closed as underdetermined from the bytes, were measured live and committed in `research/derived/spawn-fragments.json`; each fragment's `header_size`/`payload_length` is derived from `off_in_payload` and the two prefix varints against the wire-bodies 0x8 body (`corpus:0x2a_T0x8_R.bin`; `0x25_T0x8_R.bin` is NOT used because its preamble leaves the typed marker broken). 48 fragment bytes = 141 header + 46,250 payload = 46,391, plus the 2-byte `[01 30]` record head = 46,393. `local_player_uuid` (fragment 17 key 9 type 3935, fragment payload offset 33 / record payload 11,783 / wire-body 11,794, `guid16`, zeros followed by `0a "Mixed Nuts"`) and `actor_id` (fragment 23 key 0 type 10, fragment payload offset 22 / record payload 29,731, `guid16`, anchor `00 00 00 02`) are the two 16-byte write spans. The runner's `0xa4`, `0x14f`, `0x18a6` bodies are re-encoded from their named cards, never pasted raw bytes. See "The 48 spawn fragments, named". | layout verified; 48 fragments named and extents derived; local_player_uuid measured |
+| `flow.world-entry.rung.state-stream.body` | The resend of that spawn, about once a second. The quiet cable is measured. The body is the spawn. **Authored in Rust 2026-12-03** (`PostV3Ladder::state_stream_chunks`): after the plan drains, the session re-emits the SAME typed bundle (record id 1, the nine authored fragments) every `STATE_STREAM_PERIOD_MS` = 250 ms, chunked at the measured 1100-byte cut with a 4 ms gap, and the ONLY byte that changes is the replication counter, re-encoded as a prefix varint (never overwritten in place). The counter starts at `STATE_STREAM_SEQ_FLOOR` = 0x80, one past every captured counter, because the client's unreliable-replication gate drops a bundle whose counter is not strictly greater than its high-water. The plan's own state rung keeps the capture's counter, because that is what the reference sends first. **Measured live 2026-12-03** (`.azoth/logs/runs/run-20261203-stream3/`): 2101 sends after `InGame`, 1571 of them 1114-byte state chunks, zero framing errors, zero resends. **The client accepted none of it**: its log shows ONE `ReceiveStateBundle` line for the whole session, a `clientContext == nullptr` skip, and it never emits the `0x635` input stream that Python gets it to send. `Slice:` = 0 and zero `0x1098`, so the time reply is still unexercised. The stream's bytes are correct and flowing; what is missing is the client accepting them. | bytes flow; client accepts none |
 | `flow.world-entry.presence.fields` | Add-actor fanout. **Wire corrected 2026-10-29: `AddActorMessage` is wire 121** (type id `96C829CE-DFBC-4763-959C-32A6B22D81EF`), not 449 - `re message-names 449` resolves to `ActorStatusNotificationMessage`, so `presence-codecs.json`'s 449 + `bc291efa-...` assignment must move. The payload is a **shared actor-presence payload**: three sibling facet unmarshals (`FUN_146a339a0`, `FUN_146a5f520`, `FUN_146a5f970`) all reach the same reader `FUN_146a6b3e0`, and only `FUN_146a339a0` is pinned to a name (facet table `0x148575298`). The 16-byte head is **not a proven ActorGuid**: the reader copies it raw (`FUN_1408787b0`, 16 bytes) with no byte swap while every numeric field beside it is swapped, the ctor default-inits it from `FUN_1407f7f20()`, and no consumer was reached (the apply side is a per-component vtable `+0x90/+0xa0/+0xb0`). Fifteen fields are tabulated (tail grouped through `FUN_146a6e090` at `+0x38/+0x40/+0x48/+0x50/+0x78/+0xa0/+0xc8/+0xcc/+0xd0/+0xf4`); the body is variable (prefix vectors at `0x50/0x78/0xa0`, two sub-records at `0xd0/0xf4`) with an **inferred** floor of ~56-59 bytes, not measured. | fields tabulated; head not an ActorGuid; wire corrected |
 
 ## What the client walks
@@ -681,6 +681,53 @@ hook.
 The same table is committed machine-readable as
 `research/derived/spawn-fragments.json`, because the capture it comes from is
 gitignored and would otherwise be the only record.
+
+### The spawn baseline extents and its two write spans
+
+Measured again 2026-12-19 on build `30fe6461`, from the committed bytes:
+`research/fixtures/wire/wire-bodies.json` carries wire `0x8` from
+`corpus:0x2a_T0x8_R.bin`: 46,407 B total = 3-byte typed header `00 01 08` +
+an 11-byte bundle prologue + the 46,393-byte record payload (2-byte `[01 30]`
+head + 48 fragments). `0x25_T0x8_R.bin` is **not** the baseline source: its
+16-byte datagram preamble leaves `0x0d` at bundle offset 15 where the typed
+marker's `0x00` belongs, so no offset gives a body `bundle::decode` accepts;
+`0x2a` is the same bundle with an intact marker at offset 0. The byte-only walk
+for boundaries remains negative, but the live-measured `off_in_payload` table
+pins them.
+
+`scripts/export/export-spawn-fragments.py` derives and checks each fragment's
+`header_size` and `payload_length` in `research/derived/spawn-fragments.json`.
+Every header is `[prefix-varint key][prefix-varint type_index]` and decodes to
+the stored key and type index: 45 headers are 3 B and 3 are 2 B (141 B total);
+payload lengths come from the next boundary and sum to 46,250 B, so
+141 + 46,250 = 46,391 B of fragments plus the 2-byte record head = 46,393 B.
+
+- **`local_player_uuid`**: fragment 17 (key 9, type 3935
+  `PlayerComponentReplicatedState`), **fragment payload offset 33**,
+  length 16, type `guid16`: record payload **11,783..11,798** (wire-bodies
+  body offsets **11,794..11,809** inclusive). The capture redacted it to zeros;
+  it is immediately followed by the prefixed display name
+  `0a "Mixed Nuts"` at payload 11,799. The client gate at `0x14683c8d0`
+  (`client-functions.json` `local_player_facet_uuid_field`) compares that
+  UUID with the character UUID in its local option store, and
+  `AZOTH_REPLAY_LOCAL_PLAYER_UUID=character` (`levers.md`,
+  `test_local_player_uuid.py`) fills exactly this span and turns the black
+  screen into the rendered, possessed world.
+- **`actor_id`**: fragment 23 (key 0, type 10 `GdeMetadataReplicatedState`),
+  **fragment payload offset 22**, length 16, type `guid16`: record payload
+  29,731 (wire-bodies body 29,742), bytes `1a 95 4a bc ... 26 18 e0`,
+  preceded by the `00 00 00 02` anchor at record payload 29,727.
+
+**Fixture sources for the re-encoded rungs.** `export-wire-bodies.py` now
+also extracts `0xa4` (`corpus:0x8_T0xa4_R.bin`), `0x14f`
+(`corpus:0x27_T0x14f_R.bin`), `0x18a6` (`corpus:0x38_T0x18a6_R.bin`),
+`0x8e6` (`corpus:0x43_T0x8e6_R.bin`), `0x1096`
+(`corpus:0x75_T0x1096_R.bin`) and `0x1097` (`corpus:0x76_T0x1097_R.bin`).
+All six decode and re-encode byte-for-byte with their existing cards. The
+Python render run re-encodes `0xa4` (`MsgClientAddEntry`),
+`0x14f` (`MsgTimeSynch0x14f`) and `0x18a6`
+(`MsgGridTrackingUpdatePhasing`) from their cards; the fixture holds captured
+bodies only as the byte-for-byte verification source, not as raw bytes to send.
 
 ### The fragment payload is not a fixed layout
 
@@ -3064,6 +3111,10 @@ decoded the movement block inside this wire type on channel 1
 float32 for camera pitch, camera yaw, world x, world y). So the server must parse this,
 and it is the first C2S type whose container is now named.
 
+**Application evidence: unknown (2026-12-19).** This input does not acknowledge
+a particular player update. See the [channel and direction check for L19/L21](../docs/state-application.md)
+for full client hashes, measurement windows and the unconfirmed application hypothesis.
+
 **The container is exact on all five records.** Object vtable `0x14838bb08`, resolved
 by the name-accessor walk: `+0x08` is `FUN_144868ba0` (returns the name string), writer
 `+0x58` = `FUN_144868a90`, reader `+0x60` = `FUN_144868ac0`. The reader is
@@ -3960,9 +4011,105 @@ authoritative server SENDS when state changes.
 
 ## The tracked and completed objective layouts, read from code (2026-11-03)
 
-Because no capture can set either mask bit, members 1 `trackedObjectives` (member vtable
-`0x148259910`, ctor offset `0x14d`) and 2 `completedObjectives` (`0x1482599b0`,
-`+0x1a1`) were read from their codecs. They share BOTH the reader at vtable `+0x30`
+**Prefix width check (2026-12-19, partial layout, meaning unknown).** Installed
+SHA-256 `30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`.
+Static disassembly: the nonzero element reader calls `0x14087b910` at
+`0x143a695b3`; its writer loads +0x18 at `0x142f88383` and calls
+`0x140877c30`. Both support a ninth byte: prefix 0xff then a little-endian
+u64 (reader `0x14087bbed`, writer `0x140877eb1`, threshold 2^56).
+The optional delta helpers call the same pair at `0x1461adffb` and
+`0x14616844e`. Use `prefix_varint64` for these two raw integers; the
+mask-selected +0x28 value remains u64 BE. This excludes neither slot:
+the six IDs in the 65-byte 0x5b2 request all exceed 56 bits and fit both.
+The measured transmog map uses small entry keys but does not establish
+objective semantics. No live tracked entry was observed.
+
+**Tracked list consumer (2026-12-19, static candidate, same SHA above).**
+The tracked member's vtable `0x148259910` slot +0x88 points to
+`0x143a2bd70`. The completed member uses a different function at that slot.
+At `0x143a2bf39` the tracked function loads entry +0x18 (`id`) and compares
+it to (end - base) / 16 for the list at member +0x218. Type 2 uses base +
+16 * id and calls `0x143a72860` to shift subsequent elements left. For type 1
+at the end, `0x143a2bfa3` copies entry +0x28 (`value`) into slot +8 and
+advances the end by 16. The nonzero reader creates types 1 and 2 at
+`0x143a69647` and `0x143a69695`. Independently the zero-count reader
+`0x143a69f40` targets that same list; `0x143a07d17` reads a BE u64 and
+`0x143a07d28` stores it at slot +8, stride 16, maximum eight slots.
+
+Thus for tracked entries `id` addresses a list position. The stored payload
+is `value`.
+
+**Journal bridge (2026-12-19, static candidate; installed SHA-256
+`30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`).**
+The tracked payload is compared and serialized as the objective ID. This is
+evidence for identity on the paths below, not for successful live replication.
+
+1. In the replicated-state constructor, `0x143a1f0f1` addresses byte +0xa68
+   (the earlier +0x14d is a qword index), and `0x143a1f536` passes that member
+   with the reflected name trackedObjectives. Its slot vector starts at
+   +0xa68 + 0x218 = +0xc80. When the member predicate is true,
+   `0x143a455ea..0x143a4560a` copies that vector to the pending list at
+   +0x5c0 and conditionally calls `0x143a6b080`. Copy helper `0x143a248c0`
+   preserves slot +8 via `0x14165aec0` or the append at `0x143a24983`.
+2. `0x143a6b1e2` passes pending slot +8 unchanged to interface +0x98,
+   vtable slot +0x198. The registration of IsObjectiveTracked at
+   `0x145a5af68..0x145a5af99` binds thunk `0x1405716ac` to that slot.
+   The constructor at `0x143a1d8e0` installs `0x148257468` at +0x98.
+   Its +0x198 implementation `0x143a4a5b0` walks +0x98 + 0x368 = +0x400
+   in 16-byte steps. `0x14165baa0` compares the two +8 u64s directly.
+   GetTrackedObjectives (+0x1c8, `0x143a42c50`) returns the same list.
+3. For additions, `0x143a6b21f` copies +8 into the pending add list and
+   `0x143a6b2a1` calls the tracking setter. Its append path at
+   `0x143a64cce` copies +8 unchanged into the current list, subject to the
+   local guards and eight-entry cap. When the list changes, `0x143a6b2dd`
+   passes the current list to the 0x5b2 builder `0x143a06ec0`. The builder
+   copies each +8 into the message at `0x143a07033`; `0x1439f2c00` calls
+   `0x143a045e0`, which writes each +8 as u64 BE at `0x143a0464f`.
+
+A client may therefore send a tracking update during reconciliation. A
+request alone cannot prove a user click or a rendered change. Delta rules,
+the readiness guard at +0x5b8, absent values, and live application remain
+open. No completed-objective mapping is implied.
+
+**Journal session input (2026-12-19, measured container; same installed SHA above).**
+A client channel-0 reliable single record (flags 0x21, 0x19 or 0x01) carries
+`[u32 BE crc32][u32 BE len][frame]`. The frame is a 16-byte actor GUID in wire
+order, the typed marker `00 01`, the prefix type and the body. `len` bounds
+the frame exactly, and `crc32` is the zlib/IEEE CRC32 over the frame (the
+16-byte target plus typed envelope), the same container as channel 1 above;
+a mismatch or trailing/short frame is rejected. Measured live in
+`.azoth/logs/runs/run-20261219-journal-D/netd.log`: 13 channel-0 reliable
+single records of 45 bytes (flags 0x21 on 10, 0x19 on 2, 0x01 on 1) between
+15:52:18.930 and 15:52:27.531. Their payload head is
+`00 00 00 25` (37-byte frame) after the CRC, then GUID bytes
+`1a 95 4a bc 4b 31 85 bf`. The 37-byte 0x5b2 frame from the measured actor
+GUID `1a 95 4a bc 4b 31 85 bf be 37 c3 d8 59 26 18 e0`, `00 01 b2 16`,
+`local_facet_id` `0x180f8d4e573697c6`, `local_actor_id_word0`
+`0xbf85314bbc4a951a` (GUID first eight bytes read LE, see 0xa4 above) and
+`tracked_objective_ids` count 0 (empty list, 17-byte body) has CRC32
+`0xf9b3ea55`; that payload head `f9 b3 ea 55 00 00 00 25 1a 95 4a bc 4b 31
+85 bf` appears at 15:52:18.939, and its CRC match fixes the 17-byte body. The
+earlier `b9 e2 de 1c` head of the same 45 B shape was not reconstructed from
+these fields (its body bytes were not logged). For 0x5b2 use only bounded
+frames with the configured GUID and matching inner word. The body is the
+facet, actor word, count and up to eight BE IDs described above. No reply is
+defined.
+The constructor `0x143a1f07f` initializes the reconciliation flag to zero
+beside the pending list. The +0x5b8 at `0x143a633b4` instead addresses a
+vector (two pointers subtracted); it does not establish a flag setter.
+The enabling write remains unknown. Run F parsed real `0x5b2` frames with
+this container at 16:31:33 and 16:35:13 (`run-20261219-journal-F/`), including
+the 6-ID seed and the 5-ID journal click.
+
+**Tracking correction (2026-12-19): unknown delta policy.** Two worlds may drop the
+same number of requested IDs and keep different IDs. A drop count identifies
+neither a tracked entry nor an active objective. Never truncate `activeObjectives`
+to express that correction. See [the decision and application checks](../docs/state-application.md).
+
+
+Because no saved capture sets either mask bit, members 1 `trackedObjectives` (member vtable
+`0x148259910`, byte offset `0xa68`) and 2 `completedObjectives` (`0x1482599b0`,
+byte offset `+0xd08`) were read from their codecs. They share BOTH the reader at vtable `+0x30`
 `0x143a69460` AND the writer at `+0x28` `0x142f882a0`, so their non-zero element layout is
 identical; the parent's "one decompilation answers both" holds for that branch.
 
@@ -3985,11 +4132,42 @@ layout is identical and only the zero-branch bound differs.
 
 **Cards and evidence.** `codec.objectives-tracked-objective` (id, optional delta, masked
 `u64`), `codec.objectives-tracked-objectives` and `codec.objectives-completed-objectives`
-(`masked_counted` of that element, non-zero branch only) are `candidate` with every field
+(masked changes; tracked also supports full replacement) are `candidate` with every field
 `evidence: partial`; `codec.objectives-replicated-state` wires them at group 1 members 1
 and 2. Nothing is `measured`: writer and reader agree, but no bytes were observed. A
-zero count would select the sibling branch, so an empty set must clear the member's
-presence bit instead of sending an empty container.
+bare zero never encodes an empty list.
+
+**Tracked full replacement (2026-12-19, partial, installed SHA-256
+`30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`).**
+Group 1 member 1 of 3857 carries a complete selection when the change count
+is zero. Reader `0x143a69460` sets +0x213 (queried by +0x60 at
+`0x14171acf0`) and calls +0x78. `0x143a69f40` reads an optional member
+counter (+8), then `0x143a07c30` grows or shrinks the list to the exact
+prefix count (0..8) and replaces each slot with one BE objective ID.
+The writer +0x70 `0x143a4ba00` writes the optional counter from +0x18,
+the count and those IDs. `0x146168410` emits absence for the initial
+all-ones sentinel; `0x1461adf60` leaves the destination unchanged on flag
+zero, reads a prefix_varint64 on one and rejects other flags. The trial
+leaves this counter unchanged. Its progression is unknown. A present
+replacement with zero IDs clears the vector; omitting the member leaves
+the vector alone. This is a static path for sending the simulation's
+whole selection after 0x5b2, independent of incremental delta policy.
+The subsequent readiness check and rendered result remain unverified on stock;
+in the private trial below the UI followed the replacement.
+
+**Live application observation (run F, 2026-12-19, installed build
+`30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`; private
+DTLS-patched copy `97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c`
+with launcher world patches, not stock).** In
+`.azoth/logs/runs/run-20261219-journal-F/`, `everfall-netd` seeded 6 IDs from
+the `0x5b2` catalog (`wire-bodies.json` `wire_id` 1458). The client sent `0x5b2`
+retaining 6 IDs, then a click on `Quitar` for `REGAR LA SEMILLA` sent 5 IDs
+(`Accepted`, missing `c44e4b804e09a0fd`). The periodic bundle last chunk changed
+635 -> 627 B (852 -> 566 bursts); the journal card changed `Fijado`+`Quitar`
+-> `Fijar` and the HUD tracker 6 -> 5 missions without Regar la semilla. Chain:
+server retained 5 IDs ↔ HUD 5 ↔ card `Fijar`; only global count/order and, by
+elimination, `c44e4b804e09a0fd = Regar la semilla` are mapped. `Slice:` log
+remains 0 despite the rendered UI. Layout/readiness stay partial.
 
 **What this does and does not unblock.** The server can now construct and encode a
 non-empty tracked/completed objective map (id, optional delta, `u64` value) and set the
@@ -4115,8 +4293,9 @@ reader is `0x142a44650` -- ALC's OWN pair, not the shared `0x141728b30`/`0x1417b
 `FUN_14087b910` for the member mask and ANDs it with `0x3fffffffffffff` (54 bits),
 then walks the set bits calling each member's vtable `+0x30`. `FUN_14087b910` is a
 PREFIX VARINT (its 2-byte branch is `(byte1 << 6) | (byte0 & 0x3f)`), the same
-encoding as `FUN_14087b760`, extended to eight bytes / 56 bits so a 54-bit mask
-fits. The shared in-group reader `FUN_1417b5330` (the seven-bit continuation
+encoding as `FUN_14087b760` for short values. The observed masks fit eight
+bytes / 56 bits; the general reader also has a ninth-byte branch (see the
+tracked objective prefix width check). The shared in-group reader `FUN_1417b5330` (the seven-bit continuation
 sequence behind 5485) is a DIFFERENT encoding and would select a different member
 set. The two bodies confirm the prefix varint: the local-player entry bytes
 `fd ff fb ff 02 08 c0` decode to `0x1801005fff7ff` = members

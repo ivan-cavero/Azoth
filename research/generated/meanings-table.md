@@ -274,9 +274,9 @@
 
 | field | type | offset | evidence | meaning | note |
 | --- | --- | --- | --- | --- | --- |
-| id | prefix_varint | — | partial | layout-only | Read by FUN_14087b910 in the 0x143a69460 element loop and stored at element +0x18. The writer 0x142f882a0 writes it with FUN_140877c30. The code names neither the map key nor what it indexes, so the meaning is not established. |
-| delta | optional(prefix_varint) | — | partial | layout-only | A strict zero-or-one presence byte through FUN_1461adf60 (which rejects any byte above 1) followed by one prefix varint when it is 1. The writer 0x142f882a0 delta-codes it against the previous element and writes the client's -1 sentinel instead; the reader maps the sentinel back to the previous id. No live body shows which value it carries. |
-| value | u64be | — | partial | layout-only | Read by FUN_14087af30 (eight raw bytes through the byte-swap FUN_146168b00) only when the chunk mask bit is set; a clear bit creates the entry without it. The writer 0x142f882a0 writes it with FUN_140877280 when the entry's type is below 2. No field is named. |
+| id | prefix_varint64 | — | partial | layout-only | Read by FUN_14087b910 in the 0x143a69460 element loop and stored at element +0x18. The writer 0x142f882a0 writes it with FUN_140877c30. Tracked consumer 0x143a2bd70 uses this as a list position. Completed semantics remain unknown. |
+| delta | optional(prefix_varint64) | — | partial | layout-only | A strict zero-or-one presence byte through FUN_1461adf60 (which rejects any byte above 1) followed by one prefix varint when it is 1. The writer 0x142f882a0 delta-codes it against the previous element and writes the client's -1 sentinel instead; the reader maps the sentinel back to the previous id. No live body shows which value it carries. |
+| value | u64be | — | partial | layout-only | Read by FUN_14087af30 (eight raw bytes through the byte-swap FUN_146168b00) only when the chunk mask bit is set; a clear bit creates the entry without it. The writer 0x142f882a0 writes it with FUN_140877280 when the entry's type is below 2. The tracked consumer appends this payload at slot +8. Tracked-only static candidate: IsObjectiveTracked compares that u64 directly at 0x14165baa0; the 0x5b2 list writer emits slot +8 at 0x143a0464f. Completed semantics remain unknown. |
 
 ## codec.objectives-tracked-objectives — ObjectivesTrackedObjectives
 
@@ -285,7 +285,7 @@
 
 | field | type | offset | evidence | meaning | note |
 | --- | --- | --- | --- | --- | --- |
-| elements | masked_counted(nested(codec.objectives-tracked-objective)) | — | partial | layout-only | The prefix-varint count read by FUN_14087b760, then one raw mask byte per chunk of eight via 0x14087a330, then the elements. The reader is 0x143a69460, the +0x30 slot of member vtable 0x148259910; the writer is +0x28 = 0x142f882a0. The client takes its +0x78 zero branch (0x143a69f40) when the count is zero, so the generated codec models only a non-empty set and an empty set must clear the member's presence bit instead of sending an empty container. |
+| elements | tracked_list(nested(codec.objectives-tracked-objective)) | — | partial | layout-only | Nonzero count selects masked changes. Zero selects an optional prefix_varint64 member counter (strict flag) and a prefix count of at most eight u64be objective IDs. Zero IDs clears the list. |
 
 ## codec.player-component-replicated-state — PlayerComponentReplicatedState
 

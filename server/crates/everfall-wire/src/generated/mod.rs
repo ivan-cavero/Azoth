@@ -4679,9 +4679,9 @@ impl CodecObjectivesTaskStates {
 /// Nested sub-codec card (no wire id).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodecObjectivesTrackedObjective {
-    /// Body field `id` (`prefix_varint`); meaning unnamed.
+    /// Body field `id` (`prefix_varint64`); meaning unnamed.
     pub id: u64,
-    /// Body field `delta` (`optional(prefix_varint)`); meaning unnamed.
+    /// Body field `delta` (`optional(prefix_varint64)`); meaning unnamed.
     pub delta: Option<u64>,
     /// Body field `value` (`u64be`); meaning unnamed.
     pub value: u64,
@@ -4710,7 +4710,7 @@ impl CodecObjectivesTrackedObjective {
     /// card states.
     pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
         Ok(Self {
-            id: reader.prefix_varint("id")?,
+            id: reader.prefix_varint64("id")?,
             delta: {
                 let flag = reader.u8("delta")?;
                 if flag > 1 {
@@ -4720,7 +4720,7 @@ impl CodecObjectivesTrackedObjective {
                     });
                 }
                 if flag == 1 {
-                    Some(reader.prefix_varint("delta")?)
+                    Some(reader.prefix_varint64("delta")?)
                 } else {
                     None
                 }
@@ -4743,11 +4743,11 @@ impl CodecObjectivesTrackedObjective {
     /// # Errors
     /// Returns [`WireError`] when a value exceeds a width the card states.
     pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
-        writer.prefix_varint(self.id)?;
+        writer.prefix_varint64(self.id)?;
         match &self.delta {
             Some(value) => {
                 writer.u8(1);
-                writer.prefix_varint(*value)?;
+                writer.prefix_varint64(*value)?;
             }
             None => {
                 writer.u8(0);
@@ -4762,9 +4762,19 @@ impl CodecObjectivesTrackedObjective {
 ///
 /// Nested sub-codec card (no wire id).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CodecObjectivesTrackedObjectives {
-    /// Body field `elements` (`masked_counted(nested(codec.objectives-tracked-objective))`); meaning unnamed.
-    pub elements: Vec<CodecObjectivesTrackedObjective>,
+pub enum CodecObjectivesTrackedObjectives {
+    /// Replace the entire selection, including an explicit clear.
+    Snapshot {
+        /// Optional member counter; absence leaves it unchanged.
+        counter: Option<u64>,
+        /// Complete ordered selection, at most eight IDs.
+        ids: Vec<u64>,
+    },
+    /// Apply a non-empty run of positional changes.
+    Changes {
+        /// Body field `elements` (`tracked_list(nested(codec.objectives-tracked-objective))`); meaning unnamed.
+        elements: Vec<CodecObjectivesTrackedObjective>,
+    },
 }
 
 impl CodecObjectivesTrackedObjectives {
@@ -4789,9 +4799,34 @@ impl CodecObjectivesTrackedObjectives {
     /// Returns [`WireError`] when a field is truncated or outside a bound the
     /// card states.
     pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
-        Ok(Self {
+        Ok(Self::Changes {
             elements: {
                 let count = reader.prefix_varint("elements")?;
+
+                if count == 0 {
+                    let counter = match reader.u8("counter_present")? {
+                        0 => None,
+                        1 => Some(reader.prefix_varint64("counter")?),
+                        _ => {
+                            return Err(WireError::Unexpected {
+                                field: "counter_present",
+                            });
+                        }
+                    };
+                    let length = reader.prefix_varint("objective_ids")?;
+                    if length > 8 {
+                        return Err(WireError::OutOfRange {
+                            field: "objective_ids",
+                            max: 8,
+                            value: length,
+                        });
+                    }
+                    let mut ids = Vec::new();
+                    for _ in 0..length {
+                        ids.push(reader.u64be("objective_id")?);
+                    }
+                    return Ok(Self::Snapshot { counter, ids });
+                }
                 let mut value = Vec::new();
                 let mut index = 0_u64;
                 while index < count {
@@ -4828,12 +4863,39 @@ impl CodecObjectivesTrackedObjectives {
     /// # Errors
     /// Returns [`WireError`] when a value exceeds a width the card states.
     pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
-        writer.prefix_varint(self.elements.len() as u64)?;
+        let elements = match self {
+            Self::Snapshot { counter, ids } => {
+                if ids.len() > 8 {
+                    return Err(WireError::OutOfRange {
+                        field: "objective_ids",
+                        max: 8,
+                        value: ids.len() as u64,
+                    });
+                }
+                writer.prefix_varint(0)?;
+                writer.u8(u8::from(counter.is_some()));
+                if let Some(value) = counter {
+                    writer.prefix_varint64(*value)?;
+                }
+                writer.prefix_varint(ids.len() as u64)?;
+                for id in ids {
+                    writer.u64be(*id);
+                }
+                return Ok(());
+            }
+            Self::Changes { elements } if elements.is_empty() => {
+                return Err(WireError::Unexpected {
+                    field: "empty_changes",
+                });
+            }
+            Self::Changes { elements } => elements,
+        };
+        writer.prefix_varint(elements.len() as u64)?;
         let mut index = 0;
-        while index < self.elements.len() {
-            let chunk = (self.elements.len() - index).min(8);
+        while index < elements.len() {
+            let chunk = (elements.len() - index).min(8);
             writer.u8(u8::MAX >> (8 - chunk));
-            for item in &self.elements[index..index + chunk] {
+            for item in &elements[index..index + chunk] {
                 item.write_to(writer)?;
             }
             index += chunk;

@@ -54,10 +54,15 @@ pub use crate::state_bundle::{
     FragmentPayload, PROLOGUE_HEAD, PROLOGUE_TAIL, Record, STATE_BUNDLE_TYPE, StateComponent,
     UNRECOVERED_FRAGMENT_PAYLOAD, chunk_ranges,
 };
-pub use crate::state_component::LocalPlayerState;
+pub use crate::state_component::{
+    LocalPlayerState, SPAWN_BASELINE_EXTENTS, SpawnBaselineState, SpawnGdeMetadata,
+    SpawnPlayerComponent,
+};
 pub use crate::system::{
     DEFAULT_WELCOME, SM_CLOCK_SYNC, SM_CONNECT_ACK, SM_CONNECT_REQUEST, SM_CT_ACKS, SM_DISCONNECT,
     SYSTEM_CHANNEL, acceptance_flight, acknowledged_envelopes, clock_sync, connect_request_welcome,
     ct_acks, is_connect_request,
 };
-pub use crate::typed_message::{MESSAGE_HEAD_LEN, TypedRequest, decode_typed_request};
+pub use crate::typed_message::{
+    MESSAGE_HEAD_LEN, TypedRequest, decode_typed_request, read_actor_frame,
+};

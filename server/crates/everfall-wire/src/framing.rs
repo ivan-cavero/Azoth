@@ -321,6 +321,16 @@ impl<'a> Reader<'a> {
         Ok((continuation << shift) | u64::from(first & ((1u8 << shift) - 1)))
     }
 
+    /// Read a full-width prefix integer. The 0xff escape precedes eight
+    /// little-endian bytes (1.460 reader at 0x14087bbed).
+    pub fn prefix_varint64(&mut self, field: &'static str) -> Result<u64, WireError> {
+        if self.body.get(self.offset) == Some(&0xff) {
+            self.offset += 1;
+            return self.u64le(field);
+        }
+        self.mask_varint(field)
+    }
+
     /// Read the wide prefix varint the ALC presence-mask reader uses.
     ///
     /// It is the same encoding as [`Self::prefix_varint`] with a larger ceiling:
@@ -529,6 +539,16 @@ impl<'a> Writer<'a> {
         let leading = (((0xffu16 << (8 - n)) & 0xff) as u8) | low;
         self.out.push(leading);
         self.out.extend_from_slice(&high.to_le_bytes()[..n]);
+        Ok(())
+    }
+
+    /// Write the full-width form used by the 1.460 writer at 0x140877c30.
+    pub fn prefix_varint64(&mut self, value: u64) -> Result<(), WireError> {
+        if value <= MASK_VARINT_MAX {
+            return self.mask_varint(value);
+        }
+        self.u8(0xff);
+        self.u64le(value);
         Ok(())
     }
 
