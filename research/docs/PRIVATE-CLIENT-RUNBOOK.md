@@ -126,6 +126,71 @@ python ef.py game
 python ef.py gateway stop
 ```
 
+## Two-client recipe (2026-12-20)
+
+After the single-client stack works (gateway warm, Caddy up, world stopped,
+`everfall-worldd` on `127.0.0.1:9000`), launch two private clients against the
+same server:
+
+```powershell
+# terminal A: server with the optional peer-scoped force lever
+cd server
+$env:EVERFALL_MOVEMENT_FORCE_FILE = '<path to force file>'
+.\target\debug\everfall-worldd.exe 9000 <actor GUID> <objective ids...>
+
+# terminal B: client 1 (default instance), then wait until it is InGame
+python scripts/session/private-run.py
+
+# terminal C: client 2 (instance 2)
+python scripts/session/private-run.py --instance 2 --settle 60 --render-timeout 20
+#    or use the dedicated script (adds scripts/gui to the import path; fixed in 0e29b945):
+#    python scripts/session/run-second-client.py
+```
+
+Measured 2026-12-20 (`.azoth/logs/runs/run-20261220-two-client/`): clients
+connected as separate DTLS peers `127.0.0.1:27000` and `127.0.0.1:27001` (local
+ephemeral ports; do not hardcode them in assertions), both rendered world/HUD
+and both logged `registration answered: character_id=...`. `scripts/session/run-second-client.py`
+failed during that run with `ModuleNotFoundError: No module named 'winwindow'`;
+fixed in `0e29b945` (adds `scripts/gui` to its import path), so it now imports
+`winwindow`. The `private-run.py --instance 2 --settle 60 --render-timeout 20`
+form above remains valid and is what produced the measured client 2.
+
+- **`worldd.log` is the authority** for per-peer behavior: every per-peer line
+  ends with ` (peer <addr>)`. `Game.log` is shared and locked by client 1;
+  client 2 writes no own `Game.log` in this setup. `private-run.py` still
+  reports the known false negative `0 [WARNING] Slice:` despite rendered
+  world/HUD; take per-client screenshots by HWND/PID instead.
+- **Focus and input:** identify each client's HWND/PID (measured run: client 1
+  pid/hwnd `4616/0x1270ce0`, client 2 `29340/0x710a20`) and bring the target
+  window to foreground (Alt or `SetForegroundWindow`) before a W hold, then
+  verify it is foreground. A clean 4.5 s W hold moved only the focused client's
+  peer (109/110 moving sample lines, 22.9939 u from `(9341.4336,2790.1025)` to
+  `(9351.5010,2769.4297)`); the idle peer stayed 0/110. Test one client at a
+  time; `movement-ready`/`movement-live` appear per peer at different times.
+- **Force selector:** `127.0.0.1:27001 9400.5,2700.25` in the force file scopes
+  the provocation to that peer (`<SocketAddr> x,y`); bare `x,y` applies
+  globally to every connected peer. Emptying the file (or changing the selector)
+  releases only the peers that were forced and restores their previous
+  positions. Measured: FREEZE stayed on peer 27001 (0 chunks for ~450 ms,
+  recovery after 3 plausible claims), while peer 27000 kept receiving stream
+  chunks with 0 held/desync/freeze lines; symmetry on peer 27000 behaved the
+  same way.
+- **Cumulative violations warning:** `violations` is cumulative per simulator
+  session and `CorrectionPolicy` reads that counter (freeze at 5, Disconnect at
+  20; matches `movement.py`); it does not reset after recovery. In an optional
+  extra, changing the selector directly without emptying it after a peer had 12
+  violations and recovered accumulated 13 (`held violations=13`, later
+  `freeze reason=13`, and at 20 `movement-disconnect`); both peers showed
+  disconnect. To re-provoke a peer without Disconnect, restart the session or
+  use a peer with fewer than 5/20 cumulative violations, or change the policy
+  later.
+- **Identity/visibility limits:** both clients share the same gateway
+  `character_id` because the client sends no `X-Azoth-Instance`; there is no
+  per-instance identity. They do not see each other as remote bodies (no
+  world/entity replication; `remoteplayer.dynamicslice` blocked in 1.460).
+  Both clients are the private DTLS-patched copy, not stock.
+
 Environment: `EVERFALL_NET_PORT` selects the bind port (default `9000`). The
 server always binds `127.0.0.1`. The certificate is an **RSA 2048 self-signed**
 cert with `CN=New World`, minted in memory at process start; nothing is written
@@ -138,11 +203,16 @@ seeds initial tracked objectives (at most 8); `EVERFALL_INPUT_VERBOSE=1` adds
 one line per parsed channel-1 `0x635` record. `EVERFALL_MOVEMENT_FORCE_FILE=<path>`
 enables the off-by-default movement force lever for desync trials: write `x,y`
 in wire-frame coordinates (e.g. `9400.5,2700.25`) to that file while worldd
-runs; it is re-read every tick and should produce `movement-forced`, then
-`movement-held`/`movement-desync` and a frozen stream after 5 impossible claims
-(no disconnect while under 20); emptying/deleting the file logs
-`movement-force-released`, restores the previous position, and after 3 plausible
-claims the stream resumes (`accept ... recovered after 3 plausible claims`). An
+runs (global to every peer), or `<SocketAddr> x,y` such as
+`127.0.0.1:27001 9400.5,2700.25` to scope it to one peer. It is re-read every
+tick and should produce `movement-forced`, then `movement-held`/`movement-desync`
+and a frozen stream after 5 impossible claims (no disconnect while under 20);
+emptying/deleting the file (or changing the selector) logs
+`movement-force-released` for the previously forced peers, restores their
+previous positions, and after 3 plausible claims the stream resumes
+(`accept ... recovered after 3 plausible claims`). Violations are cumulative per
+session, so re-provoking a recovered peer keeps counting toward 20; restart the
+session or use a peer with fewer than 5/20 cumulative violations. An
 unset/blank/unreadable file leaves the position unchanged. Every per-peer log
 line ends with ` (peer <addr>)`. Lint and test gate from `server/` (2026-12-19:
 330 tests pass, clippy and fmt clean): `cargo test --workspace --offline --locked`,

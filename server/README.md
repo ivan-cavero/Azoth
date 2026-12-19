@@ -131,9 +131,11 @@ datagram in `world_tick` (bounded monotonic FIFO, no pacing/journal change);
 `c3322f4c` pauses the record-1 state-stream pump on FREEZE and resumes on
 recovery without breaking an in-flight burst, and seeds movement from the
 spawn's `spawn_position_wire()` accessor; `bdfa0993` adds the opt-in
-`EVERFALL_MOVEMENT_FORCE_FILE` lever (off when unset/blank, contents `x,y` in
-wire-frame coordinates, e.g. `9400.5,2700.25`; re-read every world tick;
-clearing/deleting the file restores the previous position). Logs:
+`EVERFALL_MOVEMENT_FORCE_FILE` lever (off when unset/blank, contents either a
+global `x,y` in wire-frame coordinates or a peer-scoped `<SocketAddr> x,y` such
+as `127.0.0.1:27001 9400.5,2700.25`; re-read every world tick; clearing/deleting
+the file, or changing the selector, releases only the peers that were forced and
+restores their previous positions). Logs:
 `movement-ready`, `movement-live`, `movement-held`, `movement-desync`,
 `movement-decision` (`hold`/`freeze`/`disconnect`/`accept`),
 `movement-forced`, `movement-force-released`, `movement-simulation-summary`,
@@ -158,11 +160,68 @@ recovery. The W 1.5 s after recovery moved only ~0.065 u because the character
 was stuck against the plank (“Carga excesiva”). Workspace tests 330 pass,
 clippy/fmt clean, `test-build-trial.ps1` PASS.
 
-Honest limits: no stock client; no live two-client trial yet (multi-peer
-behavior is covered by session/movement/stream tests); no world or other-entity
-replication; `world_tick` validates and logs movement but has no gameplay yet;
-Windows timer granularity still makes `schedule_overruns` ≈ ticks; the known
-`0 [WARNING] Slice:` false negative in `private-run.py` remains.
+Honest limits of F3d: no stock client; single peer (the live two-client trial is
+below); no world or other-entity replication; `world_tick` validates and logs
+movement but has no gameplay yet; Windows timer granularity still makes
+`schedule_overruns` ≈ ticks; the known `0 [WARNING] Slice:` false negative in
+`private-run.py` remains.
+
+## Two live clients, 2026-12-20 (`everfall-worldd`)
+
+`.azoth/logs/runs/run-20261220-two-client/` (logs 2026-12-19T23:xxZ, local
+2026-12-20) ran `everfall-worldd.exe` SHA-256
+`DD2FA7B6E4F6E1A69A26957ACCBE5A381D291488542844C33401C055B5A9A621` (F4
+`58244f3a`: peer-scoped force selector and character_id in the registration
+log), seed `Accepted`, 70-record ladder, `worldd.err` 0 B. Client 1 (pid/hwnd
+4616/0x1270ce0) connected as `(peer 127.0.0.1:27000)` at 23:12:49.259Z; client 2
+(pid/hwnd 29340/0x710a20) ran `private-run.py --instance 2 --settle 60
+--render-timeout 20` (`scripts/session/run-second-client.py` failed with
+`ModuleNotFoundError: No module named 'winwindow'` during that run; fixed in
+`0e29b945`, which adds `scripts/gui` to its import path) and connected
+as `(peer 127.0.0.1:27001)` at 23:16:35.718Z. Both logged `registration
+answered: character_id=11111111-1111-1111-1111-111111111111` (same gateway
+UUID) and render world/HUD (`shot-client1`, `shot-client2-now`). `Game.log`
+is shared/locked by client 1; `worldd.log` with `(peer …)` suffixes is the
+authority. `private-run.py` still reports `0 [WARNING] Slice:` (false negative).
+
+- **Independent input:** W 4.5 s with only client 1 foreground gave peer 27000
+  109/110 moving samples, `(9341.4336,2790.1025)` → `(9351.5010,2769.4297)`
+  (22.9939 u), while peer 27001 had 0/110 moving samples. W 4.5 s with only
+  client 2 reversed the result: peer 27001 109/110 on the same route (22.9939 u),
+  peer 27000 0/110. `movement-ready`/`movement-live` appeared per peer at
+  different times.
+- **FREEZE isolation:** selector `127.0.0.1:27001 9400.5,2700.25` written
+  23:19:38.714Z and emptied 23:19:39.328Z (615 ms). Only peer 27001 logged
+  `movement-forced`, `movement-held … 84.775 u … violations=1`, `hold
+  stream_flowing=true`, `movement-desync error_u=84.775 … streak=5`, `freeze
+  reason=5 stream_flowing=false` 23:19:38.971Z, `force-released
+  restore_position=(9351.501,2769.430)` 23:19:39.344Z, `accept reason=first
+  sample`, and `accept reason=recovered after 3 plausible claims; stream
+  resumed stream_flowing=true` 23:19:39.485Z (summary `held=12 violations=12`).
+  Peer 27000 had 0 held/desync/freeze lines and kept receiving 8 chunks
+  (7×1114 + 635) during peer 27001's frozen window. Peer 27001's in-flight burst
+  ended 23:19:39.048, then ~450 ms with no 1114/635 B chunks, then resumed at
+  23:19:39.498 with 42×1114 + 7×635 in 1.75 s. Heartbeat 25 B and keepalive 17 B
+  continued ~1/s for both peers. 0 `movement-disconnect`/fatal/panic/`Closed`/
+  rep error/NOT PARSED/ladder error in the main trial and symmetry.
+- **Symmetry:** selector `127.0.0.1:27000 9400.5,2700.25` (608 ms) forced/held
+  23:20:20.833Z, froze 23:20:21.033Z, released 23:20:21.433Z, recovered
+  23:20:21.534Z, only on peer 27000; peer 27001 stayed healthy.
+- **Cumulative violations (policy):** in an optional extra, changing the
+  selector directly without emptying the file after peer 27001 had 12 violations
+  and recovered accumulated the counter (13 → `held violations=13`, later
+  `freeze reason=13`, and at 20 `movement-disconnect`); the same happened to
+  peer 27000, and both clients showed disconnect. `violations` is cumulative per
+  simulator session and `CorrectionPolicy` reads it (matches `movement.py`); it
+  does not reset after recovery. To re-provoke a peer without Disconnect, restart
+  the session, use a peer with fewer than 5/20 cumulative violations, or change
+  the policy later. The main trial and symmetry were already complete and clean.
+- **Limits:** both clients share the same gateway character_id (the client sends
+  no `X-Azoth-Instance`); they do not see each other as remote bodies (no
+  world/entity replication; `remoteplayer.dynamicslice` blocked in 1.460);
+  private DTLS-patched copy, not stock; `run-second-client.py` import fixed in `0e29b945`;
+  `Game.log` shared. See [state application](../research/docs/state-application.md)
+  and the [private-client runbook](../research/docs/PRIVATE-CLIENT-RUNBOOK.md).
 
 ## Trial builds
 
@@ -180,9 +239,11 @@ From `server/`: `cargo run -p everfall-worldd -- [port] <32-hex actor GUID>
 arguments. The port is `argv[1]`, else `EVERFALL_NET_PORT`, else 9000; the
 server always binds `127.0.0.1`. `EVERFALL_INPUT_VERBOSE=1` adds one line per
 parsed channel-1 `0x635` record. `EVERFALL_MOVEMENT_FORCE_FILE=<path>` enables
-the off-by-default desync lever (`x,y` in wire coordinates; re-read each tick;
-empty/missing/blank disables and restores the previous position). Every
-per-peer log line ends with ` (peer <addr>)`.
+the off-by-default desync lever: `x,y` in wire coordinates applies globally, and
+`<SocketAddr> x,y` (e.g. `127.0.0.1:27001 9400.5,2700.25`) scopes it to that
+peer; it is re-read each tick, and empty/missing/blank or a selector change
+releases only previously forced peers and restores their previous positions.
+Every per-peer log line ends with ` (peer <addr>)`.
 
 ## Tests
 
