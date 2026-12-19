@@ -3,6 +3,8 @@
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
+use everfall_world::PlanarPoint;
+
 use crate::log;
 use crate::sessions::Sessions;
 
@@ -129,8 +131,12 @@ pub(crate) fn world_tick(
     sessions: &mut Sessions,
     now_ms: u64,
     clock_ms: u32,
+    movement_force: Option<PlanarPoint>,
 ) -> Vec<SocketAddr> {
     let started = Instant::now();
+    for (peer, line) in sessions.apply_movement_force(movement_force) {
+        log::log_peer(peer, format_args!("{line}"));
+    }
     let outcome = sessions.drain_movement(now_ms, clock_ms);
     for (peer, line) in outcome.lines {
         log::log_peer(peer, format_args!("{line}"));
@@ -258,7 +264,7 @@ mod tests {
     fn world_tick_records_one_measured_tick() {
         let mut stats = TickStats::new();
         let mut sessions = Sessions::new(crate::sessions::TrialConfig::default(), None);
-        let disconnected = world_tick(0, 0, &mut stats, &mut sessions, 0, 0);
+        let disconnected = world_tick(0, 0, &mut stats, &mut sessions, 0, 0, None);
         assert!(disconnected.is_empty());
         assert_eq!(stats.ticks, 1);
     }

@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 
 use everfall_world::{
-    Decision, InputObservation, PeerMovement, PostV3Ladder, ReceivedRecord, RepAnswer, RepError,
-    RepSession,
+    Decision, InputObservation, PeerMovement, PlanarPoint, PostV3Ladder, ReceivedRecord, RepAnswer,
+    RepError, RepSession,
 };
 
 fn collect_objectives(ids: impl Iterator<Item = u64>) -> Vec<u64> {
@@ -70,6 +70,9 @@ pub(crate) struct Sessions {
     by_peer: HashMap<SocketAddr, PeerState>,
     ladder: Option<PostV3Ladder>,
     trial: TrialConfig,
+    /// Whether the force lever was engaged on any peer; lets the off path skip
+    /// sorting and allocating peer work every tick.
+    force_engaged: bool,
 }
 
 /// The outcome of one application datagram for a peer.
@@ -119,6 +122,7 @@ impl Sessions {
             by_peer: HashMap::new(),
             ladder,
             trial,
+            force_engaged: false,
         }
     }
 
@@ -241,6 +245,31 @@ impl Sessions {
             }
             events.extend(state.movement.observe_input(observation, at_ms));
         }
+        events
+    }
+
+    /// Apply the global deliberate-provocation lever to every peer, returning
+    /// low-noise activation/change/release lines. The lab lever moves the
+    /// server's position for sessions globally; each peer keeps its own state.
+    pub(crate) fn apply_movement_force(
+        &mut self,
+        forced: Option<PlanarPoint>,
+    ) -> Vec<(SocketAddr, String)> {
+        if forced.is_none() && !self.force_engaged {
+            return Vec::new();
+        }
+        let mut addresses: Vec<SocketAddr> = self.by_peer.keys().copied().collect();
+        addresses.sort_unstable();
+        let mut events = Vec::new();
+        for peer in addresses {
+            let Some(state) = self.by_peer.get_mut(&peer) else {
+                continue;
+            };
+            for line in state.movement.apply_movement_force(forced) {
+                events.push((peer, line));
+            }
+        }
+        self.force_engaged = forced.is_some() && !self.by_peer.is_empty();
         events
     }
 
@@ -687,7 +716,7 @@ mod tests {
         let ready = a.observe_inputs(peer_addr, &[movement_record(9341.434, 2790.1025)], 1000);
         assert_eq!(ready.len(), 1);
         let mut stats = crate::tick::TickStats::new();
-        let disconnected = crate::tick::world_tick(0, 0, &mut stats, &mut a, 1000, 1000);
+        let disconnected = crate::tick::world_tick(0, 0, &mut stats, &mut a, 1000, 1000, None);
         assert!(disconnected.is_empty());
         assert!(a.by_peer[&peer_addr].movement.position().is_some());
         assert_eq!(b.by_peer[&peer_addr].movement.position(), b_seed);
@@ -752,8 +781,15 @@ mod tests {
                 (f64::from(start_y) + (f64::from(end_y) - f64::from(start_y)) * fraction) as f32;
             let at_ms = u64::from(i) * 50;
             sessions.observe_inputs(peer_a, &[movement_record(x, y)], at_ms);
-            let disconnected =
-                crate::tick::world_tick(u64::from(i), 0, &mut stats, &mut sessions, at_ms, clock);
+            let disconnected = crate::tick::world_tick(
+                u64::from(i),
+                0,
+                &mut stats,
+                &mut sessions,
+                at_ms,
+                clock,
+                None,
+            );
             assert!(disconnected.is_empty());
         }
         let a = &sessions.by_peer[&peer_a].movement;
@@ -766,7 +802,8 @@ mod tests {
         // B's first claim is a 900 u teleport from its own seed: refused, seed
         // retained and counted, while A is untouched.
         sessions.observe_inputs(peer_b, &[movement_record(seed.x, seed.y + 900.0)], 0);
-        let disconnected = crate::tick::world_tick(100, 0, &mut stats, &mut sessions, 0, clock);
+        let disconnected =
+            crate::tick::world_tick(100, 0, &mut stats, &mut sessions, 0, clock, None);
         assert!(disconnected.is_empty());
         let b = &sessions.by_peer[&peer_b].movement;
         assert_eq!(b.violations(), 1);
@@ -822,8 +859,15 @@ mod tests {
                 (f64::from(start_y) + (f64::from(end_y) - f64::from(start_y)) * fraction) as f32;
             let at_ms = u64::from(i) * 50;
             sessions.observe_inputs(healthy, &[movement_record(x, y)], at_ms);
-            let disconnected =
-                crate::tick::world_tick(u64::from(i), 0, &mut stats, &mut sessions, at_ms, clock);
+            let disconnected = crate::tick::world_tick(
+                u64::from(i),
+                0,
+                &mut stats,
+                &mut sessions,
+                at_ms,
+                clock,
+                None,
+            );
             assert!(disconnected.is_empty());
         }
         let a_position = sessions.by_peer[&healthy]
@@ -839,7 +883,8 @@ mod tests {
         // Offender starts at the seed, then claims 1 u every 50 ms (20 u/s > 12):
         // five speed violations freeze its policy and pause its RepSession stream.
         sessions.observe_inputs(offender, &[movement_record(seed.x, seed.y)], 5000);
-        let disconnected = crate::tick::world_tick(200, 0, &mut stats, &mut sessions, 5000, clock);
+        let disconnected =
+            crate::tick::world_tick(200, 0, &mut stats, &mut sessions, 5000, clock, None);
         assert!(disconnected.is_empty());
         for i in 1..=5_u32 {
             let at_ms = 5000 + u64::from(i) * 50;
@@ -852,6 +897,7 @@ mod tests {
                 &mut sessions,
                 at_ms,
                 clock,
+                None,
             );
             assert!(disconnected.is_empty());
         }
@@ -880,6 +926,7 @@ mod tests {
                 &mut sessions,
                 at_ms,
                 clock,
+                None,
             );
             assert!(disconnected.is_empty());
             if step < 2 {
@@ -910,6 +957,7 @@ mod tests {
                 &mut sessions,
                 at_ms,
                 clock,
+                None,
             );
             if !disconnected.is_empty() {
                 disconnected_peers = disconnected;
@@ -939,5 +987,161 @@ mod tests {
             | Pumped::LadderError { peer, .. }
             | Pumped::ResendError { peer, .. } => *peer == healthy,
         }));
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one deterministic scenario walks force activation, Hold/Freeze, release and 3-claim recovery"
+    )]
+    fn movement_force_freezes_stream_and_release_recovers_after_three_claims() {
+        let ladder = post_v3_ladder(None).expect("ladder loads");
+        let seed = ladder
+            .spawn_position_wire()
+            .expect("spawn position readable");
+        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let peer_addr = peer(27_060);
+        sessions.connect(peer_addr).expect("connect");
+        let flight = answered_replies(sessions.on_app_data(
+            peer_addr,
+            &hex_bytes(CONNECT_REQUEST),
+            CLOCK_MS,
+        ));
+        assert_eq!(flight.len(), 1);
+        let registration = answered_replies(sessions.on_app_data(
+            peer_addr,
+            &hex_bytes(V3_REGISTRATION),
+            CLOCK_MS + 100,
+        ));
+        assert_eq!(registration.len(), 2);
+        let clock = CLOCK_MS + 500;
+        let mut stats = crate::tick::TickStats::new();
+        let forced = PlanarPoint::new(9400.5, 2700.25);
+
+        let disconnected =
+            crate::tick::world_tick(0, 0, &mut stats, &mut sessions, 0, clock, Some(forced));
+        assert!(disconnected.is_empty());
+        assert_eq!(
+            sessions.by_peer[&peer_addr].movement.position(),
+            Some(forced)
+        );
+
+        for i in 1..=5_u32 {
+            let at_ms = u64::from(i) * 50;
+            sessions.observe_inputs(peer_addr, &[movement_record(9341.434, 2790.1025)], at_ms);
+            let disconnected = crate::tick::world_tick(
+                u64::from(i),
+                0,
+                &mut stats,
+                &mut sessions,
+                at_ms,
+                clock,
+                Some(forced),
+            );
+            assert!(disconnected.is_empty());
+            if i < 5 {
+                assert!(sessions.by_peer[&peer_addr].movement.stream_should_flow());
+                assert!(
+                    !sessions.by_peer[&peer_addr]
+                        .session
+                        .is_player_state_paused()
+                );
+            }
+        }
+        let moved = &sessions.by_peer[&peer_addr].movement;
+        assert_eq!(moved.violations(), 5);
+        assert_eq!(
+            moved.last_action(),
+            Some(everfall_world::CorrectionAction::Freeze)
+        );
+        assert!(!moved.stream_should_flow());
+        assert_eq!(moved.position(), Some(forced));
+        assert!(
+            sessions.by_peer[&peer_addr]
+                .session
+                .is_player_state_paused()
+        );
+
+        let disconnected =
+            crate::tick::world_tick(100, 0, &mut stats, &mut sessions, 6000, clock, None);
+        assert!(disconnected.is_empty());
+        assert_eq!(sessions.by_peer[&peer_addr].movement.position(), Some(seed));
+        assert!(
+            sessions.by_peer[&peer_addr]
+                .session
+                .is_player_state_paused()
+        );
+
+        for step in 0..3_u32 {
+            let at_ms = 6050 + u64::from(step) * 50;
+            let x = (f64::from(seed.x) + f64::from(step) * 0.05) as f32;
+            sessions.observe_inputs(peer_addr, &[movement_record(x, seed.y)], at_ms);
+            let disconnected = crate::tick::world_tick(
+                101 + u64::from(step),
+                0,
+                &mut stats,
+                &mut sessions,
+                at_ms,
+                clock,
+                None,
+            );
+            assert!(disconnected.is_empty());
+            if step < 2 {
+                assert!(
+                    sessions.by_peer[&peer_addr]
+                        .session
+                        .is_player_state_paused()
+                );
+            }
+        }
+        let moved = &sessions.by_peer[&peer_addr].movement;
+        assert_eq!(moved.violations(), 5);
+        assert_eq!(
+            moved.last_action(),
+            Some(everfall_world::CorrectionAction::Accept)
+        );
+        assert!(moved.stream_should_flow());
+        assert!(
+            !sessions.by_peer[&peer_addr]
+                .session
+                .is_player_state_paused()
+        );
+        assert_eq!(moved.authority(), everfall_world::Authority::Client);
+    }
+
+    #[test]
+    fn movement_force_off_skips_peer_work_without_changing_state() {
+        let ladder = post_v3_ladder(None).expect("ladder loads");
+        let seed = ladder
+            .spawn_position_wire()
+            .expect("spawn position readable");
+        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let peer_a = peer(27_070);
+        let peer_b = peer(27_071);
+        sessions.connect(peer_a).expect("connect A");
+        sessions.connect(peer_b).expect("connect B");
+        sessions.observe_inputs(peer_a, &[movement_record(seed.x, seed.y)], 0);
+        let _ = sessions.drain_movement(0, 0);
+        let a_position = sessions.by_peer[&peer_a].movement.position();
+        let b_position = sessions.by_peer[&peer_b].movement.position();
+        assert!(!sessions.force_engaged);
+
+        assert!(sessions.apply_movement_force(None).is_empty());
+        assert!(!sessions.force_engaged);
+        assert_eq!(sessions.by_peer[&peer_a].movement.position(), a_position);
+        assert_eq!(sessions.by_peer[&peer_b].movement.position(), b_position);
+        assert_eq!(sessions.by_peer.len(), 2);
+        assert!(sessions.by_peer.contains_key(&peer_a));
+        assert!(sessions.by_peer.contains_key(&peer_b));
+
+        let forced = PlanarPoint::new(9400.5, 2700.25);
+        assert_eq!(sessions.apply_movement_force(Some(forced)).len(), 2);
+        assert!(sessions.force_engaged);
+        assert_eq!(sessions.apply_movement_force(None).len(), 2);
+        assert!(!sessions.force_engaged);
+        assert_eq!(sessions.by_peer[&peer_a].movement.position(), a_position);
+        assert_eq!(sessions.by_peer[&peer_b].movement.position(), b_position);
+        assert!(sessions.apply_movement_force(None).is_empty());
+        assert_eq!(sessions.by_peer.len(), 2);
     }
 }

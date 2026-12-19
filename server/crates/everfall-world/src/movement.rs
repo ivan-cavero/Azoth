@@ -69,7 +69,10 @@ pub struct PeerMovement {
     last_at_ms: Option<u64>,
     logged: LoggedTransitions,
     last_action: Option<CorrectionAction>,
+    last_stream_flowing: bool,
     disconnect_requested: bool,
+    forced_position: Option<PlanarPoint>,
+    force_restore_position: Option<PlanarPoint>,
     next_summary_at_ms: u64,
 }
 
@@ -108,7 +111,10 @@ impl PeerMovement {
             last_at_ms: None,
             logged: LoggedTransitions::default(),
             last_action: None,
+            last_stream_flowing: true,
             disconnect_requested: false,
+            forced_position: None,
+            force_restore_position: None,
             next_summary_at_ms: 0,
         }
     }
@@ -224,18 +230,20 @@ impl PeerMovement {
                 self.logged.desync = false;
             }
 
+            let flowing = self.policy.stream_should_flow();
             if decision.action == CorrectionAction::Disconnect {
                 self.disconnect_requested = true;
             }
-            if self.last_action != Some(decision.action) {
+            if self.last_action != Some(decision.action) || self.last_stream_flowing != flowing {
                 self.last_action = Some(decision.action);
+                self.last_stream_flowing = flowing;
                 events.push(format!(
                     "movement-decision: action={} reason={} violations={} divergence_u={:.3} stream_flowing={}",
                     action_str(decision.action),
                     decision.reason,
                     decision.violations,
                     decision.error,
-                    self.policy.stream_should_flow()
+                    flowing
                 ));
             }
         }
@@ -331,6 +339,79 @@ impl PeerMovement {
     /// line, consumed by the world driver instead of parsing the log text.
     pub fn take_disconnect(&mut self) -> bool {
         std::mem::take(&mut self.disconnect_requested)
+    }
+
+    /// Whether the deliberate provocation currently holds this peer's position.
+    #[must_use]
+    pub const fn is_force_active(&self) -> bool {
+        self.forced_position.is_some()
+    }
+
+    /// Apply the deliberate desync provocation lever for one tick.
+    ///
+    /// `forced` is a wire-frame server position read from the lab-compatible
+    /// force file (`x,y` decimal, re-read by the driver every tick). When it
+    /// is `Some`, the simulator's held position is the forced point, so ordinary
+    /// client claims far from it fail the 50 u teleport check and drive
+    /// HOLD -> FREEZE -> DISCONNECT. When it changes, the forced position moves
+    /// and one `movement-forced` line is returned; the same value produces no
+    /// line and only re-asserts the held position if a claim had moved it.
+    ///
+    /// When the force is removed (`Some -> None`), the simulator is restored to
+    /// the position it held before the force engaged (validator reset), so
+    /// three plausible claims can clear the frozen policy and let the driver
+    /// resume record-1. Python leaves the simulator at the last forced point
+    /// (which keeps rejecting far claims); this restore-on-release is the
+    /// deliberate difference that makes recovery observable without writing a
+    /// nearby fake coordinate.
+    ///
+    /// If the peer had no position when the force engaged (unseeded peer before
+    /// its first claim), releasing installs a fresh `MovementSimulator::new()`:
+    /// the simulator counters (`samples`, `adopted`, `held`, `violations`),
+    /// authority and validator state reset, while the correction policy keeps its
+    /// frozen/recovery state and the next claim defines the position again.
+    pub fn apply_movement_force(&mut self, forced: Option<PlanarPoint>) -> Vec<String> {
+        match (self.forced_position, forced) {
+            (None, None) => Vec::new(),
+            (None, Some(position)) => {
+                self.force_restore_position = self.simulator.position();
+                self.simulator.seed(position);
+                self.forced_position = Some(position);
+                vec![format!(
+                    "movement-forced: position=({:.3}, {:.3}) note=deliberate provocation server moved not client",
+                    position.x, position.y
+                )]
+            }
+            (Some(current), Some(position)) if current != position => {
+                self.simulator.seed(position);
+                self.forced_position = Some(position);
+                vec![format!(
+                    "movement-forced: position=({:.3}, {:.3}) note=deliberate provocation updated",
+                    position.x, position.y
+                )]
+            }
+            (Some(position), Some(_)) => {
+                if self.simulator.position() != Some(position) {
+                    self.simulator.seed(position);
+                }
+                Vec::new()
+            }
+            (Some(_), None) => {
+                let line = if let Some(position) = self.force_restore_position.take() {
+                    self.simulator.seed(position);
+                    format!(
+                        "movement-force-released: restore_position=({:.3}, {:.3}) note=provocation removed",
+                        position.x, position.y
+                    )
+                } else {
+                    self.simulator = MovementSimulator::new();
+                    "movement-force-released: restore_position=(none) note=provocation removed"
+                        .to_owned()
+                };
+                self.forced_position = None;
+                vec![line]
+            }
+        }
     }
 
     fn summary_line(&self) -> String {
@@ -682,6 +763,140 @@ mod tests {
                 .filter(|line| line.starts_with("movement-live"))
                 .count(),
             1
+        );
+    }
+
+    #[test]
+    fn movement_force_rejects_claims_freezes_and_releases_to_recover() {
+        let seed = PlanarPoint::new(9341.441, 2790.1104);
+        let mut peer = PeerMovement::with_seed(seed);
+        assert!(peer.apply_movement_force(None).is_empty(), "off is inert");
+        peer.observe_input(&movement(seed.x, seed.y), 0);
+        let mut lines = peer.drain(0);
+        assert_eq!(peer.violations(), 0);
+        assert!(peer.stream_should_flow());
+
+        let forced = PlanarPoint::new(9400.5, 2700.25);
+        let forced_lines = peer.apply_movement_force(Some(forced));
+        assert_eq!(forced_lines.len(), 1);
+        assert!(forced_lines[0].starts_with("movement-forced:"));
+        assert_eq!(peer.position(), Some(forced));
+        assert_eq!(peer.authority(), Authority::Held);
+        assert!(peer.apply_movement_force(Some(forced)).is_empty());
+
+        for i in 1..=5_u64 {
+            let at_ms = 1000 + i * 50;
+            peer.observe_input(&movement(9341.434, 2790.1025), at_ms);
+            lines.extend(peer.drain(at_ms));
+        }
+        assert_eq!(peer.violations(), 5);
+        assert_eq!(peer.held(), 5);
+        assert_eq!(peer.position(), Some(forced));
+        assert_eq!(peer.last_action(), Some(CorrectionAction::Freeze));
+        assert!(!peer.stream_should_flow());
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|line| line.starts_with("movement-held"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|line| line.starts_with("movement-desync"))
+                .count(),
+            1
+        );
+        assert!(lines.iter().any(|line| {
+            line.starts_with("movement-decision")
+                && line.contains("action=hold")
+                && line.contains("stream_flowing=true")
+        }));
+        assert!(lines.iter().any(|line| {
+            line.starts_with("movement-decision")
+                && line.contains("action=freeze")
+                && line.contains("stream_flowing=false")
+        }));
+
+        let released = peer.apply_movement_force(None);
+        assert_eq!(released.len(), 1);
+        assert!(released[0].starts_with("movement-force-released:"));
+        assert_eq!(peer.position(), Some(seed));
+        assert!(!peer.stream_should_flow());
+        assert!(peer.apply_movement_force(None).is_empty());
+
+        for i in 0..3_u32 {
+            let at_ms = 2000 + u64::from(i) * 50;
+            let x = (f64::from(seed.x) + f64::from(i) * 0.05) as f32;
+            peer.observe_input(&movement(x, seed.y), at_ms);
+            let drained = peer.drain(at_ms);
+            if i < 2 {
+                assert!(!peer.stream_should_flow());
+            } else {
+                assert!(peer.stream_should_flow());
+                assert_eq!(peer.last_action(), Some(CorrectionAction::Accept));
+                assert!(
+                    drained.iter().any(|line| {
+                        line.starts_with("movement-decision")
+                            && line.contains("recovered")
+                            && line.contains("stream_flowing=true")
+                    }),
+                    "recovery logs the stream resuming: {drained:?}"
+                );
+            }
+            lines.extend(drained);
+        }
+        assert_eq!(peer.violations(), 5);
+        assert_eq!(peer.authority(), Authority::Client);
+        let position = peer.position().expect("position restored and adopted");
+        assert!(
+            (f64::from(position.x) - (f64::from(seed.x) + 0.10)).abs() < 1e-3,
+            "position {position:?} near restored seed plus 0.10"
+        );
+    }
+
+    #[test]
+    fn force_off_is_inert_and_unseeded_release_resets_the_fresh_simulator() {
+        let mut peer = PeerMovement::with_seed(PlanarPoint::new(10.0, 10.0));
+        assert!(!peer.is_force_active());
+        assert!(peer.apply_movement_force(None).is_empty());
+        assert_eq!(peer.position(), Some(PlanarPoint::new(10.0, 10.0)));
+        assert_eq!(peer.authority(), Authority::Held);
+
+        let mut unseeded = PeerMovement::new();
+        assert!(unseeded.position().is_none());
+        let forced = unseeded.apply_movement_force(Some(PlanarPoint::new(100.0, 100.0)));
+        assert_eq!(forced.len(), 1);
+        assert!(unseeded.is_force_active());
+        unseeded.observe_input(&movement(0.0, 0.0), 0);
+        let drained = unseeded.drain(0);
+        assert!(drained.iter().any(|line| line.starts_with("movement-held")));
+        assert_eq!(unseeded.violations(), 1);
+        assert_eq!(unseeded.samples(), 1);
+
+        let released = unseeded.apply_movement_force(None);
+        assert_eq!(released.len(), 1);
+        assert!(released[0].contains("restore_position=(none)"));
+        assert!(!unseeded.is_force_active());
+        assert_eq!(unseeded.position(), None);
+        assert_eq!(unseeded.authority(), Authority::Unknown);
+        assert_eq!(unseeded.samples(), 0);
+        assert_eq!(unseeded.adopted(), 0);
+        assert_eq!(unseeded.held(), 0);
+        assert_eq!(unseeded.violations(), 0);
+        assert!(unseeded.stream_should_flow());
+
+        unseeded.observe_input(&movement(10.0, 10.0), 50);
+        let after = unseeded.drain(50);
+        assert_eq!(unseeded.position(), Some(PlanarPoint::new(10.0, 10.0)));
+        assert_eq!(unseeded.authority(), Authority::Client);
+        assert_eq!(unseeded.samples(), 1);
+        assert_eq!(unseeded.violations(), 0);
+        assert!(
+            after
+                .iter()
+                .any(|line| line.starts_with("movement-decision") && line.contains("action=accept"))
         );
     }
 

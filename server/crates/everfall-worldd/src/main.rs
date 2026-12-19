@@ -40,7 +40,9 @@ mod log;
 mod sessions;
 mod tick;
 
-use crate::config::{InputVerbosity, input_verbosity_from_env, port_from_args_or_env, trial_args};
+use crate::config::{
+    InputVerbosity, MovementForceLever, input_verbosity_from_env, port_from_args_or_env, trial_args,
+};
 use crate::corpus::{hex_bytes, post_v3_ladder};
 use crate::sessions::{Outgoing, Pumped, Sessions, TrialConfig};
 use crate::tick::{TickSchedule, TickStats, world_tick};
@@ -133,6 +135,7 @@ fn main() -> ExitCode {
     let mut input_logs: HashMap<SocketAddr, InputLog> = HashMap::new();
     let mut tick = TickSchedule::new(Instant::now());
     let mut tick_stats = TickStats::new();
+    let mut movement_force = MovementForceLever::from_env();
 
     loop {
         run_world_tick(
@@ -141,6 +144,7 @@ fn main() -> ExitCode {
             &mut input_logs,
             &mut tick,
             &mut tick_stats,
+            &mut movement_force,
             start,
         );
         // Sleep at most until the next ladder record or world tick is due, so the
@@ -181,9 +185,14 @@ fn run_world_tick(
     input_logs: &mut HashMap<SocketAddr, InputLog>,
     tick: &mut TickSchedule,
     tick_stats: &mut TickStats,
+    movement_force: &mut MovementForceLever,
     start: Instant,
 ) {
     if let Some(index) = tick.due(Instant::now()) {
+        let (forced, notice) = movement_force.read();
+        if let Some(notice) = notice {
+            log::log(format_args!("{notice}"));
+        }
         let disconnected = world_tick(
             index,
             tick.overruns(),
@@ -191,6 +200,7 @@ fn run_world_tick(
             sessions,
             elapsed_ms(start),
             clock_ms(start),
+            forced,
         );
         for peer in disconnected {
             input_logs.remove(&peer);
