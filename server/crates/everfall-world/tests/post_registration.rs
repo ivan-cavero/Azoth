@@ -2807,3 +2807,28 @@ fn pausing_and_resuming_without_a_ladder_never_reports_a_zero_stream_wait() {
     );
     assert_eq!(session.ladder_wait_ms(clock + 10), wait);
 }
+
+#[test]
+fn registration_answer_exposes_the_character_uuid_for_correlation() {
+    let payload = synthetic_registration_payload(
+        "sig:14ebb013-eba6-473e-88e4-85f6d45a63d0",
+        "11223344-5566-7788-99aa-bbccddeeff00",
+    );
+    let datagram = Datagram::new(
+        Envelope::new(7, Compression::Plaintext),
+        vec![MessageRecord::new(0, payload).with_reliable()],
+    )
+    .encode()
+    .expect("the synthetic V3 encodes");
+    let mut session = RepSession::new();
+    let answer = session
+        .on_app_data_reported(&datagram, 0)
+        .expect("registration answer");
+    assert_eq!(
+        answer.character_id,
+        Some([
+            0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee,
+            0xff, 0x00,
+        ])
+    );
+}

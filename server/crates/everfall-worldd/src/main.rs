@@ -306,6 +306,29 @@ fn pump_ladder(sessions: &mut Sessions, server: &mut Server, start: Instant) {
     }
 }
 
+/// Format a 16-byte RFC-order character UUID as canonical lower-case text.
+fn character_uuid_string(character_id: [u8; 16]) -> String {
+    format!(
+        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        character_id[0],
+        character_id[1],
+        character_id[2],
+        character_id[3],
+        character_id[4],
+        character_id[5],
+        character_id[6],
+        character_id[7],
+        character_id[8],
+        character_id[9],
+        character_id[10],
+        character_id[11],
+        character_id[12],
+        character_id[13],
+        character_id[14],
+        character_id[15]
+    )
+}
+
 /// Hand one decrypted datagram's answer to the world and send every reply it
 /// returns.
 ///
@@ -380,10 +403,13 @@ fn answer(
                 );
             }
             if v3_answered_now {
+                let character = answer
+                    .character_id
+                    .map_or_else(|| "(none)".to_owned(), character_uuid_string);
                 log::log_peer(
                     peer,
                     format_args!(
-                        "registration answered: the client should now pass WaitingForREPConnection"
+                        "registration answered: character_id={character} - the client should now pass WaitingForREPConnection"
                     ),
                 );
                 log::log_peer(
@@ -1511,5 +1537,16 @@ mod tests {
                 "variant {burst} keeps the same geometry"
             );
         }
+    }
+
+    #[test]
+    fn character_uuid_formats_as_canonical_lowercase_uuid() {
+        assert_eq!(
+            character_uuid_string([
+                0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee,
+                0xff, 0x00,
+            ]),
+            "11223344-5566-7788-99aa-bbccddeeff00"
+        );
     }
 }

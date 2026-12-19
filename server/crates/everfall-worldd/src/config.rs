@@ -2,6 +2,7 @@
 
 use std::env;
 use std::fs;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use everfall_world::PlanarPoint;
@@ -15,8 +16,9 @@ const INPUT_VERBOSE_ENV: &str = "EVERFALL_INPUT_VERBOSE";
 /// Environment path for the deliberate desync provocation lever.
 ///
 /// Off by default when unset or empty. The file is re-read on every world tick
-/// and contains a wire-frame `x,y` decimal position, matching the lab's
-/// `AZOTH_MOVEMENT_FORCE_FILE` format (`parse_state_position`).
+/// and contains either a global wire-frame `x,y` decimal position (matching the
+/// lab's `AZOTH_MOVEMENT_FORCE_FILE` format) or a peer-scoped
+/// `<SocketAddr> x,y` line (for example `127.0.0.1:27001 9400.5,2700.25`).
 const MOVEMENT_FORCE_FILE_ENV: &str = "EVERFALL_MOVEMENT_FORCE_FILE";
 
 /// Lab-compatible strict coordinate bound: `-100000 < value < 100000`.
@@ -68,12 +70,61 @@ pub(crate) fn movement_force_file_from_env() -> Option<PathBuf> {
     (!trimmed.is_empty()).then(|| PathBuf::from(trimmed))
 }
 
-/// Parse a forced wire-frame position `x,y` like Python `parse_state_position`.
+/// A parsed forced position, globally for every peer or scoped to one peer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct MovementForce {
+    /// Selected peer, or `None` for the global form.
+    pub(crate) peer: Option<SocketAddr>,
+    /// Forced wire-frame server position.
+    pub(crate) point: PlanarPoint,
+}
+
+impl MovementForce {
+    /// The global force applied to every connected peer.
+    pub(crate) const fn global(point: PlanarPoint) -> Self {
+        Self { peer: None, point }
+    }
+
+    /// The force scoped to one peer address.
+    pub(crate) const fn for_peer(peer: SocketAddr, point: PlanarPoint) -> Self {
+        Self {
+            peer: Some(peer),
+            point,
+        }
+    }
+
+    /// The forced point for `peer`, or `None` when this selector excludes it.
+    pub(crate) fn point_for(&self, peer: SocketAddr) -> Option<PlanarPoint> {
+        (self.peer.is_none() || self.peer == Some(peer)).then_some(self.point)
+    }
+}
+
+/// Parse a forced position: global `x,y` or peer-scoped `<SocketAddr> x,y`.
 ///
-/// Whitespace around the line and each decimal is ignored. Empty text, wrong
-/// field count, non-numeric/non-finite values, or coordinates outside
-/// `(-100000, 100000)` return `None` (fail closed, no provocation).
-pub(crate) fn parse_movement_force(raw: &str) -> Option<PlanarPoint> {
+/// The global form is the lab's `parse_state_position` shape: whitespace around
+/// the line and each decimal is ignored, exactly two comma-separated finite
+/// values in `(-100000, 100000)`. The scoped form starts with one whitespace
+/// separated `SocketAddr` (IPv4 `127.0.0.1:27001` or bracketed IPv6
+/// `[::1]:27001`) followed by the same `x,y` pair. Empty, malformed, bad
+/// addresses, wrong field count, non-finite values or out-of-range coordinates
+/// return `None` (fail closed, no provocation).
+pub(crate) fn parse_movement_force(raw: &str) -> Option<MovementForce> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some(point) = parse_force_point(trimmed) {
+        return Some(MovementForce::global(point));
+    }
+    let split_at = trimmed.find(char::is_whitespace)?;
+    let address = trimmed[..split_at].trim();
+    let coordinates = trimmed[split_at..].trim();
+    let peer: SocketAddr = address.parse().ok()?;
+    let point = parse_force_point(coordinates)?;
+    Some(MovementForce::for_peer(peer, point))
+}
+
+fn parse_force_point(raw: &str) -> Option<PlanarPoint> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
@@ -105,8 +156,8 @@ pub(crate) enum MovementForceRead {
     Unreadable,
     /// The file exists but does not contain a valid `x,y` pair.
     Invalid,
-    /// A valid forced wire-frame position.
-    Forced(PlanarPoint),
+    /// A valid forced position with optional peer selector.
+    Forced(MovementForce),
 }
 
 /// Read and parse the force file; no path or missing/empty/malformed content
@@ -121,7 +172,7 @@ pub(crate) fn read_movement_force(path: Option<&Path>) -> MovementForceRead {
                 MovementForceRead::Inactive
             } else {
                 match parse_movement_force(&raw) {
-                    Some(point) => MovementForceRead::Forced(point),
+                    Some(force) => MovementForceRead::Forced(force),
                     None => MovementForceRead::Invalid,
                 }
             }
@@ -157,12 +208,12 @@ impl MovementForceLever {
     }
 
     /// Read the current forced position and an optional bounded notice line.
-    pub(crate) fn read(&mut self) -> (Option<PlanarPoint>, Option<String>) {
+    pub(crate) fn read(&mut self) -> (Option<MovementForce>, Option<String>) {
         match read_movement_force(self.path.as_deref()) {
-            MovementForceRead::Forced(point) => {
+            MovementForceRead::Forced(force) => {
                 self.logged_unreadable = false;
                 self.logged_invalid = false;
-                (Some(point), None)
+                (Some(force), None)
             }
             MovementForceRead::Inactive => {
                 self.logged_unreadable = false;
@@ -221,10 +272,51 @@ mod tests {
 
     #[test]
     fn movement_force_parses_lab_format_and_fails_closed() {
-        let point = parse_movement_force("9400.5,2700.25\n").expect("valid pair");
-        assert_eq!(point, PlanarPoint::new(9400.5, 2700.25));
+        let parsed = parse_movement_force("9400.5,2700.25\n").expect("valid pair");
+        assert_eq!(parsed.peer, None);
+        assert_eq!(parsed.point, PlanarPoint::new(9400.5, 2700.25));
         let spaced = parse_movement_force(" 9500.75 , 2650.5 ").expect("trimmed pair");
-        assert_eq!(spaced, PlanarPoint::new(9500.75, 2650.5));
+        assert_eq!(spaced.peer, None);
+        assert_eq!(spaced.point, PlanarPoint::new(9500.75, 2650.5));
+        let scoped =
+            parse_movement_force(" 127.0.0.1:27001 9400.5,2700.25 ").expect("peer scoped pair");
+        assert_eq!(
+            scoped,
+            MovementForce::for_peer(
+                "127.0.0.1:27001".parse().expect("addr"),
+                PlanarPoint::new(9400.5, 2700.25)
+            )
+        );
+        let scoped_spaces = parse_movement_force("127.0.0.1:27001 9400.5 , 2700.25")
+            .expect("spaces inside coordinates");
+        assert_eq!(scoped_spaces.point, PlanarPoint::new(9400.5, 2700.25));
+        let ipv6 = parse_movement_force("[::1]:27001 9400.5,2700.25").expect("ipv6 selector");
+        assert_eq!(
+            ipv6.peer,
+            Some("[::1]:27001".parse::<SocketAddr>().expect("ipv6"))
+        );
+        for bad in [
+            "",
+            "   \n",
+            "9400.5",
+            "9400.5,",
+            "1,2,3",
+            "a,b",
+            "NaN,1",
+            "inf,1",
+            "100000,0",
+            "-100000,0",
+            "100000.1,2",
+            "-100000.1,2",
+            "127.0.0.1:27001",
+            "127.0.0.1:27001 9400.5",
+            "not-an-addr 9400.5,2700.25",
+            "::1:27001 9400.5,2700.25",
+            "127.0.0.1:27001 100000,0",
+            "127.0.0.1:27001 9400.5,2700.25 extra",
+        ] {
+            assert_eq!(parse_movement_force(bad), None, "bad spec {bad:?}");
+        }
         for bad in [
             "",
             "   \n",
@@ -256,12 +348,12 @@ mod tests {
         fs::write(&path, "9400.5,2700.25\n").expect("write force");
         assert_eq!(
             read_movement_force(Some(&path)),
-            MovementForceRead::Forced(PlanarPoint::new(9400.5, 2700.25))
+            MovementForceRead::Forced(MovementForce::global(PlanarPoint::new(9400.5, 2700.25)))
         );
         fs::write(&path, "9500.75,2650.5\n").expect("rewrite force");
         assert_eq!(
             read_movement_force(Some(&path)),
-            MovementForceRead::Forced(PlanarPoint::new(9500.75, 2650.5))
+            MovementForceRead::Forced(MovementForce::global(PlanarPoint::new(9500.75, 2650.5)))
         );
         fs::write(&path, "not-a-position\n").expect("invalid force");
         assert_eq!(read_movement_force(Some(&path)), MovementForceRead::Invalid);
@@ -313,7 +405,10 @@ mod tests {
         fs::write(&path, "9400.5,2700.25\n").expect("write valid force");
         assert_eq!(
             lever.read(),
-            (Some(PlanarPoint::new(9400.5, 2700.25)), None),
+            (
+                Some(MovementForce::global(PlanarPoint::new(9400.5, 2700.25))),
+                None
+            ),
             "valid clears both notice flags"
         );
         fs::remove_file(&path).expect("remove force after valid");
@@ -343,7 +438,10 @@ mod tests {
         let mut lever = MovementForceLever::at(Some(path.clone()));
         assert_eq!(
             lever.read(),
-            (Some(PlanarPoint::new(9400.5, 2700.25)), None)
+            (
+                Some(MovementForce::global(PlanarPoint::new(9400.5, 2700.25))),
+                None
+            )
         );
         fs::write(&path, "garbage\n").expect("invalid force");
         let (forced, notice) = lever.read();

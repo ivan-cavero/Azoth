@@ -1,12 +1,14 @@
 //! Per-peer REP sessions and their pacing deadlines.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::net::SocketAddr;
 
 use everfall_world::{
-    Decision, InputObservation, PeerMovement, PlanarPoint, PostV3Ladder, ReceivedRecord, RepAnswer,
-    RepError, RepSession,
+    Decision, InputObservation, PeerMovement, PostV3Ladder, ReceivedRecord, RepAnswer, RepError,
+    RepSession,
 };
+
+use crate::config::MovementForce;
 
 fn collect_objectives(ids: impl Iterator<Item = u64>) -> Vec<u64> {
     ids.collect()
@@ -70,6 +72,8 @@ pub(crate) struct Sessions {
     by_peer: HashMap<SocketAddr, PeerState>,
     ladder: Option<PostV3Ladder>,
     trial: TrialConfig,
+    /// Peers currently held by the deliberate force lever.
+    forced_peers: BTreeSet<SocketAddr>,
     /// Whether the force lever was engaged on any peer; lets the off path skip
     /// sorting and allocating peer work every tick.
     force_engaged: bool,
@@ -122,6 +126,7 @@ impl Sessions {
             by_peer: HashMap::new(),
             ladder,
             trial,
+            forced_peers: BTreeSet::new(),
             force_engaged: false,
         }
     }
@@ -152,7 +157,12 @@ impl Sessions {
 
     /// Retire the peer's session, returning whether one existed.
     pub(crate) fn remove(&mut self, peer: SocketAddr) -> bool {
-        self.by_peer.remove(&peer).is_some()
+        let removed = self.by_peer.remove(&peer).is_some();
+        if removed {
+            self.forced_peers.remove(&peer);
+            self.force_engaged = !self.forced_peers.is_empty();
+        }
+        removed
     }
 
     /// Smallest session deadline in milliseconds, or `None` when none is armed.
@@ -248,28 +258,47 @@ impl Sessions {
         events
     }
 
-    /// Apply the global deliberate-provocation lever to every peer, returning
-    /// low-noise activation/change/release lines. The lab lever moves the
-    /// server's position for sessions globally; each peer keeps its own state.
+    /// Apply the deliberate-provocation lever, globally or to one selected peer.
+    ///
+    /// A force with `peer: None` targets every connected peer; a force with
+    /// `peer: Some(address)` targets only that address. Peers that were forced
+    /// by an earlier selector but are excluded now are released; healthy peers
+    /// that were never forced are skipped. Removing the force (empty/missing/
+    /// invalid file) releases only `forced_peers`. Low-noise activation/change/
+    /// release lines are returned per affected peer.
     pub(crate) fn apply_movement_force(
         &mut self,
-        forced: Option<PlanarPoint>,
+        forced: Option<MovementForce>,
     ) -> Vec<(SocketAddr, String)> {
-        if forced.is_none() && !self.force_engaged {
+        if forced.is_none() && self.forced_peers.is_empty() {
+            self.force_engaged = false;
             return Vec::new();
         }
         let mut addresses: Vec<SocketAddr> = self.by_peer.keys().copied().collect();
         addresses.sort_unstable();
         let mut events = Vec::new();
         for peer in addresses {
-            let Some(state) = self.by_peer.get_mut(&peer) else {
-                continue;
+            let wanted = forced.and_then(|force| force.point_for(peer));
+            let active = {
+                let Some(state) = self.by_peer.get_mut(&peer) else {
+                    continue;
+                };
+                if wanted.is_none() && !state.movement.is_force_active() {
+                    false
+                } else {
+                    for line in state.movement.apply_movement_force(wanted) {
+                        events.push((peer, line));
+                    }
+                    state.movement.is_force_active()
+                }
             };
-            for line in state.movement.apply_movement_force(forced) {
-                events.push((peer, line));
+            if active {
+                self.forced_peers.insert(peer);
+            } else {
+                self.forced_peers.remove(&peer);
             }
         }
-        self.force_engaged = forced.is_some() && !self.by_peer.is_empty();
+        self.force_engaged = !self.forced_peers.is_empty();
         events
     }
 
@@ -1016,14 +1045,15 @@ mod tests {
         assert_eq!(registration.len(), 2);
         let clock = CLOCK_MS + 500;
         let mut stats = crate::tick::TickStats::new();
-        let forced = PlanarPoint::new(9400.5, 2700.25);
+        let forced_point = everfall_world::PlanarPoint::new(9400.5, 2700.25);
+        let forced = MovementForce::global(forced_point);
 
         let disconnected =
             crate::tick::world_tick(0, 0, &mut stats, &mut sessions, 0, clock, Some(forced));
         assert!(disconnected.is_empty());
         assert_eq!(
             sessions.by_peer[&peer_addr].movement.position(),
-            Some(forced)
+            Some(forced_point)
         );
 
         for i in 1..=5_u32 {
@@ -1055,7 +1085,7 @@ mod tests {
             Some(everfall_world::CorrectionAction::Freeze)
         );
         assert!(!moved.stream_should_flow());
-        assert_eq!(moved.position(), Some(forced));
+        assert_eq!(moved.position(), Some(forced_point));
         assert!(
             sessions.by_peer[&peer_addr]
                 .session
@@ -1134,7 +1164,7 @@ mod tests {
         assert!(sessions.by_peer.contains_key(&peer_a));
         assert!(sessions.by_peer.contains_key(&peer_b));
 
-        let forced = PlanarPoint::new(9400.5, 2700.25);
+        let forced = MovementForce::global(everfall_world::PlanarPoint::new(9400.5, 2700.25));
         assert_eq!(sessions.apply_movement_force(Some(forced)).len(), 2);
         assert!(sessions.force_engaged);
         assert_eq!(sessions.apply_movement_force(None).len(), 2);
@@ -1143,5 +1173,204 @@ mod tests {
         assert_eq!(sessions.by_peer[&peer_b].movement.position(), b_position);
         assert!(sessions.apply_movement_force(None).is_empty());
         assert_eq!(sessions.by_peer.len(), 2);
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one deterministic 2-peer scenario checks selected freeze, healthy isolation and selective release"
+    )]
+    fn peer_scoped_movement_force_freezes_only_selected_peer_and_release_spares_healthy() {
+        let ladder = post_v3_ladder(None).expect("ladder loads");
+        let seed = ladder
+            .spawn_position_wire()
+            .expect("spawn position readable");
+        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let healthy = peer(27_000);
+        let offender = peer(27_001);
+        sessions.connect(healthy).expect("connect healthy");
+        sessions.connect(offender).expect("connect offender");
+        let clock = CLOCK_MS + 500;
+        let mut stats = crate::tick::TickStats::new();
+        let forced_point = everfall_world::PlanarPoint::new(9400.5, 2700.25);
+        let force = MovementForce::for_peer(offender, forced_point);
+
+        let disconnected =
+            crate::tick::world_tick(0, 0, &mut stats, &mut sessions, 0, clock, Some(force));
+        assert!(disconnected.is_empty());
+        assert_eq!(sessions.forced_peers.len(), 1);
+        assert!(sessions.forced_peers.contains(&offender));
+        assert!(!sessions.by_peer[&healthy].movement.is_force_active());
+        assert_eq!(sessions.by_peer[&healthy].movement.position(), Some(seed));
+        assert_eq!(
+            sessions.by_peer[&offender].movement.position(),
+            Some(forced_point)
+        );
+        assert!(sessions.by_peer[&offender].movement.is_force_active());
+
+        let start_x = 9341.434_f32;
+        let start_y = 2790.1025_f32;
+        let end_x = 9351.501_f32;
+        let end_y = 2769.4297_f32;
+        for i in 0..=90_u32 {
+            let fraction = f64::from(i) / 90.0;
+            let x =
+                (f64::from(start_x) + (f64::from(end_x) - f64::from(start_x)) * fraction) as f32;
+            let y =
+                (f64::from(start_y) + (f64::from(end_y) - f64::from(start_y)) * fraction) as f32;
+            let at_ms = u64::from(i) * 50;
+            sessions.observe_inputs(healthy, &[movement_record(x, y)], at_ms);
+            let disconnected = crate::tick::world_tick(
+                u64::from(i),
+                0,
+                &mut stats,
+                &mut sessions,
+                at_ms,
+                clock,
+                Some(force),
+            );
+            assert!(disconnected.is_empty());
+        }
+        let healthy_position = sessions.by_peer[&healthy]
+            .movement
+            .position()
+            .expect("healthy position");
+        assert_eq!(sessions.by_peer[&healthy].movement.violations(), 0);
+        assert!(sessions.by_peer[&healthy].movement.stream_should_flow());
+        assert!(!sessions.by_peer[&healthy].session.is_player_state_paused());
+        assert!(
+            (f64::from(healthy_position.x) - f64::from(end_x)).abs() < 1e-3
+                && (f64::from(healthy_position.y) - f64::from(end_y)).abs() < 1e-3
+        );
+
+        for i in 1..=5_u32 {
+            let at_ms = 5000 + u64::from(i) * 50;
+            sessions.observe_inputs(offender, &[movement_record(9341.434, 2790.1025)], at_ms);
+            let disconnected = crate::tick::world_tick(
+                200 + u64::from(i),
+                0,
+                &mut stats,
+                &mut sessions,
+                at_ms,
+                clock,
+                Some(force),
+            );
+            assert!(disconnected.is_empty());
+        }
+        let offender_state = &sessions.by_peer[&offender].movement;
+        assert_eq!(offender_state.violations(), 5);
+        assert_eq!(
+            offender_state.last_action(),
+            Some(everfall_world::CorrectionAction::Freeze)
+        );
+        assert!(!offender_state.stream_should_flow());
+        assert_eq!(offender_state.position(), Some(forced_point));
+        assert!(sessions.by_peer[&offender].session.is_player_state_paused());
+        assert_eq!(sessions.by_peer[&healthy].movement.violations(), 0);
+        assert!(sessions.by_peer[&healthy].movement.stream_should_flow());
+        assert!(!sessions.by_peer[&healthy].session.is_player_state_paused());
+        assert_eq!(
+            sessions.by_peer[&healthy].movement.position(),
+            Some(healthy_position)
+        );
+
+        let disconnected =
+            crate::tick::world_tick(300, 0, &mut stats, &mut sessions, 6000, clock, None);
+        assert!(disconnected.is_empty());
+        assert!(sessions.forced_peers.is_empty());
+        assert!(!sessions.force_engaged);
+        assert_eq!(sessions.by_peer[&offender].movement.position(), Some(seed));
+        assert!(!sessions.by_peer[&offender].movement.is_force_active());
+        assert!(sessions.by_peer[&offender].session.is_player_state_paused());
+        assert_eq!(
+            sessions.by_peer[&healthy].movement.position(),
+            Some(healthy_position)
+        );
+        assert!(!sessions.by_peer[&healthy].movement.is_force_active());
+        assert!(sessions.by_peer[&healthy].movement.stream_should_flow());
+        assert!(!sessions.by_peer[&healthy].session.is_player_state_paused());
+    }
+
+    #[test]
+    fn movement_force_selector_switch_and_global_form_apply_only_to_targets() {
+        let ladder = post_v3_ladder(None).expect("ladder loads");
+        let seed = ladder
+            .spawn_position_wire()
+            .expect("spawn position readable");
+        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let peer_a = peer(27_080);
+        let peer_b = peer(27_081);
+        sessions.connect(peer_a).expect("connect A");
+        sessions.connect(peer_b).expect("connect B");
+        let point_b = everfall_world::PlanarPoint::new(9400.5, 2700.25);
+        let point_a = everfall_world::PlanarPoint::new(9500.75, 2650.5);
+        let point_global = everfall_world::PlanarPoint::new(9300.25, 2750.5);
+
+        let forced_b = MovementForce::for_peer(peer_b, point_b);
+        let events = sessions.apply_movement_force(Some(forced_b));
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].0, peer_b);
+        assert_eq!(sessions.forced_peers.len(), 1);
+        assert!(sessions.forced_peers.contains(&peer_b));
+        assert_eq!(sessions.by_peer[&peer_b].movement.position(), Some(point_b));
+        assert!(!sessions.by_peer[&peer_a].movement.is_force_active());
+        assert_eq!(sessions.by_peer[&peer_a].movement.position(), Some(seed));
+
+        // Switching the selector B -> A releases B and forces A only.
+        let forced_a = MovementForce::for_peer(peer_a, point_a);
+        let events = sessions.apply_movement_force(Some(forced_a));
+        assert_eq!(events.len(), 2);
+        assert!(events.iter().any(|(peer, line)| {
+            *peer == peer_b && line.starts_with("movement-force-released:")
+        }));
+        assert!(
+            events
+                .iter()
+                .any(|(peer, line)| { *peer == peer_a && line.starts_with("movement-forced:") })
+        );
+        assert_eq!(
+            sessions.forced_peers.iter().copied().collect::<Vec<_>>(),
+            vec![peer_a]
+        );
+        assert!(!sessions.by_peer[&peer_b].movement.is_force_active());
+        assert_eq!(sessions.by_peer[&peer_b].movement.position(), Some(seed));
+        assert!(sessions.by_peer[&peer_a].movement.is_force_active());
+        assert_eq!(sessions.by_peer[&peer_a].movement.position(), Some(point_a));
+
+        // The global form forces both.
+        let global = MovementForce::global(point_global);
+        let events = sessions.apply_movement_force(Some(global));
+        assert_eq!(events.len(), 2);
+        assert_eq!(sessions.forced_peers.len(), 2);
+        assert_eq!(
+            sessions.by_peer[&peer_a].movement.position(),
+            Some(point_global)
+        );
+        assert_eq!(
+            sessions.by_peer[&peer_b].movement.position(),
+            Some(point_global)
+        );
+        assert!(sessions.force_engaged);
+
+        // Removing releases both; a repeated off call is inert.
+        let events = sessions.apply_movement_force(None);
+        assert_eq!(events.len(), 2);
+        assert!(
+            events
+                .iter()
+                .all(|(_, line)| line.starts_with("movement-force-released:"))
+        );
+        assert!(sessions.forced_peers.is_empty());
+        assert!(!sessions.force_engaged);
+        assert_eq!(sessions.by_peer[&peer_a].movement.position(), Some(seed));
+        assert_eq!(sessions.by_peer[&peer_b].movement.position(), Some(seed));
+        assert!(sessions.apply_movement_force(None).is_empty());
+
+        // A selector naming a disconnected peer leaves both healthy peers alone.
+        let missing = MovementForce::for_peer(peer(27_999), point_a);
+        assert!(sessions.apply_movement_force(Some(missing)).is_empty());
+        assert!(sessions.forced_peers.is_empty());
+        assert!(!sessions.force_engaged);
+        assert_eq!(sessions.by_peer[&peer_a].movement.position(), Some(seed));
     }
 }

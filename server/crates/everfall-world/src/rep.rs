@@ -396,6 +396,9 @@ pub struct RepAnswer {
     /// The client's time facet id when this datagram taught it, so a caller can
     /// answer the `0x1098` without asking the session twice.
     pub time_facet: Option<u64>,
+    /// The V3 registration request's character UUID (16 RFC/network-order bytes)
+    /// when this datagram answered the registration.
+    pub character_id: Option<[u8; 16]>,
 }
 
 impl RepAnswer {
@@ -409,6 +412,7 @@ impl RepAnswer {
             compressed: false,
             parse_error: Some(error),
             time_facet: None,
+            character_id: None,
         }
     }
 }
@@ -462,6 +466,7 @@ impl Outcome {
             compressed: self.compressed,
             parse_error: self.parse_error,
             time_facet: self.time_facet,
+            character_id: self.character_id,
         }
     }
 }

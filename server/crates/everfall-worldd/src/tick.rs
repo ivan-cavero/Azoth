@@ -3,8 +3,7 @@
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-use everfall_world::PlanarPoint;
-
+use crate::config::MovementForce;
 use crate::log;
 use crate::sessions::Sessions;
 
@@ -131,7 +130,7 @@ pub(crate) fn world_tick(
     sessions: &mut Sessions,
     now_ms: u64,
     clock_ms: u32,
-    movement_force: Option<PlanarPoint>,
+    movement_force: Option<MovementForce>,
 ) -> Vec<SocketAddr> {
     let started = Instant::now();
     for (peer, line) in sessions.apply_movement_force(movement_force) {
