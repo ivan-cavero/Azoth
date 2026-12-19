@@ -46,6 +46,8 @@ PRIVATE = REPO / "private-client"
 PRIVATE_RUN = REPO / "scripts" / "session" / "private-run.py"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+# `winwindow` lives in scripts/gui/, not beside this file.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gui"))
 from winwindow import game_pids  # noqa: E402
 
 
