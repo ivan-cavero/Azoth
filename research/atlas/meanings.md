@@ -3230,10 +3230,26 @@ shapes with an omitted counter) and `EVERFALL_INPUT_VERBOSE=1` per-record short 
 `InputState` moving compares the current position with ~20 records earlier (~1 s at 20 Hz),
 enters after 3 consecutive windows with net displacement >= 3.0 u, exits after 10 low-net
 records (~0.5 s) at <= 1.5 u, resets on a >20 u teleport, and is not driven by `samples > 1`;
-no live run was made for F1c. The delta frames above stay opaque, so this
-card remains `candidate` / `layout`. Still partial: a live F1c full 121 B body hex and a
-400+ B moving payload under W, the 1.460 accessor/frame-offset check, and the delta reference
-baseline.
+no live run was made for F1c (run A1 below is the later live verbose run). The delta frames
+above stay opaque, so this card remains `candidate` / `layout`.
+
+**1.460 run A1, 2026-12-19.** Evidence `.azoth/logs/runs/run-20261219-f1e-variants/`: installed
+build `30fe6461...`, private DTLS-patched copy `97f17df3...` (not stock), `everfall-netd` SHA-256
+`26D857C6CB797B8A0897AB529C7B9FCBFF0E6E66F2C4B33D3391CDCEA40DE445` with args
+`9000 1a954abc4b3185bfbe37c3d8592618e0` (no catalog) and `EVERFALL_INPUT_VERBOSE=1`, in a clean
+environment (BG3 closed, foreground `New World`, no XInput contamination). With the four record-1
+stream variants `0x98/0x9a/0x9c/0x9e` rotating at 4 Hz, channel-1 `0x635` settles at rest on the
+loaded form **311 B** (`body=283`, `marker=91`, `samples=1`, x=9341.4336 y=2790.1025) at
+20:47:48.056Z, ~11.6 s after InGame, without input. A clean 4.5 s W hold (20:48:58.7–20:49:03.2)
+yields moving forms **401–409 B** (`body=373..381`, `marker=101`, `samples=5`, 94 verbose
+`moving` lines, 0 malformed; first `len=409 body=381 marker=101 samples=5 x=9343.0186 y=2786.8442`
+at 20:48:59.488Z), braking **351/341 B** (`marker=91`, `samples=5/4`), and post-W idle
+`len=351 body=323 marker=91 samples=5`; position moves from `(9341.4336, 2790.1025)` to
+`(9351.5010, 2769.4297)`, **22.9939 u** net. This confirms that the widened `[cursor + 50, cursor + 128)`
+window and the measured strides read the live 1.460 moving frames, and it withdraws the pending
+"400+ B moving payload under W" gap. Still partial: a live F1c full 121 B body hex, the 1.460
+accessor/frame-offset check, and the delta reference baseline; server-side position authority is
+not yet validated.
 
 ## `0x16a0` is measured as far as its nested service types, and stops there (2026-11-09)
 

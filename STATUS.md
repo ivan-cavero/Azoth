@@ -5,20 +5,13 @@ Command: `python ef.py`. Decision record: `docs/adr/0010-rust-authoritative-pyth
 
 ## What exists (checked 2026-12-03)
 
-- **Rust server**, `server/`, four crates: `everfall-wire` (codecs), `everfall-net`
-  (DTLS/UDP, binary `everfall-netd`), `everfall-sim` (state and the world clock, no I/O),
-  `everfall-world` (dispatcher, ladder, REP). `cargo test`: 172 passed (2026-12-19), 0 failed; clippy clean.
-- **Python lab** (`python ef.py dev`): gateway, world, Caddy. It replays a capture. It put
-  the 1.460 client in the world with a body for 26 min (2026-11-09). This frozen replay documents one run.
-  It provides no expected gameplay values or semantic proof.
+- **Rust server**, `server/`, four crates: `everfall-wire` (codecs), `everfall-net` (DTLS/UDP, binary `everfall-netd`), `everfall-sim` (state and world clock, no I/O), `everfall-world` (dispatcher, ladder, REP). `cargo test`: 172 passed (2026-12-19), 0 failed; clippy clean.
+- **Python lab** (`python ef.py dev`): gateway, world, Caddy; replays a capture and put the 1.460 client in the world with a body for 26 min (2026-11-09). Frozen replay documents one run; no expected gameplay values or semantic proof.
 - Client build: 1.460.6033.6024067, [distinct installed and runtime hashes](research/atlas/builds.json).
 
 ## Milestone, 2026-12-03: the Rust server takes the client into the world
 
-Measured (`odd/tasks/carrier-inbound.md` L16, `.azoth/logs/runs/run-20261203-envelope-ahead/`):
-against `everfall-netd` the client goes `WaitingForActorGameConnection` -> `WaitingForSpawnPoint`
--> `WaitingForPlayerSpawn` -> `InGame` (`OnConnectionSucceed`); the `0x65c` and `0x663` handlers
-run (`65c=1 setter=1 663=1`, as with Python). Three causes, each named and fixed today:
+Measured (`odd/tasks/carrier-inbound.md` L16, `.azoth/logs/runs/run-20261203-envelope-ahead/`): against `everfall-netd` the client goes `WaitingForActorGameConnection` -> `WaitingForSpawnPoint` -> `WaitingForPlayerSpawn` -> `InGame` (`OnConnectionSucceed`); `0x65c` and `0x663` run (`65c=1 setter=1 663=1`, as with Python). Three causes, each fixed today:
 
 | Cause | Fix |
 | --- | --- |
@@ -26,36 +19,16 @@ run (`65c=1 setter=1 663=1`, as with Python). Three causes, each named and fixed
 | ping waited 300 ms, from the reference's switched-off `POST_V3_ENABLED` path | `12e7fe8f` |
 | **ACK/data envelope collision**: ACKs echo the client envelope, data reused those numbers | `e84731d0`, `transport.carrier.outbound-envelope` |
 
-## Milestone, 2026-12-19: tracked objectives rendered in a private trial
+## Milestone, 2026-12-19: private trials render UI, take input and move the player
 
-Measured in `.azoth/logs/runs/run-20261219-journal-F/` against `everfall-netd`
-SHA-256 `E58DC7C4BDDECA9AC6F30AE4644B3DEB3210737C641D6E02D214D772B95E856B`
-(args `9000 <actor> <six ids>`, catalog = six IDs decoded from `wire_id` 1458 in
-`research/fixtures/wire/wire-bodies.json`). Client: installed build
-`30fe6461...`, private DTLS-patched copy `97f17df3...` plus launcher world
-patches; **not a stock-client proof**. The 70-record ladder (`0xa4/0x14f/0x18a6`
-+ sealed 46,407 B spawn `0x08` + stream) seeded six tracked objectives
-(`Accepted`); client sent three `0x5b2` (two empty, one with six IDs). Periodic
-bundle last chunk 635 B over 852 bursts. A real click on `Quitar` for `REGAR LA
-SEMILLA` at 16:35:13 sent `0x5b2` retaining five IDs (missing
-`c44e4b804e09a0fd`); next 566 bursts ended at 627 B. Observed chain: server
-retained 5 IDs ↔ HUD 5 missions without Regar la semilla ↔ journal card
-`Fijar`. Other five IDs not individually mapped (only global count/order and
-`c44e4b804e09a0fd = Regar la semilla` by elimination). `StateReplication`/
-`Unmarshal`/`ValidationError`/`GetTypeIdForIndex` = 0. Honest limits:
-`Slice:` log is still 0 (runner verdict also still says "never started
-streaming") although the world UI rendered and accepted input; no commit made.
+Run F (`.azoth/logs/runs/run-20261219-journal-F/`, `everfall-netd` `E58DC7C4...E856B`, args `9000 <actor> <six ids>`, catalog = six IDs from `wire_id` 1458 in `research/fixtures/wire/wire-bodies.json`): 70-record ladder (`0xa4/0x14f/0x18a6` + sealed 46,407 B spawn `0x08` + stream) seeded six tracked objectives (`Accepted`); client sent three `0x5b2` (two empty, one with six IDs); periodic last chunk 635 B over 852 bursts. A real `Quitar` click on `REGAR LA SEMILLA` at 16:35:13 retained five IDs (missing `c44e4b804e09a0fd`); next 566 bursts ended at 627 B; HUD 5 missions ↔ card `Fijar`. Other five IDs unmapped; `StateReplication`/`Unmarshal`/`ValidationError`/`GetTypeIdForIndex` = 0.
+
+Run A1 (`.azoth/logs/runs/run-20261219-f1e-variants/`): installed build `30fe6461...`, private DTLS-patched copy `97f17df3...` (**not stock**); `everfall-netd` SHA-256 `26D857C6...E445`, args `9000 1a954abc4b3185bfbe37c3d8592618e0` (no catalog), `EVERFALL_INPUT_VERBOSE=1`; clean environment (BG3 closed, foreground `New World`, no XInput contamination). 70-record ladder; periodic stream rotates the four record-1 variants `0x98/0x9a/0x9c/0x9e` at 4 Hz with fresh seq; last chunk 584 B×4 → 587 B (598 in window, 601 in full log) after the client's empty `0x5b2` (`journal: Accepted/Corrected ... retained=[]`); 635/627 B = 0. InGame 20:47:36.472Z, `[GDERenderManager] Init()` 20:47:36.806Z, `Player Name: Mixed Nuts`, Actor `1A954ABC4B3185BFBE37C3D8592618E0`; 0 Unmarshal/ValidationError/GetTypeIdForIndex; one known benign pre-spawn ERROR (`RMIDispatch GridTrackingComponentClientFacet_UpdatePhasing`).
+**Observed movement (client-side):** at rest, channel-1 `0x635` goes 94 B → 232 B (marker 89, samples 1) → 311 B (body 283, marker 91, samples 1, x=9341.4336 y=2790.1025) at 20:47:48.056Z, ~11.6 s after InGame, no input. Clean 4.5 s W hold (20:48:58.7–20:49:03.2, focus verified): first numeric change 20:48:58.754Z, first `state=moving` 20:48:59.488Z (`len=409 body=381 marker=101 samples=5 x=9343.0186 y=2786.8442 dx=0.0801 dy=-0.1646`), last moving 20:49:04.157Z, post-W idle `len=351 body=323 marker=91 samples=5` from 20:49:04.191Z. Moving forms 401–409 B (`samples=5`, marker 101) plus 395/385 and braking 351/341; 94 verbose `moving` lines, 0 malformed, yaw/pitch unchanged (`-2.6885/0`). Position `(9341.4336, 2790.1025)` → `(9351.5010, 2769.4297)`: net dx=+10.0674, dy=-20.6728, **22.9939 u**; screenshots show the character walking the street to the "TABLERO DE GUERRA" sign; no bursts outside W. Causal finding: rotating the four variants unlocks 1.460 simulation/movement; with only `0x9e` (F1b/F1c/F1d) the client stayed compact 121 B (121→120 B) and W did not move. Full Python replay was not needed for WASD; A1 sufficed. Limits: private DTLS-patched copy, not stock; movement is client-side until the server validates position authority; `[WARNING] Slice:` stays 0 in log despite rendered town/HUD/player (known `private-run.py` false negative); clean environment required.
 
 ## Next
 
-Still unmeasured: **stock** client, an independent repetition (with unchanged
-run), and individual ID-to-mission mapping. The trial still replaces only
-`trackedObjectives` in periodic bundles (entry snapshot fixed); `emit` still
-refuses count-based corrections. [State application](research/docs/state-application.md)
-and [meanings](research/atlas/meanings.md) carry the observed chain and open
-gaps. [Actor checks](server/README.md) are tested in memory only. The transport
-reshape (per-peer sessions, 20 ms tick, `everfall-worldd`) waits in
-`docs/plans/worldd-restructure.md`.
+Implement `everfall-worldd`/20 ms tick and position authority (F2/F3): parse and validate the client's `0x635` movement/position server-side. Still unmeasured: **stock** client, independent A/B repetitions (unchanged run), individual ID-to-mission mapping, and direct application of the state stream/fragments (first-write-wins). The trial still replaces only `trackedObjectives` in periodic bundles (entry snapshot fixed); `emit` still refuses count-based corrections. [State application](research/docs/state-application.md) and [meanings](research/atlas/meanings.md) carry the observed chain and open gaps; [actor checks](server/README.md) are memory-only; transport reshape waits in `docs/plans/worldd-restructure.md`.
 
 ## Named, 2026-10-26 (kept)
 
@@ -64,17 +37,11 @@ reshape (per-peer sessions, 20 ms tick, `everfall-worldd`) waits in
 | `0x651` | `ReceivePlayerSpawnPointMsg` (no body) |
 | `0x18a6` | `GridTrackingComponentClientFacet_UpdatePhasing` (40 B, fields unnamed) |
 
-The type table is one name per wire (3,390 types). The spawn's 48 fragments are 47
-`*ReplicatedState` types; position is fragment 36, `ALCReplicatedState`. Fragment
-boundaries were measured live; the bytes carry no length.
-
-Interaction layouts are mostly `partial` (writer and reader agree, no live record). Plan:
-`research/docs/INTERACTION-DECOMP-PLAN.md`.
+The type table is one name per wire (3,390 types). The spawn's 48 fragments are 47 `*ReplicatedState` types; position is fragment 36, `ALCReplicatedState`. Fragment boundaries were measured live; the bytes carry no length. Interaction layouts are mostly `partial` (writer and reader agree, no live record); plan: `research/docs/INTERACTION-DECOMP-PLAN.md`.
 
 ## Rules for this phase
 
-- Every byte the Rust server sends has a name and an explanation in `meanings.md`. A byte
-  we cannot explain is a bug, even if the client accepts it.
+- Every byte the Rust server sends has a name and an explanation in `meanings.md`. A byte we cannot explain is a bug, even if the client accepts it.
 - Never send a datagram because a capture contained it. Replay belongs to the lab.
 - Never add a crate or field the atlas does not name. A raw run is an `Opaque` with its id.
 - Do not rename the resource Azoth. Do not read `docs/archive/` or `docs/journal/raw/` whole.

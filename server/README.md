@@ -68,6 +68,19 @@ log while the UI rendered. Stock application, unchanged/A-B repetitions and
 per-ID mapping remain open. See the
 [evidence and next test](../research/docs/state-application.md).
 
+Run A1 (`.azoth/logs/runs/run-20261219-f1e-variants/`, `everfall-netd` `26D857C6...E445`,
+args `9000 1a954abc4b3185bfbe37c3d8592618e0`, no catalog, `EVERFALL_INPUT_VERBOSE=1`)
+rotated the four record-1 stream variants `0x98/0x9a/0x9c/0x9e` at 4 Hz with fresh seq. The
+periodic last chunk went 584 B ×4 → 587 B after the client's empty `0x5b2` (`journal: ... retained=[]`).
+With a clean foreground `New World` environment (BG3 closed, no XInput contamination), the client
+reached the loaded 311 B `0x635` form (marker 91, samples 1) at rest and then moved under a clean
+4.5 s W hold: moving 401–409 B (marker 101, samples 5, 94 verbose lines, 0 malformed), braking
+351/341 B, and a net position change of 22.9939 u from `(9341.4336, 2790.1025)` to
+`(9351.5010, 2769.4297)`, visible in screenshots. Limits: private DTLS-patched client copy, not
+stock; movement is client-side and the server does not yet validate position authority;
+`[WARNING] Slice:` stayed 0 in the log despite rendered UI; stock, independent A/B repetition,
+per-ID mapping and direct stream/fragment application remain open.
+
 ## Trial builds
 
 Run `./build-trial.ps1` from `server/` before a measured trial. Save its JSON
