@@ -6,8 +6,8 @@
 //!
 //! It opens no socket. The atlas states that the Objectives family has no reply
 //! message, so [`OBJECTIVES_REPLY_WIRE_ID`] is `None` and this world decides and
-//! records instead of sending: the client learns the outcome from replicated
-//! state, which is the encoder in [`emitter`].
+//! records instead of sending: the mapping from tracked IDs to replicated
+//! state is still unknown. [`emitter`] refuses corrections based on counts alone.
 //!
 //! [`rep`] is the other direction: it turns one decrypted REP datagram into the
 //! datagrams to answer with, which is what carries the client past registration.
@@ -25,7 +25,9 @@ pub mod emitter;
 pub mod ladder;
 pub mod rep;
 
-pub use crate::dispatcher::{DecisionRecord, DispatchError, OBJECTIVES_REPLY_WIRE_ID, World};
+pub use crate::dispatcher::{
+    DecisionRecord, DispatchError, FrameError, OBJECTIVES_REPLY_WIRE_ID, World,
+};
 pub use crate::emitter::{Emission, EmitError, emit};
 pub use crate::ladder::{
     CapturedRungs, HEARTBEAT_OFFSET_MS, HEARTBEAT_PERIOD_MS, HEARTBEAT_TICK_STEP, Heartbeat,

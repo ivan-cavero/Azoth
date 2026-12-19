@@ -55,13 +55,17 @@ use core::fmt;
 
 use everfall_sim::Decision;
 use everfall_wire::generated::{
-    FlowWorldEntryRungCalendarConnected, FlowWorldEntryRungCoatlicueTiming,
-    FlowWorldEntryRungLevelInfo, FlowWorldEntryRungPing, FlowWorldEntryRungSelfIdentification,
+    CodecObjectivesReplicatedStateEntry, CodecObjectivesReplicatedStateGroup,
+    CodecObjectivesTrackedObjectives, FlowWorldEntryRungCalendarConnected,
+    FlowWorldEntryRungCoatlicueTiming, FlowWorldEntryRungLevelInfo, FlowWorldEntryRungPing,
+    FlowWorldEntryRungSelfIdentification, MsgClientAddEntry, MsgGridTrackingUpdatePhasing,
+    MsgTimeSynch0x14f,
 };
 use everfall_wire::{
     Bundle, BundleError, CarrierError, Compression, Datagram, Envelope, FragmentExtent,
-    LocalPlayerState, MF_CHUNKS, MF_DATA_CHANNEL, MF_RELIABLE, MessageRecord, WireError, Writer,
-    chunk_ranges, typed_record,
+    LocalPlayerState, MF_CHUNKS, MF_DATA_CHANNEL, MF_RELIABLE, MessageRecord, Opaque,
+    SPAWN_BASELINE_EXTENTS, SpawnBaselineState, StateComponent, WireError, Writer, chunk_ranges,
+    typed_record,
 };
 
 use crate::emitter::{Emission, EmitError, emit};
@@ -139,6 +143,33 @@ const RELIABLE_CHUNKS_DATA_CHANNEL: u8 = MF_RELIABLE | MF_CHUNKS | MF_DATA_CHANN
 /// (`research/atlas/meanings.md`, "The first typed exchange, measured").
 const SPAWN_POINT_WIRE_ID: u32 = 0x651;
 
+/// The spawn baseline bundle body length from the committed `wire_id: 8` fixture.
+const SPAWN_BASELINE_BODY_LEN: usize = 46_404;
+
+/// The encoded spawn baseline length: the `00 01 08` marker plus the body.
+const SPAWN_BASELINE_LEN: usize = 3 + SPAWN_BASELINE_BODY_LEN;
+
+/// Measured `local_player_uuid` offset in the encoded spawn baseline.
+///
+/// `research/derived/spawn-fragments.json`: fragment 17 payload offset 33,
+/// wire-bodies body offset 11,794, plus the `00 01 08` marker.
+const SPAWN_PLAYER_UUID_OFFSET: usize = 3 + 11_794;
+
+/// Measured `actor_id` offset in the encoded spawn baseline.
+///
+/// `research/derived/spawn-fragments.json`: fragment 23 payload offset 22,
+/// wire-bodies body offset 29,742, plus the `00 01 08` marker.
+const SPAWN_ACTOR_ID_OFFSET: usize = 3 + 29_742;
+
+/// Length of one GUID identity field in the spawn baseline.
+const SPAWN_IDENTITY_LEN: usize = 16;
+
+/// The first `sequence_counter` instance of `0x18a6` in the capture.
+const FIRST_GRID_TRACKING_COUNTER: u8 = 1;
+
+/// The Opaque id the `MsgClientAddEntry` card gives its `actor_id` field.
+const CLIENT_ADD_ENTRY_ACTOR_ID: &str = "msg.client-add-entry.actor_id";
+
 /// Which rung of the post-registration ladder a planned record belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rung {
@@ -154,9 +185,18 @@ pub enum Rung {
     /// so this rung is framed directly from its wire id instead of through a
     /// card. See `spawn_point` below.
     SpawnPoint,
+    /// `ClientAddEntryMsg`, wire `0xa4`: the actor GUID registration.
+    ClientAddEntry,
+    /// `TimeSynchMsg`, wire `0x14f`.
+    TimeSynch,
+    /// `GridTrackingComponentClientFacet_UpdatePhasing`, wire `0x18a6`.
+    GridTracking,
     /// `LevelInfoChangedMsg`, wire `0x663`.
     LevelInfo,
-    /// The type-`0x08` replicated-state bundle the emitter authors.
+    /// The initial type-`0x08` spawn baseline bundle, sealed with the player's
+    /// character UUID and actor GUID.
+    Spawn,
+    /// The small type-`0x08` replicated-state bundle the emitter authors.
     State,
 }
 
@@ -176,10 +216,21 @@ pub struct CapturedRungs<'a> {
     pub coatlicue_timing: &'a [u8],
     /// The `0x65c` self-identification body (`0x6_T0x65c_R.bin`).
     pub self_identification: &'a [u8],
+    /// The `0xa4` client-add-entry body (`0x8_T0xa4_R.bin`).
+    pub client_add_entry: &'a [u8],
+    /// The `0x14f` time-synch body (`0x27_T0x14f_R.bin`).
+    pub time_synch: &'a [u8],
+    /// The `0x18a6` grid-tracking-update-phasing body (`0x38_T0x18a6_R.bin`).
+    pub grid_tracking: &'a [u8],
     /// The `0x663` level-info body (`0x10_T0x663_R.bin`).
     pub level_info: &'a [u8],
+    /// The full `0x08` spawn baseline, `00 01 08` marker included
+    /// (`corpus:0x2a_T0x8_R.bin`).
+    pub spawn_baseline: &'a [u8],
     /// The `0x08` state bundle body (`0x9e_T0x8_R.bin`).
     pub state_bundle: &'a [u8],
+    /// The session actor GUID in wire order, the 16 bytes `0xa4` carries.
+    pub actor_guid: [u8; 16],
 }
 
 /// The repeating `0x15d` ping: the rung that is due before the plan and then
@@ -298,6 +349,15 @@ pub struct PostV3Ladder {
     state: Option<Bundle<LocalPlayerState>>,
     /// The next counter the stream will hand the bundle.
     next_state_seq: u64,
+    /// The decoded spawn baseline, re-encoded with the sealed identity before
+    /// any spawn record is sent.
+    spawn: Option<Bundle<SpawnBaselineState>>,
+    /// Whether the spawn baseline has been sealed with a real character UUID and
+    /// actor GUID; an unsealed spawn is never sent.
+    spawn_sealed: bool,
+    /// The session actor GUID `0xa4` names, used as the no-journal fallback
+    /// when sealing the spawn.
+    actor_guid: [u8; 16],
 }
 
 impl PostV3Ladder {
@@ -323,7 +383,18 @@ impl PostV3Ladder {
         let coatlicue_timing = FlowWorldEntryRungCoatlicueTiming::decode(rungs.coatlicue_timing)?;
         let self_identification =
             FlowWorldEntryRungSelfIdentification::decode(rungs.self_identification)?;
+        let mut client_add_entry = MsgClientAddEntry::decode(rungs.client_add_entry)?;
+        client_add_entry.actor_id =
+            Opaque::new(CLIENT_ADD_ENTRY_ACTOR_ID, rungs.actor_guid.to_vec());
+        let time_synch = MsgTimeSynch0x14f::decode(rungs.time_synch)?;
+        let mut grid_tracking = MsgGridTrackingUpdatePhasing::decode(rungs.grid_tracking)?;
+        grid_tracking.local_actor_id_word0 = actor_word0(rungs.actor_guid);
+        // The first 0x18a6 of a session opens the measured 1..4 series; the
+        // committed 0x38 fixture is its second instance, so only this counter moves.
+        grid_tracking.sequence_counter = FIRST_GRID_TRACKING_COUNTER;
         let level_info = FlowWorldEntryRungLevelInfo::decode(rungs.level_info)?;
+        let spawn_baseline =
+            Bundle::<SpawnBaselineState>::decode(rungs.spawn_baseline, &SPAWN_BASELINE_EXTENTS)?;
         let extents: Vec<FragmentExtent> = state_extents
             .iter()
             .map(|&(key, type_index, payload_len)| FragmentExtent {
@@ -339,7 +410,12 @@ impl PostV3Ladder {
             &calendar_connected,
             &coatlicue_timing,
             &self_identification,
+            &client_add_entry,
+            &time_synch,
+            &grid_tracking,
             &level_info,
+            spawn_baseline,
+            rungs.actor_guid,
             &emission,
         )
     }
@@ -347,13 +423,23 @@ impl PostV3Ladder {
     /// Build the ladder from already-decoded card values and an emission.
     ///
     /// # Errors
-    /// Returns [`LadderError`] when a card refuses to encode.
+    /// Returns [`LadderError`] when a card refuses to encode or the spawn
+    /// baseline does not have the measured shape.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one argument per ladder rung body"
+    )]
     pub fn from_emission(
         heartbeat: &FlowWorldEntryRungPing,
         calendar_connected: &FlowWorldEntryRungCalendarConnected,
         coatlicue_timing: &FlowWorldEntryRungCoatlicueTiming,
         self_identification: &FlowWorldEntryRungSelfIdentification,
+        client_add_entry: &MsgClientAddEntry,
+        time_synch: &MsgTimeSynch0x14f,
+        grid_tracking: &MsgGridTrackingUpdatePhasing,
         level_info: &FlowWorldEntryRungLevelInfo,
+        spawn_baseline: Bundle<SpawnBaselineState>,
+        actor_guid: [u8; 16],
         state: &Emission,
     ) -> Result<Self, LadderError> {
         let mut body = Vec::new();
@@ -371,8 +457,28 @@ impl PostV3Ladder {
         let spawn_point = framed(SPAWN_POINT_WIRE_ID, &[])?;
 
         let mut body = Vec::new();
+        client_add_entry.encode(&mut body)?;
+        let client_add = framed(MsgClientAddEntry::WIRE_ID, &body)?;
+
+        let mut body = Vec::new();
+        time_synch.encode(&mut body)?;
+        let time_synch = framed(MsgTimeSynch0x14f::WIRE_ID, &body)?;
+
+        let mut body = Vec::new();
+        grid_tracking.encode(&mut body)?;
+        let grid_tracking = framed(MsgGridTrackingUpdatePhasing::WIRE_ID, &body)?;
+
+        let mut body = Vec::new();
         level_info.encode(&mut body)?;
         let level_info_payload = framed(FlowWorldEntryRungLevelInfo::WIRE_ID, &body)?;
+
+        let spawn_inner = spawn_baseline.encode()?;
+        if spawn_inner.len() != SPAWN_BASELINE_LEN {
+            return Err(LadderError::SpawnIdentity {
+                field: "spawn_baseline_len",
+            });
+        }
+        let spawn_payload = bundle_record_payload_from_inner(&spawn_inner)?;
 
         // The rung carries the bundle EXACTLY as captured, counter included: it
         // is the first state the client sees and the reference sends it that way.
@@ -391,12 +497,175 @@ impl PostV3Ladder {
                 (Rung::CoatlicueTiming, coatlicue),
                 (Rung::SelfIdentification, self_ident),
                 (Rung::SpawnPoint, spawn_point),
+                (Rung::ClientAddEntry, client_add.clone()),
+                (Rung::TimeSynch, time_synch),
+                (Rung::GridTracking, grid_tracking),
+                (Rung::ClientAddEntry, client_add),
                 (Rung::LevelInfo, level_info_payload),
+                (Rung::Spawn, spawn_payload),
                 (Rung::State, state_payload),
             ]),
             state: Some(bundle),
             next_state_seq: STATE_STREAM_SEQ_FLOOR,
+            spawn: Some(spawn_baseline),
+            spawn_sealed: false,
+            actor_guid,
         })
+    }
+
+    /// Seal the spawn baseline with the session's character UUID and actor GUID.
+    ///
+    /// The player UUID is the V3 request's `character_id` in RFC 1014 bytes;
+    /// the actor id is the session GUID `0xa4` carries. The sealed baseline
+    /// re-encodes to the same length, so the planned spawn chunks keep their
+    /// offsets and counts and only their payload slices are replaced.
+    ///
+    /// # Errors
+    /// Returns [`LadderError::SpawnIdentity`] when either identity is all
+    /// zeros, a typed fragment is missing, or the re-encoded baseline does not
+    /// place the two identities at the measured offsets; returns
+    /// [`LadderError::Bundle`] or [`LadderError::Card`] when encoding fails.
+    pub fn seal_spawn_identity(
+        &mut self,
+        character_id: [u8; 16],
+        actor_guid: [u8; 16],
+    ) -> Result<(), LadderError> {
+        if character_id == [0_u8; 16] {
+            return Err(LadderError::SpawnIdentity {
+                field: "local_player_uuid",
+            });
+        }
+        if actor_guid == [0_u8; 16] {
+            return Err(LadderError::SpawnIdentity { field: "actor_id" });
+        }
+        let Some(source) = self.spawn.as_ref() else {
+            return Err(LadderError::SpawnIdentity {
+                field: "spawn_baseline",
+            });
+        };
+        let mut sealed = source.clone();
+        let mut found_player = false;
+        let mut found_gde = false;
+        for component in sealed.components_mut() {
+            if let Some(player) = component.player_mut() {
+                player.set_local_player_uuid(character_id);
+                found_player = true;
+            }
+            if let Some(gde) = component.gde_metadata_mut() {
+                gde.set_actor_id(actor_guid);
+                found_gde = true;
+            }
+        }
+        if !found_player || !found_gde {
+            return Err(LadderError::SpawnIdentity {
+                field: "identity_fragments",
+            });
+        }
+        let inner = sealed.encode()?;
+        validate_spawn_identity(&inner, character_id, actor_guid)?;
+        let payload = bundle_record_payload_from_inner(&inner)?;
+        let ranges = chunk_ranges(payload.len());
+        let count = ranges.len();
+        let spawn_indices: Vec<usize> = self
+            .plan
+            .iter()
+            .enumerate()
+            .filter(|(_, record)| record.rung == Rung::Spawn)
+            .map(|(index, _)| index)
+            .collect();
+        if spawn_indices.len() != count {
+            return Err(LadderError::SpawnIdentity {
+                field: "spawn_chunks",
+            });
+        }
+        for (order, &index) in spawn_indices.iter().enumerate() {
+            let expected = Some(Chunk {
+                index: order,
+                count,
+            });
+            if self.plan[index].chunk != expected {
+                return Err(LadderError::SpawnIdentity {
+                    field: "spawn_chunks",
+                });
+            }
+        }
+        for (order, &index) in spawn_indices.iter().enumerate() {
+            let range = ranges.get(order).ok_or(LadderError::SpawnIdentity {
+                field: "spawn_chunks",
+            })?;
+            let slice = payload
+                .get(range.clone())
+                .ok_or(LadderError::SpawnIdentity {
+                    field: "spawn_chunks",
+                })?;
+            self.plan[index].payload = slice.to_vec();
+        }
+        self.spawn = Some(sealed);
+        self.spawn_sealed = true;
+        Ok(())
+    }
+
+    /// The actor GUID this ladder encoded into `0xa4`, also the no-journal
+    /// fallback for the spawn baseline.
+    #[must_use]
+    pub const fn actor_guid(&self) -> [u8; 16] {
+        self.actor_guid
+    }
+
+    /// Whether the spawn baseline has been sealed with a real character UUID.
+    #[must_use]
+    pub const fn spawn_sealed(&self) -> bool {
+        self.spawn_sealed
+    }
+
+    /// Replace the journal selection for subsequent periodic bundles.
+    /// Already framed chunks and the entry ladder stay immutable.
+    ///
+    /// # Errors
+    /// Fails if the trial has no player objectives or the selection exceeds eight IDs.
+    pub fn set_tracked_objectives(&mut self, ids: Vec<u64>) -> Result<(), LadderError> {
+        if ids.len() > everfall_sim::TRACKED_LIMIT {
+            return Err(WireError::OutOfRange {
+                field: "objective_ids",
+                max: everfall_sim::TRACKED_LIMIT as u64,
+                value: ids.len() as u64,
+            }
+            .into());
+        }
+        let objectives = self
+            .state
+            .as_mut()
+            .and_then(|bundle| {
+                bundle
+                    .components_mut()
+                    .find_map(LocalPlayerState::objectives_mut)
+            })
+            .ok_or(EmitError::MissingObjectives)?;
+        // Type 3857: group 1, member 1 precedes all other modeled members.
+        if objectives.group_mask == 0 {
+            objectives.group_mask = 1 << 1;
+            objectives.groups.push(CodecObjectivesReplicatedStateGroup {
+                entry_mask: 0,
+                entries: Vec::new(),
+            });
+        }
+        let group = objectives
+            .groups
+            .first_mut()
+            .ok_or(EmitError::MissingObjectives)?;
+        let entry = CodecObjectivesReplicatedStateEntry::TrackedObjectives(
+            CodecObjectivesTrackedObjectives::Snapshot { counter: None, ids },
+        );
+        if group.entry_mask & (1 << 1) == 0 {
+            group.entry_mask |= 1 << 1;
+            group.entries.insert(0, entry);
+        } else {
+            *group
+                .entries
+                .first_mut()
+                .ok_or(EmitError::MissingObjectives)? = entry;
+        }
+        Ok(())
     }
 
     /// The chunked records of one periodic local-player state send.
@@ -497,6 +766,9 @@ impl PostV3Ladder {
             .plan
             .get(index)
             .ok_or(LadderError::NoSuchRecord { index })?;
+        if record.rung == Rung::Spawn && !self.spawn_sealed {
+            return Err(LadderError::UnsealedSpawn);
+        }
         build_datagram(
             record.payload(),
             record.chunk,
@@ -519,12 +791,55 @@ fn framed(wire_id: u32, body: &[u8]) -> Result<Vec<u8>, LadderError> {
 /// The state rung and the stream that follows it both go through here, so they
 /// cannot drift: the rung is the same bytes as the stream with a different
 /// counter.
-fn state_record_payload(bundle: &Bundle<LocalPlayerState>) -> Result<Vec<u8>, LadderError> {
+fn state_record_payload<T: StateComponent>(bundle: &Bundle<T>) -> Result<Vec<u8>, LadderError> {
     let inner = bundle.encode()?;
+    bundle_record_payload_from_inner(&inner)
+}
+
+/// Frame an already-encoded state bundle as a record payload.
+fn bundle_record_payload_from_inner(inner: &[u8]) -> Result<Vec<u8>, LadderError> {
     let mut payload = Vec::new();
     Writer::new(&mut payload).vlq32(inner.len() as u64)?;
-    payload.extend_from_slice(&inner);
+    payload.extend_from_slice(inner);
     Ok(payload)
+}
+
+/// The session actor's head u64 from its 16-byte GUID in wire order.
+fn actor_word0(guid: [u8; 16]) -> u64 {
+    let mut word = [0_u8; 8];
+    word.copy_from_slice(&guid[..8]);
+    u64::from_le_bytes(word)
+}
+
+/// Check the sealed spawn baseline carries the two identities at their measured
+/// offsets.
+fn validate_spawn_identity(
+    encoded: &[u8],
+    character_id: [u8; 16],
+    actor_guid: [u8; 16],
+) -> Result<(), LadderError> {
+    if encoded.len() != SPAWN_BASELINE_LEN {
+        return Err(LadderError::SpawnIdentity {
+            field: "spawn_baseline_len",
+        });
+    }
+    let player = encoded
+        .get(SPAWN_PLAYER_UUID_OFFSET..SPAWN_PLAYER_UUID_OFFSET + SPAWN_IDENTITY_LEN)
+        .ok_or(LadderError::SpawnIdentity {
+            field: "local_player_uuid",
+        })?;
+    if player != character_id.as_slice() {
+        return Err(LadderError::SpawnIdentity {
+            field: "local_player_uuid",
+        });
+    }
+    let actor = encoded
+        .get(SPAWN_ACTOR_ID_OFFSET..SPAWN_ACTOR_ID_OFFSET + SPAWN_IDENTITY_LEN)
+        .ok_or(LadderError::SpawnIdentity { field: "actor_id" })?;
+    if actor != actor_guid.as_slice() {
+        return Err(LadderError::SpawnIdentity { field: "actor_id" });
+    }
+    Ok(())
 }
 
 /// Frame one record payload as a plaintext Carrier datagram.
@@ -565,7 +880,7 @@ pub fn build_datagram(
 /// The plan starts one [`MESSAGE_INTERVAL_MS`] after the heartbeat, because the
 /// heartbeat owns [`HEARTBEAT_OFFSET_MS`]: the capture's spacing has to hold
 /// from the first record, and the first record is the ping.
-fn plan_rungs(rungs: [(Rung, Vec<u8>); 6]) -> Vec<PlannedRecord> {
+fn plan_rungs(rungs: impl IntoIterator<Item = (Rung, Vec<u8>)>) -> Vec<PlannedRecord> {
     let mut plan = Vec::new();
     let mut at = HEARTBEAT_OFFSET_MS.saturating_add(MESSAGE_INTERVAL_MS);
     for (rung, payload) in rungs {
@@ -618,6 +933,13 @@ pub enum LadderError {
         /// The index that was requested.
         index: usize,
     },
+    /// The spawn baseline was about to be sent before its identity was sealed.
+    UnsealedSpawn,
+    /// The spawn baseline identity or shape failed validation.
+    SpawnIdentity {
+        /// The field or shape that failed.
+        field: &'static str,
+    },
 }
 
 impl From<WireError> for LadderError {
@@ -655,6 +977,8 @@ impl fmt::Display for LadderError {
                 write!(f, "a chunked record declares {count} chunks, over a u16")
             }
             Self::NoSuchRecord { index } => write!(f, "no planned record at index {index}"),
+            Self::UnsealedSpawn => write!(f, "the spawn baseline identity is not sealed"),
+            Self::SpawnIdentity { field } => write!(f, "spawn baseline identity: {field}"),
         }
     }
 }

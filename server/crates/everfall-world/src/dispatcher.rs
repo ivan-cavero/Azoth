@@ -28,10 +28,65 @@ use everfall_wire::generated::{
 /// hands state back. So the answer is a state change, never a message.
 pub const OBJECTIVES_REPLY_WIRE_ID: Option<u32> = None;
 
+/// Why a record payload did not carry a bounded actor frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FrameError {
+    /// The payload carried no bytes.
+    Empty,
+    /// The client container's length does not equal the bytes after its 8-byte head.
+    LengthMismatch {
+        /// The length carried in the container.
+        declared: u32,
+        /// The frame bytes actually present.
+        actual: usize,
+    },
+    /// The client container's CRC-32 does not match the frame.
+    CrcMismatch {
+        /// The CRC carried in the container.
+        declared: u32,
+        /// The IEEE 802.3 reflected CRC-32 computed over the frame.
+        computed: u32,
+    },
+    /// A frame's inner layout did not decode.
+    Frame(WireError),
+}
+
+impl fmt::Display for FrameError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Empty => f.write_str("record payload is empty"),
+            Self::LengthMismatch { declared, actual } => {
+                write!(f, "container length {declared} != {actual} frame bytes")
+            }
+            Self::CrcMismatch { declared, computed } => {
+                write!(f, "container crc {declared:#010x} != {computed:#010x}")
+            }
+            Self::Frame(source) => write!(f, "actor frame: {source}"),
+        }
+    }
+}
+
+impl std::error::Error for FrameError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Frame(source) => Some(source),
+            Self::Empty | Self::LengthMismatch { .. } | Self::CrcMismatch { .. } => None,
+        }
+    }
+}
+
 /// An inbound record this world cannot turn into a decision.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DispatchError {
+    /// The request names a different actor than the server assigned to this session.
+    ActorMismatch,
+    /// The record payload was not a bounded actor frame.
+    InvalidFrame {
+        /// Which framing rule failed.
+        source: FrameError,
+    },
     /// A wire id outside the families this world maps.
     UnsupportedWireId {
         /// The wire id that arrived.
@@ -49,6 +104,8 @@ pub enum DispatchError {
 impl fmt::Display for DispatchError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::ActorMismatch => f.write_str("request actor differs from session actor"),
+            Self::InvalidFrame { source } => write!(f, "record frame: {source}"),
             Self::UnsupportedWireId { wire_id } => write!(f, "wire id {wire_id:#x} is not mapped"),
             Self::Malformed { wire_id, source } => {
                 write!(f, "wire id {wire_id:#x} body: {source}")
@@ -60,7 +117,8 @@ impl fmt::Display for DispatchError {
 impl std::error::Error for DispatchError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::UnsupportedWireId { .. } => None,
+            Self::ActorMismatch | Self::UnsupportedWireId { .. } => None,
+            Self::InvalidFrame { source } => Some(source),
             Self::Malformed { source, .. } => Some(source),
         }
     }
@@ -110,18 +168,24 @@ impl World {
         &self.client
     }
 
-    /// Route one inbound body to the simulation.
+    /// Route a request using the actor assigned by the server to this session.
+    /// The caller must obtain this actor independently of the request body.
     ///
     /// # Errors
     /// Returns [`DispatchError::UnsupportedWireId`] for a family this world does
     /// not map, and [`DispatchError::Malformed`] when the body does not match
-    /// its Atlas card.
-    pub fn dispatch(&mut self, wire_id: u32, body: &[u8]) -> Result<DecisionRecord, DispatchError> {
+    /// its Atlas card. [`DispatchError::ActorMismatch`] leaves both actors unchanged.
+    pub fn dispatch(
+        &mut self,
+        actor: ActorId,
+        wire_id: u32,
+        body: &[u8],
+    ) -> Result<DecisionRecord, DispatchError> {
         match wire_id {
             MsgObjectivesUpdateTrackedObjectives::WIRE_ID => {
                 let decoded = MsgObjectivesUpdateTrackedObjectives::decode(body)
                     .map_err(|source| DispatchError::Malformed { wire_id, source })?;
-                let actor = ActorId::new(decoded.local_actor_id_word0);
+                check_actor(actor, decoded.local_actor_id_word0)?;
                 let ids = decoded
                     .tracked_objective_ids
                     .into_iter()
@@ -140,7 +204,7 @@ impl World {
             MsgObjectivesSetObjectiveAutoPinning::WIRE_ID => {
                 let decoded = MsgObjectivesSetObjectiveAutoPinning::decode(body)
                     .map_err(|source| DispatchError::Malformed { wire_id, source })?;
-                let actor = ActorId::new(decoded.local_actor_id_word0);
+                check_actor(actor, decoded.local_actor_id_word0)?;
                 let decision = self.sim.decide(
                     actor,
                     ObjectiveRequest::SetAutoPinning(decoded.auto_pinning_flags),
@@ -155,7 +219,7 @@ impl World {
             MsgServerEquipItem::WIRE_ID => {
                 let decoded = MsgServerEquipItem::decode(body)
                     .map_err(|source| DispatchError::Malformed { wire_id, source })?;
-                let actor = ActorId::new(decoded.local_actor_id_word0);
+                check_actor(actor, decoded.local_actor_id_word0)?;
                 let decision = self.client.note_equip_request(actor);
                 Ok(DecisionRecord {
                     card: MsgServerEquipItem::UID,
@@ -167,7 +231,7 @@ impl World {
             MsgObjectivesNotifyOpenUiScreen::WIRE_ID => {
                 let decoded = MsgObjectivesNotifyOpenUiScreen::decode(body)
                     .map_err(|source| DispatchError::Malformed { wire_id, source })?;
-                let actor = ActorId::new(decoded.local_actor_id_word0);
+                check_actor(actor, decoded.local_actor_id_word0)?;
                 let decision = self
                     .client
                     .note_screen(actor, ScreenId::new(decoded.screen_id));
@@ -181,7 +245,7 @@ impl World {
             MsgTerritoryDetectorAttemptTerritoryUnlock::WIRE_ID => {
                 let decoded = MsgTerritoryDetectorAttemptTerritoryUnlock::decode(body)
                     .map_err(|source| DispatchError::Malformed { wire_id, source })?;
-                let actor = ActorId::new(decoded.local_actor_id_word0);
+                check_actor(actor, decoded.local_actor_id_word0)?;
                 let decision = self.client.note_unlock_attempt(actor);
                 Ok(DecisionRecord {
                     card: MsgTerritoryDetectorAttemptTerritoryUnlock::UID,
@@ -193,4 +257,11 @@ impl World {
             other => Err(DispatchError::UnsupportedWireId { wire_id: other }),
         }
     }
+}
+
+fn check_actor(actor: ActorId, claimed_word0: u64) -> Result<(), DispatchError> {
+    if actor.word0() != claimed_word0 {
+        return Err(DispatchError::ActorMismatch);
+    }
+    Ok(())
 }

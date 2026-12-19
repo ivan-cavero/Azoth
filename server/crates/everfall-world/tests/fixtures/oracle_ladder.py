@@ -3,13 +3,15 @@
 Drives the reference's own code (`javelin.frame.marshal_datagram` and its
 `MessageRecord`/`MarshalState` writer, `javelin.wire.chunk_replay_payload`,
 `encode_vlq32`, `rep.py::heartbeat_body`, and the `clock_sync_datagram`
-keepalive's record shape) over the SAME six bodies the Rust ladder is built from,
+keepalive's record shape) over the SAME bodies the Rust ladder is built from,
 in the capture's own order and the reference's tick order
 (`PeerSession.tick`: `maybe_keepalive` before `maybe_pump_replay`, then
 `maybe_heartbeat`'s record shape): keepalive, the `0x15d` ping, `0x40a`,
-`0x1be`, the `0x65c` self-identification record, `0x663` level info, and the
-`0x08` state bundle. The ping is printed on its own line because it REPEATS (the
-reference re-sends it every second), so it is not one of the plan's records.
+`0x1be`, the `0x65c` self-identification record, `0x651`, `0xa4` twice,
+`0x14f`, `0x18a6`, `0x663` level info, the sealed 46,407-byte `0x08` spawn
+baseline, and the small `0x08` state bundle. The ping is printed on its own line
+because it REPEATS (the reference re-sends it every second), so it is not one of
+the plan's records.
 
 No Python file is modified. Read-only import of the oracle.
 
@@ -219,6 +221,21 @@ def main() -> None:
     )
     heartbeat_frames: list[dict] = []
     send_message(typed_body(0x15D, ping_body), out, heartbeat_frames)
+    # The 0x18a6 fixture is the capture's second instance (counter 2); the first
+    # update of a session opens the measured 1..4 series.
+    grid_tracking = bytearray(wire_body(0x18A6))
+    assert grid_tracking[-1] == 2
+    grid_tracking[-1] = 1
+    # The spawn baseline seals the character UUID (the Rust test registration's
+    # character_id) and keeps the captured actor GUID. Offsets are the measured
+    # spawn-fragments.json spans plus the 00 01 08 marker.
+    spawn = bytearray(b"\x00\x01\x08" + wire_body(0x08))
+    assert len(spawn) == 46_407
+    actor_guid = wire_body(0xA4)
+    assert len(actor_guid) == 16
+    assert spawn[3 + 29_742 : 3 + 29_758] == actor_guid
+    assert spawn[3 + 11_794 : 3 + 11_810] == bytes(16)
+    spawn[3 + 11_794 : 3 + 11_810] = bytes([0x11]) * 16
     # Then the once-each rungs, in the capture's order.
     for body in (
         typed_body(0x40A, wire_body(0x40A)),
@@ -227,7 +244,12 @@ def main() -> None:
         # `ReceivePlayerSpawnPointMsg` has no body: the record is the typed
         # header alone, which the corpus holds as 00 01 91 19 at seq 0x07.
         typed_body(0x651, b""),
+        typed_body(0xA4, actor_guid),
+        typed_body(0x14F, wire_body(0x14F)),
+        typed_body(0x18A6, bytes(grid_tracking)),
+        typed_body(0xA4, actor_guid),
         typed_body(0x663, wire_body(0x663)),
+        bytes(spawn),
         state_bundle_body("0x9e_T0x8_R.bin"),
     ):
         send_message(body, out, frames)

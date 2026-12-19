@@ -1,25 +1,6 @@
-//! A state bundle produced from a DECISION, not from the recording.
-//!
-//! Every unit before this one made the server consume traffic. This file is the
-//! other direction: one real bundle (`0x9e_T0x8_R.bin`, 7,167 bytes, record 1,
-//! nine fragments) is decoded, the simulation decides a request that drops an
-//! objective it has no definition for, and the world assembles the bytes it would
-//! emit. The claims checked here are the ones that make the emission meaningful:
-//!
-//! 1. the emitted bundle is well formed under the documented framing -- it parses
-//!    back into the same typed records with only the decided change, and
-//!    re-encodes to the same bytes;
-//! 2. its bytes are identical to the recorded bundle everywhere the decision did
-//!    not change data, and the changed span is exactly one count prefix byte plus
-//!    one deleted 56-byte element;
-//! 3. all nine fragments (keys 55, 19, 73, 72, 9, 74, 22, 44 and 16) are
-//!    AUTHORED from typed values rather than replayed, so all 7,126 of the
-//!    record's payload bytes come from the server's own model;
-//! 4. the chunking respects the measured 1,100-byte working cut, which exists
-//!    because 1,200 bytes is the datagram ceiling.
-//!
-//! Nothing here opens a socket. There is no carrier layer yet, so this file
-//! proves the bundle, not the send.
+//! Codec and framing checks on the recorded 7,167-byte snapshot.
+//! A synthetic one-element edit exercises variable lengths only. The tracking
+//! correction test separately checks that gameplay cannot make that edit.
 
 use std::fs;
 use std::ops::Range;
@@ -33,7 +14,7 @@ use everfall_wire::generated::{
 use everfall_wire::{
     Bundle, CARRIER_HEADROOM, CHUNK_LIMIT, DATAGRAM_CEILING, FragmentExtent, LocalPlayerState,
 };
-use everfall_world::emit;
+use everfall_world::{Emission, EmitError, emit};
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -155,11 +136,28 @@ fn first_divergence(left: &[u8], right: &[u8]) -> Option<usize> {
     (left.len() != right.len()).then_some(shorter)
 }
 
+fn shortened_fixture() -> Emission {
+    let mut bundle = recorded_bundle();
+    let component = bundle
+        .components_mut()
+        .find_map(LocalPlayerState::objectives_mut)
+        .expect("fixture objectives");
+    let active = component
+        .groups
+        .iter_mut()
+        .flat_map(|group| &mut group.entries)
+        .find_map(|entry| match entry {
+            CodecObjectivesReplicatedStateEntry::ActiveObjectives(active) => Some(active),
+            _ => None,
+        })
+        .expect("fixture active objectives");
+    active.elements.pop().expect("fixture has a final element");
+    emit(bundle, &Decision::Accepted).expect("encode shortened fixture")
+}
+
 #[test]
-fn the_emitted_bundle_is_well_formed_and_carries_the_decision() {
-    let emission =
-        emit(recorded_bundle(), &correction()).expect("the world assembles the emission");
-    assert_eq!(emission.removed(), 1);
+fn the_shortened_fixture_round_trips() {
+    let emission = shortened_fixture();
 
     let produced = emission.encode().expect("the emission encodes");
     let extents = emission.extents().expect("the emission states its extents");
@@ -176,12 +174,8 @@ fn the_emitted_bundle_is_well_formed_and_carries_the_decision() {
         .find_map(LocalPlayerState::objectives)
         .expect("the bundle carries the objectives component");
     let (active, tasks) = containers(component);
-    assert_eq!(
-        active.elements.len(),
-        16,
-        "the decision dropped one objective"
-    );
-    assert_eq!(active.delta, Some(7), "the delta is not the decision");
+    assert_eq!(active.elements.len(), 16, "shortened fixture");
+    assert_eq!(active.delta, Some(7), "delta preserved");
     assert_eq!(tasks.elements.len(), 43, "task states are untouched");
 
     // Re-encoding the parsed emission must close on itself: no hidden state.
@@ -195,12 +189,12 @@ fn the_emitted_bundle_is_well_formed_and_carries_the_decision() {
 }
 
 #[test]
-fn the_emitted_bundle_differs_only_where_the_decision_changed_data() {
+fn shortening_the_fixture_updates_the_count_and_payload_length() {
     let recorded = bundle_body("0x9e_T0x8_R.bin");
-    let emission = emit(recorded_bundle(), &correction()).expect("assembles");
+    let emission = shortened_fixture();
     let produced = emission.encode().expect("encodes");
 
-    // The framing owes the decision one edit here: the payload length varint must
+    // The shorter fixture needs a framing edit: the payload length varint must
     // say 7098 instead of 7154, so it is RE-ENCODED rather than overwritten. That
     // is why the first divergent byte is 11, not 5407: a raw byte write would
     // have left a two-byte varint claiming 7154 over a 7098-byte payload.
@@ -208,8 +202,8 @@ fn the_emitted_bundle_differs_only_where_the_decision_changed_data() {
     assert_eq!(&recorded[11..13], &[0xb2, 0x6f], "the recorded 7154");
     assert_eq!(&produced[11..13], &[0xba, 0x6e], "the emitted 7098");
 
-    // Everything the decision did not touch: marker, type, prologue, record
-    // header and the eight unrecovered fragments up to the component's count.
+    // Everything outside the edit: marker, type, prologue, record
+    // header and the eight other fragments up to the component's count.
     assert_eq!(&produced[..11], &recorded[..11], "marker and prologue");
     assert_eq!(
         &produced[13..5_407],
@@ -217,7 +211,7 @@ fn the_emitted_bundle_differs_only_where_the_decision_changed_data() {
         "record header and payload up to the count"
     );
 
-    // The decided byte: the activeObjectives snapshot count, 17 -> 16.
+    // The edited byte: the activeObjectives snapshot count, 17 -> 16.
     assert_eq!(recorded[5_407], 0x11, "17 elements recorded");
     assert_eq!(produced[5_407], 0x10, "16 elements emitted");
 
@@ -252,12 +246,11 @@ fn a_rejection_emits_the_recorded_bundle_unchanged() {
     assert!(matches!(rejected, Decision::Rejected(_)));
 
     let emission = emit(recorded_bundle(), &rejected).expect("assembles");
-    assert_eq!(emission.removed(), 0);
     assert_eq!(emission.encode().expect("encodes"), recorded);
 }
 
 #[test]
-fn the_emission_authors_the_typed_fragments_and_names_the_replayed_ones() {
+fn typed_coverage_includes_captured_values() {
     // A rejection changes nothing, so the census is the record's own.
     let mut sim = Sim::new((0..9).map(ObjectiveId::new));
     let rejected = sim.decide(
@@ -273,29 +266,26 @@ fn the_emission_authors_the_typed_fragments_and_names_the_replayed_ones() {
         "keys 55, 19, 73, 72, 9, 74, 22, 44 and 16 are typed components"
     );
 
-    // The anti-emulator KPI, from the bytes rather than from a comment: 3892
+    // Typed payload lengths: 3892
     // (type 3133) + 1736 (3857) + 834 (5691) + 3 (3935) + 55 (4176) + 26 (4236)
     // + 337 (5606) + 194 (5485) + 49 (11) of 7126 payload bytes.
-    assert_eq!(emission.authored_payload_bytes().expect("authors"), 7_126);
+    assert_eq!(emission.typed_payload_bytes().expect("typed length"), 7_126);
     assert_eq!(emission.total_payload_bytes().expect("total"), 7_126);
 
-    // Every fragment is authored now, so nothing is replayed.
-    assert_eq!(emission.replayed_fragments(), []);
+    assert_eq!(emission.opaque_fragments(), []);
 
-    // The decided path authors the objectives fragment at its new width: the
-    // decision deleted one 56-byte element, so 1736 - 56 = 1680.
-    let decided = emit(recorded_bundle(), &correction()).expect("assembles");
+    let shortened = shortened_fixture();
     assert_eq!(
-        decided.authored_payload_bytes().expect("authors"),
+        shortened.typed_payload_bytes().expect("typed length"),
         7_070,
         "3892 + 1680 + 834 + 3 + 55 + 26 + 337 + 194 + 49"
     );
-    assert_eq!(decided.total_payload_bytes().expect("total"), 7_070);
+    assert_eq!(shortened.total_payload_bytes().expect("total"), 7_070);
 }
 
 #[test]
 fn the_emitted_bundle_chunks_under_the_measured_cut() {
-    let emission = emit(recorded_bundle(), &correction()).expect("assembles");
+    let emission = shortened_fixture();
     let produced = emission.encode().expect("encodes");
     assert!(
         produced.len() > CHUNK_LIMIT,
@@ -331,4 +321,12 @@ fn the_emitted_bundle_chunks_under_the_measured_cut() {
 fn recorded_bundle() -> Bundle<LocalPlayerState> {
     let body = bundle_body("0x9e_T0x8_R.bin");
     Bundle::decode(&body, &measured_extents()).expect("the measured bundle decodes")
+}
+
+#[test]
+fn correcting_tracking_cannot_remove_an_active_objective() {
+    assert_eq!(
+        emit(recorded_bundle(), &correction()),
+        Err(EmitError::UnsupportedTrackingCorrection)
+    );
 }

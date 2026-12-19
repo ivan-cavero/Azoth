@@ -1,6 +1,7 @@
-//! The post-V3 stream, held byte for byte against the Python reference.
+//! Historical replay compatibility only. Matching these bytes cannot establish
+//! a gameplay rule, server ownership of values or client application.
 //!
-//! `services/world/src/azoth_world/rep.py` is the oracle: its
+//! `services/world/src/azoth_world/rep.py` produced the comparison table: its
 //! `javelin.frame.marshal_datagram` writer, `javelin.wire.chunk_replay_payload`,
 //! the `_send_replay_message` single/chunk split and the `clock_sync_datagram`
 //! keepalive, composed in the reference's own tick order
@@ -56,8 +57,9 @@ const CLOCK_MS: u32 = 0x9947_9CB9;
 /// The reference's keepalive period (`maybe_keepalive`: `now - last < 1.0`).
 const KEEPALIVE_MS: u32 = 1000;
 
-/// The driver's poll (`everfall-netd`'s `IDLE_STEP_MS`).
-const POLL_MS: u32 = 20;
+/// The observation step: 1 ms, so each record leaves at its scheduled offset and
+/// the 70-record plan drains before the 1 s keepalive can interleave it.
+const POLL_MS: u32 = 1;
 
 /// How long the stream is observed: the ladder plus two keepalive periods.
 const WINDOW_MS: u32 = 2200;
@@ -69,35 +71,81 @@ const HEARTBEAT_WIRE_ID: u32 = 0x15d;
 const ORACLE_HEARTBEAT: (u16, u8, u16, u16, u16, u16, u64) =
     (0x0007, 0x21, 13, 1, 1, 1, 0x7bed_54d1_1179_21cc);
 
-/// The oracle's twenty-three planned records: `0x40a`, `0x1be`, the chunked
-/// `0x65c`, the body-less `0x651` spawn-point signal, level info and the
-/// emitted state bundle.
-const ORACLE_LADDER: [(u16, u8, u16, u16, u16, u16, u64); 23] = [
-    (0x0008, 0x21, 77, 1, 2, 2, 0xb154_f80f_527f_e273),
-    (0x0009, 0x21, 77, 1, 3, 3, 0x758f_4ff3_006b_c4ed),
-    (0x000a, 0x25, 1100, 12, 4, 4, 0x0803_58a3_73b4_32f0),
-    (0x000b, 0x25, 1100, 12, 5, 5, 0x7ff3_aadf_78a2_eeea),
-    (0x000c, 0x25, 1100, 12, 6, 6, 0x3ccb_e092_7a2c_f493),
-    (0x000d, 0x25, 1100, 12, 7, 7, 0xc58e_df73_eaf5_5334),
-    (0x000e, 0x25, 1100, 12, 8, 8, 0x9439_19eb_0eee_73ce),
-    (0x000f, 0x25, 1100, 12, 9, 9, 0xa485_762c_9f5c_28bf),
-    (0x0010, 0x25, 1100, 12, 10, 10, 0x650b_e5ba_624e_0f26),
-    (0x0011, 0x25, 1100, 12, 11, 11, 0x74bb_0558_1c9e_ce54),
-    (0x0012, 0x25, 1100, 12, 12, 12, 0xad7d_472b_8cb3_6abe),
-    (0x0013, 0x25, 1100, 12, 13, 13, 0x30f0_60ca_9cf4_c2c2),
-    (0x0014, 0x25, 1100, 12, 14, 14, 0x9087_d012_f7d0_42ab),
-    (0x0015, 0x25, 608, 12, 15, 15, 0xdc09_c573_9424_2b56),
-    // `0x651` `ReceivePlayerSpawnPointMsg`: the typed header alone, five
-    // bytes once the record's own length prefix is counted.
-    (0x0016, 0x21, 5, 1, 16, 16, 0x477d_bf2d_1d89_7b3d),
-    (0x0017, 0x21, 111, 1, 17, 17, 0xa2dc_0180_7dce_c89c),
-    (0x0018, 0x25, 1100, 7, 18, 18, 0xd32a_ad1b_3cab_fac0),
-    (0x0019, 0x25, 1100, 7, 19, 19, 0x9b44_e848_491c_437e),
-    (0x001a, 0x25, 1100, 7, 20, 20, 0xcb2b_59be_e95d_c866),
-    (0x001b, 0x25, 1100, 7, 21, 21, 0xb4b2_cc98_3b9f_60d6),
-    (0x001c, 0x25, 1100, 7, 22, 22, 0x9001_8414_cc6b_54ed),
-    (0x001d, 0x25, 1100, 7, 23, 23, 0x94fc_0a2c_690d_f5b5),
-    (0x001e, 0x25, 569, 7, 24, 24, 0xe924_192b_6fd8_d3ff),
+/// The oracle's seventy planned records: `0x40a`, `0x1be`, the chunked
+/// `0x65c`, the body-less `0x651` spawn-point signal, `0xa4`, `0x14f`,
+/// `0x18a6`, `0xa4`, level info `0x663`, the sealed 43-chunk `0x08` spawn
+/// baseline and the small `0x08` state bundle.
+const ORACLE_LADDER: [(u16, u8, u16, u16, u16, u16, u64); 70] = [
+    (0x0008, 0x21, 77, 1, 2, 2, 0xb154_f80f_527f_e273), // 0
+    (0x0009, 0x21, 77, 1, 3, 3, 0x758f_4ff3_006b_c4ed), // 1
+    (0x000a, 0x25, 1100, 12, 4, 4, 0x0803_58a3_73b4_32f0), // 2
+    (0x000b, 0x25, 1100, 12, 5, 5, 0x7ff3_aadf_78a2_eeea), // 3
+    (0x000c, 0x25, 1100, 12, 6, 6, 0x3ccb_e092_7a2c_f493), // 4
+    (0x000d, 0x25, 1100, 12, 7, 7, 0xc58e_df73_eaf5_5334), // 5
+    (0x000e, 0x25, 1100, 12, 8, 8, 0x9439_19eb_0eee_73ce), // 6
+    (0x000f, 0x25, 1100, 12, 9, 9, 0xa485_762c_9f5c_28bf), // 7
+    (0x0010, 0x25, 1100, 12, 10, 10, 0x650b_e5ba_624e_0f26), // 8
+    (0x0011, 0x25, 1100, 12, 11, 11, 0x74bb_0558_1c9e_ce54), // 9
+    (0x0012, 0x25, 1100, 12, 12, 12, 0xad7d_472b_8cb3_6abe), // 10
+    (0x0013, 0x25, 1100, 12, 13, 13, 0x30f0_60ca_9cf4_c2c2), // 11
+    (0x0014, 0x25, 1100, 12, 14, 14, 0x9087_d012_f7d0_42ab), // 12
+    (0x0015, 0x25, 608, 12, 15, 15, 0xdc09_c573_9424_2b56), // 13
+    (0x0016, 0x21, 5, 1, 16, 16, 0x477d_bf2d_1d89_7b3d), // 14
+    (0x0017, 0x21, 21, 1, 17, 17, 0x2504_5d6c_a60e_e604), // 15
+    (0x0018, 0x21, 13, 1, 18, 18, 0x950e_b307_0c4a_52fa), // 16
+    (0x0019, 0x21, 41, 1, 19, 19, 0x0982_aacf_a451_4f0e), // 17
+    (0x001a, 0x21, 21, 1, 20, 20, 0x4c43_51cf_9590_154d), // 18
+    (0x001b, 0x21, 111, 1, 21, 21, 0xb3c1_b3ca_5a2d_eea8), // 19
+    (0x001c, 0x25, 1100, 43, 22, 22, 0x9de3_a8b7_a1f6_6588), // 20
+    (0x001d, 0x25, 1100, 43, 23, 23, 0xe122_ac07_1a3d_75bd), // 21
+    (0x001e, 0x25, 1100, 43, 24, 24, 0xa7c0_330e_1d31_89a1), // 22
+    (0x001f, 0x25, 1100, 43, 25, 25, 0xbef0_c66a_67a1_0256), // 23
+    (0x0020, 0x25, 1100, 43, 26, 26, 0xd4b7_4bd6_f463_79a5), // 24
+    (0x0021, 0x25, 1100, 43, 27, 27, 0xb12a_533b_e1d9_07e9), // 25
+    (0x0022, 0x25, 1100, 43, 28, 28, 0x34cc_31b5_8dd1_39b0), // 26
+    (0x0023, 0x25, 1100, 43, 29, 29, 0xb0eb_d2df_9be5_b787), // 27
+    (0x0024, 0x25, 1100, 43, 30, 30, 0x73fe_29e0_6bc9_d2ed), // 28
+    (0x0025, 0x25, 1100, 43, 31, 31, 0x85ae_ee99_05c9_2d00), // 29
+    (0x0026, 0x25, 1100, 43, 32, 32, 0x4bfa_13c3_a125_b3e7), // 30
+    (0x0027, 0x25, 1100, 43, 33, 33, 0x7615_ec11_e110_9094), // 31
+    (0x0028, 0x25, 1100, 43, 34, 34, 0x9f4c_c1f1_85be_2400), // 32
+    (0x0029, 0x25, 1100, 43, 35, 35, 0x99e6_452a_cda6_e9c2), // 33
+    (0x002a, 0x25, 1100, 43, 36, 36, 0x47ee_c1c2_570a_9559), // 34
+    (0x002b, 0x25, 1100, 43, 37, 37, 0xa8e2_4f85_9f75_9de0), // 35
+    (0x002c, 0x25, 1100, 43, 38, 38, 0xbdcd_29fd_0cf6_2452), // 36
+    (0x002d, 0x25, 1100, 43, 39, 39, 0x44b6_0c0d_00c9_b5aa), // 37
+    (0x002e, 0x25, 1100, 43, 40, 40, 0x0014_edc3_8841_8b60), // 38
+    (0x002f, 0x25, 1100, 43, 41, 41, 0x2453_09d7_9e7e_b15b), // 39
+    (0x0030, 0x25, 1100, 43, 42, 42, 0xc127_fd49_5f34_9af0), // 40
+    (0x0031, 0x25, 1100, 43, 43, 43, 0x37fb_b1c5_f39a_768c), // 41
+    (0x0032, 0x25, 1100, 43, 44, 44, 0x0051_8dc2_004b_4605), // 42
+    (0x0033, 0x25, 1100, 43, 45, 45, 0xc7b6_6ad7_f3cd_973d), // 43
+    (0x0034, 0x25, 1100, 43, 46, 46, 0xe8c7_ebee_af24_f88a), // 44
+    (0x0035, 0x25, 1100, 43, 47, 47, 0xbd61_ae4a_256b_627c), // 45
+    (0x0036, 0x25, 1100, 43, 48, 48, 0x9d9e_c1c7_d8af_3802), // 46
+    (0x0037, 0x25, 1100, 43, 49, 49, 0x74cc_f29e_7177_6ad3), // 47
+    (0x0038, 0x25, 1100, 43, 50, 50, 0x0a9a_e6ee_4266_24ef), // 48
+    (0x0039, 0x25, 1100, 43, 51, 51, 0x2ee5_8f76_55e6_c172), // 49
+    (0x003a, 0x25, 1100, 43, 52, 52, 0xbeb0_17a6_af6a_271c), // 50
+    (0x003b, 0x25, 1100, 43, 53, 53, 0xac90_1c5d_9011_92de), // 51
+    (0x003c, 0x25, 1100, 43, 54, 54, 0x301f_40d1_a5ba_4c11), // 52
+    (0x003d, 0x25, 1100, 43, 55, 55, 0x2417_2e79_9f75_b893), // 53
+    (0x003e, 0x25, 1100, 43, 56, 56, 0xb84e_def7_c4cf_4bb7), // 54
+    (0x003f, 0x25, 1100, 43, 57, 57, 0x3b89_21f2_4669_226f), // 55
+    (0x0040, 0x25, 1100, 43, 58, 58, 0x7e44_56c6_487f_7ad2), // 56
+    (0x0041, 0x25, 1100, 43, 59, 59, 0x5727_08bc_462b_1e74), // 57
+    (0x0042, 0x25, 1100, 43, 60, 60, 0x286d_98c4_36fe_8b5f), // 58
+    (0x0043, 0x25, 1100, 43, 61, 61, 0x35c0_8b70_680a_f082), // 59
+    (0x0044, 0x25, 1100, 43, 62, 62, 0x1eb7_9c56_7bc4_0267), // 60
+    (0x0045, 0x25, 1100, 43, 63, 63, 0xcbbb_c296_6636_c06a), // 61
+    (0x0046, 0x25, 210, 43, 64, 64, 0x0530_82c6_c9c3_3cce), // 62
+    (0x0047, 0x25, 1100, 7, 65, 65, 0x54ef_b87c_b697_6c9d), // 63
+    (0x0048, 0x25, 1100, 7, 66, 66, 0x3360_c006_55d7_47e9), // 64
+    (0x0049, 0x25, 1100, 7, 67, 67, 0x9c6f_e528_e277_5b97), // 65
+    (0x004a, 0x25, 1100, 7, 68, 68, 0x7271_ba99_fff2_0f45), // 66
+    (0x004b, 0x25, 1100, 7, 69, 69, 0x7aa8_8102_af72_a9c8), // 67
+    (0x004c, 0x25, 1100, 7, 70, 70, 0xe0a2_1656_227c_c26a), // 68
+    (0x004d, 0x25, 569, 7, 71, 71, 0x2f93_a999_f45c_8bd8), // 69
 ];
 
 /// FNV-1a 64 of the oracle's keepalive, the datagram that opens the stream.
@@ -252,6 +300,20 @@ fn state_extents() -> Vec<(u64, u64, usize)> {
     out
 }
 
+fn spawn_baseline() -> Vec<u8> {
+    let body = wire_body(8);
+    assert_eq!(body.len(), 46_404);
+    let mut full = vec![0x00, 0x01, 0x08];
+    full.extend_from_slice(&body);
+    full
+}
+
+fn captured_actor_guid() -> [u8; 16] {
+    wire_body(0xa4)
+        .try_into()
+        .expect("the 0xa4 body is the 16-byte actor GUID")
+}
+
 fn ladder() -> PostV3Ladder {
     PostV3Ladder::from_captured(
         &CapturedRungs {
@@ -259,8 +321,13 @@ fn ladder() -> PostV3Ladder {
             calendar_connected: &wire_body(0x40a),
             coatlicue_timing: &wire_body(0x1be),
             self_identification: &wire_body(0x65c),
+            client_add_entry: &wire_body(0xa4),
+            time_synch: &wire_body(0x14f),
+            grid_tracking: &wire_body(0x18a6),
             level_info: &wire_body(0x663),
+            spawn_baseline: &spawn_baseline(),
             state_bundle: &state_bundle_body(),
+            actor_guid: captured_actor_guid(),
         },
         &state_extents(),
         &Decision::Accepted,
@@ -314,6 +381,11 @@ fn the_whole_post_v3_stream_is_the_reference_stream() {
     let digests: Vec<u64> = stream
         .iter()
         .filter(|(_, datagram)| !is_heartbeat(datagram))
+        .filter(|(at, datagram)| {
+            // The keepalive opens the stream; later ones interleave the longer
+            // 70-record plan because its period is independent of replay pacing.
+            *at == 0 || decode(datagram).channel != 3
+        })
         .take(1 + ORACLE_LADDER.len())
         .map(|(_, datagram)| fnv1a64(datagram))
         .collect();

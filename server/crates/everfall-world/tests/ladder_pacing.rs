@@ -93,6 +93,20 @@ fn number(field: &str) -> u64 {
         .expect("a number in the measured layout")
 }
 
+fn spawn_baseline() -> Vec<u8> {
+    let body = wire_body(8);
+    assert_eq!(body.len(), 46_404);
+    let mut full = vec![0x00, 0x01, 0x08];
+    full.extend_from_slice(&body);
+    full
+}
+
+fn captured_actor_guid() -> [u8; 16] {
+    wire_body(0xa4)
+        .try_into()
+        .expect("the 0xa4 body is the 16-byte actor GUID")
+}
+
 fn ladder() -> PostV3Ladder {
     PostV3Ladder::from_captured(
         &CapturedRungs {
@@ -100,8 +114,13 @@ fn ladder() -> PostV3Ladder {
             calendar_connected: &wire_body(0x40a),
             coatlicue_timing: &wire_body(0x1be),
             self_identification: &wire_body(0x65c),
+            client_add_entry: &wire_body(0xa4),
+            time_synch: &wire_body(0x14f),
+            grid_tracking: &wire_body(0x18a6),
             level_info: &wire_body(0x663),
+            spawn_baseline: &spawn_baseline(),
             state_bundle: &state_bundle_body(),
+            actor_guid: captured_actor_guid(),
         },
         &state_extents(),
         &Decision::Accepted,

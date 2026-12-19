@@ -75,6 +75,13 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let mut session = match trial_session(env::args().skip(2)) {
+        Ok(session) => session,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::FAILURE;
+        }
+    };
     let bind = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
 
     let certificate = match RsaIdentity::generate() {
@@ -97,13 +104,12 @@ fn main() -> ExitCode {
         "everfall-netd listening on {bind} (DTLS 1.2, RSA 2048 self-signed CN=New World, minted in memory)"
     ));
 
-    let mut session = RepSession::new();
-    match post_v3_ladder() {
+    match post_v3_ladder(session.actor_guid()) {
         Ok(ladder) => {
             let rungs = ladder.records().len();
             session.set_ladder(ladder);
             log(format_args!(
-                "post-registration ladder armed: {rungs} record(s) after the 0x15d heartbeat (0x40a calendar, 0x1be coatlicue timing, self-ident 0x65c, level info 0x663, emitted state 0x08)"
+                "post-registration ladder armed: {rungs} record(s) after the 0x15d heartbeat (0x40a calendar, 0x1be coatlicue timing, self-ident 0x65c, spawn point 0x651, 0xa4 client add entry, 0x14f time synch, 0x18a6 grid tracking, 0xa4 client add entry, level info 0x663, spawn baseline 0x08, emitted state 0x08)"
             ));
         }
         Err(error) => log(format_args!(
@@ -195,6 +201,23 @@ fn answer(session: &mut RepSession, server: &mut Server, data: &[u8], start: Ins
     match session.on_app_data_reported(data, clock_ms(start)) {
         Ok(answer) => {
             report_inbound(&answer);
+            for result in &answer.journal {
+                match result {
+                    Ok(record) => log(format_args!(
+                        "journal: {} decision={:?}",
+                        record.card, record.decision
+                    )),
+                    Err(error) => log(format_args!("journal: ignored ({error})")),
+                }
+            }
+            if !answer.journal.is_empty()
+                && let Some(ids) = session.tracked_objectives()
+            {
+                log(format_args!(
+                    "journal: retained={:x?} application=unverified",
+                    ids.collect::<Vec<_>>()
+                ));
+            }
             if answer.replies.is_empty() {
                 log(format_args!("no carrier reply"));
             }
@@ -246,8 +269,18 @@ fn answer_time(session: &mut RepSession, server: &mut Server, start: Instant) {
     let clock = WorldClock::with_captured_origin();
     let now = clock.time_of_day(start.elapsed());
     let facet = session.time_facet();
-    match session.answer_time(TIME_ACTOR_WORD0, now, clock_ms(start)) {
+    match session.answer_time(
+        session.actor_word().unwrap_or(TIME_ACTOR_WORD0),
+        now,
+        clock_ms(start),
+    ) {
         Ok(replies) => {
+            if replies.is_empty() {
+                log(format_args!(
+                    "time replies deferred until the chunk burst ends: facet {facet:?}, time_of_day {now}"
+                ));
+                return;
+            }
             for reply in replies {
                 match server.send_application_data(&reply) {
                     Ok(sent) => log(format_args!("time reply sent: {sent} bytes")),
@@ -314,6 +347,36 @@ fn hex_head(bytes: &[u8]) -> String {
     }
     out.truncate(out.trim_end().len());
     out
+}
+
+fn trial_session(mut args: impl Iterator<Item = String>) -> Result<RepSession, String> {
+    let Some(actor) = args.next() else {
+        return Ok(RepSession::new());
+    };
+    let invalid = "expected a 16-byte actor GUID in hex after the port";
+    if actor.len() != 32 || !actor.is_ascii() {
+        return Err(invalid.into());
+    }
+    let guid: [u8; 16] = hex_bytes(&actor)?.try_into().map_err(|_| invalid)?;
+    let catalog = args
+        .map(|id| {
+            u64::from_str_radix(id.trim_start_matches("0x"), 16)
+                .map_err(|_| "expected hexadecimal objective IDs".to_owned())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut session = RepSession::with_journal(guid, catalog.clone());
+    if !catalog.is_empty() {
+        match session.seed_tracked_objectives(catalog) {
+            Some(Decision::Rejected(rejection)) => {
+                return Err(format!("initial tracked selection rejected: {rejection:?}"));
+            }
+            Some(decision) => log(format_args!(
+                "initial tracked objectives seeded by the server: {decision:?}"
+            )),
+            None => return Err("trial session has no player journal".into()),
+        }
+    }
+    Ok(session)
 }
 
 /// Resolve the bind port from `argv[1]`, else `EVERFALL_NET_PORT`, else 9000.
@@ -408,17 +471,31 @@ fn number(field: &str) -> u64 {
 
 /// Load and re-encode the post-registration rungs from the committed corpus.
 ///
-/// The six message bodies are decoded into their Atlas cards by
-/// [`PostV3Ladder::from_captured`], and the state rung is re-emitted from typed
-/// components, so the bytes are the server's even though the values are still
-/// the capture's.
-fn post_v3_ladder() -> Result<PostV3Ladder, String> {
+/// The message bodies are decoded into their Atlas cards by
+/// [`PostV3Ladder::from_captured`], the spawn baseline is decoded with
+/// `SPAWN_BASELINE_EXTENTS` there, and the small state rung is re-emitted from
+/// typed components, so the bytes are the server's even though the values are
+/// still the capture's. Without a trial journal the actor GUID falls back to
+/// the captured `0xa4` template.
+fn post_v3_ladder(actor_guid: Option<[u8; 16]>) -> Result<PostV3Ladder, String> {
     let bodies = read_text("research/fixtures/wire/wire-bodies.json")?;
     let ping = wire_body(&bodies, 0x15d).ok_or("0x15d body absent")?;
     let calendar_connected = wire_body(&bodies, 0x40a).ok_or("0x40a body absent")?;
     let coatlicue_timing = wire_body(&bodies, 0x1be).ok_or("0x1be body absent")?;
     let self_identification = wire_body(&bodies, 0x65c).ok_or("0x65c body absent")?;
+    let client_add_entry = wire_body(&bodies, 0xa4).ok_or("0xa4 body absent")?;
+    let time_synch = wire_body(&bodies, 0x14f).ok_or("0x14f body absent")?;
+    let grid_tracking = wire_body(&bodies, 0x18a6).ok_or("0x18a6 body absent")?;
     let level_info = wire_body(&bodies, 0x663).ok_or("0x663 body absent")?;
+    let spawn_body = wire_body(&bodies, 8).ok_or("0x08 spawn body absent")?;
+    let mut spawn_baseline = Vec::with_capacity(3 + spawn_body.len());
+    spawn_baseline.extend_from_slice(&[0x00, 0x01, 0x08]);
+    spawn_baseline.extend_from_slice(&spawn_body);
+    let captured_actor: [u8; 16] = client_add_entry
+        .as_slice()
+        .try_into()
+        .map_err(|_| format!("0xa4 body is not 16 bytes: {}", client_add_entry.len()))?;
+    let actor_guid = actor_guid.unwrap_or(captured_actor);
 
     let bundles = read_text("research/fixtures/wire/wire-fixtures.json")?;
     let state = state_bundle_body(&bundles, "0x9e_T0x8_R.bin").ok_or("0x9e bundle absent")?;
@@ -438,8 +515,13 @@ fn post_v3_ladder() -> Result<PostV3Ladder, String> {
             calendar_connected: &calendar_connected,
             coatlicue_timing: &coatlicue_timing,
             self_identification: &self_identification,
+            client_add_entry: &client_add_entry,
+            time_synch: &time_synch,
+            grid_tracking: &grid_tracking,
             level_info: &level_info,
+            spawn_baseline: &spawn_baseline,
             state_bundle: &state,
+            actor_guid,
         },
         &extents,
         &Decision::Accepted,

@@ -38,7 +38,11 @@
 //! bytes and returns the bytes to send, so the DTLS loop owns the transport and
 //! this owns the protocol.
 
+use crate::{DecisionRecord, DispatchError, FrameError, World};
 use core::fmt;
+use everfall_sim::{ActorId, Decision, ObjectiveId, ObjectiveRequest};
+use everfall_wire::generated::MsgObjectivesUpdateTrackedObjectives;
+use everfall_wire::{Reader, read_actor_frame};
 
 use everfall_wire::generated::{
     FlowWorldEntryRungRegistration, MsgTimeSyncDayPhase, MsgTimeSyncTimeChange,
@@ -51,8 +55,8 @@ use everfall_wire::{
 };
 
 use crate::ladder::{
-    CHUNK_GAP_MS, Chunk, HEARTBEAT_PERIOD_MS, HEARTBEAT_TICK_STEP, LadderError, PostV3Ladder,
-    STATE_STREAM_PERIOD_MS, StateChunk, build_datagram,
+    CHUNK_GAP_MS, Chunk, HEARTBEAT_PERIOD_MS, HEARTBEAT_TICK_STEP, LadderError, PlannedRecord,
+    PostV3Ladder, STATE_STREAM_PERIOD_MS, StateChunk, build_datagram,
 };
 
 pub use everfall_wire::REGISTRATION_REQUEST_WIRE_ID;
@@ -192,7 +196,7 @@ impl std::error::Error for RepError {
 /// Returns a [`RepError`] only when one of the server's own replies cannot be
 /// framed, which is a bug in this crate rather than bad client input.
 pub fn handle_app_data(request: &RepRequest<'_>) -> Result<Vec<Vec<u8>>, RepError> {
-    process(request).map(|outcome| outcome.replies)
+    process(request, None).map(|outcome| outcome.replies)
 }
 
 /// Answer one application datagram and report what it contained.
@@ -206,7 +210,7 @@ pub fn handle_app_data(request: &RepRequest<'_>) -> Result<Vec<Vec<u8>>, RepErro
 /// Returns a [`RepError`] only when one of the server's own replies cannot be
 /// framed, which is a bug in this crate rather than bad client input.
 pub fn handle_app_data_reported(request: &RepRequest<'_>) -> Result<RepAnswer, RepError> {
-    process(request).map(Outcome::into_answer)
+    process(request, None).map(Outcome::into_answer)
 }
 
 /// The first envelope sequence of the continuous ACK range.
@@ -332,6 +336,8 @@ pub struct ReceivedRecord {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct RepAnswer {
+    /// Local journal outcomes, independent of Carrier acknowledgements.
+    pub journal: Vec<Result<DecisionRecord, DispatchError>>,
     /// The reply datagrams to send.
     pub replies: Vec<Vec<u8>>,
     /// The records the client sent, in wire order, with their verdicts.
@@ -352,6 +358,7 @@ impl RepAnswer {
     fn unparsed(error: RepParseError) -> Self {
         Self {
             replies: Vec::new(),
+            journal: Vec::new(),
             records: Vec::new(),
             envelope_sequence: None,
             compressed: false,
@@ -363,6 +370,7 @@ impl RepAnswer {
 
 /// The reply datagrams plus the session facts that changed.
 struct Outcome {
+    journal: Vec<Result<DecisionRecord, DispatchError>>,
     replies: Vec<Vec<u8>>,
     records: Vec<ReceivedRecord>,
     envelope_sequence: Option<u16>,
@@ -378,12 +386,15 @@ struct Outcome {
     acked: Vec<u16>,
     /// The client's time facet id, when this datagram's `0x1098` named it.
     time_facet: Option<u64>,
+    /// The V3 request's character UUID, captured when the registration is answered.
+    character_id: Option<[u8; 16]>,
 }
 
 impl Outcome {
     const fn empty() -> Self {
         Self {
             replies: Vec::new(),
+            journal: Vec::new(),
             records: Vec::new(),
             envelope_sequence: None,
             compressed: false,
@@ -393,12 +404,14 @@ impl Outcome {
             registration_record: None,
             acked: Vec::new(),
             time_facet: None,
+            character_id: None,
         }
     }
 
     fn into_answer(self) -> RepAnswer {
         RepAnswer {
             replies: self.replies,
+            journal: self.journal,
             records: self.records,
             envelope_sequence: self.envelope_sequence,
             compressed: self.compressed,
@@ -409,7 +422,7 @@ impl Outcome {
 }
 
 /// Decode one datagram, decide, and build the replies.
-fn process(request: &RepRequest<'_>) -> Result<Outcome, RepError> {
+fn process(request: &RepRequest<'_>, journal: Option<&mut Journal>) -> Result<Outcome, RepError> {
     let mut outcome = Outcome::empty();
     let (envelope, body) = match Envelope::decode(request.app) {
         Ok((envelope, body)) => {
@@ -501,6 +514,14 @@ fn process(request: &RepRequest<'_>) -> Result<Outcome, RepError> {
             request.client_env_seq,
         )?);
     }
+    if connect_requests.is_empty()
+        && registrations.is_empty()
+        && let Some(journal) = journal
+    {
+        for record in &records {
+            journal.receive(record, &mut outcome.journal);
+        }
+    }
     outcome.records = report_records(
         &records,
         &Answered {
@@ -536,9 +557,9 @@ fn answer_registration(
     record: &MessageRecord,
     outcome: &mut Outcome,
 ) -> Result<(), RepError> {
-    match session_token(record) {
-        Ok(token) => {
-            let payload = registration_payload(token)?;
+    match registration_identity(record) {
+        Ok(identity) => {
+            let payload = registration_payload(identity.session_token)?;
             outcome.replies.push(build_datagram(
                 &payload,
                 None,
@@ -547,6 +568,7 @@ fn answer_registration(
                 0,
             )?);
             outcome.registration_record = Some(payload);
+            outcome.character_id = Some(identity.character_id);
             outcome.answered_v3 = true;
         }
         Err(error) => outcome.parse_error = Some(RepParseError::Registration(error)),
@@ -656,12 +678,25 @@ fn is_registration_request(record: &MessageRecord) -> bool {
 /// in this slot it ingests the `0x3` and nothing after it
 /// (`odd/tasks/carrier-inbound.md` L11). There is no fallback: a request without a
 /// session uuid is reported, not answered with an invented token.
-fn session_token(record: &MessageRecord) -> Result<[u8; 32], WireError> {
-    RegistrationRequest::decode(record.payload())?
-        .session_token()
-        .ok_or(WireError::Unexpected {
-            field: "client_signature",
-        })
+struct RegistrationIdentity {
+    session_token: [u8; 32],
+    character_id: [u8; 16],
+}
+
+/// Decode the registration request once for both identities it carries: the
+/// session uuid echoed in the `0x3` and the character UUID the spawn seals.
+fn registration_identity(record: &MessageRecord) -> Result<RegistrationIdentity, WireError> {
+    let request = RegistrationRequest::decode(record.payload())?;
+    let session_token = request.session_token().ok_or(WireError::Unexpected {
+        field: "client_signature",
+    })?;
+    let character_id = request.character_uuid().ok_or(WireError::Unexpected {
+        field: "character_id",
+    })?;
+    Ok(RegistrationIdentity {
+        session_token,
+        character_id,
+    })
 }
 
 /// The `wire 0x3` registration response as a record payload.
@@ -823,18 +858,25 @@ pub const RESEND_CEILING_MS: u32 = 1200;
 /// backlog cannot starve the stream it is repairing.
 pub const RESENDS_PER_CALL: usize = 4;
 
+/// The wait before one in-flight record's next resend: 300 ms doubling to 1200 ms.
+fn resend_interval_ms(resends: u32) -> u32 {
+    RESEND_AFTER_MS
+        .checked_shl(resends)
+        .unwrap_or(RESEND_CEILING_MS)
+        .min(RESEND_CEILING_MS)
+}
+
 /// When the state stream's first bundle is due, counted from the V3 answer.
 ///
 /// The plan's last record is the state rung, so the stream waits for it and one
 /// message interval before repeating it: sending the same bundle twice in a row
 /// would be two copies the client must apply in order for no gain.
 fn state_stream_start_ms(ladder: &PostV3Ladder) -> u32 {
-    ladder
-        .records()
-        .last()
-        .map_or(0, |record| {
-            record.offset_ms().saturating_add(crate::ladder::MESSAGE_INTERVAL_MS)
-        })
+    ladder.records().last().map_or(0, |record| {
+        record
+            .offset_ms()
+            .saturating_add(crate::ladder::MESSAGE_INTERVAL_MS)
+    })
 }
 
 /// Per-connection REP state, so a caller can drive datagrams one at a time.
@@ -845,6 +887,7 @@ fn state_stream_start_ms(ladder: &PostV3Ladder) -> u32 {
 /// releases on the connection's own clock together with its repeating heartbeat.
 #[derive(Debug)]
 pub struct RepSession {
+    journal: Option<Journal>,
     handshake_done: bool,
     v3_responded: bool,
     inbound_count: u32,
@@ -865,6 +908,8 @@ pub struct RepSession {
     next_connect_reply_ms: Option<u32>,
     connect_replies: u32,
     in_flight: Vec<InFlight>,
+    /// Time-reply payloads held until the current chunked burst ends.
+    pending_time_replies: Vec<Vec<u8>>,
     /// The client's `TimeComponent` client facet local id, once its `0x1098` named it.
     time_facet: Option<u64>,
     /// When the next local-player state send is due, once the plan has drained.
@@ -889,10 +934,66 @@ impl RepSession {
     /// after V3 so `ClientSDK` does not disconnect (4) at 10s of server silence".
     pub const DEFAULT_KEEPALIVE_MS: u32 = 1000;
 
+    /// Assign a single local trial player and the server's objective catalog.
+    /// The actor bytes follow `ClientAddEntry` GUID order.
+    pub fn with_journal(guid: [u8; 16], known: impl IntoIterator<Item = u64>) -> Self {
+        let mut word = [0; 8];
+        word.copy_from_slice(&guid[..8]);
+        Self {
+            journal: Some(Journal {
+                guid,
+                actor: ActorId::new(u64::from_le_bytes(word)),
+                world: World::new(known.into_iter().map(ObjectiveId::new)),
+                last_sequence: None,
+            }),
+            ..Self::new()
+        }
+    }
+
+    /// Seed the session actor's tracked selection before any client request.
+    ///
+    /// The trial server owns the initial choice; a later accepted `0x5b2` still
+    /// replaces it through the journal. Returns `None` when the session has no
+    /// player journal. The decision reports whether the simulation accepted,
+    /// corrected (duplicates or unknown ids) or rejected (over the limit) it.
+    pub fn seed_tracked_objectives(
+        &mut self,
+        ids: impl IntoIterator<Item = u64>,
+    ) -> Option<Decision> {
+        let journal = self.journal.as_mut()?;
+        let ids = ids.into_iter().map(ObjectiveId::new).collect();
+        Some(
+            journal
+                .world
+                .sim_mut()
+                .decide(journal.actor, ObjectiveRequest::SetTrackedObjectives(ids)),
+        )
+    }
+
+    /// Actor word assigned to this trial, independent of incoming requests.
+    pub fn actor_word(&self) -> Option<u64> {
+        self.journal.as_ref().map(|journal| journal.actor.word0())
+    }
+
+    /// The 16-byte actor GUID assigned to this trial, in wire order.
+    #[must_use]
+    pub fn actor_guid(&self) -> Option<[u8; 16]> {
+        self.journal.as_ref().map(|journal| journal.guid)
+    }
+
+    /// The server-selected IDs, in order, after the initial server selection or
+    /// the first valid tracking request.
+    pub fn tracked_objectives(&self) -> Option<impl Iterator<Item = u64> + '_> {
+        let journal = self.journal.as_ref()?;
+        let tracked = journal.world.sim().tracked(journal.actor)?;
+        Some(tracked.tracked().iter().map(|id| id.value()))
+    }
+
     /// A session that has answered nothing yet.
     #[must_use]
     pub const fn new() -> Self {
         Self {
+            journal: None,
             handshake_done: false,
             v3_responded: false,
             inbound_count: 0,
@@ -913,6 +1014,7 @@ impl RepSession {
             next_connect_reply_ms: None,
             connect_replies: 0,
             in_flight: Vec::new(),
+            pending_time_replies: Vec::new(),
             time_facet: None,
             next_state_at_ms: None,
             state_burst: Vec::new(),
@@ -963,15 +1065,18 @@ impl RepSession {
     ///
     /// # Errors
     /// Returns a [`RepError`] only when a record cannot be framed.
+    ///
+    /// While a chunked message is mid-burst nothing is resent and no record's
+    /// resend state advances; the overdue records leave on the first call after
+    /// the burst, oldest first.
     pub fn resend_due(&mut self, clock_ms: u32) -> Result<Vec<Vec<u8>>, RepError> {
+        if self.chunked_message_in_progress() {
+            return Ok(Vec::new());
+        }
         let mut due: Vec<usize> = (0..self.in_flight.len())
             .filter(|&index| {
                 let flight = &self.in_flight[index];
-                let wait = RESEND_AFTER_MS
-                    .checked_shl(flight.resends)
-                    .unwrap_or(RESEND_CEILING_MS)
-                    .min(RESEND_CEILING_MS);
-                clock_ms.wrapping_sub(flight.sent_at_ms) >= wait
+                clock_ms.wrapping_sub(flight.sent_at_ms) >= resend_interval_ms(flight.resends)
             })
             .collect();
         due.sort_by_key(|&index| self.in_flight[index].sent_at_ms);
@@ -1007,7 +1112,8 @@ impl RepSession {
     /// the capture's id is refused by the client and logged as an unknown target
     /// (measured 2026-10-13, `RMIDispatch: The facet target ID couldn't be found`).
     /// Both records leave through [`Self::send_reliable`], so they are resent until
-    /// acknowledged like every other record.
+    /// acknowledged like every other record. While a chunked message is mid-burst
+    /// they are queued and [`Self::tick`] sends them once the burst ends.
     ///
     /// # Errors
     /// Returns a [`RepError`] when a card refuses a value or a record cannot be framed.
@@ -1021,11 +1127,37 @@ impl RepSession {
             return Ok(Vec::new());
         };
         let payloads = time_replies(facet, actor_word0, time_of_day)?;
+        if self.chunked_message_in_progress() {
+            self.pending_time_replies.extend(payloads);
+            return Ok(Vec::new());
+        }
         let mut out = Vec::with_capacity(payloads.len());
         for payload in payloads {
             out.push(self.send_reliable(payload, None, clock_ms)?);
         }
         Ok(out)
+    }
+
+    /// Send the time replies held back while a chunked message was mid-burst.
+    fn flush_pending_time_replies(&mut self, clock_ms: u32) -> Result<Vec<Vec<u8>>, RepError> {
+        let payloads = std::mem::take(&mut self.pending_time_replies);
+        let mut out = Vec::with_capacity(payloads.len());
+        for payload in payloads {
+            out.push(self.send_reliable(payload, None, clock_ms)?);
+        }
+        Ok(out)
+    }
+
+    /// The earliest moment an in-flight record is due for its next resend.
+    fn next_resend_at_ms(&self) -> Option<u32> {
+        self.in_flight
+            .iter()
+            .map(|flight| {
+                flight
+                    .sent_at_ms
+                    .wrapping_add(resend_interval_ms(flight.resends))
+            })
+            .min()
     }
 
     /// Reliable records still waiting for the client's acknowledgement.
@@ -1074,12 +1206,17 @@ impl RepSession {
     /// The keepalive is armed by the registration answer alone, so a session with
     /// no ladder still keeps the client's transport alive; the heartbeat and the
     /// plan are armed with the ladder, and a plan that has drained does not stop
-    /// the heartbeat either.
+    /// the heartbeat either. The heartbeat and deferred time replies wait while a
+    /// chunked message is mid-burst, so no reliable channel-0 record can land
+    /// between its chunks and be swallowed by the client's reassembler.
     ///
     /// # Errors
     /// Returns a [`RepError`] only when one of the server's own planned
     /// datagrams cannot be framed.
     pub fn tick(&mut self, clock_ms: u32) -> Result<Vec<Vec<u8>>, RepError> {
+        if !self.pending_time_replies.is_empty() && !self.chunked_message_in_progress() {
+            return self.flush_pending_time_replies(clock_ms);
+        }
         if let Some(due) = self.next_keepalive_at_ms
             && clock_ms.wrapping_sub(due).cast_signed() >= 0
         {
@@ -1090,6 +1227,7 @@ impl RepSession {
         }
         if let Some(due) = self.next_heartbeat_at_ms
             && clock_ms.wrapping_sub(due).cast_signed() >= 0
+            && !self.chunked_message_in_progress()
         {
             let Some(ladder) = self.ladder.as_ref() else {
                 return Ok(Vec::new());
@@ -1123,6 +1261,11 @@ impl RepSession {
             return self.pump_state_stream(clock_ms);
         };
 
+        if record.rung() == crate::ladder::Rung::Spawn
+            && !self.ladder.as_ref().is_some_and(PostV3Ladder::spawn_sealed)
+        {
+            return Err(LadderError::UnsealedSpawn.into());
+        }
         let (payload, chunk, offset) = (
             record.payload().to_vec(),
             record.chunk(),
@@ -1141,6 +1284,24 @@ impl RepSession {
         self.next_release_at_ms = next_gap.map(|gap| clock_ms.wrapping_add(gap));
         let datagram = self.send_reliable(payload, chunk, clock_ms)?;
         Ok(vec![datagram])
+    }
+
+    /// Whether a chunked message has sent some chunks and still has more to send.
+    ///
+    /// The periodic stream's remaining chunks live in `state_burst`; the plan's
+    /// next record is a continuation chunk exactly when its chunk index is above
+    /// zero. A reliable single-record datagram between those chunks is what made
+    /// the client's `MF_CHUNKS` reassembler concatenate the heartbeat into the
+    /// message and read a fragment header 13 bytes off.
+    fn chunked_message_in_progress(&self) -> bool {
+        if !self.state_burst.is_empty() {
+            return true;
+        }
+        self.ladder
+            .as_ref()
+            .and_then(|ladder| ladder.records().get(self.next_post_v3))
+            .and_then(PlannedRecord::chunk)
+            .is_some_and(|chunk| chunk.index() > 0)
     }
 
     /// Send the next datagram of the periodic local-player state stream.
@@ -1169,6 +1330,13 @@ impl RepSession {
             let Some(ladder) = self.ladder.as_mut() else {
                 return Ok(Vec::new());
             };
+            if let Some(journal) = &self.journal
+                && let Some(selection) = journal.world.sim().tracked(journal.actor)
+            {
+                ladder.set_tracked_objectives(
+                    selection.tracked().iter().map(|id| id.value()).collect(),
+                )?;
+            }
             self.state_burst = ladder.state_stream_chunks()?;
             self.next_state_at_ms = Some(clock_ms.wrapping_add(STATE_STREAM_PERIOD_MS));
         }
@@ -1188,28 +1356,51 @@ impl RepSession {
 
     /// Milliseconds until the next datagram is due, once armed.
     ///
-    /// The heartbeat and the plan are both deadlines, so this is the smaller of
-    /// the two. `None` when neither is armed or the plan has drained and no
-    /// heartbeat is pending. `Some(0)` when a datagram is already due. A caller
-    /// that sleeps for this long (capped by its own tick) honours the reference's
-    /// 4 ms chunk gap without polling.
+    /// The heartbeat, the plan, the stream and the resend clock are deadlines,
+    /// so this is the smallest of them. `None` when none is armed. `Some(0)`
+    /// when a datagram or deferred reply is already due. A caller that sleeps for
+    /// this long (capped by its own tick) honours the reference's 4 ms chunk gap
+    /// without polling. The heartbeat, deferred time replies and resend deadline
+    /// are ignored while a chunked message is mid-burst, because [`Self::tick`]
+    /// and [`Self::resend_due`] withhold them until the burst finishes.
     #[must_use]
     pub fn ladder_wait_ms(&self, clock_ms: u32) -> Option<u32> {
+        let chunked = self.chunked_message_in_progress();
+        let pending_time_due =
+            (!self.pending_time_replies.is_empty() && !chunked).then_some(clock_ms);
         let plan_due = self.next_release_at_ms.filter(|_| {
             self.ladder
                 .as_ref()
                 .and_then(|ladder| ladder.records().get(self.next_post_v3))
                 .is_some()
         });
-        [self.next_heartbeat_at_ms, plan_due, self.next_state_at_ms, self.state_burst_at_ms]
-            .into_iter()
-            .flatten()
-            .map(|due| {
-                let ahead = due.wrapping_sub(clock_ms);
-                // Signed wrap-space: a "negative" remaining time is already due.
-                if ahead.cast_signed() <= 0 { 0 } else { ahead }
-            })
-            .min()
+        let heartbeat_due = self.next_heartbeat_at_ms.filter(|_| !chunked);
+        let resend_due = if chunked {
+            None
+        } else {
+            self.next_resend_at_ms()
+        };
+        // The stream starts once the plan drains, so its deadline is stale while
+        // plan records are still pending.
+        let stream_due = self
+            .next_state_at_ms
+            .filter(|_| self.next_release_at_ms.is_none());
+        [
+            heartbeat_due,
+            plan_due,
+            stream_due,
+            self.state_burst_at_ms,
+            pending_time_due,
+            resend_due,
+        ]
+        .into_iter()
+        .flatten()
+        .map(|due| {
+            let ahead = due.wrapping_sub(clock_ms);
+            // Signed wrap-space: a "negative" remaining time is already due.
+            if ahead.cast_signed() <= 0 { 0 } else { ahead }
+        })
+        .min()
     }
 
     /// Whether the acceptance flight has gone out.
@@ -1301,7 +1492,21 @@ impl RepSession {
             ack_first,
             clock_ms,
         };
-        let outcome = process(&request)?;
+        let journal = self
+            .journal
+            .as_mut()
+            .filter(|_| self.handshake_done && self.v3_responded);
+        let outcome = process(&request, journal)?;
+        if outcome.answered_v3 {
+            let character_id = outcome.character_id.ok_or(LadderError::SpawnIdentity {
+                field: "character_id",
+            })?;
+            if let Some(ladder) = self.ladder.as_mut() {
+                let journal_actor = self.journal.as_ref().map(|journal| journal.guid);
+                let actor_guid = journal_actor.unwrap_or_else(|| ladder.actor_guid());
+                ladder.seal_spawn_identity(character_id, actor_guid)?;
+            }
+        }
         self.in_flight
             .retain(|flight| !outcome.acked.contains(&flight.envelope));
         if let Some(payload) = outcome.registration_record.clone() {
@@ -1364,6 +1569,163 @@ impl RepSession {
     }
 }
 
+#[derive(Debug)]
+struct Journal {
+    guid: [u8; 16],
+    actor: ActorId,
+    world: World,
+    last_sequence: Option<u16>,
+}
+
+/// Bytes of the client channel-0 container: `[u32 BE crc32][u32 BE len]`.
+const CLIENT_CONTAINER_HEADER: usize = 8;
+
+/// Offset of the typed marker inside an actor frame: 16-byte GUID + marker.
+const ACTOR_FRAME_MARKER_AT: usize = 16;
+
+/// CRC-32 of the client's record container: IEEE 802.3 reflected, zlib `crc32`.
+fn crc32_ieee(bytes: &[u8]) -> u32 {
+    const POLYNOMIAL: u32 = 0xEDB8_8320;
+    let mut crc = 0xFFFF_FFFFu32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            let lsb = crc & 1;
+            crc = (crc >> 1) ^ (POLYNOMIAL & lsb.wrapping_neg());
+        }
+    }
+    !crc
+}
+
+/// Decode one actor frame without a length prefix: GUID, marker, wire id, body.
+fn read_actor_frame_body(frame: &[u8]) -> Result<([u8; 16], u32, &[u8]), WireError> {
+    let mut reader = Reader::new(frame);
+    let mut guid = [0; 16];
+    guid.copy_from_slice(reader.take("actor_id", 16)?);
+    if reader.take("marker", RECORD_TYPE_MARKER.len())? != RECORD_TYPE_MARKER {
+        return Err(WireError::Unexpected { field: "marker" });
+    }
+    let wire_id = u32::try_from(reader.prefix_varint("wire_id")?)
+        .map_err(|_| WireError::Unexpected { field: "wire_id" })?;
+    let remaining = reader.remaining();
+    let body = reader.take("body", remaining)?;
+    Ok((guid, wire_id, body))
+}
+
+/// Whether a channel-0 payload uses the client container or the legacy
+/// `prefix_varint length` frame list.
+fn is_client_container(payload: &[u8]) -> bool {
+    if payload.len() < CLIENT_CONTAINER_HEADER {
+        return false;
+    }
+    let declared = u32::from_be_bytes([payload[4], payload[5], payload[6], payload[7]]) as usize;
+    let remaining = payload.len() - CLIENT_CONTAINER_HEADER;
+    let marker_at = CLIENT_CONTAINER_HEADER + ACTOR_FRAME_MARKER_AT;
+    declared == remaining
+        || payload
+            .get(marker_at..marker_at + RECORD_TYPE_MARKER.len())
+            .is_some_and(|marker| marker == RECORD_TYPE_MARKER)
+}
+
+/// Parse one frame from the client container: CRC, length, then the frame.
+fn parse_client_container(payload: &[u8]) -> Result<([u8; 16], u32, &[u8]), FrameError> {
+    let declared_crc = u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]);
+    let declared_len = u32::from_be_bytes([payload[4], payload[5], payload[6], payload[7]]);
+    let frame = &payload[CLIENT_CONTAINER_HEADER..];
+    if declared_len as usize != frame.len() {
+        return Err(FrameError::LengthMismatch {
+            declared: declared_len,
+            actual: frame.len(),
+        });
+    }
+    let computed = crc32_ieee(frame);
+    if computed != declared_crc {
+        return Err(FrameError::CrcMismatch {
+            declared: declared_crc,
+            computed,
+        });
+    }
+    if frame.is_empty() {
+        return Err(FrameError::Empty);
+    }
+    read_actor_frame_body(frame).map_err(FrameError::Frame)
+}
+
+impl Journal {
+    fn receive(
+        &mut self,
+        record: &MessageRecord,
+        decisions: &mut Vec<Result<DecisionRecord, DispatchError>>,
+    ) {
+        if record.channel() != 0 || record.num_chunks() != 1 || !record.is_reliable() {
+            return;
+        }
+        // Tracking requests replace the whole list. A retry in a fresh
+        // envelope must not restore an older selection.
+        let sequence = record.reliable_sequence();
+        if self
+            .last_sequence
+            .is_some_and(|last| sequence.wrapping_sub(last).cast_signed() <= 0)
+        {
+            return;
+        }
+        let payload = record.payload();
+        if payload.is_empty() {
+            decisions.push(Err(DispatchError::InvalidFrame {
+                source: FrameError::Empty,
+            }));
+            return;
+        }
+        if is_client_container(payload) {
+            match parse_client_container(payload) {
+                Ok((guid, wire_id, body)) => {
+                    self.dispatch_frame(guid, wire_id, body, sequence, decisions);
+                }
+                Err(error) => {
+                    decisions.push(Err(DispatchError::InvalidFrame { source: error }));
+                }
+            }
+            return;
+        }
+        let mut frames = Reader::new(payload);
+        while !frames.is_empty() {
+            match read_actor_frame(&mut frames) {
+                Ok((guid, wire_id, body)) => {
+                    self.dispatch_frame(guid, wire_id, body, sequence, decisions);
+                }
+                Err(error) => {
+                    decisions.push(Err(DispatchError::InvalidFrame {
+                        source: FrameError::Frame(error),
+                    }));
+                    break;
+                }
+            }
+        }
+    }
+
+    fn dispatch_frame(
+        &mut self,
+        guid: [u8; 16],
+        wire_id: u32,
+        body: &[u8],
+        sequence: u16,
+        decisions: &mut Vec<Result<DecisionRecord, DispatchError>>,
+    ) {
+        if wire_id != MsgObjectivesUpdateTrackedObjectives::WIRE_ID {
+            return;
+        }
+        if guid != self.guid {
+            decisions.push(Err(DispatchError::ActorMismatch));
+            return;
+        }
+        let result = self.world.dispatch(self.actor, wire_id, body);
+        if result.is_ok() {
+            self.last_sequence = Some(sequence);
+        }
+        decisions.push(result);
+    }
+}
+
 impl Default for RepSession {
     fn default() -> Self {
         Self::new()
@@ -1375,6 +1737,351 @@ mod tests {
     use super::*;
     use everfall_wire::SM_CONNECT_REQUEST;
     use everfall_wire::{Compression, Datagram};
+
+    fn tracking_frame(guid: [u8; 16], actor: u64, ids: &[u64]) -> Vec<u8> {
+        let request = MsgObjectivesUpdateTrackedObjectives {
+            local_facet_id: 7,
+            local_actor_id_word0: actor,
+            tracked_objective_ids: ids.to_vec(),
+        };
+        let mut frame = guid.to_vec();
+        frame.extend(RECORD_TYPE_MARKER);
+        everfall_wire::Writer::new(&mut frame)
+            .prefix_varint(u64::from(MsgObjectivesUpdateTrackedObjectives::WIRE_ID))
+            .expect("wire ID");
+        request.encode(&mut frame).expect("tracking body");
+        let mut payload = Vec::new();
+        everfall_wire::Writer::new(&mut payload)
+            .vlq32(frame.len() as u64)
+            .expect("length");
+        payload.extend(frame);
+        payload
+    }
+
+    /// The actor GUID from the live journal run (`ClientAddEntry` wire order).
+    const OBSERVED_ACTOR_GUID: [u8; 16] = [
+        0x1a, 0x95, 0x4a, 0xbc, 0x4b, 0x31, 0x85, 0xbf, 0xbe, 0x37, 0xc3, 0xd8, 0x59, 0x26, 0x18,
+        0xe0,
+    ];
+
+    /// The Objectives facet local id measured in live 0x5b2 bodies.
+    const OBSERVED_FACET_ID: u64 = 0x180f_8d4e_5736_97c6;
+
+    /// The first eight GUID bytes read little-endian, as the body carries it BE.
+    const OBSERVED_ACTOR_WORD: u64 = 0xbf85_314b_bc4a_951a;
+
+    /// The 45-byte live channel-0 payload shape: 8-byte container plus a 37-byte
+    /// frame whose count is 0. The head matches the record at 15:52:18.939 in
+    /// `.azoth/logs/runs/run-20261219-journal-D/netd.log`.
+    const OBSERVED_45_BYTE_PAYLOAD: &str = "f9b3ea55000000251a954abc4b3185bfbe37c3d8592618e00001b216180f8d4e573697c6bf85314bbc4a951a00";
+
+    fn client_tracking_payload(guid: [u8; 16], facet: u64, actor: u64, ids: &[u64]) -> Vec<u8> {
+        let request = MsgObjectivesUpdateTrackedObjectives {
+            local_facet_id: facet,
+            local_actor_id_word0: actor,
+            tracked_objective_ids: ids.to_vec(),
+        };
+        let mut frame = guid.to_vec();
+        frame.extend(RECORD_TYPE_MARKER);
+        everfall_wire::Writer::new(&mut frame)
+            .prefix_varint(u64::from(MsgObjectivesUpdateTrackedObjectives::WIRE_ID))
+            .expect("wire ID");
+        request.encode(&mut frame).expect("tracking body");
+        let mut payload = Vec::with_capacity(CLIENT_CONTAINER_HEADER + frame.len());
+        payload.extend_from_slice(&crc32_ieee(&frame).to_be_bytes());
+        payload.extend_from_slice(&(frame.len() as u32).to_be_bytes());
+        payload.extend_from_slice(&frame);
+        payload
+    }
+
+    fn deliver(session: &mut RepSession, payload: Vec<u8>, sequence: u16) -> RepAnswer {
+        let record = MessageRecord::new(0, payload)
+            .with_reliable()
+            .with_reliable_sequence(sequence);
+        let app = Datagram::new(Envelope::new(7, Compression::Plaintext), vec![record])
+            .encode()
+            .expect("datagram");
+        session.on_app_data_reported(&app, 100).expect("REP")
+    }
+
+    #[test]
+    fn the_client_container_crc_is_the_zlib_ieee_crc32() {
+        assert_eq!(crc32_ieee(b"123456789"), 0xCBF4_3926);
+        let payload = hex_bytes(OBSERVED_45_BYTE_PAYLOAD);
+        assert_eq!(crc32_ieee(&payload[CLIENT_CONTAINER_HEADER..]), 0xF9B3_EA55);
+    }
+
+    #[test]
+    fn the_real_45_byte_container_payload_dispatches_and_clears_the_selection() {
+        let payload = client_tracking_payload(
+            OBSERVED_ACTOR_GUID,
+            OBSERVED_FACET_ID,
+            OBSERVED_ACTOR_WORD,
+            &[],
+        );
+        assert_eq!(payload.len(), 45);
+        assert_eq!(payload, hex_bytes(OBSERVED_45_BYTE_PAYLOAD));
+        assert_eq!(
+            &payload[..16],
+            &hex_bytes("f9b3ea55000000251a954abc4b3185bf")[..]
+        );
+
+        let mut session = RepSession::with_journal(OBSERVED_ACTOR_GUID, [11, 12]);
+        assert_eq!(
+            session.seed_tracked_objectives([11, 12]),
+            Some(Decision::Accepted)
+        );
+        session.handshake_done = true;
+        session.v3_responded = true;
+        let answer = deliver(&mut session, payload, 1);
+        let record = answer.journal[0].as_ref().expect("decision");
+        assert_eq!(record.card, MsgObjectivesUpdateTrackedObjectives::UID);
+        assert_eq!(record.facet_id, OBSERVED_FACET_ID);
+        assert_eq!(record.actor.word0(), OBSERVED_ACTOR_WORD);
+        assert_eq!(record.decision, Decision::Accepted);
+        assert_eq!(session.tracked_objectives().expect("state").count(), 0);
+    }
+
+    #[test]
+    fn thirteen_consecutive_container_records_all_reach_the_journal_once() {
+        let mut session = RepSession::with_journal(OBSERVED_ACTOR_GUID, [11]);
+        session.handshake_done = true;
+        session.v3_responded = true;
+        for sequence in 1..=13u16 {
+            let ids: &[u64] = if sequence % 2 == 0 { &[11] } else { &[] };
+            let payload = client_tracking_payload(
+                OBSERVED_ACTOR_GUID,
+                OBSERVED_FACET_ID,
+                OBSERVED_ACTOR_WORD,
+                ids,
+            );
+            let answer = deliver(&mut session, payload, sequence);
+            assert_eq!(answer.journal.len(), 1, "sequence {sequence}");
+            assert_eq!(
+                answer.journal[0].as_ref().expect("decision").decision,
+                Decision::Accepted
+            );
+        }
+        assert_eq!(session.tracked_objectives().expect("state").count(), 0);
+
+        let duplicate = client_tracking_payload(
+            OBSERVED_ACTOR_GUID,
+            OBSERVED_FACET_ID,
+            OBSERVED_ACTOR_WORD,
+            &[11],
+        );
+        assert!(
+            deliver(&mut session, duplicate.clone(), 13)
+                .journal
+                .is_empty()
+        );
+        assert!(deliver(&mut session, duplicate, 12).journal.is_empty());
+        let next = client_tracking_payload(
+            OBSERVED_ACTOR_GUID,
+            OBSERVED_FACET_ID,
+            OBSERVED_ACTOR_WORD,
+            &[11],
+        );
+        let answer = deliver(&mut session, next, 14);
+        assert_eq!(answer.journal.len(), 1);
+        assert_eq!(
+            session
+                .tracked_objectives()
+                .expect("state")
+                .collect::<Vec<_>>(),
+            [11]
+        );
+    }
+
+    #[test]
+    fn a_malformed_container_frame_is_reported_and_preserves_the_selection() {
+        let mut session = RepSession::with_journal(OBSERVED_ACTOR_GUID, [11, 12]);
+        session.handshake_done = true;
+        session.v3_responded = true;
+        assert_eq!(
+            session.seed_tracked_objectives([11, 12]),
+            Some(Decision::Accepted)
+        );
+        let payload = hex_bytes(OBSERVED_45_BYTE_PAYLOAD);
+
+        let mut bad_len = payload.clone();
+        bad_len[7] = 0x24;
+        assert!(matches!(
+            deliver(&mut session, bad_len, 1).journal.as_slice(),
+            [Err(DispatchError::InvalidFrame {
+                source: FrameError::LengthMismatch {
+                    declared: 36,
+                    actual: 37
+                }
+            })]
+        ));
+
+        let mut bad_crc = payload.clone();
+        bad_crc[0] ^= 0x01;
+        assert!(matches!(
+            deliver(&mut session, bad_crc, 2).journal.as_slice(),
+            [Err(DispatchError::InvalidFrame {
+                source: FrameError::CrcMismatch { .. }
+            })]
+        ));
+
+        let mut no_marker = payload.clone();
+        no_marker[CLIENT_CONTAINER_HEADER + ACTOR_FRAME_MARKER_AT] ^= 0xFF;
+        let crc = crc32_ieee(&no_marker[CLIENT_CONTAINER_HEADER..]);
+        no_marker[..4].copy_from_slice(&crc.to_be_bytes());
+        assert!(matches!(
+            deliver(&mut session, no_marker, 3).journal.as_slice(),
+            [Err(DispatchError::InvalidFrame {
+                source: FrameError::Frame(WireError::Unexpected { field: "marker" })
+            })]
+        ));
+
+        let truncated = payload[..payload.len() - 1].to_vec();
+        assert!(matches!(
+            deliver(&mut session, truncated, 4).journal.as_slice(),
+            [Err(DispatchError::InvalidFrame {
+                source: FrameError::LengthMismatch {
+                    declared: 37,
+                    actual: 36
+                }
+            })]
+        ));
+        assert_eq!(
+            session
+                .tracked_objectives()
+                .expect("state")
+                .collect::<Vec<_>>(),
+            [11, 12]
+        );
+    }
+
+    #[test]
+    fn the_registered_session_resolves_the_same_frame_against_its_own_catalog() {
+        let guid = 42u128.to_le_bytes();
+        let frame = tracking_frame(guid, 42, &[11, 12]);
+        for known in [11, 12] {
+            let mut session = RepSession::with_journal(guid, [known]);
+            session.handshake_done = true;
+            assert!(deliver(&mut session, frame.clone(), 1).journal.is_empty());
+            assert!(session.tracked_objectives().is_none());
+            session.v3_responded = true;
+            let answer = deliver(&mut session, frame.clone(), 1);
+            let record = answer.journal[0].as_ref().expect("decision");
+            assert!(matches!(
+                record.decision,
+                everfall_sim::Decision::Corrected(_)
+            ));
+            assert_eq!(
+                session
+                    .tracked_objectives()
+                    .expect("state")
+                    .collect::<Vec<_>>(),
+                [known]
+            );
+        }
+    }
+
+    #[test]
+    fn stale_malformed_and_foreign_updates_cannot_replace_the_selection() {
+        let guid = 42u128.to_le_bytes();
+        let mut session = RepSession::with_journal(guid, [11, 12]);
+        session.handshake_done = true;
+        session.v3_responded = true;
+        let old = tracking_frame(guid, 42, &[11]);
+        deliver(&mut session, old.clone(), u16::MAX);
+        deliver(&mut session, tracking_frame(guid, 42, &[12]), 0);
+        for sequence in [u16::MAX, 0] {
+            assert!(
+                deliver(&mut session, old.clone(), sequence)
+                    .journal
+                    .is_empty()
+            );
+        }
+        let mut foreign = guid;
+        foreign[15] = 1;
+        for frame in [
+            tracking_frame(foreign, 42, &[]),
+            tracking_frame(guid, 43, &[]),
+        ] {
+            assert_eq!(
+                deliver(&mut session, frame, 1).journal,
+                [Err(DispatchError::ActorMismatch)]
+            );
+        }
+        let mut short = old.clone();
+        short[0] -= 1;
+        assert!(matches!(
+            deliver(&mut session, short, 1).journal.as_slice(),
+            [
+                Err(DispatchError::Malformed { .. }),
+                Err(DispatchError::InvalidFrame { .. })
+            ]
+        ));
+        assert_eq!(
+            session
+                .tracked_objectives()
+                .expect("state")
+                .collect::<Vec<_>>(),
+            [12]
+        );
+        assert!(deliver(&mut session, tracking_frame(guid, 42, &[]), 1).journal[0].is_ok());
+        assert_eq!(session.tracked_objectives().expect("cleared").count(), 0);
+    }
+
+    #[test]
+    fn the_server_seeds_the_initial_selection_before_any_client_request() {
+        let guid = 42u128.to_le_bytes();
+        let mut session = RepSession::with_journal(guid, [11, 12]);
+        assert_eq!(
+            session.seed_tracked_objectives([11, 12]),
+            Some(Decision::Accepted)
+        );
+        assert_eq!(
+            session
+                .tracked_objectives()
+                .expect("seeded")
+                .collect::<Vec<_>>(),
+            [11, 12]
+        );
+        session.handshake_done = true;
+        session.v3_responded = true;
+        let answer = deliver(&mut session, tracking_frame(guid, 42, &[12]), 1);
+        assert!(answer.journal[0].is_ok());
+        assert_eq!(
+            session
+                .tracked_objectives()
+                .expect("replaced")
+                .collect::<Vec<_>>(),
+            [12]
+        );
+    }
+
+    #[test]
+    fn seeding_reports_missing_journal_and_corrects_or_rejects_bad_lists() {
+        let mut session = RepSession::new();
+        assert_eq!(session.seed_tracked_objectives([11, 12]), None);
+
+        let guid = 42u128.to_le_bytes();
+        let mut session = RepSession::with_journal(guid, [11]);
+        assert!(matches!(
+            session.seed_tracked_objectives([11, 11, 99]),
+            Some(Decision::Corrected(_))
+        ));
+        assert_eq!(
+            session
+                .tracked_objectives()
+                .expect("corrected")
+                .collect::<Vec<_>>(),
+            [11]
+        );
+
+        let mut session = RepSession::with_journal(guid, [11, 12]);
+        assert!(matches!(
+            session.seed_tracked_objectives(1..=9),
+            Some(Decision::Rejected(_))
+        ));
+        assert!(session.tracked_objectives().is_none());
+    }
 
     #[test]
     fn the_ack_window_slides_after_the_window_width() {

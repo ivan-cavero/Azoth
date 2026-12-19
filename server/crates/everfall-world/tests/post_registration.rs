@@ -20,19 +20,37 @@
 use std::fs;
 use std::path::PathBuf;
 
-use everfall_wire::generated::{FlowWorldEntryRungLevelInfo, FlowWorldEntryRungSelfIdentification};
-use everfall_wire::{Compression, Datagram, Envelope, MessageRecord};
+use everfall_wire::generated::{
+    FlowWorldEntryRungLevelInfo, FlowWorldEntryRungSelfIdentification, MsgClientAddEntry,
+    MsgGridTrackingUpdatePhasing, MsgTimeSynch0x14f,
+};
+use everfall_wire::{
+    Bundle, Compression, Datagram, Envelope, MessageRecord, SPAWN_BASELINE_EXTENTS,
+    SpawnBaselineState,
+};
 use everfall_world::Decision;
 use everfall_world::ladder::{
-    CHUNK_GAP_MS, CapturedRungs, HEARTBEAT_OFFSET_MS, MESSAGE_INTERVAL_MS, PostV3Ladder, Rung,
+    CHUNK_GAP_MS, CapturedRungs, HEARTBEAT_OFFSET_MS, HEARTBEAT_PERIOD_MS, LadderError,
+    MESSAGE_INTERVAL_MS, PostV3Ladder, Rung,
 };
-use everfall_world::rep::RepSession;
+use everfall_world::rep::{RepParseError, RepSession};
 
 const PING_WIRE_ID: u32 = 0x15d;
 const CALENDAR_WIRE_ID: u32 = 0x40a;
 const COATLICUE_WIRE_ID: u32 = 0x1be;
 const SELF_IDENT_WIRE_ID: u32 = 0x65c;
+const CLIENT_ADD_ENTRY_WIRE_ID: u32 = 0xa4;
+const TIME_SYNCH_WIRE_ID: u32 = 0x14f;
+const GRID_TRACKING_WIRE_ID: u32 = 0x18a6;
 const LEVEL_INFO_WIRE_ID: u32 = 0x663;
+const SPAWN_WIRE_ID: u32 = 0x08;
+
+/// The 45-byte channel-0 client-container 0x5b2 payload from the live run D
+/// (`.azoth/logs/runs/run-20261219-journal-D/netd.log`, 15:52:18.939): CRC-32
+/// IEEE `f9b3ea55`, length 37 BE, 16-byte actor GUID, `00 01 b2 16`, facet
+/// `0x180f8d4e573697c6`, actor word `0xbf85314bbc4a951a`, count 0.
+const REAL_45_BYTE_TRACKING_PAYLOAD: &str =
+    "f9b3ea55000000251a954abc4b3185bfbe37c3d8592618e00001b216180f8d4e573697c6bf85314bbc4a951a00";
 
 /// The real `SM_CONNECT_REQUEST` datagram, envelope sequence 2 (see `rep_carrier.rs`).
 const CONNECT_REQUEST: &str =
@@ -118,20 +136,48 @@ fn number(field: &str) -> u64 {
         .expect("a number in the measured layout")
 }
 
-fn ladder() -> PostV3Ladder {
+/// The full spawn baseline: the committed wire-id-8 body plus its `00 01 08` marker.
+fn spawn_baseline() -> Vec<u8> {
+    let body = wire_body(8);
+    assert_eq!(
+        body.len(),
+        46_404,
+        "the committed spawn body is 46,404 bytes"
+    );
+    let mut full = vec![0x00, 0x01, 0x08];
+    full.extend_from_slice(&body);
+    full
+}
+
+fn captured_actor_guid() -> [u8; 16] {
+    wire_body(0xa4)
+        .try_into()
+        .expect("the 0xa4 body is the 16-byte actor GUID")
+}
+
+fn ladder_with_actor(actor_guid: [u8; 16]) -> PostV3Ladder {
     PostV3Ladder::from_captured(
         &CapturedRungs {
             ping: &wire_body(PING_WIRE_ID),
             calendar_connected: &wire_body(CALENDAR_WIRE_ID),
             coatlicue_timing: &wire_body(COATLICUE_WIRE_ID),
             self_identification: &wire_body(SELF_IDENT_WIRE_ID),
+            client_add_entry: &wire_body(CLIENT_ADD_ENTRY_WIRE_ID),
+            time_synch: &wire_body(TIME_SYNCH_WIRE_ID),
+            grid_tracking: &wire_body(GRID_TRACKING_WIRE_ID),
             level_info: &wire_body(LEVEL_INFO_WIRE_ID),
+            spawn_baseline: &spawn_baseline(),
             state_bundle: &state_bundle_body(),
+            actor_guid,
         },
         &state_extents(),
         &Decision::Accepted,
     )
     .expect("the captured corpus builds the ladder")
+}
+
+fn ladder() -> PostV3Ladder {
+    ladder_with_actor(captured_actor_guid())
 }
 
 /// Decode one Carrier record payload into `(wire id, body)`.
@@ -201,6 +247,35 @@ fn the_ladder_plans_the_rungs_in_the_captures_order_at_the_reference_pacing() {
         records[2].chunk().is_some(),
         "the 12.7 KB self-identification record is chunked"
     );
+    let first = |rung| {
+        records
+            .iter()
+            .position(|record| record.rung() == rung)
+            .expect("the rung is planned")
+    };
+    let client_add_positions: Vec<usize> = records
+        .iter()
+        .enumerate()
+        .filter(|(_, record)| record.rung() == Rung::ClientAddEntry)
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(client_add_positions.len(), 2, "0xa4 is sent twice");
+    let spawn_point = first(Rung::SpawnPoint);
+    let time_synch = first(Rung::TimeSynch);
+    let grid_tracking = first(Rung::GridTracking);
+    let level_info = first(Rung::LevelInfo);
+    let spawn = first(Rung::Spawn);
+    let state = first(Rung::State);
+    assert!(
+        spawn_point < client_add_positions[0]
+            && client_add_positions[0] < time_synch
+            && time_synch < grid_tracking
+            && grid_tracking < client_add_positions[1]
+            && client_add_positions[1] < level_info
+            && level_info < spawn
+            && spawn < state,
+        "capture order between 0x651 and 0x663 is 0xa4, 0x14f, 0x18a6, 0xa4, then 0x663, spawn, state"
+    );
     assert_eq!(
         records
             .iter()
@@ -209,6 +284,18 @@ fn the_ladder_plans_the_rungs_in_the_captures_order_at_the_reference_pacing() {
         1,
         "level info is a single record"
     );
+    let spawn_records: Vec<_> = records
+        .iter()
+        .filter(|record| record.rung() == Rung::Spawn)
+        .collect();
+    assert_eq!(spawn_records.len(), 43, "the spawn baseline is 43 chunks");
+    for (index, record) in spawn_records.iter().enumerate() {
+        let chunk = record.chunk().expect("a spawn record is chunked");
+        assert_eq!(chunk.index(), index);
+        assert_eq!(chunk.count(), 43);
+        let expected_len = if index + 1 == 43 { 210 } else { 1100 };
+        assert_eq!(record.payload().len(), expected_len);
+    }
     assert!(records.iter().any(|record| record.rung() == Rung::State));
 
     let offsets: Vec<u32> = records
@@ -817,8 +904,8 @@ fn the_local_player_state_stream_repeats_record_one_past_the_plan() {
     }
 
     assert_eq!(
-        plan_records_seen, 23,
-        "the plan's 23 records still leave, unchanged"
+        plan_records_seen, 70,
+        "the plan's 70 records still leave, unchanged"
     );
     assert!(
         !stream.is_empty(),
@@ -854,4 +941,1244 @@ fn the_local_player_state_stream_repeats_record_one_past_the_plan() {
     // The bundle is chunked like the plan's, so it carries the same shape.
     let first = Datagram::decode(&stream[0].1).expect("plaintext datagram");
     assert_eq!(first.records().len(), 1, "one record per stream datagram");
+}
+
+/// True when the datagram is one chunk of a chunked reliable data record.
+fn is_chunk(datagram: &[u8]) -> bool {
+    let decoded = Datagram::decode(datagram).expect("plaintext datagram");
+    decoded
+        .records()
+        .iter()
+        .any(|record| record.channel() == 0 && record.is_reliable() && record.num_chunks() > 1)
+}
+
+/// True when the datagram is a single-record reliable data-channel record.
+fn is_reliable_single_data(datagram: &[u8]) -> bool {
+    let decoded = Datagram::decode(datagram).expect("plaintext datagram");
+    decoded
+        .records()
+        .iter()
+        .any(|record| record.channel() == 0 && record.is_reliable() && record.num_chunks() == 1)
+}
+
+#[test]
+fn the_heartbeat_never_lands_between_the_chunks_of_a_state_burst() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let last_offset = ladder()
+        .records()
+        .last()
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("the plan has records");
+
+    // Drain the plan at its own offsets. The keepalive opens tick 0 and the
+    // heartbeat takes tick 1, so its next deadline is 1001 ms after the clock.
+    for elapsed in 0..=last_offset {
+        session.tick(clock + elapsed).expect("tick");
+    }
+
+    // A late driver wake starts the periodic state burst at 994 ms, so the
+    // 1 s heartbeat falls due at 1001 ms while the burst still has chunks left.
+    let mut emitted: Vec<(u32, Vec<u8>)> = Vec::new();
+    let mut waits: Vec<(u32, Option<u32>)> = Vec::new();
+    for elapsed in 994..=1_050 {
+        for datagram in session.tick(clock + elapsed).expect("tick") {
+            emitted.push((elapsed, datagram));
+        }
+        waits.push((elapsed, session.ladder_wait_ms(clock + elapsed)));
+    }
+
+    let chunk_positions: Vec<usize> = emitted
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, datagram))| is_chunk(datagram))
+        .map(|(index, _)| index)
+        .collect();
+    assert!(
+        chunk_positions.len() > 1,
+        "the stream sends a burst of chunks: {chunk_positions:?}"
+    );
+    let first = chunk_positions[0];
+    let last = *chunk_positions.last().expect("the burst has chunks");
+    let first_decoded = Datagram::decode(&emitted[first].1).expect("plaintext datagram");
+    assert_eq!(
+        chunk_positions.len(),
+        usize::from(first_decoded.records()[0].num_chunks()),
+        "every chunk of the burst leaves in the window"
+    );
+
+    for (at, datagram) in &emitted[first..=last] {
+        assert!(
+            !is_reliable_single_data(datagram),
+            "a reliable channel-0 record landed at {at} ms between chunks first={} last={}",
+            emitted[first].0,
+            emitted[last].0
+        );
+    }
+    assert!(
+        emitted[last + 1..]
+            .iter()
+            .any(|(_, datagram)| is_heartbeat(datagram)),
+        "the postponed heartbeat leaves after the burst: {:?}",
+        emitted
+            .iter()
+            .map(|(at, datagram)| (*at, is_heartbeat(datagram), is_chunk(datagram)))
+            .collect::<Vec<_>>()
+    );
+    let last_at = emitted[last].0;
+    let first_at = emitted[first].0;
+    for (at, wait) in &waits {
+        if *at >= first_at && *at < last_at {
+            assert!(
+                wait.is_some_and(|wait| wait > 0),
+                "the due heartbeat must not report a zero wait at {at} ms while chunks remain: {wait:?}"
+            );
+        }
+    }
+    let wait_after_last = waits
+        .iter()
+        .find(|(at, _)| *at == last_at)
+        .map(|(_, wait)| *wait)
+        .expect("the last chunk's wait was recorded");
+    assert_eq!(
+        wait_after_last,
+        Some(0),
+        "the due heartbeat wakes the driver right after the last chunk"
+    );
+}
+
+#[test]
+fn a_heartbeat_waits_while_the_plan_is_mid_way_through_its_state_chunks() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let plan = ladder();
+    let records = plan.records();
+    let first_offset = records[0].offset_ms();
+    // The second State chunk forces the plan branch of the mid-message guard:
+    // the next planned record is a continuation chunk (index 1 > 0).
+    let target = records
+        .iter()
+        .position(|record| {
+            record.rung() == Rung::State && record.chunk().is_some_and(|chunk| chunk.index() == 1)
+        })
+        .expect("the State rung has a second chunk");
+    let last_state = records
+        .iter()
+        .rposition(|record| record.rung() == Rung::State)
+        .expect("the State rung has chunks");
+    let target_gap = records[target].offset_ms() - first_offset;
+    let last_state_gap = records[last_state].offset_ms() - first_offset;
+
+    let opening = session.tick(clock).expect("tick");
+    assert!(
+        opening.len() == 1 && is_keepalive(&opening[0]),
+        "the keepalive takes tick 0"
+    );
+    let ping_at = clock + 600;
+    let ping = session.tick(ping_at).expect("tick");
+    assert!(
+        ping.len() == 1 && is_heartbeat(&ping[0]),
+        "the first heartbeat takes the next tick it is given"
+    );
+
+    // The keepalive was due at +1000 ms, so ticking at `start` lets it go
+    // first; the plan then starts one tick later at `start`, and its records
+    // land on the offsets relative to that first record. Placing `start` so
+    // the State continuation chunk is due at the second heartbeat makes the
+    // heartbeat overdue while the plan is mid-message, with the state burst
+    // still empty because the plan has not drained.
+    let heartbeat_due = ping_at + HEARTBEAT_PERIOD_MS;
+    let start = heartbeat_due - target_gap;
+    let keepalive = session.tick(start).expect("tick");
+    assert!(
+        keepalive.len() == 1 && is_keepalive(&keepalive[0]),
+        "the overdue keepalive leaves before the delayed plan"
+    );
+
+    let mut emitted: Vec<(u32, Vec<u8>)> = Vec::new();
+    let mut waits: Vec<(u32, Option<u32>)> = Vec::new();
+    for elapsed in 0..=last_state_gap + 1 {
+        let now = start + elapsed;
+        for datagram in session.tick(now).expect("tick") {
+            emitted.push((elapsed, datagram));
+        }
+        waits.push((elapsed, session.ladder_wait_ms(now)));
+    }
+
+    let at_due: Vec<&(u32, Vec<u8>)> = emitted
+        .iter()
+        .filter(|(elapsed, _)| *elapsed == target_gap)
+        .collect();
+    assert_eq!(
+        at_due.len(),
+        1,
+        "one datagram leaves at the second heartbeat deadline: {:?}",
+        emitted.iter().map(|(at, _)| *at).collect::<Vec<_>>()
+    );
+    let decoded = Datagram::decode(&at_due[0].1).expect("plaintext datagram");
+    assert_eq!(
+        decoded.records()[0].payload(),
+        records[target].payload(),
+        "the due deadline sends the planned State continuation chunk, not the heartbeat"
+    );
+    assert!(is_chunk(&at_due[0].1), "and it is a chunk");
+    assert!(
+        !is_heartbeat(&at_due[0].1),
+        "the overdue heartbeat does not interleave with the State chunks"
+    );
+    assert!(
+        !emitted
+            .iter()
+            .any(|(elapsed, datagram)| *elapsed <= last_state_gap && is_heartbeat(datagram)),
+        "the heartbeat stays out of the whole State burst"
+    );
+    assert!(
+        emitted.iter().any(|(elapsed, datagram)| {
+            *elapsed == last_state_gap + 1 && is_heartbeat(datagram)
+        }),
+        "the heartbeat leaves right after the last State chunk"
+    );
+    for (elapsed, wait) in &waits {
+        if *elapsed >= target_gap && *elapsed < last_state_gap {
+            assert!(
+                wait.is_some_and(|wait| wait > 0),
+                "the overdue heartbeat must not report a zero wait at {elapsed} ms while the plan still has State chunks: {wait:?}"
+            );
+        }
+    }
+    let wait_after_target = waits
+        .iter()
+        .find(|(elapsed, _)| *elapsed == target_gap)
+        .map(|(_, wait)| *wait)
+        .expect("the target chunk's wait was recorded");
+    assert_eq!(
+        wait_after_target,
+        Some(CHUNK_GAP_MS),
+        "the driver waits for the next chunk, not for the overdue heartbeat"
+    );
+}
+
+fn periodic_selection(known: u64) -> Vec<u8> {
+    use everfall_wire::Writer;
+    use everfall_wire::generated::MsgObjectivesUpdateTrackedObjectives;
+
+    let guid = 42u128.to_le_bytes();
+    let mut session = RepSession::with_journal(guid, [known]);
+    let plan = ladder();
+    let end = plan.records().last().expect("plan").offset_ms();
+    session.set_ladder(plan);
+    session
+        .on_app_data(&hex_bytes(CONNECT_REQUEST), 0)
+        .expect("connect");
+    session
+        .on_app_data(&hex_bytes(V3_REGISTRATION), 0)
+        .expect("register");
+    for now in 0..=end {
+        session.tick(now).expect("entry");
+    }
+    let mut frame = guid.to_vec();
+    frame.extend(everfall_wire::RECORD_TYPE_MARKER);
+    Writer::new(&mut frame)
+        .prefix_varint(u64::from(MsgObjectivesUpdateTrackedObjectives::WIRE_ID))
+        .expect("type");
+    MsgObjectivesUpdateTrackedObjectives {
+        local_actor_id_word0: 42,
+        local_facet_id: 7,
+        tracked_objective_ids: vec![11, 12],
+    }
+    .encode(&mut frame)
+    .expect("body");
+    let mut payload = Vec::new();
+    Writer::new(&mut payload)
+        .vlq32(frame.len() as u64)
+        .expect("frame");
+    payload.extend(frame);
+    let request = Datagram::new(
+        Envelope::new(8, Compression::Plaintext),
+        vec![
+            MessageRecord::new(0, payload)
+                .with_reliable()
+                .with_reliable_sequence(9),
+        ],
+    )
+    .encode()
+    .expect("datagram");
+    let report = session
+        .on_app_data_reported(&request, end + 1)
+        .expect("deliver");
+    assert!(matches!(
+        report.journal[0].as_ref().expect("decision").decision,
+        Decision::Corrected(_)
+    ));
+
+    first_streamed_bundle(&mut session, end)
+}
+
+/// Drive the session until the first chunked periodic state bundle after `end`
+/// is reassembled.
+fn first_streamed_bundle(session: &mut RepSession, end: u32) -> Vec<u8> {
+    let mut joined = Vec::new();
+    let mut remaining = 0;
+    for now in end + 1..=end + 1000 {
+        for data in session.tick(now).expect("stream") {
+            if is_keepalive(&data) || is_heartbeat(&data) {
+                continue;
+            }
+            let datagram = Datagram::decode(&data).expect("chunk");
+            let record = &datagram.records()[0];
+            if joined.is_empty() {
+                assert_eq!(state_record_id(record.payload()), Some(1));
+                remaining = record.num_chunks();
+            }
+            joined.extend(record.payload());
+            remaining -= 1;
+            if remaining == 0 {
+                return joined;
+            }
+        }
+    }
+    joined
+}
+
+#[test]
+fn a_catalog_change_replaces_only_the_tracked_member_in_the_periodic_player_bundle() {
+    use everfall_wire::generated::{
+        CodecObjectivesReplicatedStateEntry, CodecObjectivesTrackedObjectives,
+    };
+    use everfall_wire::{Bundle, FragmentExtent, LocalPlayerState, Reader};
+    let mut extents: Vec<_> = state_extents()
+        .into_iter()
+        .map(|(key, type_index, payload_len)| FragmentExtent {
+            key,
+            type_index,
+            payload_len,
+        })
+        .collect();
+    let baseline =
+        Bundle::<LocalPlayerState>::decode(&state_bundle_body(), &extents).expect("baseline");
+    let original = baseline
+        .components()
+        .find_map(LocalPlayerState::objectives)
+        .expect("objectives");
+    // Zero changes, absent member counter, one ID and its BE value.
+    extents
+        .iter_mut()
+        .find(|e| e.type_index == 3857)
+        .expect("3857")
+        .payload_len += 3 + 8;
+    for known in [11, 12] {
+        let bytes = periodic_selection(known);
+        let mut frame = Reader::new(&bytes);
+        let size = frame.prefix_varint("length").expect("length");
+        assert_eq!(size, frame.remaining() as u64);
+        let bundle = Bundle::<LocalPlayerState>::decode(&bytes[frame.position()..], &extents)
+            .expect("state");
+        let objectives = bundle
+            .components()
+            .find_map(LocalPlayerState::objectives)
+            .expect("journal");
+        let entries = &objectives.groups[0].entries;
+        assert_eq!(
+            entries[0],
+            CodecObjectivesReplicatedStateEntry::TrackedObjectives(
+                CodecObjectivesTrackedObjectives::Snapshot {
+                    counter: None,
+                    ids: vec![known]
+                }
+            )
+        );
+        assert_eq!(entries[1..], original.groups[0].entries);
+    }
+}
+
+#[test]
+fn a_real_45_byte_container_request_clears_the_next_streamed_snapshot() {
+    use everfall_wire::generated::{
+        CodecObjectivesReplicatedStateEntry, CodecObjectivesTrackedObjectives,
+        MsgObjectivesUpdateTrackedObjectives,
+    };
+    use everfall_wire::{Bundle, FragmentExtent, LocalPlayerState, Reader};
+
+    let guid: [u8; 16] = [
+        0x1a, 0x95, 0x4a, 0xbc, 0x4b, 0x31, 0x85, 0xbf, 0xbe, 0x37, 0xc3, 0xd8, 0x59, 0x26, 0x18,
+        0xe0,
+    ];
+    let mut session = RepSession::with_journal(guid, [11, 12]);
+    assert_eq!(
+        session.seed_tracked_objectives([11, 12]),
+        Some(Decision::Accepted)
+    );
+    let plan = ladder();
+    let end = plan.records().last().expect("plan").offset_ms();
+    session.set_ladder(plan);
+    session
+        .on_app_data(&hex_bytes(CONNECT_REQUEST), 0)
+        .expect("connect");
+    session
+        .on_app_data(&hex_bytes(V3_REGISTRATION), 0)
+        .expect("register");
+    for now in 0..=end {
+        session.tick(now).expect("entry");
+    }
+
+    let request = Datagram::new(
+        Envelope::new(8, Compression::Plaintext),
+        vec![
+            MessageRecord::new(0, hex_bytes(REAL_45_BYTE_TRACKING_PAYLOAD))
+                .with_reliable()
+                .with_reliable_sequence(9),
+        ],
+    )
+    .encode()
+    .expect("datagram");
+    let report = session
+        .on_app_data_reported(&request, end + 1)
+        .expect("deliver");
+    let decision = report.journal[0].as_ref().expect("decision");
+    assert_eq!(decision.card, MsgObjectivesUpdateTrackedObjectives::UID);
+    assert_eq!(decision.facet_id, 0x180f_8d4e_5736_97c6);
+    assert_eq!(decision.actor.word0(), 0xbf85_314b_bc4a_951a);
+    assert_eq!(decision.decision, Decision::Accepted);
+    assert_eq!(session.tracked_objectives().expect("state").count(), 0);
+
+    let mut extents: Vec<_> = state_extents()
+        .into_iter()
+        .map(|(key, type_index, payload_len)| FragmentExtent {
+            key,
+            type_index,
+            payload_len,
+        })
+        .collect();
+    // Zero count: change count 0, absent counter, and an empty ID list.
+    extents
+        .iter_mut()
+        .find(|extent| extent.type_index == 3857)
+        .expect("3857")
+        .payload_len += 3;
+    let bytes = first_streamed_bundle(&mut session, end);
+    let mut frame = Reader::new(&bytes);
+    let size = frame.prefix_varint("length").expect("length");
+    assert_eq!(size, frame.remaining() as u64);
+    let bundle =
+        Bundle::<LocalPlayerState>::decode(&bytes[frame.position()..], &extents).expect("state");
+    let objectives = bundle
+        .components()
+        .find_map(LocalPlayerState::objectives)
+        .expect("objectives");
+    let entries = &objectives.groups[0].entries;
+    assert_eq!(
+        entries[0],
+        CodecObjectivesReplicatedStateEntry::TrackedObjectives(
+            CodecObjectivesTrackedObjectives::Snapshot {
+                counter: None,
+                ids: vec![]
+            }
+        )
+    );
+}
+
+#[test]
+fn the_periodic_state_stream_carries_the_seeded_selection_without_a_client_request() {
+    use everfall_wire::generated::{
+        CodecObjectivesReplicatedStateEntry, CodecObjectivesTrackedObjectives,
+    };
+    use everfall_wire::{Bundle, FragmentExtent, LocalPlayerState, Reader};
+    let mut extents: Vec<_> = state_extents()
+        .into_iter()
+        .map(|(key, type_index, payload_len)| FragmentExtent {
+            key,
+            type_index,
+            payload_len,
+        })
+        .collect();
+    let baseline_extents = extents.clone();
+    let baseline =
+        Bundle::<LocalPlayerState>::decode(&state_bundle_body(), &extents).expect("baseline");
+    let original = baseline
+        .components()
+        .find_map(LocalPlayerState::objectives)
+        .expect("objectives");
+    let plan = ladder();
+    let plan_state = plan.rung_payload(Rung::State);
+
+    // Two IDs: zero changes, absent member counter, count 2 and two BE values.
+    extents
+        .iter_mut()
+        .find(|extent| extent.type_index == 3857)
+        .expect("3857")
+        .payload_len += 3 + 8 * 2;
+
+    let guid = 42u128.to_le_bytes();
+    let mut session = RepSession::with_journal(guid, [11, 12]);
+    assert_eq!(
+        session.seed_tracked_objectives([11, 12]),
+        Some(Decision::Accepted)
+    );
+    let end = plan.records().last().expect("plan").offset_ms();
+    session.set_ladder(plan);
+    session
+        .on_app_data(&hex_bytes(CONNECT_REQUEST), 0)
+        .expect("connect");
+    session
+        .on_app_data(&hex_bytes(V3_REGISTRATION), 0)
+        .expect("register");
+    for now in 0..=end {
+        session.tick(now).expect("entry");
+    }
+    let bytes = first_streamed_bundle(&mut session, end);
+    let mut frame = Reader::new(&bytes);
+    let size = frame.prefix_varint("length").expect("length");
+    assert_eq!(size, frame.remaining() as u64);
+    let bundle =
+        Bundle::<LocalPlayerState>::decode(&bytes[frame.position()..], &extents).expect("state");
+    let objectives = bundle
+        .components()
+        .find_map(LocalPlayerState::objectives)
+        .expect("objectives");
+    let entries = &objectives.groups[0].entries;
+    assert_eq!(
+        entries[0],
+        CodecObjectivesReplicatedStateEntry::TrackedObjectives(
+            CodecObjectivesTrackedObjectives::Snapshot {
+                counter: None,
+                ids: vec![11, 12]
+            }
+        )
+    );
+    assert_eq!(entries[1..], original.groups[0].entries);
+
+    // The plan's already-framed State rung keeps the captured baseline.
+    let mut plan_frame = Reader::new(&plan_state);
+    plan_frame.prefix_varint("length").expect("length");
+    let plan_bundle =
+        Bundle::<LocalPlayerState>::decode(&plan_state[plan_frame.position()..], &baseline_extents)
+            .expect("plan state");
+    let plan_objectives = plan_bundle
+        .components()
+        .find_map(LocalPlayerState::objectives)
+        .expect("plan objectives");
+    assert_eq!(
+        plan_objectives.groups[0].entries, original.groups[0].entries,
+        "seeding does not touch the entry ladder"
+    );
+}
+
+fn record_bodies(plan: &PostV3Ladder, rung: Rung) -> Vec<(u32, Vec<u8>)> {
+    plan.records()
+        .iter()
+        .enumerate()
+        .filter(|(_, record)| record.rung() == rung)
+        .map(|(index, _)| record_payload(&build(plan, index)))
+        .collect()
+}
+
+#[test]
+fn the_new_rungs_reencode_their_generated_cards_and_carry_the_actor() {
+    let actor = captured_actor_guid();
+    let plan = ladder();
+
+    let time_records = record_bodies(&plan, Rung::TimeSynch);
+    assert_eq!(time_records.len(), 1);
+    let (wire_id, time_body) = &time_records[0];
+    assert_eq!(*wire_id, TIME_SYNCH_WIRE_ID);
+    assert_eq!(time_body, &wire_body(TIME_SYNCH_WIRE_ID));
+    let time_card = MsgTimeSynch0x14f::decode(time_body).expect("0x14f card decodes");
+    let mut re_encoded = Vec::new();
+    time_card
+        .encode(&mut re_encoded)
+        .expect("0x14f card encodes");
+    assert_eq!(re_encoded, *time_body);
+    assert_eq!(time_card.time_high, 0x8d68);
+    assert_eq!(time_card.time_low, 0x8141_abb4);
+
+    let grid_records = record_bodies(&plan, Rung::GridTracking);
+    assert_eq!(grid_records.len(), 1);
+    let (wire_id, grid_body) = &grid_records[0];
+    assert_eq!(*wire_id, GRID_TRACKING_WIRE_ID);
+    let grid_card = MsgGridTrackingUpdatePhasing::decode(grid_body).expect("0x18a6 card decodes");
+    let mut word = [0_u8; 8];
+    word.copy_from_slice(&actor[..8]);
+    assert_eq!(grid_card.local_actor_id_word0, u64::from_le_bytes(word));
+    assert_eq!(grid_card.local_facet_id, 0xf8cb_ed57_c68b_18f4);
+    assert_eq!(grid_card.sequence_counter, 1);
+    assert_eq!(grid_card.tail_discriminator, 2);
+    let mut re_encoded = Vec::new();
+    grid_card
+        .encode(&mut re_encoded)
+        .expect("0x18a6 card encodes");
+    assert_eq!(re_encoded, *grid_body);
+    let captured_grid = wire_body(GRID_TRACKING_WIRE_ID);
+    let changed: Vec<usize> = (0..grid_body.len())
+        .filter(|&index| grid_body[index] != captured_grid[index])
+        .collect();
+    assert_eq!(
+        changed,
+        vec![grid_body.len() - 1],
+        "only the counter moves from the captured second instance"
+    );
+    assert_eq!(grid_body[grid_body.len() - 1], 1);
+
+    let add_records = record_bodies(&plan, Rung::ClientAddEntry);
+    assert_eq!(add_records.len(), 2, "0xa4 is sent twice");
+    for (wire_id, add_body) in add_records {
+        assert_eq!(wire_id, CLIENT_ADD_ENTRY_WIRE_ID);
+        assert_eq!(add_body, actor.to_vec());
+        let card = MsgClientAddEntry::decode(&add_body).expect("0xa4 card decodes");
+        let mut re_encoded = Vec::new();
+        card.encode(&mut re_encoded).expect("0xa4 card encodes");
+        assert_eq!(re_encoded, add_body);
+    }
+}
+
+#[test]
+fn an_unsealed_spawn_and_invalid_identity_fail_closed() {
+    let actor = [0xab_u8; 16];
+    let character = [0x11_u8; 16];
+    let mut plan = ladder_with_actor(actor);
+    let spawn_index = plan
+        .records()
+        .iter()
+        .position(|record| record.rung() == Rung::Spawn)
+        .expect("the spawn is planned");
+    assert_eq!(
+        plan.datagram(spawn_index, 1, 1, 1),
+        Err(LadderError::UnsealedSpawn),
+        "an unsealed spawn is never framed"
+    );
+    assert!(matches!(
+        plan.seal_spawn_identity([0_u8; 16], actor),
+        Err(LadderError::SpawnIdentity {
+            field: "local_player_uuid"
+        })
+    ));
+    assert!(matches!(
+        plan.seal_spawn_identity(character, [0_u8; 16]),
+        Err(LadderError::SpawnIdentity { field: "actor_id" })
+    ));
+    assert!(!plan.spawn_sealed());
+    assert_eq!(
+        plan.datagram(spawn_index, 1, 1, 1),
+        Err(LadderError::UnsealedSpawn)
+    );
+}
+
+#[test]
+fn sealing_the_spawn_places_identity_at_measured_offsets() {
+    let actor = [0xab_u8; 16];
+    let character = [0x11_u8; 16];
+    let mut plan = ladder_with_actor(actor);
+
+    let add = record_bodies(&plan, Rung::ClientAddEntry);
+    assert_eq!(add[0].1, actor.to_vec(), "0xa4 carries the session actor");
+    let grid = record_bodies(&plan, Rung::GridTracking);
+    let grid_card = MsgGridTrackingUpdatePhasing::decode(&grid[0].1).expect("0x18a6 card decodes");
+    let mut actor_word = [0_u8; 8];
+    actor_word.copy_from_slice(&actor[..8]);
+    assert_eq!(
+        grid_card.local_actor_id_word0,
+        u64::from_le_bytes(actor_word),
+        "0x18a6 head names the same session actor"
+    );
+
+    let spawn_index = plan
+        .records()
+        .iter()
+        .position(|record| record.rung() == Rung::Spawn)
+        .expect("the spawn is planned");
+    plan.seal_spawn_identity(character, actor)
+        .expect("the spawn seals");
+    assert!(plan.spawn_sealed());
+
+    let spawn_records: Vec<_> = plan
+        .records()
+        .iter()
+        .filter(|record| record.rung() == Rung::Spawn)
+        .collect();
+    assert_eq!(spawn_records.len(), 43);
+    for (index, record) in spawn_records.iter().enumerate() {
+        let chunk = record.chunk().expect("spawn chunk metadata");
+        assert_eq!(chunk.index(), index);
+        assert_eq!(chunk.count(), 43);
+        let expected_len = if index == 42 { 210 } else { 1_100 };
+        assert_eq!(record.payload().len(), expected_len);
+        if index > 0 {
+            assert_eq!(
+                record.offset_ms() - spawn_records[index - 1].offset_ms(),
+                CHUNK_GAP_MS
+            );
+        }
+    }
+
+    let payload = plan.rung_payload(Rung::Spawn);
+    assert_eq!(payload.len(), 3 + 46_407);
+    let vlq_len = 1 + payload[0].leading_ones() as usize;
+    assert_eq!(vlq_len, 3, "VLQ32(46407) is three bytes");
+    let inner = &payload[vlq_len..];
+    assert_eq!(inner.len(), 46_407);
+    assert_eq!(&inner[..3], &[0x00, 0x01, SPAWN_WIRE_ID as u8]);
+    assert_eq!(&inner[3 + 11_794..3 + 11_810], &character);
+    assert_eq!(&inner[3 + 29_742..3 + 29_758], &actor);
+
+    let template = spawn_baseline();
+    let changed: Vec<usize> = (0..template.len())
+        .filter(|&index| inner[index] != template[index])
+        .collect();
+    let mut expected: Vec<usize> = (3 + 11_794..3 + 11_810)
+        .chain(3 + 29_742..3 + 29_758)
+        .collect();
+    expected.sort_unstable();
+    assert_eq!(changed, expected, "only the two identity spans change");
+
+    let decoded = Bundle::<SpawnBaselineState>::decode(inner, &SPAWN_BASELINE_EXTENTS)
+        .expect("spawn decodes");
+    assert_eq!(
+        decoded
+            .components()
+            .find_map(SpawnBaselineState::player)
+            .expect("player component")
+            .local_player_uuid(),
+        character
+    );
+    assert_eq!(
+        decoded
+            .components()
+            .find_map(SpawnBaselineState::gde_metadata)
+            .expect("gde metadata component")
+            .actor_id(),
+        actor
+    );
+    assert_eq!(decoded.encode().expect("re-encode"), inner);
+
+    let datagram = plan
+        .datagram(spawn_index, 1, 1, 1)
+        .expect("the sealed spawn frames");
+    let decoded = Datagram::decode(&datagram).expect("plaintext datagram");
+    assert_eq!(decoded.records()[0].num_chunks(), 43);
+    assert_eq!(decoded.records()[0].payload().len(), 1_100, "first chunk");
+    assert_eq!(
+        decoded.records()[0].payload(),
+        spawn_records[0].payload(),
+        "first spawn chunk is the sealed slice"
+    );
+}
+
+fn synthetic_registration_payload(signature: &str, character_id: &str) -> Vec<u8> {
+    let mut out = vec![0_u8; 32];
+    out[24..27].copy_from_slice(&[0x00, 0x01, 0x13]);
+    for (tag, text) in [
+        (4_u32, "6033"),
+        (3, "460"),
+        (2, "1"),
+        (1, "Javelin"),
+        (5, "6024067"),
+        (0, "[RETAIL]"),
+    ] {
+        out.extend_from_slice(&tag.to_be_bytes());
+        out.push(text.len() as u8);
+        out.extend_from_slice(text.as_bytes());
+    }
+    out.push(0);
+    for text in [
+        signature,
+        "127.0.0.1:9000",
+        "00000000-0000-4000-8000-000000000004",
+        character_id,
+    ] {
+        out.push(text.len() as u8);
+        out.extend_from_slice(text.as_bytes());
+    }
+    out.extend_from_slice(b"rest of the request is not read");
+    out
+}
+
+#[test]
+fn a_registration_without_a_valid_character_uuid_fails_closed_before_the_spawn() {
+    let payload =
+        synthetic_registration_payload("sig:14ebb013-eba6-473e-88e4-85f6d45a63d0", "not-a-uuid");
+    let datagram = Datagram::new(
+        Envelope::new(7, Compression::Plaintext),
+        vec![MessageRecord::new(0, payload).with_reliable()],
+    )
+    .encode()
+    .expect("the synthetic V3 encodes");
+    let mut session = RepSession::new();
+    session.set_ladder(ladder());
+    let answer = session
+        .on_app_data_reported(&datagram, 0)
+        .expect("a bad character id is not a server error");
+    assert!(answer.replies.is_empty(), "no 0x3 is sent without identity");
+    assert!(matches!(
+        answer.parse_error,
+        Some(RepParseError::Registration(_))
+    ));
+    assert!(!session.v3_responded());
+    assert!(
+        session.tick(0).expect("tick").is_empty(),
+        "no armed ladder and no spawn without a V3 answer"
+    );
+    assert!(
+        session
+            .tick(1_000)
+            .expect("tick")
+            .iter()
+            .all(|datagram| !is_chunk(datagram)),
+        "no spawn chunk leaves after a rejected registration"
+    );
+}
+
+#[test]
+fn the_heartbeat_never_lands_between_the_43_spawn_chunks() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let plan = ladder();
+    let records = plan.records();
+    let first_offset = records[0].offset_ms();
+    let spawn_offsets: Vec<u32> = records
+        .iter()
+        .filter(|record| record.rung() == Rung::Spawn)
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .collect();
+    assert_eq!(spawn_offsets.len(), 43);
+    let first_spawn_gap = spawn_offsets[0] - first_offset;
+    let last_spawn_gap = *spawn_offsets.last().expect("spawn offsets") - first_offset;
+    let target_gap = spawn_offsets[1] - first_offset;
+
+    let opening = session.tick(clock).expect("tick");
+    assert!(
+        opening.len() == 1 && is_keepalive(&opening[0]),
+        "the keepalive takes tick 0"
+    );
+    let ping_at = clock + 600;
+    let ping = session.tick(ping_at).expect("tick");
+    assert!(
+        ping.len() == 1 && is_heartbeat(&ping[0]),
+        "the first heartbeat takes the next tick it is given"
+    );
+    let heartbeat_due = ping_at + HEARTBEAT_PERIOD_MS;
+    let start = heartbeat_due - target_gap;
+    assert!(
+        start >= clock + 1_000,
+        "the keepalive is already due at start"
+    );
+    let keepalive = session.tick(start).expect("tick");
+    assert!(
+        keepalive.len() == 1 && is_keepalive(&keepalive[0]),
+        "the overdue keepalive leaves before the delayed plan"
+    );
+
+    let mut emitted: Vec<(u32, Vec<u8>)> = Vec::new();
+    for elapsed in 0..=last_spawn_gap + 1 {
+        for datagram in session.tick(start + elapsed).expect("tick") {
+            emitted.push((elapsed, datagram));
+        }
+    }
+    let window: Vec<&(u32, Vec<u8>)> = emitted
+        .iter()
+        .filter(|(elapsed, _)| *elapsed >= first_spawn_gap && *elapsed <= last_spawn_gap)
+        .collect();
+    assert_eq!(
+        window.len(),
+        43,
+        "every spawn chunk leaves once in its burst: {:?}",
+        emitted.iter().map(|(at, _)| *at).collect::<Vec<_>>()
+    );
+    for (elapsed, datagram) in window {
+        assert!(
+            is_chunk(datagram),
+            "only a spawn chunk leaves at {elapsed} ms"
+        );
+        assert!(
+            !is_heartbeat(datagram),
+            "no heartbeat inside the spawn burst"
+        );
+        assert!(
+            !is_reliable_single_data(datagram),
+            "no single record lands inside the spawn burst at {elapsed} ms"
+        );
+        let decoded = Datagram::decode(datagram).expect("plaintext datagram");
+        assert_eq!(decoded.records()[0].num_chunks(), 43);
+    }
+    assert!(
+        emitted
+            .iter()
+            .any(|(elapsed, datagram)| *elapsed == last_spawn_gap + 1 && is_heartbeat(datagram)),
+        "the postponed heartbeat leaves right after the last spawn chunk"
+    );
+    assert!(
+        emitted
+            .iter()
+            .all(|(elapsed, datagram)| !(*elapsed <= last_spawn_gap && is_heartbeat(datagram))),
+        "the heartbeat stays out of the whole plan up to the spawn burst"
+    );
+}
+
+const TIME_REPLY_ACTOR_WORD0: u64 = 0xbf85_314b_bc4a_951a;
+const TIME_REPLY_TIME_OF_DAY: u64 = 830_808_248_302_084_279;
+const LIVE_TIME_FACET_ID: u64 = 0x93a3_e477_cb5f_d51e;
+
+#[derive(Clone, Copy)]
+enum BurstResends {
+    Due,
+    Acknowledged,
+}
+
+#[derive(Debug)]
+struct BurstRun {
+    session: RepSession,
+    emitted: Vec<(u32, Vec<u8>)>,
+    waits: Vec<(u32, Option<u32>)>,
+    chunk_positions: Vec<usize>,
+    last_chunk_at: u32,
+    after: u32,
+    post_burst_resends: Vec<Vec<u8>>,
+    sent_payloads: std::collections::HashMap<u16, Vec<u8>>,
+}
+
+fn drain_plan_recording_payloads(
+    session: &mut RepSession,
+    clock: u32,
+    last_offset: u32,
+) -> std::collections::HashMap<u16, Vec<u8>> {
+    let mut sent_payloads = std::collections::HashMap::new();
+    for elapsed in 0..=last_offset {
+        for datagram in session.tick(clock + elapsed).expect("tick") {
+            let decoded = Datagram::decode(&datagram).expect("plaintext datagram");
+            let record = &decoded.records()[0];
+            if record.channel() == 0 && record.is_reliable() {
+                sent_payloads.insert(record.reliable_sequence(), record.payload().to_vec());
+            }
+        }
+    }
+    sent_payloads
+}
+
+fn inject_time_sync_between_chunks(session: &mut RepSession, now: u32) -> Vec<Vec<u8>> {
+    let replies = session
+        .on_app_data(&live_time_sync(30), now)
+        .expect("the time sync is read");
+    for reply in &replies {
+        assert!(
+            !is_reliable_single_data(reply),
+            "the time sync's own ACK is not a reliable channel-0 data record"
+        );
+    }
+    assert_eq!(session.time_facet(), Some(LIVE_TIME_FACET_ID));
+    assert!(
+        session
+            .answer_time(TIME_REPLY_ACTOR_WORD0, TIME_REPLY_TIME_OF_DAY, now)
+            .expect("the time reply is built and deferred")
+            .is_empty(),
+        "the 0x1096/0x1097 replies wait for the burst to end"
+    );
+    assert!(
+        session.resend_due(now).expect("resend waits").is_empty(),
+        "overdue resends wait for the burst to end"
+    );
+    replies
+}
+
+fn acknowledge_in_flight(session: &mut RepSession, emitted: &[(u32, Vec<u8>)], now: u32) {
+    let max_envelope = emitted
+        .iter()
+        .map(|(_, datagram)| envelope(datagram))
+        .max()
+        .expect("the burst sent a datagram");
+    let ack = client_acks(max_envelope.wrapping_add(1), 0, max_envelope);
+    assert!(
+        session
+            .on_app_data(&ack, now)
+            .expect("the client ACK is read")
+            .is_empty(),
+        "an ACK-only datagram needs no carrier reply"
+    );
+    assert_eq!(
+        session.in_flight(),
+        0,
+        "the ACK settles every record sent before the last chunk"
+    );
+}
+
+fn drive_state_burst_with_live_time_sync(clock: u32, resends: BurstResends) -> BurstRun {
+    let mut session = armed_session(clock);
+    let last_offset = ladder()
+        .records()
+        .last()
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("the plan has records");
+    let sent_payloads = drain_plan_recording_payloads(&mut session, clock, last_offset);
+    let mut emitted: Vec<(u32, Vec<u8>)> = Vec::new();
+    let mut waits: Vec<(u32, Option<u32>)> = Vec::new();
+    let mut burst_total: Option<usize> = None;
+    let mut burst_seen = 0usize;
+    let mut first_chunk_at: Option<u32> = None;
+    let mut last_chunk_at: Option<u32> = None;
+    let mut post_burst_resends: Vec<Vec<u8>> = Vec::new();
+    let mut injected = false;
+
+    for elapsed in (last_offset + 1)..=(last_offset + 1400) {
+        let now = clock + elapsed;
+        let ticked = session.tick(now).expect("tick");
+        let mut last_chunk_tick = false;
+        for datagram in ticked {
+            if is_chunk(&datagram) {
+                let decoded = Datagram::decode(&datagram).expect("plaintext datagram");
+                let total = usize::from(decoded.records()[0].num_chunks());
+                if burst_total.is_none() {
+                    burst_total = Some(total);
+                    assert!(total > 1, "the periodic state bundle is chunked");
+                    first_chunk_at = Some(elapsed);
+                }
+                burst_seen += 1;
+                if burst_seen == total {
+                    last_chunk_at = Some(elapsed);
+                    last_chunk_tick = true;
+                }
+            }
+            emitted.push((elapsed, datagram));
+        }
+        if !injected && first_chunk_at == Some(elapsed) {
+            for reply in inject_time_sync_between_chunks(&mut session, now) {
+                emitted.push((elapsed, reply));
+            }
+            if matches!(resends, BurstResends::Acknowledged) {
+                acknowledge_in_flight(&mut session, &emitted, now);
+            }
+            injected = true;
+        }
+        if injected && burst_total.is_some_and(|total| burst_seen < total) {
+            assert!(
+                session.resend_due(now).expect("resend waits").is_empty(),
+                "no resend leaves between chunks at {elapsed} ms"
+            );
+        }
+        if last_chunk_tick {
+            let wait = session.ladder_wait_ms(now);
+            assert_eq!(
+                wait,
+                Some(0),
+                "after the last chunk the pending time replies wake the driver at once"
+            );
+            waits.push((elapsed, wait));
+            post_burst_resends = session.resend_due(now).expect("resends after burst");
+            assert_eq!(
+                session.ladder_wait_ms(now),
+                Some(0),
+                "the pending time replies still keep the wait at zero"
+            );
+            break;
+        }
+        waits.push((elapsed, session.ladder_wait_ms(now)));
+    }
+
+    assert!(injected, "the 0x1098 landed mid-burst");
+    let last_chunk_at = last_chunk_at.expect("the state burst left");
+    let total = burst_total.expect("the state burst started");
+    let chunk_positions: Vec<usize> = emitted
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, datagram))| is_chunk(datagram))
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(
+        chunk_positions.len(),
+        total,
+        "every chunk of the streamed burst leaves once"
+    );
+    BurstRun {
+        session,
+        emitted,
+        waits,
+        chunk_positions,
+        last_chunk_at,
+        after: clock + last_chunk_at + 1,
+        post_burst_resends,
+        sent_payloads,
+    }
+}
+
+fn assert_no_reliable_record_between_chunks(run: &BurstRun) {
+    let first = run.chunk_positions[0];
+    let last = *run.chunk_positions.last().expect("the burst has chunks");
+    for (at, datagram) in &run.emitted[first..=last] {
+        assert!(
+            !is_reliable_single_data(datagram),
+            "a reliable channel-0 record landed at {at} ms between chunks"
+        );
+    }
+    let first_at = run.emitted[first].0;
+    for (at, wait) in &run.waits {
+        if *at >= first_at && *at < run.last_chunk_at {
+            assert!(
+                wait.is_some_and(|wait| wait > 0),
+                "a pending reply or resend must not report a zero wait at {at} ms while chunks remain: {wait:?}"
+            );
+        }
+    }
+}
+
+fn decode_resend_batch(batch: Vec<Vec<u8>>, sequences: &mut Vec<u16>, payloads: &mut Vec<Vec<u8>>) {
+    for datagram in batch {
+        let decoded = Datagram::decode(&datagram).expect("plaintext datagram");
+        let record = &decoded.records()[0];
+        assert_eq!(record.channel(), 0, "a resend stays on channel 0");
+        assert!(record.is_reliable(), "a resend stays reliable");
+        sequences.push(record.reliable_sequence());
+        payloads.push(record.payload().to_vec());
+    }
+}
+
+fn immediate_time_reply_payloads(clock: u32) -> Vec<Vec<u8>> {
+    let mut control = RepSession::new();
+    control
+        .on_app_data(&live_time_sync(1), clock)
+        .expect("the time sync is read");
+    let replies = control
+        .answer_time(TIME_REPLY_ACTOR_WORD0, TIME_REPLY_TIME_OF_DAY, clock)
+        .expect("the time replies build");
+    assert_eq!(
+        replies
+            .iter()
+            .map(|datagram| wire_id(datagram))
+            .collect::<Vec<_>>(),
+        vec![0x1096, 0x1097],
+        "SyncTimeChange then SyncDayPhase"
+    );
+    replies
+        .iter()
+        .map(|datagram| {
+            let decoded = Datagram::decode(datagram).expect("plaintext datagram");
+            let record = &decoded.records()[0];
+            assert_eq!(record.channel(), 0);
+            assert!(record.is_reliable());
+            assert_eq!(record.num_chunks(), 1);
+            record.payload().to_vec()
+        })
+        .collect()
+}
+
+#[test]
+fn time_replies_wait_for_the_state_burst_to_end() {
+    let clock = 0x9947_9CB9;
+    let expected_payloads = immediate_time_reply_payloads(clock);
+    let mut run = drive_state_burst_with_live_time_sync(clock, BurstResends::Acknowledged);
+    assert_no_reliable_record_between_chunks(&run);
+    assert!(
+        run.post_burst_resends.is_empty(),
+        "no overdue resend can explain the zero wait after the last chunk"
+    );
+
+    let in_flight_before = run.session.in_flight();
+    let replies = run.session.tick(run.after).expect("tick after burst");
+    assert_eq!(
+        replies.len(),
+        2,
+        "both deferred time replies leave on the first tick after the burst"
+    );
+    assert_eq!(
+        replies
+            .iter()
+            .map(|datagram| wire_id(datagram))
+            .collect::<Vec<_>>(),
+        vec![0x1096, 0x1097],
+        "the deferred replies keep their order"
+    );
+    for (reply, expected) in replies.iter().zip(&expected_payloads) {
+        let decoded = Datagram::decode(reply).expect("plaintext datagram");
+        let record = &decoded.records()[0];
+        assert_eq!(record.channel(), 0);
+        assert!(record.is_reliable());
+        assert_eq!(record.num_chunks(), 1);
+        assert_eq!(
+            record.payload(),
+            expected.as_slice(),
+            "the deferred time reply is byte-for-byte the immediate one"
+        );
+        run.emitted.push((run.last_chunk_at + 1, reply.clone()));
+    }
+    assert_eq!(
+        run.session.in_flight(),
+        in_flight_before + 2,
+        "both time replies are tracked in flight"
+    );
+    assert!(
+        run.session
+            .resend_due(run.after)
+            .expect("resend check")
+            .is_empty(),
+        "still no resend is due after the time replies drain"
+    );
+    assert!(
+        run.session
+            .ladder_wait_ms(run.after)
+            .is_some_and(|wait| wait > 0),
+        "draining the pending time replies clears the zero wait, isolating it as the cause"
+    );
+
+    let last = *run.chunk_positions.last().expect("the burst has chunks");
+    let after_last: Vec<Vec<u8>> = run.emitted[last + 1..]
+        .iter()
+        .filter_map(|(_, datagram)| {
+            let decoded = Datagram::decode(datagram).ok()?;
+            let record = decoded.records().first()?;
+            (record.channel() == 0 && record.is_reliable() && record.num_chunks() == 1)
+                .then(|| record.payload().to_vec())
+        })
+        .collect();
+    assert_eq!(
+        after_last, expected_payloads,
+        "the two time replies leave once, right after the last chunk"
+    );
+}
+
+#[test]
+fn resends_wait_for_the_state_burst_to_end() {
+    let clock = 0x9947_9CB9;
+    let mut run = drive_state_burst_with_live_time_sync(clock, BurstResends::Due);
+    assert_no_reliable_record_between_chunks(&run);
+
+    let first_batch = std::mem::take(&mut run.post_burst_resends);
+    assert_eq!(
+        first_batch.len(),
+        4,
+        "overdue records leave in the first post-burst resend call"
+    );
+    let mut resent_sequences: Vec<u16> = Vec::new();
+    let mut resent_payloads: Vec<Vec<u8>> = Vec::new();
+    decode_resend_batch(first_batch, &mut resent_sequences, &mut resent_payloads);
+    assert_eq!(
+        &resent_sequences[..4],
+        &[0, 1, 2, 3],
+        "the first post-burst resends are the oldest in-flight records"
+    );
+
+    loop {
+        let batch = run.session.resend_due(run.after).expect("resend drain");
+        if batch.is_empty() {
+            break;
+        }
+        decode_resend_batch(batch, &mut resent_sequences, &mut resent_payloads);
+    }
+    let mut seen = std::collections::HashSet::new();
+    for (sequence, payload) in resent_sequences.iter().zip(&resent_payloads) {
+        assert!(
+            seen.insert(*sequence),
+            "reliable sequence {sequence} was resent twice"
+        );
+        if let Some(original) = run.sent_payloads.get(sequence) {
+            assert_eq!(
+                payload, original,
+                "a resend keeps the original payload bytes"
+            );
+        } else {
+            assert_eq!(*sequence, 0, "only the registration was sent outside tick");
+        }
+    }
+
+    run.session.tick(run.after).expect("tick after burst");
+    assert!(
+        run.session
+            .ladder_wait_ms(run.after)
+            .is_some_and(|wait| wait > 0),
+        "after pending replies and resends drain, the wait is not zero"
+    );
 }

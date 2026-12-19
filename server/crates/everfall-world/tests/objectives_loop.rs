@@ -19,9 +19,12 @@ use everfall_sim::{
 };
 use everfall_wire::WireError;
 use everfall_wire::generated::{
+    CodecObjectivesTrackedObjective, CodecObjectivesTrackedObjectives,
     MsgObjectivesSetObjectiveAutoPinning, MsgObjectivesUpdateTrackedObjectives,
 };
 use everfall_world::{DecisionRecord, DispatchError, OBJECTIVES_REPLY_WIRE_ID, World};
+
+const OWNER: ActorId = ActorId::new(0xbf85_314b_bc4a_951a);
 
 fn fixture_text() -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -85,7 +88,7 @@ fn captured_tracked_objectives_is_accepted_and_held() {
     let mut world = world_that_knows(&request.tracked_objective_ids);
 
     let record = world
-        .dispatch(MsgObjectivesUpdateTrackedObjectives::WIRE_ID, &body)
+        .dispatch(OWNER, MsgObjectivesUpdateTrackedObjectives::WIRE_ID, &body)
         .expect("dispatch captured 0x5b2");
 
     assert_eq!(record.card, "msg.objectives-update-tracked-objectives");
@@ -94,8 +97,7 @@ fn captured_tracked_objectives_is_accepted_and_held() {
         "the captured sending facet's local id reaches the record"
     );
     assert_eq!(
-        record.actor,
-        ActorId::new(0xbf85_314b_bc4a_951a),
+        record.actor, OWNER,
         "the captured player's actor id word 0 addresses the simulation"
     );
     assert_eq!(
@@ -143,7 +145,7 @@ fn captured_tracked_objectives_is_corrected_by_a_world_that_knows_nothing() {
     let mut world = World::new([]);
 
     let record = world
-        .dispatch(MsgObjectivesUpdateTrackedObjectives::WIRE_ID, &body)
+        .dispatch(OWNER, MsgObjectivesUpdateTrackedObjectives::WIRE_ID, &body)
         .expect("dispatch captured 0x5b2");
 
     assert_eq!(
@@ -169,12 +171,12 @@ fn captured_auto_pinning_is_accepted_and_held() {
     let mut world = World::new([]);
 
     let record = world
-        .dispatch(MsgObjectivesSetObjectiveAutoPinning::WIRE_ID, &body)
+        .dispatch(OWNER, MsgObjectivesSetObjectiveAutoPinning::WIRE_ID, &body)
         .expect("dispatch captured 0xa95");
 
     assert_eq!(record.card, "msg.objectives-set-objective-auto-pinning");
     assert_eq!(record.facet_id, 0x180f_8d4e_5736_97c6);
-    assert_eq!(record.actor, ActorId::new(0xbf85_314b_bc4a_951a));
+    assert_eq!(record.actor, OWNER);
     assert_eq!(expect_decided(&record), &Decision::Accepted);
     assert_eq!(
         request.auto_pinning_flags.len(),
@@ -211,7 +213,7 @@ fn nine_tracked_ids_are_refused_at_the_wire_and_at_the_rule() {
 
     let mut world = world_that_knows(&ids);
     let error = world
-        .dispatch(MsgObjectivesUpdateTrackedObjectives::WIRE_ID, &body)
+        .dispatch(OWNER, MsgObjectivesUpdateTrackedObjectives::WIRE_ID, &body)
         .expect_err("nine ids are over the card's cap");
     assert_eq!(
         error,
@@ -226,17 +228,14 @@ fn nine_tracked_ids_are_refused_at_the_wire_and_at_the_rule() {
         "the refusal names the message and the cap it broke"
     );
     assert!(
-        world
-            .sim()
-            .tracked(ActorId::new(0xbf85_314b_bc4a_951a))
-            .is_none(),
+        world.sim().tracked(OWNER).is_none(),
         "an over-cap body never reaches the rules"
     );
 
     // The decoder is a boundary, not the rule: a caller inside the process must
     // still be refused here, and the refusal must leave state alone.
     let decision = world.sim_mut().decide(
-        ActorId::new(0xbf85_314b_bc4a_951a),
+        OWNER,
         ObjectiveRequest::SetTrackedObjectives(ids.iter().copied().map(ObjectiveId::new).collect()),
     );
     assert_eq!(
@@ -246,12 +245,7 @@ fn nine_tracked_ids_are_refused_at_the_wire_and_at_the_rule() {
             limit: TRACKED_LIMIT,
         })
     );
-    assert!(
-        world
-            .sim()
-            .tracked(ActorId::new(0xbf85_314b_bc4a_951a))
-            .is_none()
-    );
+    assert!(world.sim().tracked(OWNER).is_none());
 }
 
 #[test]
@@ -268,7 +262,7 @@ fn duplicate_tracked_ids_collapse_in_the_loop() {
     let mut world = world_that_knows(&[first, second]);
 
     let record = world
-        .dispatch(MsgObjectivesUpdateTrackedObjectives::WIRE_ID, &body)
+        .dispatch(OWNER, MsgObjectivesUpdateTrackedObjectives::WIRE_ID, &body)
         .expect("dispatch a duplicated body");
 
     assert_eq!(
@@ -309,7 +303,7 @@ fn unknown_tracked_id_is_dropped_in_the_loop() {
     let mut world = world_that_knows(&[known]);
 
     let record = world
-        .dispatch(MsgObjectivesUpdateTrackedObjectives::WIRE_ID, &body)
+        .dispatch(OWNER, MsgObjectivesUpdateTrackedObjectives::WIRE_ID, &body)
         .expect("dispatch a body with a stranger");
 
     assert_eq!(
@@ -338,7 +332,91 @@ fn unknown_tracked_id_is_dropped_in_the_loop() {
 fn a_family_this_world_does_not_map_is_refused() {
     let mut world = World::new([]);
     let error = world
-        .dispatch(0x9d3, &[])
+        .dispatch(OWNER, 0x9d3, &[])
         .expect_err("PlayerSettings is not mapped by this world");
     assert_eq!(error, DispatchError::UnsupportedWireId { wire_id: 0x9d3 });
+}
+
+#[test]
+fn the_same_tracking_request_keeps_different_ids_under_different_world_rules() {
+    let actor = ActorId::new(42);
+    let request = MsgObjectivesUpdateTrackedObjectives {
+        local_facet_id: 7,
+        local_actor_id_word0: actor.word0(),
+        tracked_objective_ids: vec![11, 22],
+    };
+    let mut body = Vec::new();
+    request
+        .encode(&mut body)
+        .expect("encode synthetic tracking request");
+    for known in [11, 22] {
+        let mut world = world_that_knows(&[known]);
+        let record = world
+            .dispatch(actor, MsgObjectivesUpdateTrackedObjectives::WIRE_ID, &body)
+            .expect("dispatch tracking request");
+        assert_eq!(
+            record.decision,
+            Decision::Corrected(Dropped {
+                duplicates: 0,
+                unknown: 1
+            })
+        );
+        let held = world.sim().tracked(actor).expect("decided tracking state");
+        assert_eq!(held.tracked(), &[ObjectiveId::new(known)]);
+    }
+}
+
+#[test]
+fn the_retained_id_survives_the_tracked_slot_and_journal_request() {
+    // Static candidate in meanings.md, "Journal bridge". One synthetic append
+    // into an empty list; no assumption about the live delta or readiness gate.
+    let actor = ActorId::new(42);
+    let ids = [0x8123_4567_89ab_cdef, 0x9123_4567_89ab_cdef];
+    let request = MsgObjectivesUpdateTrackedObjectives {
+        local_facet_id: 7,
+        local_actor_id_word0: actor.word0(),
+        tracked_objective_ids: ids.to_vec(),
+    };
+    let mut body = Vec::new();
+    request
+        .encode(&mut body)
+        .expect("encode both requested IDs");
+
+    for (index, known) in ids.into_iter().enumerate() {
+        let mut world = world_that_knows(&[known]);
+        world
+            .dispatch(actor, MsgObjectivesUpdateTrackedObjectives::WIRE_ID, &body)
+            .expect("dispatch the same request");
+        let retained = world
+            .sim()
+            .tracked(actor)
+            .expect("tracking state")
+            .tracked();
+        assert_eq!(retained.len(), 1);
+        let objective = retained[0];
+        let member = CodecObjectivesTrackedObjectives::Changes {
+            elements: vec![CodecObjectivesTrackedObjective {
+                id: 0,
+                delta: None,
+                value: objective.value(),
+            }],
+        };
+        let mut encoded = Vec::new();
+        member
+            .encode(&mut encoded)
+            .expect("encode a single tracked slot");
+        assert_eq!(
+            &encoded[..4],
+            &[1, 1, 0, 0],
+            "count, mask, slot, absent delta"
+        );
+        let start = 17 + 8 * index;
+        assert_eq!(
+            &encoded[4..],
+            &body[start..start + 8],
+            "same BE u64 as the request"
+        );
+        let decoded = CodecObjectivesTrackedObjectives::decode(&encoded).expect("tracked member");
+        assert_eq!(decoded, member);
+    }
 }

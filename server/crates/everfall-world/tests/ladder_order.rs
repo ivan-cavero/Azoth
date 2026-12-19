@@ -37,6 +37,9 @@ const SELF_IDENT_WIRE_ID: u32 = 0x65c;
 // `ReceivePlayerSpawnPointMsg`: a body-less signal, so this test names its wire
 // id directly instead of reading a corpus body.
 const SPAWN_POINT_WIRE_ID: u32 = 0x651;
+const CLIENT_ADD_ENTRY_WIRE_ID: u32 = 0xa4;
+const TIME_SYNCH_WIRE_ID: u32 = 0x14f;
+const GRID_TRACKING_WIRE_ID: u32 = 0x18a6;
 const LEVEL_INFO_WIRE_ID: u32 = 0x663;
 const STATE_WIRE_ID: u32 = 0x08;
 
@@ -127,6 +130,20 @@ fn number(field: &str) -> u64 {
         .expect("a number in the measured layout")
 }
 
+fn spawn_baseline() -> Vec<u8> {
+    let body = wire_body(8);
+    assert_eq!(body.len(), 46_404);
+    let mut full = vec![0x00, 0x01, 0x08];
+    full.extend_from_slice(&body);
+    full
+}
+
+fn captured_actor_guid() -> [u8; 16] {
+    wire_body(0xa4)
+        .try_into()
+        .expect("the 0xa4 body is the 16-byte actor GUID")
+}
+
 fn ladder() -> PostV3Ladder {
     PostV3Ladder::from_captured(
         &CapturedRungs {
@@ -134,8 +151,13 @@ fn ladder() -> PostV3Ladder {
             calendar_connected: &wire_body(CALENDAR_WIRE_ID),
             coatlicue_timing: &wire_body(COATLICUE_WIRE_ID),
             self_identification: &wire_body(SELF_IDENT_WIRE_ID),
+            client_add_entry: &wire_body(0xa4),
+            time_synch: &wire_body(0x14f),
+            grid_tracking: &wire_body(0x18a6),
             level_info: &wire_body(LEVEL_INFO_WIRE_ID),
+            spawn_baseline: &spawn_baseline(),
             state_bundle: &state_bundle_body(),
+            actor_guid: captured_actor_guid(),
         },
         &state_extents(),
         &Decision::Accepted,
@@ -202,7 +224,7 @@ fn flight(until_ms: u32) -> Vec<(u32, u32)> {
 fn the_capture_order_puts_the_three_records_before_the_self_identification() {
     let sent = flight(1_200);
     let order: Vec<u32> = sent.iter().map(|&(_, wire_id)| wire_id).collect();
-    let head: Vec<u32> = order.iter().copied().take(6).collect();
+    let head: Vec<u32> = order.iter().copied().take(10).collect();
     assert_eq!(
         head,
         vec![
@@ -211,19 +233,32 @@ fn the_capture_order_puts_the_three_records_before_the_self_identification() {
             COATLICUE_WIRE_ID,
             SELF_IDENT_WIRE_ID,
             SPAWN_POINT_WIRE_ID,
+            CLIENT_ADD_ENTRY_WIRE_ID,
+            TIME_SYNCH_WIRE_ID,
+            GRID_TRACKING_WIRE_ID,
+            CLIENT_ADD_ENTRY_WIRE_ID,
             LEVEL_INFO_WIRE_ID,
         ],
-        "the capture's order is ping, calendar, coatlicue timing, THEN self-ident, the spawn-point signal, level info, state: {order:?}"
+        "the capture's order is ping, calendar, coatlicue timing, self-ident, spawn point, 0xa4, 0x14f, 0x18a6, 0xa4, level info: {order:?}"
+    );
+    let level_at = order
+        .iter()
+        .position(|&wire_id| wire_id == LEVEL_INFO_WIRE_ID)
+        .expect("level info leaves");
+    assert_eq!(
+        order.get(level_at + 1),
+        Some(&STATE_WIRE_ID),
+        "the spawn baseline follows the level info: {order:?}"
     );
     assert!(
         sent.iter().any(|&(_, wire_id)| wire_id == STATE_WIRE_ID),
-        "the state rung follows the level info"
+        "the state rungs follow the level info"
     );
 }
 
 #[test]
 fn the_heartbeat_repeats_once_a_second_after_the_ladder_has_drained() {
-    let pings: Vec<u32> = flight(3_400)
+    let pings: Vec<u32> = flight(5_000)
         .into_iter()
         .filter(|&(_, wire_id)| wire_id == PING_WIRE_ID)
         .map(|(elapsed, _)| elapsed)
@@ -238,11 +273,28 @@ fn the_heartbeat_repeats_once_a_second_after_the_ladder_has_drained() {
             .all(|pair| pair[1] - pair[0] >= HEARTBEAT_PERIOD_MS),
         "no two heartbeats are closer than the reference's {HEARTBEAT_PERIOD_MS} ms period: {pings:?}"
     );
+    // The heartbeat must wait out a chunked state burst in progress, so its
+    // lateness is bounded by the burst's own chunk spacing under this poll.
+    let plan = ladder();
+    let spawn_chunks = u32::try_from(
+        plan.records()
+            .iter()
+            .filter(|record| record.rung() == Rung::Spawn)
+            .count(),
+    )
+    .expect("the spawn burst fits a u32");
+    let state_chunks = u32::try_from(
+        plan.records()
+            .iter()
+            .filter(|record| record.rung() == Rung::State)
+            .count(),
+    )
+    .expect("the state burst fits a u32");
+    let burst_chunks = spawn_chunks.max(state_chunks);
+    let max_late = HEARTBEAT_PERIOD_MS + burst_chunks * POLL_MS;
     assert!(
-        pings
-            .windows(2)
-            .all(|pair| pair[1] - pair[0] <= HEARTBEAT_PERIOD_MS + POLL_MS),
-        "the heartbeat is not later than one poll after its period: {pings:?}"
+        pings.windows(2).all(|pair| pair[1] - pair[0] <= max_late),
+        "the heartbeat is not later than one chunked burst after its period ({max_late} ms): {pings:?}"
     );
 }
 

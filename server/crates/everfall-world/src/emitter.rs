@@ -1,63 +1,26 @@
-//! Turning a decision into the state the server replicates.
+//! Encode a supplied local-player snapshot. Typed coverage describes the codec;
+//! it does not establish who chose the values in that snapshot.
 //!
-//! This is the emission half of the boundary. A [`Decision`] says what the world
-//! did with a request; the client never receives a reply (the Objectives family
-//! has no reply message), so the answer it can observe is the replicated-state
-//! component. One bundle is decoded, the decision is applied to that component in
-//! typed form, and the bundle is assembled again by the generic framing.
-//!
-//! Four of the record's nine fragments are typed today (keys 19, 22, 74 and 9), so
-//! the bundle re-emits them from typed values rather than replaying their bytes.
-//! The other five are still `Opaque` runs copied from the recorded body, and
-//! [`Emission::authored_payload_bytes`] counts the difference: it is the KPI this
-//! milestone is measured by, not a cosmetic number. Replaying a fragment is an
-//! emulator standing in for a server, so every run that remains is named in
-//! [`Emission::replayed_fragments`].
-//!
-//! Why the correction lands on `activeObjectives`: the one recovered body of
-//! `codec.objectives-replicated-state` carries `activeObjectives` and
-//! `taskStates`, and its tracked and completed members have their mask bits
-//! clear. The Atlas now cards those two members from the client's own reader
-//! and writer, but with `partial` evidence and no live record, so the emitted
-//! body still has no proven instance to correct. `activeObjectives` remains the
-//! only populated set this server can put on the wire today, and a decision that
-//! drops objectives the world cannot resolve drops them there.
-//!
-//! Which element a correction removes is an ASSUMPTION, not a measurement: no
-//! field of `codec.objectives-active-objective` has a proven identity meaning, so
-//! nothing in the record says which element the dropped id was. The removal takes
-//! the tail, and that choice is stated here instead of being hidden in the diff.
-//!
-//! Nothing here opens a socket. [`Emission`] holds a bundle and reports the
-//! chunk ranges a transport would need; the carrier layer does not exist yet, so
-//! the bytes cannot leave the process.
+//! The measured objectives body has active objectives and task states. A
+//! tracking correction carries counts, not identities, and cannot edit either.
 
 use core::fmt;
 use core::ops::Range;
 
 use everfall_sim::Decision;
-use everfall_wire::generated::{
-    CodecObjectivesActiveObjectives, CodecObjectivesReplicatedState,
-    CodecObjectivesReplicatedStateEntry,
-};
 use everfall_wire::{
     Bundle, BundleError, FragmentExtent, FragmentPayload, LocalPlayerState, StateComponent,
     WireError, Writer, chunk_ranges,
 };
 
-/// Why a decided bundle could not be assembled.
+/// Why a snapshot could not be assembled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum EmitError {
-    /// The bundle carries no `activeObjectives` member to drop from.
-    NoActiveObjectives,
-    /// The decision drops more objectives than the state holds.
-    NotEnoughObjectives {
-        /// Active objectives the state carries.
-        held: usize,
-        /// Objectives the decision dropped.
-        remove: usize,
-    },
+    /// The local-player snapshot lacks the objectives component.
+    MissingObjectives,
+    /// Dropped request counts cannot specify a tracked-objective snapshot.
+    UnsupportedTrackingCorrection,
     /// The bundle framing refused to decode or encode.
     Bundle(BundleError),
     /// A card's codec refused a value.
@@ -79,13 +42,10 @@ impl From<WireError> for EmitError {
 impl fmt::Display for EmitError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoActiveObjectives => {
-                write!(f, "the bundle carries no activeObjectives member")
+            Self::MissingObjectives => write!(f, "missing objectives component"),
+            Self::UnsupportedTrackingCorrection => {
+                write!(f, "cannot replicate tracking corrections from counts alone")
             }
-            Self::NotEnoughObjectives { held, remove } => write!(
-                f,
-                "the decision drops {remove} objective(s), the state holds {held}"
-            ),
             Self::Bundle(source) => write!(f, "bundle: {source}"),
             Self::Codec(source) => write!(f, "codec: {source}"),
         }
@@ -102,104 +62,53 @@ impl std::error::Error for EmitError {
     }
 }
 
-/// A bundle the world has decided on and is ready to emit.
+/// A supplied snapshot ready for encoding.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Emission {
     state: Bundle<LocalPlayerState>,
-    removed: usize,
 }
 
-/// Assemble the state the world emits for one decided request.
-///
-/// The bundle is the recorded state the world holds; `decision` is the
-/// simulation's answer to the request that changed it. The returned emission
-/// carries the same prologue, the same record id, the same fragment keys and the
-/// same untouched fragments, with the decided change applied to the objectives
-/// component. Every fragment the Atlas has a layout for is re-emitted from its
-/// typed value; the rest are the recorded runs.
+/// Preserve the supplied snapshot for accepted or rejected decisions.
 ///
 /// # Errors
-/// Returns [`EmitError`] when the bundle carries no objectives component, when the
-/// decision drops more objectives than the state holds, or when the framing
-/// refuses to encode the result.
-pub fn emit(
-    mut state: Bundle<LocalPlayerState>,
-    decision: &Decision,
-) -> Result<Emission, EmitError> {
-    let component = state
-        .components_mut()
-        .find_map(LocalPlayerState::objectives_mut)
-        .ok_or(EmitError::NoActiveObjectives)?;
-    let removed = drop_objectives(component, decision)?;
-    Ok(Emission { state, removed })
-}
-
-/// Remove from `state` the objectives the decision could not resolve.
-fn drop_objectives(
-    state: &mut CodecObjectivesReplicatedState,
-    decision: &Decision,
-) -> Result<usize, EmitError> {
-    let remove = match decision {
-        Decision::Accepted | Decision::Rejected(_) => 0,
-        Decision::Corrected(dropped) => dropped.unknown,
-    };
-    if remove == 0 {
-        return Ok(0);
+/// A tracking correction requires the resolved tracked IDs and a proven
+/// mapping. The count alone must never remove an active objective.
+pub fn emit(state: Bundle<LocalPlayerState>, decision: &Decision) -> Result<Emission, EmitError> {
+    if matches!(decision, Decision::Corrected(_)) {
+        return Err(EmitError::UnsupportedTrackingCorrection);
     }
-
-    let active = active_objectives_mut(state).ok_or(EmitError::NoActiveObjectives)?;
-    let held = active.elements.len();
-    if held < remove {
-        return Err(EmitError::NotEnoughObjectives { held, remove });
+    if state
+        .components()
+        .find_map(LocalPlayerState::objectives)
+        .is_none()
+    {
+        return Err(EmitError::MissingObjectives);
     }
-    active.elements.truncate(held - remove);
-    Ok(remove)
-}
-
-/// The `activeObjectives` member of the replicated objectives state.
-fn active_objectives_mut(
-    state: &mut CodecObjectivesReplicatedState,
-) -> Option<&mut CodecObjectivesActiveObjectives> {
-    state
-        .groups
-        .iter_mut()
-        .flat_map(|group| group.entries.iter_mut())
-        .find_map(|entry| match entry {
-            CodecObjectivesReplicatedStateEntry::ActiveObjectives(active) => Some(active),
-            _ => None,
-        })
+    Ok(Emission { state })
 }
 
 impl Emission {
-    /// How many active objectives the decision removed.
-    pub const fn removed(&self) -> usize {
-        self.removed
-    }
-
-    /// The decided bundle, for a caller that reads it instead of encoding it.
+    /// The supplied snapshot before encoding.
     pub const fn state(&self) -> &Bundle<LocalPlayerState> {
         &self.state
     }
 
-    /// Payload bytes the emission AUTHORS from typed values.
-    ///
-    /// The anti-emulator KPI: bytes this server composed from state, not bytes it
-    /// copied out of a recording. A typed fragment counts in full.
+    /// Payload bytes encoded through typed codecs, including recorded values.
     ///
     /// # Errors
     /// Returns [`EmitError`] when a component's card refuses to encode.
-    pub fn authored_payload_bytes(&self) -> Result<usize, EmitError> {
-        let mut authored = 0;
+    pub fn typed_payload_bytes(&self) -> Result<usize, EmitError> {
+        let mut typed = 0;
         for record in self.state.records() {
             for fragment in record.fragments() {
                 if let FragmentPayload::Component(component) = fragment.payload() {
                     let mut body = Vec::new();
                     component.write_body(&mut Writer::new(&mut body))?;
-                    authored += body.len();
+                    typed += body.len();
                 }
             }
         }
-        Ok(authored)
+        Ok(typed)
     }
 
     /// Total fragment payload bytes the emission carries.
@@ -214,11 +123,8 @@ impl Emission {
             .sum())
     }
 
-    /// The fragments still replayed from the recording, as `(key, type, bytes)`.
-    ///
-    /// Each entry is a component this server cannot author yet; the Atlas has no
-    /// recovered payload layout for its type, so its bytes are copied.
-    pub fn replayed_fragments(&self) -> Vec<(u64, u64, usize)> {
+    /// Fragments without typed codecs, as `(key, type, bytes)`.
+    pub fn opaque_fragments(&self) -> Vec<(u64, u64, usize)> {
         let mut out = Vec::new();
         for record in self.state.records() {
             for fragment in record.fragments() {

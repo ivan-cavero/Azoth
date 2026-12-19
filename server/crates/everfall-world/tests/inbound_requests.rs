@@ -15,7 +15,9 @@ use std::path::PathBuf;
 
 use everfall_sim::{ActorId, Decision, ScreenId};
 use everfall_wire::generated::{
-    MsgObjectivesNotifyOpenUiScreen, MsgServerEquipItem, MsgTerritoryDetectorAttemptTerritoryUnlock,
+    MsgObjectivesNotifyOpenUiScreen, MsgObjectivesSetObjectiveAutoPinning,
+    MsgObjectivesUpdateTrackedObjectives, MsgServerEquipItem,
+    MsgTerritoryDetectorAttemptTerritoryUnlock,
 };
 use everfall_world::{DispatchError, World};
 
@@ -82,7 +84,7 @@ fn the_world_maps_the_next_three_inbound_requests() {
         MsgTerritoryDetectorAttemptTerritoryUnlock::WIRE_ID,
     ] {
         let body = captured_body(wire_id);
-        let result = World::new([]).dispatch(wire_id, &body);
+        let result = World::new([]).dispatch(ActorId::new(ACTOR), wire_id, &body);
         assert!(
             result.is_ok(),
             "wire {wire_id:#x} is not mapped: {:?}",
@@ -104,7 +106,7 @@ fn captured_equip_request_is_recorded_and_round_trips() {
 
     let mut world = World::new([]);
     let record = world
-        .dispatch(MsgServerEquipItem::WIRE_ID, &body)
+        .dispatch(ActorId::new(ACTOR), MsgServerEquipItem::WIRE_ID, &body)
         .expect("dispatch captured 0xf37");
 
     assert_eq!(record.card, "msg.server-equip-item");
@@ -138,7 +140,11 @@ fn captured_open_ui_screen_stores_the_screen_and_round_trips() {
         let request =
             MsgObjectivesNotifyOpenUiScreen::decode(body).expect("decode captured 0xa39 body");
         let record = world
-            .dispatch(MsgObjectivesNotifyOpenUiScreen::WIRE_ID, body)
+            .dispatch(
+                ActorId::new(ACTOR),
+                MsgObjectivesNotifyOpenUiScreen::WIRE_ID,
+                body,
+            )
             .expect("dispatch captured 0xa39");
         assert_eq!(record.card, "msg.objectives-notify-open-ui-screen");
         assert_eq!(record.facet_id, request.local_facet_id);
@@ -178,7 +184,11 @@ fn captured_territory_unlock_attempt_is_recorded_and_round_trips() {
 
     let mut world = World::new([]);
     let record = world
-        .dispatch(MsgTerritoryDetectorAttemptTerritoryUnlock::WIRE_ID, &body)
+        .dispatch(
+            ActorId::new(ACTOR),
+            MsgTerritoryDetectorAttemptTerritoryUnlock::WIRE_ID,
+            &body,
+        )
         .expect("dispatch captured 0x8f9");
 
     assert_eq!(
@@ -210,7 +220,11 @@ fn a_truncated_body_is_a_named_malformed_error_and_writes_no_state() {
     let body = captured_body(MsgServerEquipItem::WIRE_ID);
     let mut world = World::new([]);
     let error = world
-        .dispatch(MsgServerEquipItem::WIRE_ID, &body[..body.len() - 1])
+        .dispatch(
+            ActorId::new(ACTOR),
+            MsgServerEquipItem::WIRE_ID,
+            &body[..body.len() - 1],
+        )
         .expect_err("a 44-byte 0xf37 body is not the card's 45 bytes");
     assert!(
         matches!(error, DispatchError::Malformed { wire_id, .. } if wire_id == 0xf37),
@@ -223,7 +237,34 @@ fn a_truncated_body_is_a_named_malformed_error_and_writes_no_state() {
 fn a_family_still_outside_the_mapper_is_refused() {
     let mut world = World::new([]);
     let error = world
-        .dispatch(0xda2, &[])
+        .dispatch(ActorId::new(ACTOR), 0xda2, &[])
         .expect_err("Groups RequestTargetPing is not mapped by this world");
     assert_eq!(error, DispatchError::UnsupportedWireId { wire_id: 0xda2 });
+}
+
+#[test]
+fn a_session_cannot_change_another_actors_state() {
+    let owner = ActorId::new(ACTOR);
+    let other = ActorId::new(ACTOR + 1);
+    let mut world = World::new([]);
+    for wire_id in [
+        MsgObjectivesUpdateTrackedObjectives::WIRE_ID,
+        MsgObjectivesSetObjectiveAutoPinning::WIRE_ID,
+        MsgServerEquipItem::WIRE_ID,
+        MsgObjectivesNotifyOpenUiScreen::WIRE_ID,
+        MsgTerritoryDetectorAttemptTerritoryUnlock::WIRE_ID,
+    ] {
+        let body = captured_body(wire_id);
+        assert_eq!(
+            world.dispatch(other, wire_id, &body),
+            Err(DispatchError::ActorMismatch),
+            "wire {wire_id:#x}"
+        );
+        for actor in [owner, other] {
+            assert_eq!(world.sim().tracked(actor), None);
+            assert_eq!(world.client_state().screen(actor), None);
+            assert!(!world.client_state().has_equip_request(actor));
+            assert!(!world.client_state().has_unlock_attempt(actor));
+        }
+    }
 }
