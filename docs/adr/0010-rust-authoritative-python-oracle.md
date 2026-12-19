@@ -1,4 +1,4 @@
-# 0010. Rust is the authoritative server; Python is a frozen oracle
+# 0010. Rust is the authoritative server; Python is a frozen replay
 
 Date: 2026-12-03
 Status: accepted
@@ -15,12 +15,18 @@ game has to live, and it is blocked at rung 15.
 
 1. The game server is Rust, authoritative: the simulation decides, the client
    proposes.
-2. The Python lab is frozen. It stays runnable as the reference the Rust server
-   is compared against (same client, same probe, two servers). Bug fixes that keep
-   it measuring are allowed; new features are not.
+2. The Python lab stays frozen (clarified 2026-12-19). It records one way to
+   reach a client state. Its order, timings and values can suggest experiments;
+   matching them establishes replay compatibility only. They cannot establish
+   field semantics, game rules or client application. Bug fixes that keep the
+   lab measuring are allowed; new features are not.
 3. Understanding comes first. Every field the Rust server sends has a name, a
    reason, and evidence in `research/atlas/meanings.md`. "The client accepts it"
    is not an explanation.
+4. To claim authority, hold the request constant, vary server-owned state and
+   assert the resulting value. Verify its mapping to a named output separately.
+   A client application claim also requires a direct, repeatable observation
+   of that value. Keep the claim open if any link is missing.
 
 ## Consequences
 

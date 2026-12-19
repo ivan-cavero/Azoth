@@ -321,3 +321,23 @@ Client build: 1.460.6033.6024067, SHA-256 `30fe6461f929ba44178376a72f0765dc5da28
   y tras él el stream sale con los contadores avanzando y el primer bundle justo un `MESSAGE_INTERVAL_MS`
   después del último rung. **NO medido en vivo**: ninguna sesión desde que el stream existe, así que
   no se sabe todavía si el cliente pasa de `Slice:` = 0 ni si manda `0x1098`.
+
+- **L21 (2026-12-03, en vivo) - el stream sale y el cliente no lo acepta. Y un fallo de método propio.**
+  Corrida \`.azoth/logs/runs/run-20261203-stream3/\`: el cliente llega a \`InGame\`, el servidor manda
+  2101 datagramas tras \`InGame\` (1571 de ellos chunks de estado de 1114 B), cero errores de framing,
+  cero reenvios. El cliente **no acepta nada**: su log tiene UNA sola linea \`ReceiveStateBundle\` en toda
+  la sesion, un \`clientContext == nullptr\` skip, y nunca emite el stream de input \`0x635\` que si emite
+  contra Python. \`Slice:\` = 0, cero \`0x1098\`, la hora sigue sin ejercitarse.
+
+  **Fallo de metodo (importante):** las dos primeras corridas de hoy (\`run-20261203-stream/\` y
+  \`run-20261203-stream2/\`) usaron un \`everfall-netd.exe\` compilado a las 13:03, ANTES del cambio, porque
+  el proceso en marcha bloqueaba la recompilacion y \`cargo\` fallo con \`Access is denied\` sin que lo
+  leyera. Sus "164 ladder sent" eran solo la escalera; el stream no existia en ese binario. Antes de
+  relanzar hay que parar el proceso, recompilar y comprobar \`LastWriteTime\` del binario. Medido: sin ese
+  paso la sesion "no prueba nada" y parece un negativo del codigo cuando era un binario viejo.
+
+  **Contraste con Python:** en \`run-20261203-python-raw/\` el mismo cliente tiene TAMBIEN un solo skip de
+  \`clientContext == nullptr\` y \`Slice:\` = 0 en ese log concreto; el render de Python esta en otra corrida.
+  Asi que el skip no distingue los dos casos por si solo. Lo que si distingue: el cliente manda
+  \`0x635\` (records de 265/266 B) contra Python y aqui no. La diferencia esta en lo que el cliente ACEPTA,
+  no en lo que recibe.
