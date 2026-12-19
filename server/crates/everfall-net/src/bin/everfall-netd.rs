@@ -121,11 +121,13 @@ fn main() -> ExitCode {
         )),
     }
 
+    let mut active_peer: Option<SocketAddr> = None;
+
     loop {
         // Sleep at most until the next ladder record is due, so the reference's
         // 4 ms chunk gap is honoured instead of being rounded up to the idle
         // poll. The session still refuses an early record, so this only wakes it.
-        let wait_ms = if server.is_connected() {
+        let wait_ms = if active_peer.is_some_and(|peer| server.is_connected(peer)) {
             session
                 .ladder_wait_ms(clock_ms(start))
                 .map_or(IDLE_STEP_MS, |ms| u64::from(ms).min(IDLE_STEP_MS))
@@ -142,12 +144,27 @@ fn main() -> ExitCode {
                         Milestone::FlightSent { to, bytes } => {
                             log(format_args!("flight sent: {bytes} bytes to {to}"));
                         }
-                        Milestone::Connected => log(format_args!("Connected")),
-                        Milestone::ApplicationData(data) => {
-                            log(format_args!("application data: {} bytes", data.len()));
-                            answer(&mut session, &mut server, &data, start, &mut input_log);
+                        Milestone::Connected { peer } => {
+                            active_peer = Some(peer);
+                            log(format_args!("Connected"));
                         }
-                        Milestone::CloseNotify => log(format_args!("close_notify")),
+                        Milestone::ApplicationData { peer, data } => {
+                            log(format_args!("application data: {} bytes", data.len()));
+                            answer(
+                                &mut session,
+                                &mut server,
+                                peer,
+                                &data,
+                                start,
+                                &mut input_log,
+                            );
+                        }
+                        Milestone::CloseNotify { peer } => {
+                            if active_peer == Some(peer) {
+                                active_peer = None;
+                            }
+                            log(format_args!("close_notify"));
+                        }
                     }
                 }
             }
@@ -156,20 +173,22 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
-        if server.is_connected() {
-            pump_ladder(&mut session, &mut server, start);
+        if let Some(peer) = active_peer
+            && server.is_connected(peer)
+        {
+            pump_ladder(&mut session, &mut server, peer, start);
         }
     }
 }
 
 /// Send the post-registration datagram the session's clock says is due, then
 /// every reliable record whose ACK is overdue.
-fn pump_ladder(session: &mut RepSession, server: &mut Server, start: Instant) {
+fn pump_ladder(session: &mut RepSession, server: &mut Server, peer: SocketAddr, start: Instant) {
     let now = clock_ms(start);
     match session.tick(now) {
         Ok(replies) => {
             for reply in replies {
-                match server.send_application_data(&reply) {
+                match server.send_application_data(peer, &reply) {
                     Ok(sent) => log(format_args!("ladder sent: {sent} bytes")),
                     Err(error) => log(format_args!("ladder send failed: {error}")),
                 }
@@ -180,7 +199,7 @@ fn pump_ladder(session: &mut RepSession, server: &mut Server, start: Instant) {
     match session.resend_due(now) {
         Ok(resends) => {
             for resend in resends {
-                match server.send_application_data(&resend) {
+                match server.send_application_data(peer, &resend) {
                     Ok(sent) => log(format_args!(
                         "resent: {sent} bytes ({} reliable record(s) in flight)",
                         session.in_flight()
@@ -201,6 +220,7 @@ fn pump_ladder(session: &mut RepSession, server: &mut Server, start: Instant) {
 fn answer(
     session: &mut RepSession,
     server: &mut Server,
+    peer: SocketAddr,
     data: &[u8],
     start: Instant,
     input_log: &mut InputLog,
@@ -232,13 +252,13 @@ fn answer(
                 log(format_args!("no carrier reply"));
             }
             for reply in answer.replies {
-                match server.send_application_data(&reply) {
+                match server.send_application_data(peer, &reply) {
                     Ok(sent) => log(format_args!("rep reply sent: {sent} bytes")),
                     Err(error) => log(format_args!("rep reply failed: {error}")),
                 }
             }
             if answer.time_facet.is_some() && answer.time_facet != time_facet {
-                answer_time(session, server, start);
+                answer_time(session, server, peer, start);
             }
         }
         Err(error) => log(format_args!("rep error: {error}")),
@@ -275,7 +295,7 @@ fn answer(
 /// measured capture implies and `elapsed` is this process's own monotonic time, so
 /// the value is authored here and not replayed. What the counter's unit is stays
 /// unmeasured (see `everfall_sim::WorldClock` and `research/atlas/meanings.md`).
-fn answer_time(session: &mut RepSession, server: &mut Server, start: Instant) {
+fn answer_time(session: &mut RepSession, server: &mut Server, peer: SocketAddr, start: Instant) {
     let clock = WorldClock::with_captured_origin();
     let now = clock.time_of_day(start.elapsed());
     let facet = session.time_facet();
@@ -292,7 +312,7 @@ fn answer_time(session: &mut RepSession, server: &mut Server, start: Instant) {
                 return;
             }
             for reply in replies {
-                match server.send_application_data(&reply) {
+                match server.send_application_data(peer, &reply) {
                     Ok(sent) => log(format_args!("time reply sent: {sent} bytes")),
                     Err(error) => log(format_args!("time reply failed: {error}")),
                 }

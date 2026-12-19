@@ -1,14 +1,16 @@
-//! A single-connection OpenSSL DTLS 1.2 server driven from a blocking loop.
+//! A multi-peer OpenSSL DTLS 1.2 server driven from a blocking loop.
 //!
-//! No Tokio, no async. OpenSSL owns the state machine and drives it through a
-//! `Read + Write` transport ([`UdpPeer`]) that pops one queued datagram per call
-//! and writes one datagram per call, which preserves DTLS record boundaries over
-//! UDP. [`Server::step`] reads at most one datagram from the socket for up to
-//! the socket's read timeout, advances the handshake, drains application data,
-//! then reports the milestones it observed.
+//! No Tokio, no async. OpenSSL owns one state machine per remote address and
+//! drives it through a `Read + Write` transport ([`UdpTransport`]) that pops
+//! one queued datagram per call and writes one datagram per call, which
+//! preserves DTLS record boundaries over UDP. [`Server::step`] reads at most one
+//! datagram from the shared socket for up to the socket's read timeout, routes
+//! it to that address's session, then advances every peer: the handshake while
+//! unconnected and application data while connected. It then reports the
+//! milestones it observed, each carrying its peer address.
 //! The binary prints them with timestamps; the `handshake` test asserts on them.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, UdpSocket};
 use std::time::Duration;
@@ -47,12 +49,23 @@ pub enum Milestone {
         /// Record length in bytes.
         bytes: usize,
     },
-    /// The handshake completed.
-    Connected,
-    /// Plaintext application data arrived from the peer.
-    ApplicationData(Vec<u8>),
-    /// The peer sent `close_notify`.
-    CloseNotify,
+    /// The handshake completed for `peer`.
+    Connected {
+        /// Remote address whose session connected.
+        peer: SocketAddr,
+    },
+    /// Plaintext application data arrived from `peer`.
+    ApplicationData {
+        /// Remote address that sent the record.
+        peer: SocketAddr,
+        /// Plaintext application payload.
+        data: Vec<u8>,
+    },
+    /// `peer` sent `close_notify`.
+    CloseNotify {
+        /// Remote address that closed its session.
+        peer: SocketAddr,
+    },
 }
 
 /// A fatal error while driving the server. Any source ends the run.
@@ -104,11 +117,14 @@ impl From<ErrorStack> for NetError {
     }
 }
 
-/// One OpenSSL DTLS 1.2 server bound to a UDP socket.
+/// One OpenSSL DTLS 1.2 server bound to a UDP socket, with one DTLS session per
+/// remote address.
 #[derive(Debug)]
 pub struct Server {
-    stream: SslStream<UdpPeer>,
-    connected: bool,
+    socket: UdpSocket,
+    context: SslContext,
+    recv_buffer: Vec<u8>,
+    peers: HashMap<SocketAddr, Peer>,
 }
 
 impl Server {
@@ -125,13 +141,12 @@ impl Server {
     pub fn bind(addr: SocketAddr, identity: &RsaIdentity) -> Result<Self, NetError> {
         let socket = UdpSocket::bind(addr)?;
         let context = dtls_context(identity)?;
-        let mut ssl = Ssl::new(&context)?;
-        ssl.set_mtu(MTU)?;
-        let stream = SslStream::new(ssl, UdpPeer::new(socket))?;
 
         Ok(Self {
-            stream,
-            connected: false,
+            socket,
+            context,
+            recv_buffer: vec![0u8; MAX_DATAGRAM],
+            peers: HashMap::new(),
         })
     }
 
@@ -141,72 +156,114 @@ impl Server {
     ///
     /// Returns the socket error from `local_addr`.
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
-        self.stream.get_ref().socket.local_addr()
+        self.socket.local_addr()
     }
 
-    /// Whether the handshake has completed.
-    pub fn is_connected(&self) -> bool {
-        self.connected
+    /// Whether `peer` has completed its DTLS handshake.
+    pub fn is_connected(&self, peer: SocketAddr) -> bool {
+        self.peers.get(&peer).is_some_and(|state| state.connected)
     }
 
-    /// Queue application data for the peer.
+    /// Queue application data for `peer`.
     ///
     /// # Errors
     ///
-    /// Returns [`NetError::Ssl`] if the connection is closed or handshaking, or
-    /// [`NetError::Io`] if the underlying datagram could not be sent.
-    pub fn send_application_data(&mut self, data: &[u8]) -> Result<usize, NetError> {
-        self.stream.ssl_write(data).map_err(NetError::Ssl)
+    /// Returns [`NetError::Io`] with [`io::ErrorKind::NotConnected`] for an
+    /// unknown peer, [`NetError::Ssl`] if the connection is closed or
+    /// handshaking, or [`NetError::Io`] if the underlying datagram could not be
+    /// sent.
+    pub fn send_application_data(
+        &mut self,
+        peer: SocketAddr,
+        data: &[u8],
+    ) -> Result<usize, NetError> {
+        let Some(state) = self.peers.get_mut(&peer) else {
+            return Err(unknown_peer(peer));
+        };
+        state.stream.ssl_write(data).map_err(NetError::Ssl)
     }
 
-    /// Drive one step: read at most one datagram from the socket, advance the
-    /// handshake, then read application data, for up to `max_wait`. Returns
-    /// the milestones observed this step.
+    /// Remove `peer` and its DTLS session, returning whether it was present.
+    pub fn remove(&mut self, peer: SocketAddr) -> bool {
+        self.peers.remove(&peer).is_some()
+    }
+
+    /// Read at most one datagram from the shared socket, waiting up to
+    /// `max_wait`. A timeout leaves no datagram so OpenSSL can still run its
+    /// retransmit timers.
+    fn receive(&mut self, max_wait: Duration) -> Result<Option<(SocketAddr, Vec<u8>)>, NetError> {
+        self.socket.set_read_timeout(Some(max_wait))?;
+        match self.socket.recv_from(&mut self.recv_buffer) {
+            Ok((bytes, from)) => Ok(Some((from, self.recv_buffer[..bytes].to_vec()))),
+            // A read timeout means "no datagram yet". Windows reports a UDP
+            // read timeout as `TimedOut` (WSAETIMEDOUT); Unix reports
+            // `WouldBlock`.
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+                ) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(NetError::Io(error)),
+        }
+    }
+
+    /// Get the session for `peer`, creating it with its own OpenSSL state and
+    /// a cloned socket handle when the address is new.
+    fn ensure_peer(&mut self, peer: SocketAddr) -> Result<&mut Peer, NetError> {
+        if !self.peers.contains_key(&peer) {
+            let socket = self.socket.try_clone()?;
+            let state = Peer::new(socket, peer, &self.context)?;
+            self.peers.insert(peer, state);
+        }
+        Ok(self.peers.get_mut(&peer).expect("peer was inserted above"))
+    }
+
+    /// Drive one step: read at most one datagram from the socket for up to
+    /// `max_wait` and queue it to its address's session, then advance every
+    /// peer: accept while unconnected (always called, so OpenSSL's DTLS
+    /// retransmit timer runs without a datagram), then read application data
+    /// until `WantRead`. A peer that sends `close_notify` is removed after the
+    /// step. Returns the milestones observed this step.
     ///
     /// # Errors
     ///
     /// Returns [`NetError`] if the socket fails or OpenSSL reports a fatal
-    /// error.
+    /// error. Fatal errors still end the run.
     pub fn step(&mut self, max_wait: Duration) -> Result<Vec<Milestone>, NetError> {
         let mut events = Vec::new();
 
-        self.stream.get_mut().receive(max_wait)?;
-
-        if !self.connected {
-            match self.stream.accept() {
-                Ok(()) => {
-                    self.connected = true;
-                    events.push(Milestone::Connected);
-                }
-                Err(error) if wants_io(&error) => {}
-                Err(error) => return Err(NetError::Ssl(error)),
-            }
+        if let Some((from, datagram)) = self.receive(max_wait)? {
+            self.ensure_peer(from)?.stream.get_mut().queue(datagram);
         }
 
-        if self.connected {
-            let mut buffer = [0u8; MAX_APPLICATION];
-            loop {
-                match self.stream.ssl_read(&mut buffer) {
-                    Ok(0) => {
-                        events.push(Milestone::CloseNotify);
-                        break;
-                    }
-                    Ok(bytes) => {
-                        events.push(Milestone::ApplicationData(buffer[..bytes].to_vec()));
-                    }
-                    Err(error) if wants_io(&error) => break,
-                    Err(error) if error.code() == ErrorCode::ZERO_RETURN => {
-                        events.push(Milestone::CloseNotify);
-                        break;
-                    }
-                    Err(error) => return Err(NetError::Ssl(error)),
-                }
+        let mut addresses: Vec<SocketAddr> = self.peers.keys().copied().collect();
+        addresses.sort_unstable();
+        let mut closed = Vec::new();
+        for address in addresses {
+            let Some(state) = self.peers.get_mut(&address) else {
+                continue;
+            };
+            if state.advance(address, &mut events)? {
+                closed.push(address);
             }
         }
+        for address in closed {
+            self.peers.remove(&address);
+        }
 
-        self.stream.get_mut().drain_events(&mut events);
         Ok(events)
     }
+}
+
+/// The error for addressing a peer that has no DTLS session.
+fn unknown_peer(peer: SocketAddr) -> NetError {
+    NetError::Io(io::Error::new(
+        io::ErrorKind::NotConnected,
+        format!("unknown peer {peer}"),
+    ))
 }
 
 /// Build the DTLS 1.2 server context around `identity`.
@@ -226,56 +283,99 @@ fn wants_io(error: &SslError) -> bool {
     matches!(error.code(), ErrorCode::WANT_READ | ErrorCode::WANT_WRITE)
 }
 
-/// A UDP transport for OpenSSL's memory BIO: the socket is read once by
-/// [`Server::step`] into an inbox, and OpenSSL pops datagrams from it.
-///
-/// The peer address is learned from the first inbound datagram (the server
-/// socket is unconnected), and every milestone the transport observes is queued
-/// for [`Server::step`] to drain.
+/// One peer's DTLS session: its OpenSSL state and connection flag.
 #[derive(Debug)]
-struct UdpPeer {
+struct Peer {
+    stream: SslStream<UdpTransport>,
+    connected: bool,
+}
+
+impl Peer {
+    fn new(socket: UdpSocket, peer: SocketAddr, context: &SslContext) -> Result<Self, NetError> {
+        let mut ssl = Ssl::new(context)?;
+        ssl.set_mtu(MTU)?;
+        let stream = SslStream::new(ssl, UdpTransport::new(socket, peer))?;
+        Ok(Self {
+            stream,
+            connected: false,
+        })
+    }
+
+    /// Advance this peer's handshake or application data, returning `true`
+    /// when the peer sent `close_notify`.
+    fn advance(&mut self, peer: SocketAddr, events: &mut Vec<Milestone>) -> Result<bool, NetError> {
+        let mut is_closed = false;
+
+        if !self.connected {
+            match self.stream.accept() {
+                Ok(()) => {
+                    self.connected = true;
+                    events.push(Milestone::Connected { peer });
+                }
+                Err(error) if wants_io(&error) => {}
+                Err(error) => return Err(NetError::Ssl(error)),
+            }
+        }
+
+        if self.connected {
+            let mut buffer = [0u8; MAX_APPLICATION];
+            loop {
+                match self.stream.ssl_read(&mut buffer) {
+                    Ok(0) => {
+                        events.push(Milestone::CloseNotify { peer });
+                        is_closed = true;
+                        break;
+                    }
+                    Ok(bytes) => {
+                        events.push(Milestone::ApplicationData {
+                            peer,
+                            data: buffer[..bytes].to_vec(),
+                        });
+                    }
+                    Err(error) if wants_io(&error) => break,
+                    Err(error) if error.code() == ErrorCode::ZERO_RETURN => {
+                        events.push(Milestone::CloseNotify { peer });
+                        is_closed = true;
+                        break;
+                    }
+                    Err(error) => return Err(NetError::Ssl(error)),
+                }
+            }
+        }
+
+        self.stream.get_mut().drain_events(events);
+        Ok(is_closed)
+    }
+}
+
+/// A UDP transport for OpenSSL's memory BIO, one per peer: [`Server::step`]
+/// reads the shared socket and queues datagrams, OpenSSL pops them from the
+/// inbox, and writes go to the session's fixed peer through a cloned socket.
+#[derive(Debug)]
+struct UdpTransport {
     socket: UdpSocket,
-    peer: Option<SocketAddr>,
-    recv_buffer: Vec<u8>,
+    peer: SocketAddr,
     inbox: VecDeque<Vec<u8>>,
     events: Vec<Milestone>,
 }
 
-impl UdpPeer {
-    fn new(socket: UdpSocket) -> Self {
+impl UdpTransport {
+    fn new(socket: UdpSocket, peer: SocketAddr) -> Self {
         Self {
             socket,
-            peer: None,
-            recv_buffer: vec![0u8; MAX_DATAGRAM],
+            peer,
             inbox: VecDeque::new(),
             events: Vec::new(),
         }
     }
 
-    /// Read at most one datagram from the socket into the inbox, waiting up to
-    /// `max_wait`. A timeout leaves the inbox empty so OpenSSL can still run
-    /// its retransmit timer.
-    fn receive(&mut self, max_wait: Duration) -> io::Result<()> {
-        self.socket.set_read_timeout(Some(max_wait))?;
-        match self.socket.recv_from(&mut self.recv_buffer) {
-            Ok((bytes, from)) => {
-                if self.peer.is_none() {
-                    self.peer = Some(from);
-                }
-                self.events.push(Milestone::Datagram { from, bytes });
-                self.inbox.push_back(self.recv_buffer[..bytes].to_vec());
-            }
-            // A read timeout means "no datagram yet". Windows reports a UDP
-            // read timeout as `TimedOut` (WSAETIMEDOUT); Unix reports
-            // `WouldBlock`.
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
-                ) => {}
-            Err(error) => return Err(error),
-        }
-        Ok(())
+    /// Queue one datagram for OpenSSL and record its arrival milestone.
+    fn queue(&mut self, datagram: Vec<u8>) {
+        self.events.push(Milestone::Datagram {
+            from: self.peer,
+            bytes: datagram.len(),
+        });
+        self.inbox.push_back(datagram);
     }
 
     /// Move the queued transport milestones into `events`.
@@ -284,7 +384,7 @@ impl UdpPeer {
     }
 }
 
-impl Read for UdpPeer {
+impl Read for UdpTransport {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let Some(datagram) = self.inbox.pop_front() else {
             return Err(io::Error::from(io::ErrorKind::WouldBlock));
@@ -295,16 +395,13 @@ impl Read for UdpPeer {
     }
 }
 
-impl Write for UdpPeer {
+impl Write for UdpTransport {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let Some(peer) = self.peer else {
-            return Err(io::Error::new(
-                io::ErrorKind::NotConnected,
-                "no peer datagram received yet",
-            ));
-        };
-        let bytes = self.socket.send_to(buf, peer)?;
-        self.events.push(Milestone::FlightSent { to: peer, bytes });
+        let bytes = self.socket.send_to(buf, self.peer)?;
+        self.events.push(Milestone::FlightSent {
+            to: self.peer,
+            bytes,
+        });
         Ok(bytes)
     }
 
@@ -323,7 +420,8 @@ mod tests {
 
     #[test]
     fn transport_read_pops_inbox_in_order_then_would_block() {
-        let mut transport = UdpPeer::new(loopback());
+        let peer_addr = loopback().local_addr().expect("peer addr");
+        let mut transport = UdpTransport::new(loopback(), peer_addr);
         transport.inbox.push_back(vec![1, 2, 3]);
         transport.inbox.push_back(vec![4]);
         let mut buffer = [0u8; 8];
@@ -337,24 +435,17 @@ mod tests {
     }
 
     #[test]
-    fn socket_receive_queues_datagram_and_write_replies_to_sender() {
-        let receiver = loopback();
-        let receiver_addr = receiver.local_addr().expect("receiver addr");
-        let sender = loopback();
-        let sender_addr = sender.local_addr().expect("sender addr");
-        let mut transport = UdpPeer::new(receiver);
+    fn queue_records_datagram_and_write_replies_to_peer() {
+        let peer_socket = loopback();
+        let peer_addr = peer_socket.local_addr().expect("peer addr");
+        let socket = loopback();
+        let local_addr = socket.local_addr().expect("local addr");
+        let mut transport = UdpTransport::new(socket, peer_addr);
 
-        sender
-            .send_to(b"hello", receiver_addr)
-            .expect("send datagram");
-        transport
-            .receive(Duration::from_millis(100))
-            .expect("receive datagram");
-
-        assert_eq!(transport.peer, Some(sender_addr));
+        transport.queue(b"hello".to_vec());
         assert!(matches!(
             transport.events.as_slice(),
-            [Milestone::Datagram { from, bytes: 5 }] if *from == sender_addr
+            [Milestone::Datagram { from, bytes: 5 }] if *from == peer_addr
         ));
         assert_eq!(transport.inbox.len(), 1);
 
@@ -363,35 +454,57 @@ mod tests {
         assert_eq!(&buffer[..5], b"hello");
 
         assert_eq!(transport.write(b"pong").expect("write reply"), 4);
-        sender
+        peer_socket
             .set_read_timeout(Some(Duration::from_millis(100)))
-            .expect("sender timeout");
+            .expect("peer timeout");
         let mut reply = [0u8; 8];
-        let (bytes, from) = sender.recv_from(&mut reply).expect("receive reply");
+        let (bytes, from) = peer_socket.recv_from(&mut reply).expect("receive reply");
         assert_eq!(bytes, 4);
-        assert_eq!(from, receiver_addr);
+        assert_eq!(from, local_addr);
         assert_eq!(&reply[..4], b"pong");
         assert!(matches!(
             transport.events.as_slice(),
-            [Milestone::Datagram { .. }, Milestone::FlightSent { to, bytes: 4 }] if *to == sender_addr
+            [Milestone::Datagram { .. }, Milestone::FlightSent { to, bytes: 4 }] if *to == peer_addr
         ));
     }
 
     #[test]
-    fn transport_write_without_peer_is_not_connected() {
-        let mut transport = UdpPeer::new(loopback());
-        let error = transport.write(b"x").expect_err("no peer learned yet");
-        assert_eq!(error.kind(), io::ErrorKind::NotConnected);
+    fn unknown_peer_and_remove_are_explicit() {
+        let identity = RsaIdentity::generate().expect("identity");
+        let mut server = Server::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), &identity)
+            .expect("bind server");
+        let unknown = loopback().local_addr().expect("unknown addr");
+
+        assert!(!server.is_connected(unknown));
+        assert!(!server.remove(unknown));
+        let error = server
+            .send_application_data(unknown, b"x")
+            .expect_err("unknown peer");
+        assert!(matches!(
+            error,
+            NetError::Io(ref io_error) if io_error.kind() == io::ErrorKind::NotConnected
+        ));
+        assert!(
+            server
+                .step(Duration::from_millis(1))
+                .expect("idle step")
+                .is_empty()
+        );
     }
 
     #[test]
-    fn receive_timeout_leaves_inbox_empty() {
-        let mut transport = UdpPeer::new(loopback());
-        transport
-            .receive(Duration::from_millis(1))
-            .expect("timeout is not an error");
-        assert!(transport.inbox.is_empty());
-        assert!(transport.events.is_empty());
-        assert_eq!(transport.peer, None);
+    fn remove_drops_known_peer() {
+        let identity = RsaIdentity::generate().expect("identity");
+        let mut server = Server::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), &identity)
+            .expect("bind server");
+        let address = loopback().local_addr().expect("peer addr");
+        let socket = server.socket.try_clone().expect("clone socket");
+        let peer = Peer::new(socket, address, &server.context).expect("peer session");
+        server.peers.insert(address, peer);
+
+        assert!(!server.is_connected(address));
+        assert!(server.remove(address));
+        assert!(!server.remove(address));
+        assert!(!server.is_connected(address));
     }
 }

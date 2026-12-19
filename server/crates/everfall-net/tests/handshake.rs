@@ -1,11 +1,11 @@
 //! Loopback proof that the crate is wired correctly.
 //!
-//! This runs a real `openssl`-crate DTLS 1.2 client against
-//! [`everfall_net::Server`] over real loopback UDP. Both sides must reach
-//! `Connected`, and one application-data round trip must complete. It proves
-//! the ceremony and the RSA certificate are valid to a peer; it does **not**
-//! prove the New World client accepts them, because the stock client pins its
-//! own trust root.
+//! This runs real `openssl`-crate DTLS 1.2 clients against
+//! [`everfall_net::Server`] over real loopback UDP. Every client must reach
+//! `Connected`, and each application-data round trip must complete against its
+//! own peer session. It proves the ceremony and the RSA certificate are valid to
+//! a peer; it does **not** prove the New World client accepts them, because the
+//! stock client pins its own trust root.
 
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
@@ -19,6 +19,10 @@ use openssl::ssl::{ErrorCode, Ssl, SslContext, SslMethod, SslStream};
 
 const PING: &[u8] = b"everfall-ping";
 const PONG: &[u8] = b"everfall-pong";
+const PING_A: &[u8] = b"everfall-a-ping";
+const PONG_A: &[u8] = b"everfall-a-pong";
+const PING_B: &[u8] = b"everfall-b-ping";
+const PONG_B: &[u8] = b"everfall-b-pong";
 const DEADLINE: Duration = Duration::from_secs(10);
 const IO_WAIT: Duration = Duration::from_millis(100);
 const MTU: u32 = 1200;
@@ -37,34 +41,80 @@ fn openssl_dtls12_handshake_and_round_trip_over_loopback() {
         thread::spawn(move || run_server(server, &stop))
     };
 
-    let client_connected = run_client(server_addr).expect("client run");
+    let client_connected = run_client(server_addr, PING, PONG).expect("client run");
 
     stop.store(true, Ordering::Relaxed);
     let milestones = server_thread.join().expect("server thread panicked");
 
     assert!(client_connected, "client did not reach Connected");
+    let peer = milestone_peer_for(&milestones, PING).expect("server received the ping");
     assert!(
-        milestones.contains(&Milestone::Connected),
-        "server did not reach Connected: {milestones:?}"
+        milestones.contains(&Milestone::Connected { peer }),
+        "server did not reach Connected for {peer}: {milestones:?}"
     );
     assert!(
         milestones
             .iter()
-            .any(|m| matches!(m, Milestone::Datagram { .. })),
-        "server saw no datagrams: {milestones:?}"
+            .any(|m| matches!(m, Milestone::Datagram { from, .. } if *from == peer)),
+        "server saw no datagrams from {peer}: {milestones:?}"
     );
     assert!(
         milestones
             .iter()
-            .any(|m| matches!(m, Milestone::FlightSent { .. })),
-        "server sent no flights: {milestones:?}"
+            .any(|m| matches!(m, Milestone::FlightSent { to, .. } if *to == peer)),
+        "server sent no flights to {peer}: {milestones:?}"
     );
-    assert!(
-        milestones
-            .iter()
-            .any(|m| matches!(m, Milestone::ApplicationData(data) if data.as_slice() == PING)),
-        "server did not receive the ping: {milestones:?}"
-    );
+}
+
+#[test]
+fn two_openssl_clients_get_their_own_pong() {
+    let identity = RsaIdentity::generate().expect("server identity");
+    let server =
+        Server::bind("127.0.0.1:0".parse().expect("server addr"), &identity).expect("bind server");
+    let server_addr = server.local_addr().expect("server local addr");
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let server_thread = {
+        let stop = Arc::clone(&stop);
+        thread::spawn(move || run_server(server, &stop))
+    };
+
+    let client_a = thread::spawn(move || run_client(server_addr, PING_A, PONG_A));
+    let client_b = thread::spawn(move || run_client(server_addr, PING_B, PONG_B));
+    let connected_a = client_a
+        .join()
+        .expect("client A panicked")
+        .expect("client A run");
+    let connected_b = client_b
+        .join()
+        .expect("client B panicked")
+        .expect("client B run");
+
+    stop.store(true, Ordering::Relaxed);
+    let milestones = server_thread.join().expect("server thread panicked");
+
+    assert!(connected_a, "client A did not receive its own pong");
+    assert!(connected_b, "client B did not receive its own pong");
+
+    let peer_a = milestone_peer_for(&milestones, PING_A).expect("server received client A ping");
+    let peer_b = milestone_peer_for(&milestones, PING_B).expect("server received client B ping");
+    assert_ne!(peer_a, peer_b, "clients must use distinct source addresses");
+    assert!(milestones.contains(&Milestone::Connected { peer: peer_a }));
+    assert!(milestones.contains(&Milestone::Connected { peer: peer_b }));
+    for peer in [peer_a, peer_b] {
+        assert!(
+            milestones
+                .iter()
+                .any(|m| matches!(m, Milestone::Datagram { from, .. } if *from == peer)),
+            "server saw no datagram from {peer}: {milestones:?}"
+        );
+        assert!(
+            milestones
+                .iter()
+                .any(|m| matches!(m, Milestone::FlightSent { to, .. } if *to == peer)),
+            "server sent no flight to {peer}: {milestones:?}"
+        );
+    }
 }
 
 #[test]
@@ -91,7 +141,16 @@ fn certificate_is_rsa_2048_with_cn_new_world() {
     assert_eq!(issuer_cn.data().as_slice(), b"New World");
 }
 
-/// Drive the server until told to stop, echoing the ping back as the pong.
+/// Peer address that sent `payload`, if the server saw it.
+fn milestone_peer_for(milestones: &[Milestone], payload: &[u8]) -> Option<SocketAddr> {
+    milestones.iter().find_map(|milestone| match milestone {
+        Milestone::ApplicationData { peer, data } if data.as_slice() == payload => Some(*peer),
+        _ => None,
+    })
+}
+
+/// Drive the server until told to stop, echoing each client's ping as its pong
+/// to the same peer address.
 fn run_server(mut server: Server, stop: &AtomicBool) -> Vec<Milestone> {
     let mut milestones = Vec::new();
     while !stop.load(Ordering::Relaxed) {
@@ -100,10 +159,12 @@ fn run_server(mut server: Server, stop: &AtomicBool) -> Vec<Milestone> {
             .expect("server step failed");
 
         for event in &events {
-            if let Milestone::ApplicationData(data) = event
-                && data.as_slice() == PING
+            if let Milestone::ApplicationData { peer, data } = event
+                && let Some(reply) = reply_for(data)
             {
-                server.send_application_data(PONG).expect("queue pong");
+                server
+                    .send_application_data(*peer, reply)
+                    .expect("queue pong");
             }
         }
         milestones.extend(events);
@@ -111,8 +172,21 @@ fn run_server(mut server: Server, stop: &AtomicBool) -> Vec<Milestone> {
     milestones
 }
 
+/// The pong matching one client's ping.
+fn reply_for(ping: &[u8]) -> Option<&'static [u8]> {
+    if ping == PING {
+        Some(PONG)
+    } else if ping == PING_A {
+        Some(PONG_A)
+    } else if ping == PING_B {
+        Some(PONG_B)
+    } else {
+        None
+    }
+}
+
 /// Run the `openssl` client to `Connected` plus one application-data round trip.
-fn run_client(server_addr: SocketAddr) -> Result<bool, NetError> {
+fn run_client(server_addr: SocketAddr, outbound: &[u8], expected: &[u8]) -> Result<bool, NetError> {
     let context = SslContext::builder(SslMethod::dtls_client())
         .map_err(NetError::Stack)?
         .build();
@@ -149,7 +223,7 @@ fn run_client(server_addr: SocketAddr) -> Result<bool, NetError> {
         }
     }
 
-    stream.ssl_write(PING).map_err(NetError::Ssl)?;
+    stream.ssl_write(outbound).map_err(NetError::Ssl)?;
 
     let deadline = Instant::now() + DEADLINE;
     let mut buffer = [0u8; MAX_RECORD];
@@ -161,7 +235,7 @@ fn run_client(server_addr: SocketAddr) -> Result<bool, NetError> {
             .expect("client read timeout");
 
         match stream.ssl_read(&mut buffer) {
-            Ok(bytes) if &buffer[..bytes] == PONG => return Ok(true),
+            Ok(bytes) if &buffer[..bytes] == expected => return Ok(true),
             Ok(_) => {}
             Err(error) if wants_io(&error) => {}
             Err(error) => return Err(NetError::Ssl(error)),
@@ -190,7 +264,7 @@ impl std::io::Read for UdpTransport {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         match self.socket.recv_from(buf) {
             Ok((bytes, _from)) => Ok(bytes),
-            // See `UdpPeer::read`: a UDP read timeout must reach OpenSSL as
+            // See `Server::receive`: a UDP read timeout must reach OpenSSL as
             // `WouldBlock`, or the DTLS state machine treats it as fatal.
             Err(error) if error.kind() == std::io::ErrorKind::TimedOut => {
                 Err(std::io::Error::from(std::io::ErrorKind::WouldBlock))
