@@ -2463,3 +2463,347 @@ fn resends_wait_for_the_state_burst_to_end() {
         "after pending replies and resends drain, the wait is not zero"
     );
 }
+
+#[test]
+fn spawn_position_wire_reads_the_captured_frames_and_survives_sealing() {
+    let offset = everfall_wire::MOVEMENT_FRAME_OFFSET;
+    let mut plan = ladder();
+    let before = plan.spawn_position_wire().expect("spawn position readable");
+    assert!(
+        (before.x - 9_341.441).abs() < 2e-3,
+        "wire x should be 9341.4414, got {}",
+        before.x
+    );
+    assert!(
+        (before.y - 2790.1104).abs() < 2e-3,
+        "wire y should be 2790.1104, got {}",
+        before.y
+    );
+    let accessor_x = before.x - offset.0;
+    let accessor_y = before.y - offset.1;
+    assert!(
+        (accessor_x - 9_343.642).abs() < 2e-3,
+        "accessor x should be 9343.6416, got {accessor_x}"
+    );
+    assert!(
+        (accessor_y - 2786.7327).abs() < 2e-3,
+        "accessor y should be 2786.7327, got {accessor_y}"
+    );
+
+    plan.seal_spawn_identity([0x55; 16], [0x66; 16])
+        .expect("sealing the spawn identity");
+    let after = plan
+        .spawn_position_wire()
+        .expect("spawn position still readable after seal");
+    assert_eq!(before, after, "sealing identity does not move position");
+}
+
+#[test]
+fn an_invalid_spawn_position_is_not_guessed() {
+    let states = state_bundle_bodies();
+    // Encoded baseline offsets: 3-byte marker + 11-byte prologue + record payload.
+    for (offset, value) in [
+        (38_346, f32::NAN),
+        (38_346, 70_000.0),
+        (38_346, 0.0),
+        (38_350, -1.0),
+        (38_350, f32::INFINITY),
+    ] {
+        let mut spawn = spawn_baseline();
+        spawn[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+        let plan = PostV3Ladder::from_captured(
+            &CapturedRungs {
+                ping: &wire_body(PING_WIRE_ID),
+                calendar_connected: &wire_body(CALENDAR_WIRE_ID),
+                coatlicue_timing: &wire_body(COATLICUE_WIRE_ID),
+                self_identification: &wire_body(SELF_IDENT_WIRE_ID),
+                client_add_entry: &wire_body(CLIENT_ADD_ENTRY_WIRE_ID),
+                time_synch: &wire_body(TIME_SYNCH_WIRE_ID),
+                grid_tracking: &wire_body(GRID_TRACKING_WIRE_ID),
+                level_info: &wire_body(LEVEL_INFO_WIRE_ID),
+                spawn_baseline: &spawn,
+                state_bundles: [&states[0], &states[1], &states[2], &states[3]],
+                actor_guid: captured_actor_guid(),
+            },
+            &state_extents(),
+            &Decision::Accepted,
+        )
+        .expect("the untyped spawn bytes still decode");
+        assert_eq!(
+            plan.spawn_position_wire(),
+            None,
+            "offset {offset} with value {value} must be refused"
+        );
+    }
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one deterministic scenario pins pause mid-burst, 2 s quiet ticks, journal/time and resume"
+)]
+fn pausing_the_player_state_stream_finishes_the_burst_and_resumes_next_variant() {
+    use everfall_wire::{Bundle, LocalPlayerState, Reader};
+
+    let clock = 0x9947_9CB9;
+    let guid: [u8; 16] = [
+        0x1a, 0x95, 0x4a, 0xbc, 0x4b, 0x31, 0x85, 0xbf, 0xbe, 0x37, 0xc3, 0xd8, 0x59, 0x26, 0x18,
+        0xe0,
+    ];
+    let mut session = RepSession::with_journal(guid, [11, 12]);
+    session.set_ladder(ladder());
+    session
+        .on_app_data(&hex_bytes(CONNECT_REQUEST), clock)
+        .expect("connect");
+    session
+        .on_app_data(&hex_bytes(V3_REGISTRATION), clock)
+        .expect("register");
+    let last_offset = ladder()
+        .records()
+        .last()
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("the plan has records");
+
+    let mut all_emitted: Vec<(u32, Vec<u8>)> = Vec::new();
+    for elapsed in 0..=last_offset {
+        for datagram in session.tick(clock + elapsed).expect("plan tick") {
+            all_emitted.push((elapsed, datagram));
+        }
+    }
+    let burst_start = last_offset + MESSAGE_INTERVAL_MS;
+    let first_datagrams = session
+        .tick(clock + burst_start)
+        .expect("first burst chunk");
+    assert_eq!(first_datagrams.len(), 1);
+    let first_decoded = Datagram::decode(&first_datagrams[0]).expect("plaintext datagram");
+    let first_record = &first_decoded.records()[0];
+    let total_chunks = usize::from(first_record.num_chunks());
+    assert!(total_chunks > 1, "the periodic state bundle is chunked");
+    let mut burst_chunks: Vec<Vec<u8>> = vec![first_record.payload().to_vec()];
+    all_emitted.push((burst_start, first_datagrams[0].clone()));
+
+    let second_at = burst_start + CHUNK_GAP_MS;
+    let second_datagrams = session.tick(clock + second_at).expect("second burst chunk");
+    assert_eq!(second_datagrams.len(), 1);
+    assert!(is_chunk(&second_datagrams[0]));
+    let second_decoded = Datagram::decode(&second_datagrams[0]).expect("plaintext datagram");
+    burst_chunks.push(second_decoded.records()[0].payload().to_vec());
+    all_emitted.push((second_at, second_datagrams[0].clone()));
+
+    let pause_at = burst_start + CHUNK_GAP_MS + 1;
+    session.set_player_state_flowing(false, clock + pause_at);
+    assert!(session.is_player_state_paused());
+
+    let mut paused_chunks = 0usize;
+    let mut paused_heartbeats = 0u32;
+    let mut paused_keepalives = 0u32;
+    let mut last_paused_elapsed = pause_at;
+    for step in 1..=100_u32 {
+        let elapsed = pause_at + step * 20;
+        last_paused_elapsed = elapsed;
+        for datagram in session.tick(clock + elapsed).expect("paused tick") {
+            if is_chunk(&datagram) {
+                let decoded = Datagram::decode(&datagram).expect("plaintext datagram");
+                burst_chunks.push(decoded.records()[0].payload().to_vec());
+                paused_chunks += 1;
+            } else if is_heartbeat(&datagram) {
+                paused_heartbeats += 1;
+            } else if is_keepalive(&datagram) {
+                paused_keepalives += 1;
+            }
+            all_emitted.push((elapsed, datagram));
+        }
+    }
+    assert_eq!(
+        paused_chunks,
+        total_chunks - 2,
+        "only the in-flight burst finishes while paused"
+    );
+    assert_eq!(burst_chunks.len(), total_chunks);
+    assert!(
+        (1..=3).contains(&paused_heartbeats),
+        "heartbeat keeps ~1/s while paused: {paused_heartbeats}"
+    );
+    assert!(
+        (1..=3).contains(&paused_keepalives),
+        "keepalive keeps ~1/s while paused: {paused_keepalives}"
+    );
+
+    let extents = fragment_extents();
+    let sources = state_bundle_bodies();
+    let mut joined = Vec::new();
+    for chunk in &burst_chunks {
+        joined.extend_from_slice(chunk);
+    }
+    let mut frame = Reader::new(&joined);
+    let size = frame.prefix_varint("length").expect("length");
+    assert_eq!(size, frame.remaining() as u64);
+    let inner = &joined[frame.position()..];
+    let expected = Bundle::<LocalPlayerState>::decode(&sources[0], &extents)
+        .expect("variant 0x98 decodes")
+        .with_replication_seq(everfall_world::ladder::STATE_STREAM_SEQ_FLOOR)
+        .encode()
+        .expect("variant 0x98 encodes");
+    assert_eq!(inner, expected, "in-flight burst kept variant and counter");
+
+    let last_now = clock + last_paused_elapsed;
+    loop {
+        let datagrams = session.tick(last_now).expect("flush due");
+        if datagrams.is_empty() {
+            break;
+        }
+        for datagram in datagrams {
+            all_emitted.push((last_paused_elapsed, datagram));
+        }
+    }
+    acknowledge_in_flight(&mut session, &all_emitted, last_now);
+    let quiet_wait = session.ladder_wait_ms(last_now);
+    assert!(
+        quiet_wait.is_some_and(|wait| wait > 0),
+        "paused stream must not report Some(0): {quiet_wait:?}"
+    );
+    assert!(session.is_player_state_paused());
+
+    session
+        .on_app_data(&live_time_sync(30), last_now)
+        .expect("time sync read while paused");
+    assert_eq!(session.time_facet(), Some(LIVE_TIME_FACET_ID));
+    let replies = session
+        .answer_time(TIME_REPLY_ACTOR_WORD0, TIME_REPLY_TIME_OF_DAY, last_now)
+        .expect("time replies while paused");
+    assert_eq!(replies.len(), 2);
+    assert_eq!(wire_id(&replies[0]), 0x1096);
+    assert_eq!(wire_id(&replies[1]), 0x1097);
+    let request = Datagram::new(
+        Envelope::new(8, Compression::Plaintext),
+        vec![
+            MessageRecord::new(0, hex_bytes(REAL_45_BYTE_TRACKING_PAYLOAD))
+                .with_reliable()
+                .with_reliable_sequence(9),
+        ],
+    )
+    .encode()
+    .expect("tracking datagram");
+    let report = session
+        .on_app_data_reported(&request, last_now)
+        .expect("journal while paused");
+    assert_eq!(
+        report.journal[0].as_ref().expect("decision").decision,
+        Decision::Accepted
+    );
+    assert!(session.is_player_state_paused());
+
+    let resume_at = last_now + quiet_wait.expect("a positive wait");
+    loop {
+        let datagrams = session.tick(resume_at).expect("flush before resume");
+        if datagrams.is_empty() {
+            break;
+        }
+    }
+    session.set_player_state_flowing(true, resume_at);
+    assert!(!session.is_player_state_paused());
+    let mut resumed_payloads = Vec::new();
+    for step in 0..7_u32 {
+        let now = resume_at + step * CHUNK_GAP_MS;
+        let datagrams = session.tick(now).expect("resumed tick");
+        assert_eq!(
+            datagrams.len(),
+            1,
+            "one chunk per tick at resumed step {step}"
+        );
+        assert!(is_chunk(&datagrams[0]));
+        let decoded = Datagram::decode(&datagrams[0]).expect("plaintext datagram");
+        assert_eq!(usize::from(decoded.records()[0].num_chunks()), total_chunks);
+        resumed_payloads.push(decoded.records()[0].payload().to_vec());
+    }
+    let mut resumed_joined = Vec::new();
+    for chunk in &resumed_payloads {
+        resumed_joined.extend_from_slice(chunk);
+    }
+    let mut frame = Reader::new(&resumed_joined);
+    let size = frame.prefix_varint("length").expect("length");
+    assert_eq!(size, frame.remaining() as u64);
+    let inner = &resumed_joined[frame.position()..];
+    // The paused journal request cleared the selection, which adds the empty
+    // tracked-objectives snapshot geometry to the resumed variant.
+    let mut tracked_extents = extents.clone();
+    tracked_extents
+        .iter_mut()
+        .find(|extent| extent.type_index == 3857)
+        .expect("3857")
+        .payload_len += 3;
+    let resumed = Bundle::<LocalPlayerState>::decode(inner, &tracked_extents)
+        .expect("resumed bundle decodes cleanly with all chunks present");
+    assert_eq!(
+        resumed.replication_seq(),
+        everfall_world::ladder::STATE_STREAM_SEQ_FLOOR + 1,
+        "resumed burst uses a fresh counter"
+    );
+    let source = Bundle::<LocalPlayerState>::decode(&sources[1], &extents)
+        .expect("variant 0x9a source decodes");
+    let alc_of = |bundle: &Bundle<LocalPlayerState>| {
+        bundle
+            .components()
+            .find_map(LocalPlayerState::alc)
+            .cloned()
+            .expect("ALC component")
+    };
+    assert_eq!(
+        alc_of(&resumed),
+        alc_of(&source),
+        "resumed burst uses the next variant (0x9a)"
+    );
+    let objectives = resumed
+        .components()
+        .find_map(LocalPlayerState::objectives)
+        .expect("objectives component");
+    let entries = &objectives.groups[0].entries;
+    assert!(
+        matches!(
+            &entries[0],
+            everfall_wire::generated::CodecObjectivesReplicatedStateEntry::TrackedObjectives(
+                everfall_wire::generated::CodecObjectivesTrackedObjectives::Snapshot { ids, .. }
+            ) if ids.is_empty()
+        ),
+        "journal request cleared the tracked ids: {:?}",
+        entries[0]
+    );
+}
+
+#[test]
+fn pausing_and_resuming_without_a_ladder_never_reports_a_zero_stream_wait() {
+    let clock = 0x9947_9CB9;
+    let mut bare = RepSession::new();
+    bare.set_player_state_flowing(false, clock);
+    bare.set_player_state_flowing(true, clock);
+    assert!(!bare.is_player_state_paused());
+    assert_eq!(bare.ladder_wait_ms(clock), None);
+    assert!(bare.tick(clock).expect("tick").is_empty());
+    assert_eq!(bare.ladder_wait_ms(clock), None);
+
+    // A registered session without a ladder still has keepalive deadlines; the
+    // paused/resumed stream must not add a stale zero stream deadline.
+    let mut session = RepSession::new();
+    session
+        .on_app_data(&hex_bytes(CONNECT_REQUEST), clock)
+        .expect("connect");
+    session
+        .on_app_data(&hex_bytes(V3_REGISTRATION), clock)
+        .expect("register");
+    let keepalive = session.tick(clock).expect("keepalive due");
+    assert_eq!(keepalive.len(), 1);
+    assert!(is_keepalive(&keepalive[0]));
+    session.set_player_state_flowing(false, clock + 5);
+    session.set_player_state_flowing(true, clock + 10);
+    assert!(!session.is_player_state_paused());
+    let wait = session.ladder_wait_ms(clock + 10);
+    assert!(
+        wait.is_some_and(|wait| wait > 0),
+        "no stale zero stream deadline without a ladder: {wait:?}"
+    );
+    assert!(
+        session.tick(clock + 10).expect("tick").is_empty(),
+        "no stream burst without a ladder"
+    );
+    assert_eq!(session.ladder_wait_ms(clock + 10), wait);
+}

@@ -53,7 +53,7 @@
 
 use core::fmt;
 
-use everfall_sim::Decision;
+use everfall_sim::{Decision, PlanarPoint};
 use everfall_wire::generated::{
     CodecObjectivesReplicatedStateEntry, CodecObjectivesReplicatedStateGroup,
     CodecObjectivesTrackedObjectives, FlowWorldEntryRungCalendarConnected,
@@ -63,9 +63,9 @@ use everfall_wire::generated::{
 };
 use everfall_wire::{
     Bundle, BundleError, CarrierError, Compression, Datagram, Envelope, FragmentExtent,
-    LocalPlayerState, MF_CHUNKS, MF_DATA_CHANNEL, MF_RELIABLE, MessageRecord, Opaque,
-    SPAWN_BASELINE_EXTENTS, SpawnBaselineState, StateComponent, WireError, Writer, chunk_ranges,
-    typed_record,
+    LocalPlayerState, MF_CHUNKS, MF_DATA_CHANNEL, MF_RELIABLE, MOVEMENT_FRAME_OFFSET,
+    MessageRecord, Opaque, POSITION_MAX, POSITION_MIN, SPAWN_BASELINE_EXTENTS, SpawnBaselineState,
+    StateComponent, WireError, Writer, chunk_ranges, typed_record,
 };
 
 use crate::emitter::{Emission, EmitError, emit};
@@ -171,6 +171,20 @@ const SPAWN_ACTOR_ID_OFFSET: usize = 3 + 29_742;
 
 /// Length of one GUID identity field in the spawn baseline.
 const SPAWN_IDENTITY_LEN: usize = 16;
+
+/// Bytes before the record payload in an encoded state bundle: the 3-byte
+/// `00 01 08` marker plus the 11-byte prologue (head, replication counter, tail,
+/// payload length) measured on the committed spawn baseline.
+const SPAWN_RECORD_PAYLOAD_OFFSET: usize = 14;
+
+/// Measured accessor-frame `position_x` offset in the spawn record payload:
+/// fragment 36 (`ALCReplicatedState`, key 16, type 11), payload offset 20, plus
+/// record header/prologue offsets. See `research/derived/spawn-fragments.json`
+/// and `research/atlas/meanings.md` ("`position_x` BE f32 at 38,332").
+const SPAWN_POSITION_X_OFFSET: usize = SPAWN_RECORD_PAYLOAD_OFFSET + 38_332;
+
+/// `position_y` is the next big-endian f32 after `position_x`.
+const SPAWN_POSITION_Y_OFFSET: usize = SPAWN_POSITION_X_OFFSET + 4;
 
 /// The first `sequence_counter` instance of `0x18a6` in the capture.
 const FIRST_GRID_TRACKING_COUNTER: u8 = 1;
@@ -680,6 +694,42 @@ impl PostV3Ladder {
         self.spawn_sealed
     }
 
+    /// The captured spawn position converted from the accessor frame to wire.
+    ///
+    /// Reads the big-endian f32 pair from the loaded (or sealed) spawn baseline
+    /// at the measured record-payload offsets 38,332/38,336 (encoded baseline
+    /// offsets 38,346/38,350 after the 3-byte `00 01 08` marker and 11-byte
+    /// prologue). The captured accessor value `(9343.6416, 2786.7327)` becomes
+    /// wire `(9341.4414, 2790.1104)` by adding `MOVEMENT_FRAME_OFFSET`, the
+    /// same accessor-to-wire conversion as Python `rep.py:3447-3459`. Sealing
+    /// the identity rewrites only the player UUID and actor GUID, so the read
+    /// position does not move.
+    ///
+    /// Both the accessor-frame pair read from the baseline and the converted
+    /// wire-frame pair must be finite and inside the measured plausible window
+    /// (`POSITION_MIN..=POSITION_MAX`). Returns `None` when the baseline cannot
+    /// be encoded, its length moved, or either pair fails that validation;
+    /// nothing is guessed.
+    #[must_use]
+    pub fn spawn_position_wire(&self) -> Option<PlanarPoint> {
+        let spawn = self.spawn.as_ref()?;
+        let inner = spawn.encode().ok()?;
+        if inner.len() != SPAWN_BASELINE_LEN {
+            return None;
+        }
+        let x = read_be_f32(&inner, SPAWN_POSITION_X_OFFSET)?;
+        let y = read_be_f32(&inner, SPAWN_POSITION_Y_OFFSET)?;
+        if !plausible_spawn_coordinate(x) || !plausible_spawn_coordinate(y) {
+            return None;
+        }
+        let wire_x = x + MOVEMENT_FRAME_OFFSET.0;
+        let wire_y = y + MOVEMENT_FRAME_OFFSET.1;
+        if !plausible_spawn_coordinate(wire_x) || !plausible_spawn_coordinate(wire_y) {
+            return None;
+        }
+        Some(PlanarPoint::new(wire_x, wire_y))
+    }
+
     /// Replace the journal selection in all four stream variants for subsequent
     /// periodic bursts. Already framed chunks and the entry ladder stay immutable.
     ///
@@ -904,6 +954,18 @@ fn actor_word0(guid: [u8; 16]) -> u64 {
     let mut word = [0_u8; 8];
     word.copy_from_slice(&guid[..8]);
     u64::from_le_bytes(word)
+}
+
+/// Read a big-endian f32 at `offset` when four bytes are present.
+fn read_be_f32(bytes: &[u8], offset: usize) -> Option<f32> {
+    let raw: [u8; 4] = bytes.get(offset..offset + 4)?.try_into().ok()?;
+    Some(f32::from_be_bytes(raw))
+}
+
+/// Measured plausibility window for a spawn coordinate, applied to both the
+/// stored accessor pair and the converted wire pair.
+fn plausible_spawn_coordinate(value: f32) -> bool {
+    value.is_finite() && (POSITION_MIN..=POSITION_MAX).contains(&value)
 }
 
 /// Check the sealed spawn baseline carries the two identities at their measured

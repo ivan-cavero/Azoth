@@ -18,12 +18,13 @@
 //! itself (error 0).
 //!
 //! `ReferenceOffset`, `PredictiveSimulator`, `YawAwareSimulator` and the
-//! event-driven bundle correction are not part of this port. In F3b the
-//! correction decision is computed and logged only; pausing the state stream on
-//! `Freeze`/`Disconnect` belongs to F3c, as does seeding from the spawn baseline.
-//! Until then the first movement claim defines the server's position
-//! (`Authority::Client`).
-
+//! event-driven bundle correction are not part of this port. The pure policy
+//! here computes and logs the decision; the world driver maps
+//! `stream_should_flow` to `RepSession::set_player_state_flowing` (pause/resume
+//! record-1 bursts) and retires a peer when `Disconnect` is computed. Seeding
+//! from the spawn baseline is done through `PeerMovement::with_seed` with the
+//! ladder's wire-frame spawn position; when no seed is available the first
+//! movement claim defines the server's position (`Authority::Client`).
 use std::collections::VecDeque;
 
 use everfall_sim::{
@@ -46,6 +47,14 @@ struct PendingClaim {
     at_ms: u64,
 }
 
+/// Transition log flags for a peer's movement events.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct LoggedTransitions {
+    held: bool,
+    live: bool,
+    desync: bool,
+}
+
 /// Per-peer movement state: load gate, authoritative simulator, desync tracker,
 /// correction policy and a bounded pending-claim queue.
 #[derive(Debug)]
@@ -58,10 +67,9 @@ pub struct PeerMovement {
     dropped_inputs: u64,
     dropped_nonmonotonic: u64,
     last_at_ms: Option<u64>,
-    held_logged: bool,
-    live_logged: bool,
-    desync_logged: bool,
+    logged: LoggedTransitions,
     last_action: Option<CorrectionAction>,
+    disconnect_requested: bool,
     next_summary_at_ms: u64,
 }
 
@@ -69,6 +77,21 @@ impl PeerMovement {
     /// A peer with no position, no observations and an unseeded simulator.
     #[must_use]
     pub fn new() -> Self {
+        Self::with_simulator(MovementSimulator::new())
+    }
+
+    /// A peer seeded with the server's spawn position in the wire frame.
+    ///
+    /// The simulator starts holding that position (`Authority::Held`) and its
+    /// validator is fresh; the first client claim is measured against the seed,
+    /// so a teleport (> 50 u) is refused and the seed is retained rather than
+    /// overwritten blindly.
+    #[must_use]
+    pub fn with_seed(position_wire: PlanarPoint) -> Self {
+        Self::with_simulator(MovementSimulator::with_start(position_wire))
+    }
+
+    fn with_simulator(simulator: MovementSimulator) -> Self {
         let tracker = DesyncTracker::new(DesyncLimits {
             offset: Some(PlanarOffset::new(0.0, 0.0)),
             ..DesyncLimits::default()
@@ -76,17 +99,16 @@ impl PeerMovement {
         .expect("default desync limits are valid");
         Self {
             gate: LoadGate::new(),
-            simulator: MovementSimulator::new(),
+            simulator,
             tracker,
             policy: CorrectionPolicy::default(),
             pending: VecDeque::new(),
             dropped_inputs: 0,
             dropped_nonmonotonic: 0,
             last_at_ms: None,
-            held_logged: false,
-            live_logged: false,
-            desync_logged: false,
+            logged: LoggedTransitions::default(),
             last_action: None,
+            disconnect_requested: false,
             next_summary_at_ms: 0,
         }
     }
@@ -161,8 +183,8 @@ impl PeerMovement {
             let decision = self.policy.observe(&result, Some(claim.point));
 
             if result.rejected {
-                if !self.held_logged {
-                    self.held_logged = true;
+                if !self.logged.held {
+                    self.logged.held = true;
                     let px = result.position.x;
                     let py = result.position.y;
                     let cx = claim.point.x;
@@ -173,9 +195,9 @@ impl PeerMovement {
                     ));
                 }
             } else {
-                self.held_logged = false;
-                if !self.live_logged {
-                    self.live_logged = true;
+                self.logged.held = false;
+                if !self.logged.live {
+                    self.logged.live = true;
                     let px = result.position.x;
                     let py = result.position.y;
                     events.push(format!(
@@ -187,8 +209,8 @@ impl PeerMovement {
             }
 
             if report.verdict == Verdict::Correct {
-                if !self.desync_logged {
-                    self.desync_logged = true;
+                if !self.logged.desync {
+                    self.logged.desync = true;
                     let cx = claim.point.x;
                     let cy = claim.point.y;
                     let tx = truth.x;
@@ -199,9 +221,12 @@ impl PeerMovement {
                     ));
                 }
             } else {
-                self.desync_logged = false;
+                self.logged.desync = false;
             }
 
+            if decision.action == CorrectionAction::Disconnect {
+                self.disconnect_requested = true;
+            }
             if self.last_action != Some(decision.action) {
                 self.last_action = Some(decision.action);
                 events.push(format!(
@@ -298,6 +323,14 @@ impl PeerMovement {
     #[must_use]
     pub const fn last_action(&self) -> Option<CorrectionAction> {
         self.last_action
+    }
+
+    /// Whether any drained sample computed `Disconnect`; cleared on read.
+    ///
+    /// Structured counterpart of the `movement-decision: ... action=disconnect`
+    /// line, consumed by the world driver instead of parsing the log text.
+    pub fn take_disconnect(&mut self) -> bool {
+        std::mem::take(&mut self.disconnect_requested)
     }
 
     fn summary_line(&self) -> String {
@@ -500,6 +533,8 @@ mod tests {
         assert!(decisions[2].contains("action=freeze"));
         assert!(decisions[3].contains("action=disconnect"));
         assert!(decisions[3].contains("stream_flowing=false"));
+        assert!(peer.take_disconnect());
+        assert!(!peer.take_disconnect(), "flag is consumed once");
     }
 
     #[test]
@@ -576,6 +611,78 @@ mod tests {
         assert!(summary.iter().any(|line| {
             line.contains("position=(0.000, 20.000)") && line.contains("dropped_nonmonotonic=2")
         }));
+    }
+
+    #[test]
+    fn a_seeded_peer_validates_claims_against_the_seed_and_walks_a1() {
+        let seed = PlanarPoint::new(9341.441, 2790.1104);
+        let mut peer = PeerMovement::with_seed(seed);
+        assert_eq!(peer.position(), Some(seed));
+        assert_eq!(peer.authority(), Authority::Held);
+        assert_eq!(peer.samples(), 0);
+
+        // A far first claim is a teleport from the seed: refused and held,
+        // never overwriting the seed blindly. Repeating it 5 times triggers
+        // the sustained desync and Freeze decision.
+        let mut lines = Vec::new();
+        for i in 0..5_u64 {
+            let at_ms = i * 50;
+            lines.extend(peer.observe_input(&movement(0.0, 0.0), at_ms));
+            lines.extend(peer.drain(at_ms));
+        }
+        assert_eq!(peer.violations(), 5);
+        assert_eq!(peer.held(), 5);
+        assert_eq!(peer.position(), Some(seed));
+        assert_eq!(peer.authority(), Authority::Held);
+        assert!(!peer.stream_should_flow());
+        assert_eq!(peer.last_action(), Some(CorrectionAction::Freeze));
+        assert!(lines.iter().any(|line| line.starts_with("movement-ready")));
+        assert!(lines.iter().any(|line| line.starts_with("movement-held")));
+        assert!(lines.iter().any(|line| line.starts_with("movement-desync")));
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.starts_with("movement-decision") && line.contains("action=hold"))
+        );
+        assert!(lines.iter().any(|line| {
+            line.starts_with("movement-decision") && line.contains("action=freeze")
+        }));
+        assert!(!lines.iter().any(|line| line.starts_with("movement-live")));
+
+        // A fresh seeded peer walks the real A1 trajectory from the seed: the
+        // anchor is within 0.02 u of the spawn wire position and all 91 samples
+        // are plausible with zero violations.
+        let mut walk = PeerMovement::with_seed(seed);
+        let start_x = 9341.434_f32;
+        let start_y = 2790.1025_f32;
+        let end_x = 9351.501_f32;
+        let end_y = 2769.4297_f32;
+        let mut walk_lines = Vec::new();
+        for i in 0..=90_u32 {
+            let fraction = f64::from(i) / 90.0;
+            let x =
+                (f64::from(start_x) + (f64::from(end_x) - f64::from(start_x)) * fraction) as f32;
+            let y =
+                (f64::from(start_y) + (f64::from(end_y) - f64::from(start_y)) * fraction) as f32;
+            let at_ms = u64::from(i) * 50;
+            walk_lines.extend(walk.observe_input(&movement(x, y), at_ms));
+            walk_lines.extend(walk.drain(at_ms));
+        }
+        let position = walk.position().expect("position is set");
+        assert_eq!(walk.violations(), 0);
+        assert_eq!(walk.held(), 0);
+        assert_eq!(walk.adopted(), 91);
+        assert_eq!(walk.authority(), Authority::Client);
+        assert!(walk.stream_should_flow());
+        assert_close(position.x, end_x, 1e-3);
+        assert_close(position.y, end_y, 1e-3);
+        assert_eq!(
+            walk_lines
+                .iter()
+                .filter(|line| line.starts_with("movement-live"))
+                .count(),
+            1
+        );
     }
 
     #[test]

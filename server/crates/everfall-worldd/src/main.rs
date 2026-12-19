@@ -135,15 +135,14 @@ fn main() -> ExitCode {
     let mut tick_stats = TickStats::new();
 
     loop {
-        if let Some(index) = tick.due(Instant::now()) {
-            world_tick(
-                index,
-                tick.overruns(),
-                &mut tick_stats,
-                &mut sessions,
-                elapsed_ms(start),
-            );
-        }
+        run_world_tick(
+            &mut sessions,
+            &mut server,
+            &mut input_logs,
+            &mut tick,
+            &mut tick_stats,
+            start,
+        );
         // Sleep at most until the next ladder record or world tick is due, so the
         // reference's 4 ms chunk gap is honoured instead of being rounded up to
         // the idle poll. The session still refuses an early record.
@@ -171,6 +170,36 @@ fn main() -> ExitCode {
             }
         }
         pump_ladder(&mut sessions, &mut server, start);
+    }
+}
+
+/// Run the due 20 ms world tick and retire any peer it disconnected from the
+/// transport and input log as well as from `Sessions`.
+fn run_world_tick(
+    sessions: &mut Sessions,
+    server: &mut Server,
+    input_logs: &mut HashMap<SocketAddr, InputLog>,
+    tick: &mut TickSchedule,
+    tick_stats: &mut TickStats,
+    start: Instant,
+) {
+    if let Some(index) = tick.due(Instant::now()) {
+        let disconnected = world_tick(
+            index,
+            tick.overruns(),
+            tick_stats,
+            sessions,
+            elapsed_ms(start),
+            clock_ms(start),
+        );
+        for peer in disconnected {
+            input_logs.remove(&peer);
+            let removed = server.remove(peer);
+            log::log_peer(
+                peer,
+                format_args!("movement-disconnect: retired from server={removed}"),
+            );
+        }
     }
 }
 

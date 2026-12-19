@@ -994,6 +994,10 @@ pub struct RepSession {
     state_burst: Vec<StateChunk>,
     /// When the next chunk of the burst leaves.
     state_burst_at_ms: Option<u32>,
+    /// Whether starting new periodic local-player state bursts is paused.
+    /// A burst already in `state_burst` still finishes so its chunks are never
+    /// cut mid-message.
+    player_state_paused: bool,
 }
 
 impl RepSession {
@@ -1095,6 +1099,7 @@ impl RepSession {
             next_state_at_ms: None,
             state_burst: Vec::new(),
             state_burst_at_ms: None,
+            player_state_paused: false,
         }
     }
 
@@ -1263,6 +1268,43 @@ impl RepSession {
         self.ladder = Some(ladder);
     }
 
+    /// Pause or resume the periodic local-player state stream (record 1).
+    ///
+    /// Pausing prevents a NEW burst from starting in [`Self::pump_state_stream`]
+    /// (no `state_stream_chunks`, no `set_tracked_objectives`, no replication
+    /// sequence or variant consumed), while a burst already placed in
+    /// `state_burst` finishes chunk by chunk at `CHUNK_GAP_MS` spacing so the
+    /// client's chunk reassembler is never cut mid-message. Resuming when paused
+    /// makes the next burst due immediately (`next_state_at_ms = Some(clock_ms)`);
+    /// since the previous burst advanced the variant and counter at its start,
+    /// the resumed burst uses the next variant and a fresh counter. The one-shot
+    /// plan rungs, heartbeat, keepalive, resends, ACKs, time replies and journal
+    /// are unaffected.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "the single pause/resume setter is part of the F3c API; callers pass true/false once per peer"
+    )]
+    pub fn set_player_state_flowing(&mut self, flowing: bool, clock_ms: u32) {
+        if flowing {
+            if self.player_state_paused {
+                self.player_state_paused = false;
+                if self.ladder.is_some() {
+                    self.next_state_at_ms = Some(clock_ms);
+                } else {
+                    self.next_state_at_ms = None;
+                }
+            }
+        } else {
+            self.player_state_paused = true;
+        }
+    }
+
+    /// Whether the periodic local-player state stream is paused.
+    #[must_use]
+    pub const fn is_player_state_paused(&self) -> bool {
+        self.player_state_paused
+    }
+
     /// Whether the post-registration ladder has been armed by a V3 answer.
     #[must_use]
     pub const fn post_v3_armed(&self) -> bool {
@@ -1397,6 +1439,9 @@ impl RepSession {
             return Ok(Vec::new());
         }
         if self.state_burst.is_empty() {
+            if self.player_state_paused {
+                return Ok(Vec::new());
+            }
             let Some(due) = self.next_state_at_ms else {
                 return Ok(Vec::new());
             };
@@ -1457,10 +1502,15 @@ impl RepSession {
             self.next_resend_at_ms()
         };
         // The stream starts once the plan drains, so its deadline is stale while
-        // plan records are still pending.
-        let stream_due = self
-            .next_state_at_ms
-            .filter(|_| self.next_release_at_ms.is_none());
+        // plan records are still pending. A paused stream contributes no
+        // deadline (otherwise a stale due instant would return Some(0) in a
+        // loop); an in-flight burst still contributes `state_burst_at_ms`.
+        let stream_due = if self.player_state_paused || self.ladder.is_none() {
+            None
+        } else {
+            self.next_state_at_ms
+                .filter(|_| self.next_release_at_ms.is_none())
+        };
         [
             heartbeat_due,
             plan_due,

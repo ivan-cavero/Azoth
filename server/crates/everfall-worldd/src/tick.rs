@@ -1,5 +1,6 @@
 //! Fixed 20 ms world tick schedule and duration accounting.
 
+use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use crate::log;
@@ -115,23 +116,40 @@ impl TickStats {
 
 /// Run one world tick, draining pending movement claims, and record its duration.
 ///
-/// Only the movement queues are touched: REP pacing, deadlines, journal, time
-/// and ACKs stay in `RepSession` and are unchanged here.
+/// Applies each peer's stream pause/resume state to its `RepSession` and retires
+/// a peer from `Sessions` when its policy computes `Disconnect`; the returned
+/// addresses are the peers the driver must also remove from `InputLog` and the
+/// DTLS `Server`. Only the movement queues and that pause flag are touched: REP
+/// pacing, deadlines, plan rungs, journal, time and ACKs are unchanged here, and
+/// the measured duration excludes transport sends and pacing.
 pub(crate) fn world_tick(
     index: u64,
     schedule_overruns: u64,
     stats: &mut TickStats,
     sessions: &mut Sessions,
     now_ms: u64,
-) {
+    clock_ms: u32,
+) -> Vec<SocketAddr> {
     let started = Instant::now();
-    for (peer, line) in sessions.drain_movement(now_ms) {
+    let outcome = sessions.drain_movement(now_ms, clock_ms);
+    for (peer, line) in outcome.lines {
         log::log_peer(peer, format_args!("{line}"));
+    }
+    let mut disconnected = Vec::new();
+    for peer in outcome.disconnect {
+        if sessions.remove(peer) {
+            log::log_peer(
+                peer,
+                format_args!("movement-disconnect: retired from sessions after Disconnect"),
+            );
+            disconnected.push(peer);
+        }
     }
     let duration = started.elapsed();
     for line in stats.record(index, duration, schedule_overruns) {
         log::log(format_args!("{line}"));
     }
+    disconnected
 }
 
 #[cfg(test)]
@@ -240,7 +258,8 @@ mod tests {
     fn world_tick_records_one_measured_tick() {
         let mut stats = TickStats::new();
         let mut sessions = Sessions::new(crate::sessions::TrialConfig::default(), None);
-        world_tick(0, 0, &mut stats, &mut sessions, 0);
+        let disconnected = world_tick(0, 0, &mut stats, &mut sessions, 0, 0);
+        assert!(disconnected.is_empty());
         assert_eq!(stats.ticks, 1);
     }
 }
