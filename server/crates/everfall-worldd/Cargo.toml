@@ -1,0 +1,18 @@
+[package]
+name = "everfall-worldd"
+description = "Everfall world server: peer DTLS sessions, REP sessions, and the world tick."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+everfall-net = { path = "../everfall-net" }
+everfall-world = { path = "../everfall-world" }
+
+# Wall-clock timestamps for the operator log.
+time = { version = "0.3", features = ["formatting"] }

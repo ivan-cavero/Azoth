@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $cargo = (Get-Command cargo -CommandType Application | Select-Object -First 1).Source
-    $lines = & $cargo build --locked --package everfall-net --bin everfall-netd `
+    $lines = & $cargo build --locked --package everfall-worldd --bin everfall-worldd `
         --profile $Profile --message-format=json-render-diagnostics
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCODE" }
 
@@ -17,12 +17,12 @@ try {
         if (-not $line.StartsWith('{')) { continue }
         $message = $line | ConvertFrom-Json
         if ($message.reason -eq 'compiler-artifact' -and
-            $message.target.name -eq 'everfall-netd' -and
+            $message.target.name -eq 'everfall-worldd' -and
             $message.target.kind -contains 'bin' -and $message.executable) {
             $message.executable
         }
     })
-    if ($artifacts.Count -ne 1) { throw "Expected one everfall-netd artifact, found $($artifacts.Count)" }
+    if ($artifacts.Count -ne 1) { throw "Expected one everfall-worldd artifact, found $($artifacts.Count)" }
     $path = $artifacts[0]
     if (-not [IO.File]::Exists($path)) { throw "Missing Cargo artifact: $path" }
     $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()

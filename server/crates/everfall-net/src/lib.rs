@@ -36,7 +36,7 @@
 //! that build fail reproducibly. No C is compiled by this workspace. [`time`]
 //! is kept for milestone timestamps and the certificate serial.
 //!
-//! The `server` binary proves the crate is wired correctly. It does **not**
+//! The `handshake` test proves the crate is wired correctly. It does **not**
 //! prove the game client accepts it; that is the live attempt the parent runs.
 
 pub mod cert;

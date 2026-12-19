@@ -34,7 +34,6 @@ checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
 name = "everfall-net"
 version = "0.1.0"
 dependencies = [
- "everfall-world",
  "openssl",
  "time",
 ]
@@ -53,6 +52,15 @@ version = "0.1.0"
 dependencies = [
  "everfall-sim",
  "everfall-wire",
+]
+
+[[package]]
+name = "everfall-worldd"
+version = "0.1.0"
+dependencies = [
+ "everfall-net",
+ "everfall-world",
+ "time",
 ]
 
 [[package]]

@@ -111,8 +111,8 @@ python ef.py caddy start
 
 # 3. start the REP server on 127.0.0.1:9000 (leave it in the foreground)
 cd server
-cargo run -p everfall-net --bin everfall-netd
-#    port override:  cargo run -p everfall-net --bin everfall-netd -- 9000
+cargo run -p everfall-worldd
+#    port override:  cargo run -p everfall-worldd -- 9000
 #    or:             $env:EVERFALL_NET_PORT = '9000'
 
 # 4. in a second shell, launch the private client and drive it to character select

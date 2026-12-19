@@ -96,7 +96,7 @@ try {
     Assert-True ($null -ne $report.profile) 'report.profile missing'
     Assert-True ($null -ne $report.revision) 'report.revision missing'
     Assert-True ($null -ne $report.local_state) 'report.local_state missing'
-    $expectedPath = [System.IO.Path]::GetFullPath((Join-Path $serverRoot 'target\debug\everfall-netd.exe'))
+    $expectedPath = [System.IO.Path]::GetFullPath((Join-Path $serverRoot 'target\debug\everfall-worldd.exe'))
     Assert-True ([System.IO.Path]::GetFullPath([string]$report.path) -eq $expectedPath) ("unexpected artifact path: " + $report.path)
     Assert-True (Test-Path -LiteralPath $report.path -PathType Leaf) 'artifact path is not a file'
     $actualHash = Get-FileSha256 -Path $report.path
@@ -119,7 +119,7 @@ try {
     New-Item -ItemType Directory -Path $exeDir -Force | Out-Null
     $fixtureScript = Join-Path $fixture 'build-trial.ps1'
     Copy-Item -LiteralPath $buildScript -Destination $fixtureScript
-    $staleExe = Join-Path $exeDir 'everfall-netd.exe'
+    $staleExe = Join-Path $exeDir 'everfall-worldd.exe'
     [System.IO.File]::WriteAllText($staleExe, 'STALE-EXE-DO-NOT-REPORT', [System.Text.Encoding]::ASCII)
     $staleHash = Get-FileSha256 -Path $staleExe
     $logPath = Join-Path $fixture 'cargo-args.txt'
@@ -142,8 +142,8 @@ try {
     $loggedArgs = [string](Get-Content -LiteralPath $logPath -Raw)
     Assert-True ($loggedArgs -match '(^|\s)build(\s|$)') ("cargo args missing build: " + $loggedArgs)
     Assert-True ($loggedArgs -match '--locked') ("cargo args missing --locked: " + $loggedArgs)
-    Assert-True ($loggedArgs -match '--package everfall-net') ("cargo args missing --package everfall-net: " + $loggedArgs)
-    Assert-True ($loggedArgs -match '--bin everfall-netd') ("cargo args missing --bin everfall-netd: " + $loggedArgs)
+    Assert-True ($loggedArgs -match '--package everfall-worldd') ("cargo args missing --package everfall-worldd: " + $loggedArgs)
+    Assert-True ($loggedArgs -match '--bin everfall-worldd') ("cargo args missing --bin everfall-worldd: " + $loggedArgs)
     Assert-True ($loggedArgs -match '--profile dev') ("cargo args missing --profile dev: " + $loggedArgs)
     Assert-True ($loggedArgs -match '--message-format=json-render-diagnostics') ("cargo args missing json message format: " + $loggedArgs)
     Assert-True (Test-Path -LiteralPath $staleExe -PathType Leaf) 'stale executable was removed'

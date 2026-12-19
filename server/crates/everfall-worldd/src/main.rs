@@ -1,4 +1,4 @@
-//! `everfall-netd` -- the DTLS spike server and REP carrier driver.
+//! `everfall-worldd` -- the DTLS server and REP carrier driver.
 //!
 //! Binds a UDP socket (default `127.0.0.1:9000`, the client's REP address),
 //! mints an RSA 2048 self-signed certificate (`CN=New World`) in memory, and
@@ -23,39 +23,26 @@
 //! The port comes from the first CLI argument, else `EVERFALL_NET_PORT`, else
 //! `9000`.
 
-use std::env;
-use std::fmt::Arguments;
 use std::fmt::Write as _;
-use std::fs;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use everfall_net::{Milestone, RsaIdentity, Server};
-use everfall_world::ladder::CapturedRungs;
 use everfall_world::{
-    ACTION_LIST_INPUT_WIRE_ID, Decision, InputError, InputObservation, PostV3Ladder,
-    ReceivedRecord, RepAnswer, RepSession, WorldClock,
+    ACTION_LIST_INPUT_WIRE_ID, Decision, InputError, InputObservation, ReceivedRecord, RepAnswer,
+    RepSession, WorldClock,
 };
 
-/// Default port: the client's measured REP address.
-const DEFAULT_PORT: u16 = 9000;
+mod config;
+mod corpus;
+mod log;
+
+use crate::config::{InputVerbosity, input_verbosity_from_env, port_from_args_or_env, trial_args};
+use crate::corpus::{hex_bytes, post_v3_ladder};
 
 /// The idle poll when no ladder record is imminent (~50 Hz).
 const IDLE_STEP_MS: u64 = 20;
-
-/// Print one timestamped line.
-fn log(args: Arguments<'_>) {
-    println!("[{}] {args}", stamp());
-}
-
-/// Timestamp for every log line.
-fn stamp() -> String {
-    time::OffsetDateTime::now_utc()
-        .format(&time::format_description::well_known::Rfc3339)
-        .unwrap_or_else(|_| String::from("(no-clock)"))
-}
 
 /// The server clock: milliseconds since the process started, wrapped to the
 /// Carrier's `u32` field.
@@ -78,7 +65,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let mut session = match trial_session(env::args().skip(2)) {
+    let mut session = match trial_session(trial_args()) {
         Ok(session) => session,
         Err(message) => {
             eprintln!("{message}");
@@ -91,7 +78,7 @@ fn main() -> ExitCode {
     let certificate = match RsaIdentity::generate() {
         Ok(identity) => identity,
         Err(error) => {
-            log(format_args!("{error}"));
+            log::log(format_args!("{error}"));
             return ExitCode::FAILURE;
         }
     };
@@ -99,24 +86,24 @@ fn main() -> ExitCode {
     let mut server = match Server::bind(bind, &certificate) {
         Ok(server) => server,
         Err(error) => {
-            log(format_args!("bind failed: {error}"));
+            log::log(format_args!("bind failed: {error}"));
             return ExitCode::FAILURE;
         }
     };
 
-    log(format_args!(
-        "everfall-netd listening on {bind} (DTLS 1.2, RSA 2048 self-signed CN=New World, minted in memory)"
+    log::log(format_args!(
+        "everfall-worldd listening on {bind} (DTLS 1.2, RSA 2048 self-signed CN=New World, minted in memory)"
     ));
 
     match post_v3_ladder(session.actor_guid()) {
         Ok(ladder) => {
             let rungs = ladder.records().len();
             session.set_ladder(ladder);
-            log(format_args!(
+            log::log(format_args!(
                 "post-registration ladder armed: {rungs} record(s) after the 0x15d heartbeat (0x40a calendar, 0x1be coatlicue timing, self-ident 0x65c, spawn point 0x651, 0xa4 client add entry, 0x14f time synch, 0x18a6 grid tracking, 0xa4 client add entry, level info 0x663, spawn baseline 0x08, emitted state 0x08; periodic stream rotates 0x98/0x9a/0x9c/0x9e)"
             ));
         }
-        Err(error) => log(format_args!(
+        Err(error) => log::log(format_args!(
             "post-registration ladder unavailable, answering registration only: {error}"
         )),
     }
@@ -139,17 +126,17 @@ fn main() -> ExitCode {
                 for event in events {
                     match event {
                         Milestone::Datagram { from, bytes } => {
-                            log(format_args!("datagram received: {bytes} bytes from {from}"));
+                            log::log(format_args!("datagram received: {bytes} bytes from {from}"));
                         }
                         Milestone::FlightSent { to, bytes } => {
-                            log(format_args!("flight sent: {bytes} bytes to {to}"));
+                            log::log(format_args!("flight sent: {bytes} bytes to {to}"));
                         }
                         Milestone::Connected { peer } => {
                             active_peer = Some(peer);
-                            log(format_args!("Connected"));
+                            log::log(format_args!("Connected"));
                         }
                         Milestone::ApplicationData { peer, data } => {
-                            log(format_args!("application data: {} bytes", data.len()));
+                            log::log(format_args!("application data: {} bytes", data.len()));
                             answer(
                                 &mut session,
                                 &mut server,
@@ -163,13 +150,13 @@ fn main() -> ExitCode {
                             if active_peer == Some(peer) {
                                 active_peer = None;
                             }
-                            log(format_args!("close_notify"));
+                            log::log(format_args!("close_notify"));
                         }
                     }
                 }
             }
             Err(error) => {
-                log(format_args!("fatal Error: {error}"));
+                log::log(format_args!("fatal Error: {error}"));
                 return ExitCode::FAILURE;
             }
         }
@@ -189,26 +176,26 @@ fn pump_ladder(session: &mut RepSession, server: &mut Server, peer: SocketAddr, 
         Ok(replies) => {
             for reply in replies {
                 match server.send_application_data(peer, &reply) {
-                    Ok(sent) => log(format_args!("ladder sent: {sent} bytes")),
-                    Err(error) => log(format_args!("ladder send failed: {error}")),
+                    Ok(sent) => log::log(format_args!("ladder sent: {sent} bytes")),
+                    Err(error) => log::log(format_args!("ladder send failed: {error}")),
                 }
             }
         }
-        Err(error) => log(format_args!("ladder error: {error}")),
+        Err(error) => log::log(format_args!("ladder error: {error}")),
     }
     match session.resend_due(now) {
         Ok(resends) => {
             for resend in resends {
                 match server.send_application_data(peer, &resend) {
-                    Ok(sent) => log(format_args!(
+                    Ok(sent) => log::log(format_args!(
                         "resent: {sent} bytes ({} reliable record(s) in flight)",
                         session.in_flight()
                     )),
-                    Err(error) => log(format_args!("resend failed: {error}")),
+                    Err(error) => log::log(format_args!("resend failed: {error}")),
                 }
             }
         }
-        Err(error) => log(format_args!("resend error: {error}")),
+        Err(error) => log::log(format_args!("resend error: {error}")),
     }
 }
 
@@ -233,35 +220,35 @@ fn answer(
             report_inbound(&answer, input_log);
             for result in &answer.journal {
                 match result {
-                    Ok(record) => log(format_args!(
+                    Ok(record) => log::log(format_args!(
                         "journal: {} decision={:?}",
                         record.card, record.decision
                     )),
-                    Err(error) => log(format_args!("journal: ignored ({error})")),
+                    Err(error) => log::log(format_args!("journal: ignored ({error})")),
                 }
             }
             if !answer.journal.is_empty()
                 && let Some(ids) = session.tracked_objectives()
             {
-                log(format_args!(
+                log::log(format_args!(
                     "journal: retained={:x?} application=unverified",
                     ids.collect::<Vec<_>>()
                 ));
             }
             if answer.replies.is_empty() {
-                log(format_args!("no carrier reply"));
+                log::log(format_args!("no carrier reply"));
             }
             for reply in answer.replies {
                 match server.send_application_data(peer, &reply) {
-                    Ok(sent) => log(format_args!("rep reply sent: {sent} bytes")),
-                    Err(error) => log(format_args!("rep reply failed: {error}")),
+                    Ok(sent) => log::log(format_args!("rep reply sent: {sent} bytes")),
+                    Err(error) => log::log(format_args!("rep reply failed: {error}")),
                 }
             }
             if answer.time_facet.is_some() && answer.time_facet != time_facet {
                 answer_time(session, server, peer, start);
             }
         }
-        Err(error) => log(format_args!("rep error: {error}")),
+        Err(error) => log::log(format_args!("rep error: {error}")),
     }
     if session.connect_replies() != connect_replies {
         // The FIRST answer opens the REP Carrier connection. Any later one is the
@@ -269,7 +256,7 @@ fn answer(
         // measurement that decides whether `WaitingForActorGameConnection` is a
         // Carrier handshake this server owes an answer to, or a condition the client
         // owns. Report it by name so the live attempt says which one it saw.
-        log(format_args!(
+        log::log(format_args!(
             "connect request answered ({}): acceptance flight sent{}",
             session.connect_replies(),
             if session.connect_replies() == 1 {
@@ -280,10 +267,10 @@ fn answer(
         ));
     }
     if !was_answered && session.v3_responded() {
-        log(format_args!(
+        log::log(format_args!(
             "registration answered: the client should now pass WaitingForREPConnection"
         ));
-        log(format_args!(
+        log::log(format_args!(
             "===== ACTOR CONNECTION WINDOW OPEN: every record the client sends from here is logged below, answered or not, until its actor game connection times out ====="
         ));
     }
@@ -306,22 +293,22 @@ fn answer_time(session: &mut RepSession, server: &mut Server, peer: SocketAddr, 
     ) {
         Ok(replies) => {
             if replies.is_empty() {
-                log(format_args!(
+                log::log(format_args!(
                     "time replies deferred until the chunk burst ends: facet {facet:?}, time_of_day {now}"
                 ));
                 return;
             }
             for reply in replies {
                 match server.send_application_data(peer, &reply) {
-                    Ok(sent) => log(format_args!("time reply sent: {sent} bytes")),
-                    Err(error) => log(format_args!("time reply failed: {error}")),
+                    Ok(sent) => log::log(format_args!("time reply sent: {sent} bytes")),
+                    Err(error) => log::log(format_args!("time reply failed: {error}")),
                 }
             }
-            log(format_args!(
+            log::log(format_args!(
                 "time answered: facet {facet:?}, time_of_day {now}"
             ));
         }
-        Err(error) => log(format_args!("time reply error: {error}")),
+        Err(error) => log::log(format_args!("time reply error: {error}")),
     }
 }
 
@@ -338,7 +325,7 @@ const TIME_ACTOR_WORD0: u64 = 0xbf85_314b_bc4a_951a;
 /// The verdict comes from the same pass that decided the replies, so this line
 /// cannot disagree with what actually went out. It reports, it never decides.
 fn report_inbound(answer: &RepAnswer, input_log: &mut InputLog) {
-    log(format_args!(
+    log::log(format_args!(
         "inbound datagram: envelope {}, {}, {} record(s)",
         answer
             .envelope_sequence
@@ -351,13 +338,13 @@ fn report_inbound(answer: &RepAnswer, input_log: &mut InputLog) {
         answer.records.len()
     ));
     if let Some(error) = &answer.parse_error {
-        log(format_args!("inbound datagram NOT PARSED: {error}"));
+        log::log(format_args!("inbound datagram NOT PARSED: {error}"));
     }
     for record in &answer.records {
         let system = record
             .system_message_id
             .map_or_else(String::new, |id| format!(" sys {id:#04x}"));
-        log(format_args!(
+        log::log(format_args!(
             "    record {}: channel {} flags {:#04x}{system} payload {} bytes head {} -> {}",
             record.index,
             record.channel,
@@ -367,7 +354,7 @@ fn report_inbound(answer: &RepAnswer, input_log: &mut InputLog) {
             record.verdict.as_str()
         ));
         for line in input_log.observe(record) {
-            log(format_args!("{line}"));
+            log::log(format_args!("{line}"));
         }
     }
 }
@@ -406,19 +393,6 @@ const INPUT_MOTION_EXIT_RECORDS: usize = 10;
 /// Teleport-scale step that resets the movement window instead of counting as motion.
 const INPUT_MOTION_MAX_STEP: f32 = 20.0;
 
-/// Environment switch for per-record channel-1 verbose lines.
-const INPUT_VERBOSE_ENV: &str = "EVERFALL_INPUT_VERBOSE";
-
-/// Logging verbosity for parsed channel-1 input records.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-enum InputVerbosity {
-    /// Only state/position changes and the first payload hex of each shape.
-    #[default]
-    Summary,
-    /// Also one short line for every parsed channel-1 record.
-    Verbose,
-}
-
 /// Movement state of one channel-1 input observation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum InputState {
@@ -432,14 +406,6 @@ impl InputState {
             Self::Idle => "idle",
             Self::Moving => "moving",
         }
-    }
-}
-
-/// Read `EVERFALL_INPUT_VERBOSE=1` (or `true`); anything else stays summary.
-fn input_verbosity_from_env() -> InputVerbosity {
-    match env::var(INPUT_VERBOSE_ENV) {
-        Ok(value) if value == "1" || value.eq_ignore_ascii_case("true") => InputVerbosity::Verbose,
-        _ => InputVerbosity::Summary,
     }
 }
 
@@ -928,175 +894,13 @@ fn trial_session(mut args: impl Iterator<Item = String>) -> Result<RepSession, S
             Some(Decision::Rejected(rejection)) => {
                 return Err(format!("initial tracked selection rejected: {rejection:?}"));
             }
-            Some(decision) => log(format_args!(
+            Some(decision) => log::log(format_args!(
                 "initial tracked objectives seeded by the server: {decision:?}"
             )),
             None => return Err("trial session has no player journal".into()),
         }
     }
     Ok(session)
-}
-
-/// Resolve the bind port from `argv[1]`, else `EVERFALL_NET_PORT`, else 9000.
-fn port_from_args_or_env() -> Result<u16, String> {
-    if let Some(arg) = env::args().nth(1) {
-        return arg
-            .parse()
-            .map_err(|_| format!("invalid port argument: {arg:?}"));
-    }
-    match env::var("EVERFALL_NET_PORT") {
-        Ok(value) => value
-            .parse()
-            .map_err(|_| format!("invalid EVERFALL_NET_PORT: {value:?}")),
-        Err(_) => Ok(DEFAULT_PORT),
-    }
-}
-
-/// The repository root, from this crate's compile-time manifest directory.
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
-}
-
-fn read_text(relative: &str) -> Result<String, String> {
-    fs::read_to_string(repo_root().join(relative)).map_err(|error| format!("{relative}: {error}"))
-}
-
-/// Decode a `"<hex>"` string into bytes.
-fn hex_bytes(hex: &str) -> Result<Vec<u8>, String> {
-    if !hex.len().is_multiple_of(2) {
-        return Err(format!("odd hex length: {}", hex.len()));
-    }
-    (0..hex.len() / 2)
-        .map(|index| {
-            u8::from_str_radix(&hex[index * 2..index * 2 + 2], 16)
-                .map_err(|error| format!("hex digit pair: {error}"))
-        })
-        .collect()
-}
-
-/// One committed body for a wire id from `wire-bodies.json`.
-fn wire_body(text: &str, wire_id: u32) -> Option<Vec<u8>> {
-    let needle = format!("\"wire_id\": {wire_id},");
-    let at = text.find(&needle)?;
-    let body_key = "\"body\": \"";
-    let body_at = text[at..].find(body_key)? + body_key.len() + at;
-    let rest = &text[body_at..];
-    let end = rest.find('"')?;
-    hex_bytes(&rest[..end]).ok()
-}
-
-/// One captured `0x08` state bundle body, marker included.
-fn state_bundle_body(text: &str, source: &str) -> Option<Vec<u8>> {
-    let needle = format!("\"source\": \"{source}\"");
-    let at = text.find(&needle)?;
-    let body_key = "\"body\": \"";
-    let body_at = text[..at].rfind(body_key)? + body_key.len();
-    let rest = &text[body_at..];
-    let end = rest.find('"')?;
-    hex_bytes(&rest[..end]).ok()
-}
-
-/// The measured `(key, type_index, payload_len)` extents of the bundle.
-fn fragment_extents(text: &str) -> Vec<(u64, u64, usize)> {
-    let mut out = Vec::new();
-    let mut current: Option<(u64, u64, usize)> = None;
-    for line in text.lines() {
-        let line = line.trim();
-        if let Some(rest) = line.strip_prefix("\"key\": ") {
-            if let Some(done) = current.take() {
-                out.push(done);
-            }
-            current = Some((number(rest), 0, 0));
-        } else if let (Some(rest), Some(slot)) =
-            (line.strip_prefix("\"type_index\": "), current.as_mut())
-        {
-            slot.1 = number(rest);
-        } else if let (Some(rest), Some(slot)) =
-            (line.strip_prefix("\"payload_length\": "), current.as_mut())
-        {
-            slot.2 = number(rest) as usize;
-        }
-    }
-    if let Some(done) = current {
-        out.push(done);
-    }
-    out
-}
-
-fn number(field: &str) -> u64 {
-    field.trim_end_matches(',').parse().unwrap_or(0)
-}
-
-/// Load and re-encode the post-registration rungs from the committed corpus.
-///
-/// The message bodies are decoded into their Atlas cards by
-/// [`PostV3Ladder::from_captured`], the spawn baseline is decoded with
-/// `SPAWN_BASELINE_EXTENTS` there, and the four record-1 state variants
-/// (`0x98`, `0x9a`, `0x9c`, `0x9e`) are re-emitted from typed components, so
-/// the bytes are the server's even though the values are still the capture's.
-/// Without a trial journal the actor GUID falls back to the captured `0xa4`
-/// template.
-fn post_v3_ladder(actor_guid: Option<[u8; 16]>) -> Result<PostV3Ladder, String> {
-    let bodies = read_text("research/fixtures/wire/wire-bodies.json")?;
-    let ping = wire_body(&bodies, 0x15d).ok_or("0x15d body absent")?;
-    let calendar_connected = wire_body(&bodies, 0x40a).ok_or("0x40a body absent")?;
-    let coatlicue_timing = wire_body(&bodies, 0x1be).ok_or("0x1be body absent")?;
-    let self_identification = wire_body(&bodies, 0x65c).ok_or("0x65c body absent")?;
-    let client_add_entry = wire_body(&bodies, 0xa4).ok_or("0xa4 body absent")?;
-    let time_synch = wire_body(&bodies, 0x14f).ok_or("0x14f body absent")?;
-    let grid_tracking = wire_body(&bodies, 0x18a6).ok_or("0x18a6 body absent")?;
-    let level_info = wire_body(&bodies, 0x663).ok_or("0x663 body absent")?;
-    let spawn_body = wire_body(&bodies, 8).ok_or("0x08 spawn body absent")?;
-    let mut spawn_baseline = Vec::with_capacity(3 + spawn_body.len());
-    spawn_baseline.extend_from_slice(&[0x00, 0x01, 0x08]);
-    spawn_baseline.extend_from_slice(&spawn_body);
-    let captured_actor: [u8; 16] = client_add_entry
-        .as_slice()
-        .try_into()
-        .map_err(|_| format!("0xa4 body is not 16 bytes: {}", client_add_entry.len()))?;
-    let actor_guid = actor_guid.unwrap_or(captured_actor);
-
-    let bundles = read_text("research/fixtures/wire/wire-fixtures.json")?;
-    let state_raw = [
-        state_bundle_body(&bundles, "0x98_T0x8_R.bin").ok_or("0x98 bundle absent")?,
-        state_bundle_body(&bundles, "0x9a_T0x8_R.bin").ok_or("0x9a bundle absent")?,
-        state_bundle_body(&bundles, "0x9c_T0x8_R.bin").ok_or("0x9c bundle absent")?,
-        state_bundle_body(&bundles, "0x9e_T0x8_R.bin").ok_or("0x9e bundle absent")?,
-    ];
-    let state_bundles = [
-        &state_raw[0][..],
-        &state_raw[1][..],
-        &state_raw[2][..],
-        &state_raw[3][..],
-    ];
-
-    let fragments = read_text("research/derived/state-bundle-fragments.json")?;
-    let extents = fragment_extents(&fragments);
-    if extents.len() != 9 {
-        return Err(format!(
-            "expected 9 bundle extents, found {}",
-            extents.len()
-        ));
-    }
-
-    PostV3Ladder::from_captured(
-        &CapturedRungs {
-            ping: &ping,
-            calendar_connected: &calendar_connected,
-            coatlicue_timing: &coatlicue_timing,
-            self_identification: &self_identification,
-            client_add_entry: &client_add_entry,
-            time_synch: &time_synch,
-            grid_tracking: &grid_tracking,
-            level_info: &level_info,
-            spawn_baseline: &spawn_baseline,
-            state_bundles,
-            actor_guid,
-        },
-        &extents,
-        &Decision::Accepted,
-    )
-    .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

@@ -14,6 +14,7 @@ members = [
     "crates/everfall-sim",
     "crates/everfall-wire",
     "crates/everfall-world",
+    "crates/everfall-worldd",
 ]
 
 [workspace.package]
