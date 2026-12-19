@@ -3,7 +3,17 @@
 The current private launcher is
 [`src/Start-NwPrivate.ps1`](src/Start-NwPrivate.ps1). It prepares the ignored
 `private-client/runtime/` tree from the operator's Steam install, copies the
-executable and writable configuration files, and links the read-only assets.
+executable and writable configuration files, and requires a separate copy of
+the installation's entire `assets` directory under `private-client/runtime/`.
+Prepare that copy before launch. The launcher refuses a missing or linked
+assets root. Discovery includes Steam libraries and `Games\New World` on
+mounted local drives. Use `-InstallRoot` to resolve multiple installations.
+Run `./services/launcher/src/Test-NwInstall.ps1` from the repository root
+for a read-only check. Its automatic search covers `Games\New World`; pass
+`-InstallRoot` for a Steam library or a custom path. It checks executable
+hashes against the atlas, file identities and asset paths and sizes.
+It does not rehash every package or launch the client.
+
 The `python ef.py game` supervisor hides the launcher console and records
 lifecycle state and launcher output under `.azoth/`.
 

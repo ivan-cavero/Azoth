@@ -116,11 +116,19 @@ function Find-GameInstall {
             }
         }
     }
-    foreach ($candidate in ($candidates | Select-Object -Unique)) {
-        if (Test-Path -LiteralPath (Join-Path $candidate 'Bin64\NewWorld.exe')) {
-            return (Resolve-Path -LiteralPath $candidate).Path
+    foreach ($drive in [IO.DriveInfo]::GetDrives()) {
+        if ($drive.DriveType -in 'Fixed','Removable' -and $drive.IsReady) {
+            $candidates.Add((Join-Path $drive.RootDirectory.FullName 'Games\New World'))
         }
     }
+    $found = @(foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath (Join-Path $candidate 'Bin64\NewWorld.exe') -PathType Leaf) {
+            (Resolve-Path -LiteralPath $candidate).Path
+        }
+    })
+    $found = @($found | Sort-Object -Unique)
+    if ($found.Count -gt 1) { throw 'Multiple New World installations. Specify -InstallRoot.' }
+    if ($found.Count -eq 1) { return $found[0] }
     throw 'New World install not found. Install it through Steam or set AZOTH_GAME_INSTALL.'
 }
 
@@ -129,6 +137,25 @@ if (-not (Test-Path -LiteralPath (Join-Path $InstallRoot 'Bin64\NewWorld.exe')))
     throw "Game install not found: $InstallRoot"
 }
 $InstallRoot = (Resolve-Path -LiteralPath $InstallRoot).Path
+$RuntimeRoot = (Resolve-Path -LiteralPath $RuntimeRoot).Path
+foreach ($path in @($RuntimeRoot, $privateRoot, (Join-Path $RuntimeRoot 'Bin64'), $stateDir)) {
+    $directory = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    if ($directory -and ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Private directory must not redirect writes: $path"
+    }
+}
+$sourcePrefix = $InstallRoot.TrimEnd('\') + '\'
+$privatePrefix = (Split-Path -Parent $RuntimeRoot).TrimEnd('\') + '\'
+if ($privatePrefix.StartsWith($sourcePrefix, [StringComparison]::OrdinalIgnoreCase) -or
+    $sourcePrefix.StartsWith($privatePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Install and private directories must be separate.'
+}
+$assetsDst = Join-Path $RuntimeRoot 'assets'
+$assets = Get-Item -LiteralPath $assetsDst -Force -ErrorAction SilentlyContinue
+if (-not $assets -or -not $assets.PSIsContainer -or ($assets.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+    -not (Get-ChildItem -LiteralPath $assetsDst -File -Filter '*.pak' | Select-Object -First 1)) {
+    throw "Prepare an independent assets copy before launch: $assetsDst"
+}
 $officialExe = (Resolve-Path -LiteralPath (Join-Path $InstallRoot 'Bin64\NewWorld.exe')).Path
 # Two clients at once are the point of -Instance, so only a second copy of the
 # SAME instance is refused. Instance 1 keeps the historical hard guard: a
@@ -161,15 +188,6 @@ $rtBin = Join-Path $RuntimeRoot 'Bin64'
 New-Item -ItemType Directory -Force -Path $rtBin | Out-Null
 New-Item -ItemType Directory -Force -Path $profileLocal, $profileRoaming, $stateDir | Out-Null
 
-function Link-File([string]$Src, [string]$Dst) {
-    if (Test-Path -LiteralPath $Dst) { return }
-    try {
-        New-Item -ItemType HardLink -Path $Dst -Target $Src | Out-Null
-    } catch {
-        Copy-Item -LiteralPath $Src -Destination $Dst -Force
-    }
-}
-
 function Copy-PrivateFile([string]$Src, [string]$Dst) {
     $parent = Split-Path -Parent $Dst
     New-Item -ItemType Directory -Force -Path $parent | Out-Null
@@ -178,16 +196,6 @@ function Copy-PrivateFile([string]$Src, [string]$Dst) {
     Move-Item -LiteralPath $temporary -Destination $Dst -Force
 }
 
-# Game root: junction the large immutable asset tree and copy writable configs.
-$assetsSrc = Join-Path $InstallRoot 'assets'
-$assetsDst = Join-Path $RuntimeRoot 'assets'
-if (-not (Test-Path -LiteralPath $assetsDst)) {
-    try {
-        New-Item -ItemType Junction -Path $assetsDst -Target $assetsSrc | Out-Null
-    } catch {
-        cmd /c "mklink /J `"$assetsDst`" `"$assetsSrc`"" | Out-Null
-    }
-}
 foreach ($name in @('bootstrap.cfg', 'engine.json', 'PaksList.lst', 'system_windows_pc.cfg', 'typeindex.json')) {
     $src = Join-Path $InstallRoot $name
     $dst = Join-Path $RuntimeRoot $name
@@ -244,7 +252,8 @@ Get-ChildItem -LiteralPath (Join-Path $InstallRoot 'Bin64') -File | ForEach-Obje
         }
         return
     }
-    Link-File $_.FullName (Join-Path $rtBin $_.Name)
+    $dst = Join-Path $rtBin $_.Name
+    if (-not (Test-Path -LiteralPath $dst)) { Copy-PrivateFile $_.FullName $dst }
 }
 # The stub is SHARED by every instance, so it is already in place and open by a running
 # client. Copying it unconditionally made a second client die with
@@ -280,7 +289,7 @@ Write-Host "  instance: $Instance"
 Write-Host "  exe:     $exe"
 Write-Host "  runtime: $RuntimeRoot"
 Write-Host "  stub:    $rtBin\steam_api64.dll"
-Write-Host "  assets:  $assetsDst  (junction to install)"
+Write-Host "  assets:  $assetsDst  (private copy)"
 Write-Host "  profile: $privateRoot\profile"
 Write-Host "  log:     $privateLog"
 Write-Host "  state:   $stateDir"
