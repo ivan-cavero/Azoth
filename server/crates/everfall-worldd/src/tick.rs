@@ -270,7 +270,7 @@ mod tests {
     #[test]
     fn world_tick_records_one_measured_tick() {
         let mut stats = TickStats::new();
-        let mut sessions = Sessions::new(crate::sessions::TrialConfig::default(), None);
+        let mut sessions = Sessions::new(crate::sessions::TrialConfig::default(), Vec::new());
         let disconnected = world_tick(0, 0, &mut stats, &mut sessions, 0, 0, None);
         assert!(disconnected.is_empty());
         assert_eq!(stats.ticks, 1);

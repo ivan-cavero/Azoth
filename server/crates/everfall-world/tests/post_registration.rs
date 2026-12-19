@@ -2832,3 +2832,81 @@ fn registration_answer_exposes_the_character_uuid_for_correlation() {
         ])
     );
 }
+
+#[test]
+fn per_actor_ladders_encode_actor_in_a4_grid_and_sealed_spawn() {
+    use everfall_wire::Opaque;
+    use everfall_wire::generated::{MsgClientAddEntry, MsgGridTrackingUpdatePhasing};
+
+    let actor_a: [u8; 16] = [
+        0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee,
+        0xff,
+    ];
+    let actor_b: [u8; 16] = [
+        0xff, 0xee, 0xdd, 0xcc, 0xbb, 0xaa, 0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11,
+        0x00,
+    ];
+    let character = [0x55; 16];
+    let mut plan_a = ladder_with_actor(actor_a);
+    let mut plan_b = ladder_with_actor(actor_b);
+    assert_eq!(plan_a.actor_guid(), actor_a);
+    assert_eq!(plan_b.actor_guid(), actor_b);
+
+    let first_rung_payload = |plan: &PostV3Ladder, rung: Rung| -> Vec<u8> {
+        let index = plan
+            .records()
+            .iter()
+            .position(|record| record.rung() == rung)
+            .expect("rung planned");
+        let datagram = build(plan, index);
+        let decoded = Datagram::decode(&datagram).expect("plaintext datagram");
+        decoded.records()[0].payload().to_vec()
+    };
+
+    // 0xa4 ClientAddEntry carries each actor GUID.
+    let (wire_a4, body_a4_a) = split_payload(&first_rung_payload(&plan_a, Rung::ClientAddEntry));
+    assert_eq!(wire_a4, 0xa4);
+    let entry_a = MsgClientAddEntry::decode(&body_a4_a).expect("0xa4 A decodes");
+    let (_, body_a4_b) = split_payload(&first_rung_payload(&plan_b, Rung::ClientAddEntry));
+    let entry_b = MsgClientAddEntry::decode(&body_a4_b).expect("0xa4 B decodes");
+    let expected_a = Opaque::new("msg.client-add-entry.actor_id", actor_a.to_vec());
+    let expected_b = Opaque::new("msg.client-add-entry.actor_id", actor_b.to_vec());
+    assert_eq!(entry_a.actor_id, expected_a);
+    assert_eq!(entry_b.actor_id, expected_b);
+    assert_ne!(entry_a.actor_id, entry_b.actor_id);
+
+    // 0x18a6 GridTracking carries the first actor word (LE of GUID[0..8]).
+    let (wire_18a6, body_18a6_a) = split_payload(&first_rung_payload(&plan_a, Rung::GridTracking));
+    assert_eq!(wire_18a6, 0x18a6);
+    let grid_a = MsgGridTrackingUpdatePhasing::decode(&body_18a6_a).expect("0x18a6 A decodes");
+    let (_, body_18a6_b) = split_payload(&first_rung_payload(&plan_b, Rung::GridTracking));
+    let grid_b = MsgGridTrackingUpdatePhasing::decode(&body_18a6_b).expect("0x18a6 B decodes");
+    let word = |actor: [u8; 16]| {
+        let mut bytes = [0_u8; 8];
+        bytes.copy_from_slice(&actor[..8]);
+        u64::from_le_bytes(bytes)
+    };
+    assert_eq!(grid_a.local_actor_id_word0, word(actor_a));
+    assert_eq!(grid_b.local_actor_id_word0, word(actor_b));
+    assert_ne!(grid_a.local_actor_id_word0, grid_b.local_actor_id_word0);
+
+    // Sealed spawn baseline carries each actor_id and keeps the same position.
+    plan_a
+        .seal_spawn_identity(character, actor_a)
+        .expect("seal spawn A");
+    plan_b
+        .seal_spawn_identity(character, actor_b)
+        .expect("seal spawn B");
+    let spawn_a = plan_a.rung_payload(Rung::Spawn);
+    let spawn_b = plan_b.rung_payload(Rung::Spawn);
+    assert_ne!(spawn_a, spawn_b);
+    assert!(spawn_a.windows(16).any(|window| window == actor_a));
+    assert!(!spawn_a.windows(16).any(|window| window == actor_b));
+    assert!(spawn_b.windows(16).any(|window| window == actor_b));
+    assert!(!spawn_b.windows(16).any(|window| window == actor_a));
+    assert_eq!(
+        plan_a.spawn_position_wire(),
+        plan_b.spawn_position_wire(),
+        "actor choice does not move the spawn position"
+    );
+}

@@ -17,16 +17,21 @@ fn collect_objectives(ids: impl Iterator<Item = u64>) -> Vec<u64> {
 /// Process-wide trial configuration copied into each peer's new session.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct TrialConfig {
-    /// Trial actor GUID from `argv[2]`, if the process was given one.
-    pub(crate) actor_guid: Option<[u8; 16]>,
+    /// Actor GUIDs assigned to connections in order (cycling); empty means no
+    /// journal actor (the legacy no-CLI-actor behavior).
+    pub(crate) actors: Vec<[u8; 16]>,
     /// Trial objective catalog from the remaining arguments.
     pub(crate) catalog: Vec<u64>,
 }
 
 impl TrialConfig {
-    /// Build one fresh session for a peer, seeding the trial objectives.
-    fn new_session(&self) -> Result<(RepSession, Option<Decision>), String> {
-        let mut session = match self.actor_guid {
+    /// Build one fresh session for a peer with `actor`, seeding the trial
+    /// objectives from the global catalog.
+    fn new_session(
+        &self,
+        actor: Option<[u8; 16]>,
+    ) -> Result<(RepSession, Option<Decision>), String> {
+        let mut session = match actor {
             Some(guid) => RepSession::with_journal(guid, self.catalog.clone()),
             None => RepSession::new(),
         };
@@ -45,7 +50,8 @@ impl TrialConfig {
 
     /// Validate the trial arguments once at startup and report the seed decision.
     pub(crate) fn validate(&self) -> Result<Option<Decision>, String> {
-        self.new_session().map(|(_, decision)| decision)
+        self.new_session(self.actors.first().copied())
+            .map(|(_, decision)| decision)
     }
 }
 
@@ -53,6 +59,7 @@ impl TrialConfig {
 #[derive(Debug)]
 struct PeerState {
     id: PeerId,
+    actor: Option<[u8; 16]>,
     session: RepSession,
     movement: PeerMovement,
     stream_flowing: bool,
@@ -71,12 +78,17 @@ pub(crate) struct DrainOutcome {
 #[derive(Debug)]
 pub(crate) struct Sessions {
     by_peer: HashMap<SocketAddr, PeerState>,
-    ladder: Option<PostV3Ladder>,
+    /// Ladder per actor GUID; `None` means that actor's ladder failed to build.
+    ladders: HashMap<[u8; 16], Option<PostV3Ladder>>,
+    /// Legacy fallback ladder when the trial has no actor list.
+    fallback_ladder: Option<PostV3Ladder>,
     trial: TrialConfig,
     /// Per-peer movement views, keyed by local peer id.
     world: WorldState,
     /// Next local peer id counter (saturating, collision-checked).
     next_peer: u64,
+    /// Next actor index for connection order (cycles modulo actor count).
+    next_actor: u64,
     /// Peers currently held by the deliberate force lever.
     forced_peers: BTreeSet<SocketAddr>,
     /// Whether the force lever was engaged on any peer; lets the off path skip
@@ -125,14 +137,29 @@ pub(crate) enum Pumped {
 }
 
 impl Sessions {
-    /// Create an empty session map with the shared ladder and trial config.
-    pub(crate) fn new(trial: TrialConfig, ladder: Option<PostV3Ladder>) -> Self {
+    /// Create an empty session map with one ladder per actor and trial config.
+    ///
+    /// `ladders` is ordered by actor GUID; a missing entry (or `None` ladder)
+    /// means sessions for that actor get no post-registration ladder. When the
+    /// trial actor list is empty (legacy no-CLI-actor mode), the first available
+    /// ladder is kept as fallback for journal-less sessions.
+    pub(crate) fn new(trial: TrialConfig, ladders: Vec<([u8; 16], Option<PostV3Ladder>)>) -> Self {
+        let mut by_actor: HashMap<[u8; 16], Option<PostV3Ladder>> = HashMap::new();
+        let mut fallback_ladder = None;
+        for (actor, ladder) in ladders {
+            if fallback_ladder.is_none() {
+                fallback_ladder.clone_from(&ladder);
+            }
+            by_actor.insert(actor, ladder);
+        }
         Self {
             by_peer: HashMap::new(),
-            ladder,
+            ladders: by_actor,
+            fallback_ladder,
             trial,
             world: WorldState::new(),
             next_peer: 0,
+            next_actor: 0,
             forced_peers: BTreeSet::new(),
             force_engaged: false,
         }
@@ -167,9 +194,23 @@ impl Sessions {
     /// unseeded and the first movement claim defines the position. Each peer
     /// gets its own independent movement state.
     pub(crate) fn connect(&mut self, peer: SocketAddr) -> Result<(), String> {
-        let (mut session, _seeded) = self.trial.new_session()?;
+        let actor = if self.trial.actors.is_empty() {
+            None
+        } else {
+            let len = self.trial.actors.len();
+            let index =
+                usize::try_from(self.next_actor % u64::try_from(len).unwrap_or(1)).unwrap_or(0);
+            let assigned = self.trial.actors[index];
+            self.next_actor = self.next_actor.wrapping_add(1);
+            Some(assigned)
+        };
+        let (mut session, _seeded) = self.trial.new_session(actor)?;
+        let ladder = match actor {
+            Some(assigned) => self.ladders.get(&assigned).cloned().flatten(),
+            None => self.fallback_ladder.clone(),
+        };
         let mut movement = PeerMovement::new();
-        if let Some(ladder) = self.ladder.clone() {
+        if let Some(ladder) = ladder {
             if let Some(position) = ladder.spawn_position_wire() {
                 movement = PeerMovement::with_seed(position);
             }
@@ -180,12 +221,19 @@ impl Sessions {
         self.world.record(id, initial_view);
         let state = PeerState {
             id,
+            actor,
             session,
             movement,
             stream_flowing: true,
         };
         self.by_peer.insert(peer, state);
         Ok(())
+    }
+
+    /// The actor GUID assigned to `peer` at connect, if the trial has actors.
+    #[must_use]
+    pub(crate) fn peer_actor(&self, peer: SocketAddr) -> Option<[u8; 16]> {
+        self.by_peer.get(&peer).and_then(|state| state.actor)
     }
 
     /// Retire the peer's session, its world-state entry and its forced flag.
@@ -436,10 +484,18 @@ mod tests {
         answer.replies
     }
 
+    fn sessions_with_single_ladder(trial: TrialConfig, ladder: Option<PostV3Ladder>) -> Sessions {
+        let ladders = match ladder {
+            Some(ladder) => vec![(ladder.actor_guid(), Some(ladder))],
+            None => Vec::new(),
+        };
+        Sessions::new(trial, ladders)
+    }
+
     #[test]
     fn two_peers_get_independent_envelope_sequences() {
         let ladder = post_v3_ladder(None).expect("all ladder rungs load");
-        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), Some(ladder));
         let peer_a = peer(27_000);
         let peer_b = peer(27_001);
         sessions.connect(peer_a).expect("connect A");
@@ -483,7 +539,7 @@ mod tests {
 
     #[test]
     fn unknown_peer_data_is_dropped() {
-        let mut sessions = Sessions::new(TrialConfig::default(), None);
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), None);
         let outgoing = sessions.on_app_data(peer(27_002), &hex_bytes(CONNECT_REQUEST), CLOCK_MS);
         assert!(matches!(outgoing, Outgoing::Dropped));
         assert!(sessions.by_peer.is_empty());
@@ -493,7 +549,7 @@ mod tests {
     #[test]
     fn connect_and_remove_manage_peer_sessions_and_deadlines() {
         let trial = TrialConfig {
-            actor_guid: Some([0x11; 16]),
+            actors: vec![[0x11; 16]],
             catalog: vec![0xaa, 0xbb],
         };
         assert_eq!(
@@ -501,7 +557,7 @@ mod tests {
             Some(Decision::Accepted)
         );
         let ladder = post_v3_ladder(Some([0x11; 16])).expect("ladder loads");
-        let mut sessions = Sessions::new(trial, Some(ladder));
+        let mut sessions = sessions_with_single_ladder(trial, Some(ladder));
         let peer_a = peer(27_003);
         let peer_b = peer(27_004);
 
@@ -542,10 +598,10 @@ mod tests {
     #[test]
     fn trial_peers_keep_independent_journal_state() {
         let trial = TrialConfig {
-            actor_guid: Some([0x22; 16]),
+            actors: vec![[0x22; 16]],
             catalog: vec![0xaa, 0xbb],
         };
-        let mut sessions = Sessions::new(trial, None);
+        let mut sessions = sessions_with_single_ladder(trial, None);
         let peer_a = peer(27_005);
         let peer_b = peer(27_006);
         sessions.connect(peer_a).expect("connect A");
@@ -605,6 +661,75 @@ mod tests {
         );
     }
 
+    fn crc32_ieee(bytes: &[u8]) -> u32 {
+        const POLYNOMIAL: u32 = 0xEDB8_8320;
+        let mut crc = 0xFFFF_FFFF_u32;
+        for &byte in bytes {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                let lsb = crc & 1;
+                crc = (crc >> 1) ^ (POLYNOMIAL & lsb.wrapping_neg());
+            }
+        }
+        !crc
+    }
+
+    fn actor_word(actor: [u8; 16]) -> u64 {
+        let mut word = [0_u8; 8];
+        word.copy_from_slice(&actor[..8]);
+        u64::from_le_bytes(word)
+    }
+
+    fn tracking_payload(guid: [u8; 16], actor: u64, ids: &[u64]) -> Vec<u8> {
+        let mut frame = Vec::new();
+        frame.extend_from_slice(&guid);
+        frame.extend_from_slice(&[0x00, 0x01, 0xb2, 0x16]);
+        frame.extend_from_slice(&7_u64.to_be_bytes());
+        frame.extend_from_slice(&actor.to_be_bytes());
+        frame.push(u8::try_from(ids.len()).expect("small id list"));
+        for id in ids {
+            frame.extend_from_slice(&id.to_be_bytes());
+        }
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&crc32_ieee(&frame).to_be_bytes());
+        payload.extend_from_slice(
+            &u32::try_from(frame.len())
+                .expect("frame fits")
+                .to_be_bytes(),
+        );
+        payload.extend_from_slice(&frame);
+        payload
+    }
+
+    fn tracking_datagram(envelope: u16, record: u16, payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&[0x80, 0x01]);
+        out.extend_from_slice(&envelope.to_be_bytes());
+        out.push(0x21);
+        out.extend_from_slice(
+            &u16::try_from(payload.len())
+                .expect("payload fits")
+                .to_be_bytes(),
+        );
+        out.push(0x00);
+        out.extend_from_slice(&record.to_be_bytes());
+        out.extend_from_slice(&record.to_be_bytes());
+        out.extend_from_slice(payload);
+        out
+    }
+
+    fn tracking_journal(
+        sessions: &mut Sessions,
+        peer: SocketAddr,
+        datagram: &[u8],
+        now: u32,
+    ) -> Vec<Result<everfall_world::DecisionRecord, everfall_world::DispatchError>> {
+        match sessions.on_app_data(peer, datagram, now) {
+            Outgoing::Answered { answer, .. } => answer.journal,
+            _ => Vec::new(),
+        }
+    }
+
     fn a1_claim(index: u32) -> (f32, f32) {
         const START_X: f32 = 9341.434;
         const START_Y: f32 = 2790.1025;
@@ -618,7 +743,7 @@ mod tests {
 
     #[test]
     fn two_peers_keep_independent_movement_state_and_remove_isolates() {
-        let mut sessions = Sessions::new(TrialConfig::default(), None);
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), None);
         let peer_a = peer(27_010);
         let peer_b = peer(27_011);
         sessions.connect(peer_a).expect("connect A");
@@ -711,7 +836,7 @@ mod tests {
 
     #[test]
     fn two_movement_records_in_one_datagram_adopt_only_the_first() {
-        let mut sessions = Sessions::new(TrialConfig::default(), None);
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), None);
         let peer_addr = peer(27_030);
         sessions.connect(peer_addr).expect("connect");
         let records = [movement_record(10.0, 10.0), movement_record(30.0, 30.0)];
@@ -742,7 +867,7 @@ mod tests {
 
     #[test]
     fn drain_movement_orders_peers_deterministically() {
-        let mut sessions = Sessions::new(TrialConfig::default(), None);
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), None);
         let peer_a = peer(27_020);
         let peer_b = peer(27_021);
         sessions.connect(peer_a).expect("connect A");
@@ -761,12 +886,12 @@ mod tests {
     #[test]
     fn draining_movement_does_not_change_pacing_journal_time_acks_or_stream_bytes() {
         let trial = TrialConfig {
-            actor_guid: Some([0x44; 16]),
+            actors: vec![[0x44; 16]],
             catalog: vec![0xaa, 0xbb],
         };
         let ladder = post_v3_ladder(Some([0x44; 16])).expect("ladder loads");
-        let mut a = Sessions::new(trial.clone(), Some(ladder.clone()));
-        let mut b = Sessions::new(trial, Some(ladder));
+        let mut a = sessions_with_single_ladder(trial.clone(), Some(ladder.clone()));
+        let mut b = sessions_with_single_ladder(trial, Some(ladder));
         let peer_addr = peer(27_012);
         for sessions in [&mut a, &mut b] {
             sessions.connect(peer_addr).expect("connect");
@@ -845,7 +970,7 @@ mod tests {
             .expect("spawn position readable");
         assert_close(seed.x, 9341.441, 2e-3);
         assert_close(seed.y, 2790.1104, 2e-3);
-        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), Some(ladder));
         let peer_a = peer(27_031);
         let peer_b = peer(27_032);
         sessions.connect(peer_a).expect("connect A");
@@ -914,7 +1039,7 @@ mod tests {
         let seed = ladder
             .spawn_position_wire()
             .expect("spawn position readable");
-        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), Some(ladder));
         let healthy = peer(27_040);
         let offender = peer(27_041);
         sessions.connect(healthy).expect("connect healthy");
@@ -1089,7 +1214,7 @@ mod tests {
         let seed = ladder
             .spawn_position_wire()
             .expect("spawn position readable");
-        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), Some(ladder));
         let peer_addr = peer(27_060);
         sessions.connect(peer_addr).expect("connect");
         let flight = answered_replies(sessions.on_app_data(
@@ -1206,7 +1331,7 @@ mod tests {
         let seed = ladder
             .spawn_position_wire()
             .expect("spawn position readable");
-        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), Some(ladder));
         let peer_a = peer(27_070);
         let peer_b = peer(27_071);
         sessions.connect(peer_a).expect("connect A");
@@ -1242,15 +1367,28 @@ mod tests {
         reason = "one deterministic 2-peer scenario checks selected freeze, healthy isolation and selective release"
     )]
     fn peer_scoped_movement_force_freezes_only_selected_peer_and_release_spares_healthy() {
-        let ladder = post_v3_ladder(None).expect("ladder loads");
-        let seed = ladder
+        let actor_a = [0x11_u8; 16];
+        let actor_b = [0x22_u8; 16];
+        let ladder_a = post_v3_ladder(Some(actor_a)).expect("ladder A loads");
+        let ladder_b = post_v3_ladder(Some(actor_b)).expect("ladder B loads");
+        let seed = ladder_a
             .spawn_position_wire()
             .expect("spawn position readable");
-        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        assert_eq!(ladder_b.spawn_position_wire(), Some(seed));
+        let trial = TrialConfig {
+            actors: vec![actor_a, actor_b],
+            catalog: Vec::new(),
+        };
+        let mut sessions = Sessions::new(
+            trial,
+            vec![(actor_a, Some(ladder_a)), (actor_b, Some(ladder_b))],
+        );
         let healthy = peer(27_000);
         let offender = peer(27_001);
         sessions.connect(healthy).expect("connect healthy");
         sessions.connect(offender).expect("connect offender");
+        assert_eq!(sessions.peer_actor(healthy), Some(actor_a));
+        assert_eq!(sessions.peer_actor(offender), Some(actor_b));
         let clock = CLOCK_MS + 500;
         let mut stats = crate::tick::TickStats::new();
         let forced_point = everfall_world::PlanarPoint::new(9400.5, 2700.25);
@@ -1358,7 +1496,7 @@ mod tests {
         let seed = ladder
             .spawn_position_wire()
             .expect("spawn position readable");
-        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), Some(ladder));
         let peer_a = peer(27_080);
         let peer_b = peer(27_081);
         sessions.connect(peer_a).expect("connect A");
@@ -1441,7 +1579,7 @@ mod tests {
         let seed = ladder
             .spawn_position_wire()
             .expect("spawn position readable");
-        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), Some(ladder));
         let peer_a = peer(27_090);
         let peer_b = peer(27_091);
         sessions.connect(peer_a).expect("connect A");
@@ -1542,7 +1680,7 @@ mod tests {
         let seed = ladder
             .spawn_position_wire()
             .expect("spawn position readable");
-        let mut sessions = Sessions::new(TrialConfig::default(), Some(ladder));
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), Some(ladder));
         let healthy = peer(27_092);
         let offender = peer(27_093);
         sessions.connect(healthy).expect("connect healthy");
@@ -1617,5 +1755,128 @@ mod tests {
         assert_eq!(sessions.world_state().peer(healthy_id), Some(&healthy_view));
         assert!(!sessions.by_peer.contains_key(&offender));
         assert!(sessions.by_peer.contains_key(&healthy));
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one scenario pins actor rotation, independent journals and 0x5b2 GUID/word authorization across peers"
+    )]
+    fn sessions_assign_actors_in_order_with_independent_journals_and_tracking_auth() {
+        let actor_a: [u8; 16] = [
+            0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd,
+            0xee, 0xff,
+        ];
+        let actor_b: [u8; 16] = [
+            0xff, 0xee, 0xdd, 0xcc, 0xbb, 0xaa, 0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22,
+            0x11, 0x00,
+        ];
+        let old_actor: [u8; 16] = [
+            0x1a, 0x95, 0x4a, 0xbc, 0x4b, 0x31, 0x85, 0xbf, 0xbe, 0x37, 0xc3, 0xd8, 0x59, 0x26,
+            0x18, 0xe0,
+        ];
+        let trial = TrialConfig {
+            actors: vec![actor_a, actor_b],
+            catalog: vec![0xaa, 0xbb],
+        };
+        let ladder_a = post_v3_ladder(Some(actor_a)).expect("ladder A loads");
+        let ladder_b = post_v3_ladder(Some(actor_b)).expect("ladder B loads");
+        assert_eq!(ladder_a.actor_guid(), actor_a);
+        assert_eq!(ladder_b.actor_guid(), actor_b);
+        let mut sessions = Sessions::new(
+            trial,
+            vec![(actor_a, Some(ladder_a)), (actor_b, Some(ladder_b))],
+        );
+        let peer1 = peer(27_001);
+        let peer2 = peer(27_002);
+        let peer3 = peer(27_003);
+        sessions.connect(peer1).expect("connect 1");
+        sessions.connect(peer2).expect("connect 2");
+        sessions.connect(peer3).expect("connect 3");
+        assert_eq!(sessions.peer_actor(peer1), Some(actor_a));
+        assert_eq!(sessions.peer_actor(peer2), Some(actor_b));
+        assert_eq!(sessions.peer_actor(peer3), Some(actor_a), "cycles modulo");
+        assert_eq!(sessions.peer_actor(peer(27_099)), None);
+
+        for (peer_addr, actor) in [(peer1, actor_a), (peer2, actor_b), (peer3, actor_a)] {
+            let session = &sessions.by_peer[&peer_addr].session;
+            assert_eq!(session.actor_guid(), Some(actor));
+            assert_eq!(session.actor_word(), Some(actor_word(actor)));
+            let tracked: Vec<u64> = session
+                .tracked_objectives()
+                .map(collect_objectives)
+                .expect("catalog seeded");
+            assert_eq!(tracked, vec![0xaa, 0xbb]);
+        }
+
+        for peer_addr in [peer1, peer2, peer3] {
+            let flight = answered_replies(sessions.on_app_data(
+                peer_addr,
+                &hex_bytes(CONNECT_REQUEST),
+                CLOCK_MS,
+            ));
+            assert_eq!(flight.len(), 1);
+            let registration = answered_replies(sessions.on_app_data(
+                peer_addr,
+                &hex_bytes(V3_REGISTRATION),
+                CLOCK_MS + 100,
+            ));
+            assert_eq!(registration.len(), 2);
+        }
+
+        // 0x5b2 with GUID A / word A: accepted on peer1 (A), rejected on peer2 (B).
+        let frame_a = tracking_datagram(
+            10,
+            10,
+            &tracking_payload(actor_a, actor_word(actor_a), &[0xaa]),
+        );
+        let journal = tracking_journal(&mut sessions, peer1, &frame_a, CLOCK_MS + 200);
+        assert!(
+            matches!(journal.as_slice(), [Ok(_)]),
+            "peer1 accepts GUID A/word A: {journal:?}"
+        );
+        let journal = tracking_journal(&mut sessions, peer2, &frame_a, CLOCK_MS + 200);
+        assert!(
+            matches!(
+                journal.as_slice(),
+                [Err(everfall_world::DispatchError::ActorMismatch)]
+            ),
+            "peer2 rejects GUID A/word A: {journal:?}"
+        );
+        // 0x5b2 with GUID B / word B: accepted on peer2, rejected on peer1.
+        let frame_b = tracking_datagram(
+            11,
+            11,
+            &tracking_payload(actor_b, actor_word(actor_b), &[0xbb]),
+        );
+        let journal = tracking_journal(&mut sessions, peer2, &frame_b, CLOCK_MS + 210);
+        assert!(
+            matches!(journal.as_slice(), [Ok(_)]),
+            "peer2 accepts GUID B/word B: {journal:?}"
+        );
+        let journal = tracking_journal(&mut sessions, peer1, &frame_b, CLOCK_MS + 210);
+        assert!(
+            matches!(
+                journal.as_slice(),
+                [Err(everfall_world::DispatchError::ActorMismatch)]
+            ),
+            "peer1 rejects GUID B/word B: {journal:?}"
+        );
+        // The old captured GUID/word is rejected by both assigned actors.
+        let old_frame = tracking_datagram(
+            12,
+            12,
+            &tracking_payload(old_actor, 0xbf85_314b_bc4a_951a, &[]),
+        );
+        for peer_addr in [peer1, peer2] {
+            let journal = tracking_journal(&mut sessions, peer_addr, &old_frame, CLOCK_MS + 220);
+            assert!(
+                matches!(
+                    journal.as_slice(),
+                    [Err(everfall_world::DispatchError::ActorMismatch)]
+                ),
+                "old captured GUID rejected on {peer_addr}: {journal:?}"
+            );
+        }
     }
 }

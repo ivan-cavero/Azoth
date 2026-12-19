@@ -31,7 +31,8 @@ use std::time::{Duration, Instant};
 
 use everfall_net::{Milestone, RsaIdentity, Server};
 use everfall_world::{
-    ACTION_LIST_INPUT_WIRE_ID, InputError, InputObservation, ReceivedRecord, RepAnswer, WorldClock,
+    ACTION_LIST_INPUT_WIRE_ID, InputError, InputObservation, PostV3Ladder, ReceivedRecord,
+    RepAnswer, WorldClock,
 };
 
 mod config;
@@ -41,7 +42,8 @@ mod sessions;
 mod tick;
 
 use crate::config::{
-    InputVerbosity, MovementForceLever, input_verbosity_from_env, port_from_args_or_env, trial_args,
+    InputVerbosity, MovementForceLever, input_verbosity_from_env, peer_actors_from_env,
+    port_from_args_or_env, trial_args,
 };
 use crate::corpus::{hex_bytes, post_v3_ladder};
 use crate::sessions::{Outgoing, Pumped, Sessions, TrialConfig};
@@ -116,22 +118,8 @@ fn main() -> ExitCode {
         "everfall-worldd listening on {bind} (DTLS 1.2, RSA 2048 self-signed CN=New World, minted in memory)"
     ));
 
-    let ladder = match post_v3_ladder(trial.actor_guid) {
-        Ok(ladder) => {
-            let rungs = ladder.records().len();
-            log::log(format_args!(
-                "post-registration ladder armed: {rungs} record(s) after the 0x15d heartbeat (0x40a calendar, 0x1be coatlicue timing, self-ident 0x65c, spawn point 0x651, 0xa4 client add entry, 0x14f time synch, 0x18a6 grid tracking, 0xa4 client add entry, level info 0x663, spawn baseline 0x08, emitted state 0x08; periodic stream rotates 0x98/0x9a/0x9c/0x9e)"
-            ));
-            Some(ladder)
-        }
-        Err(error) => {
-            log::log(format_args!(
-                "post-registration ladder unavailable, answering registration only: {error}"
-            ));
-            None
-        }
-    };
-    let mut sessions = Sessions::new(trial, ladder);
+    let ladders = build_actor_ladders(&trial);
+    let mut sessions = Sessions::new(trial, ladders);
     let mut input_logs: HashMap<SocketAddr, InputLog> = HashMap::new();
     let mut tick = TickSchedule::new(Instant::now());
     let mut tick_stats = TickStats::new();
@@ -175,6 +163,60 @@ fn main() -> ExitCode {
         }
         pump_ladder(&mut sessions, &mut server, start);
     }
+}
+
+fn actor_guid_hex(actor: [u8; 16]) -> String {
+    let mut out = String::with_capacity(32);
+    for byte in actor {
+        write!(out, "{byte:02x}").expect("writing into a String cannot fail");
+    }
+    out
+}
+
+fn log_ladder_armed(ladder: &PostV3Ladder, actor: Option<[u8; 16]>) {
+    let rungs = ladder.records().len();
+    let base = format!(
+        "post-registration ladder armed: {rungs} record(s) after the 0x15d heartbeat (0x40a calendar, 0x1be coatlicue timing, self-ident 0x65c, spawn point 0x651, 0xa4 client add entry, 0x14f time synch, 0x18a6 grid tracking, 0xa4 client add entry, level info 0x663, spawn baseline 0x08, emitted state 0x08; periodic stream rotates 0x98/0x9a/0x9c/0x9e)"
+    );
+    match actor {
+        Some(actor) => log::log(format_args!("{base} (actor={})", actor_guid_hex(actor))),
+        None => log::log(format_args!("{base}")),
+    }
+}
+
+/// Build one post-registration ladder per configured actor.
+fn build_actor_ladders(trial: &TrialConfig) -> Vec<([u8; 16], Option<PostV3Ladder>)> {
+    if trial.actors.is_empty() {
+        return match post_v3_ladder(None) {
+            Ok(ladder) => {
+                log_ladder_armed(&ladder, None);
+                vec![(ladder.actor_guid(), Some(ladder))]
+            }
+            Err(error) => {
+                log::log(format_args!(
+                    "post-registration ladder unavailable, answering registration only: {error}"
+                ));
+                Vec::new()
+            }
+        };
+    }
+    let mut ladders = Vec::with_capacity(trial.actors.len());
+    for &actor in &trial.actors {
+        match post_v3_ladder(Some(actor)) {
+            Ok(ladder) => {
+                log_ladder_armed(&ladder, Some(actor));
+                ladders.push((actor, Some(ladder)));
+            }
+            Err(error) => {
+                log::log(format_args!(
+                    "post-registration ladder unavailable for actor={}: answering registration only: {error}",
+                    actor_guid_hex(actor)
+                ));
+                ladders.push((actor, None));
+            }
+        }
+    }
+    ladders
 }
 
 /// Run the due 20 ms world tick and retire any peer it disconnected from the
@@ -244,6 +286,15 @@ fn handle_events(
             Milestone::Connected { peer } => {
                 log::log_peer(peer, format_args!("Connected"));
                 sessions.connect(peer)?;
+                match sessions.peer_actor(peer) {
+                    Some(actor) => {
+                        log::log_peer(
+                            peer,
+                            format_args!("session actor={}", actor_guid_hex(actor)),
+                        );
+                    }
+                    None => log::log_peer(peer, format_args!("session actor=(none)")),
+                }
                 input_logs.insert(peer, InputLog::new(verbosity));
             }
             Milestone::ApplicationData { peer, data } => {
@@ -1037,24 +1088,25 @@ fn hex_head(bytes: &[u8]) -> String {
 }
 
 fn trial_config(mut args: impl Iterator<Item = String>) -> Result<TrialConfig, String> {
-    let Some(actor) = args.next() else {
-        return Ok(TrialConfig::default());
-    };
     let invalid = "expected a 16-byte actor GUID in hex after the port";
-    if actor.len() != 32 || !actor.is_ascii() {
-        return Err(invalid.into());
-    }
-    let guid: [u8; 16] = hex_bytes(&actor)?.try_into().map_err(|_| invalid)?;
+    let cli_actor = match args.next() {
+        Some(actor) => {
+            if actor.len() != 32 || !actor.is_ascii() {
+                return Err(invalid.into());
+            }
+            let guid: [u8; 16] = hex_bytes(&actor)?.try_into().map_err(|_| invalid)?;
+            Some(guid)
+        }
+        None => None,
+    };
+    let actors = peer_actors_from_env(cli_actor)?;
     let catalog = args
         .map(|id| {
             u64::from_str_radix(id.trim_start_matches("0x"), 16)
                 .map_err(|_| "expected hexadecimal objective IDs".to_owned())
         })
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(TrialConfig {
-        actor_guid: Some(guid),
-        catalog,
-    })
+    Ok(TrialConfig { actors, catalog })
 }
 
 #[cfg(test)]
@@ -1441,7 +1493,7 @@ mod tests {
     fn closed_event_retires_only_the_failed_peer() {
         let peer_a: SocketAddr = "127.0.0.1:27010".parse().expect("peer A");
         let peer_b: SocketAddr = "127.0.0.1:27011".parse().expect("peer B");
-        let mut sessions = Sessions::new(TrialConfig::default(), None);
+        let mut sessions = Sessions::new(TrialConfig::default(), Vec::new());
         sessions.connect(peer_a).expect("connect A");
         sessions.connect(peer_b).expect("connect B");
         let mut input_logs = HashMap::new();
@@ -1503,6 +1555,17 @@ mod tests {
     }
 
     #[test]
+    fn actor_guid_formats_as_lowercase_32_hex() {
+        assert_eq!(
+            actor_guid_hex([
+                0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd,
+                0xee, 0xff,
+            ]),
+            "00112233445566778899aabbccddeeff"
+        );
+    }
+
+    #[test]
     fn trial_config_requires_a_guid_before_objective_ids() {
         assert_eq!(
             trial_config(std::iter::empty()).expect("no trial"),
@@ -1515,11 +1578,11 @@ mod tests {
         )
         .expect("trial config");
         assert_eq!(
-            parsed.actor_guid,
-            Some([
+            parsed.actors,
+            vec![[
                 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd,
                 0xee, 0xff,
-            ])
+            ]]
         );
         assert_eq!(parsed.catalog, vec![0xaa, 0xbb]);
         assert!(trial_config(["abc"].into_iter().map(String::from)).is_err());

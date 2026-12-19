@@ -13,7 +13,14 @@ const DEFAULT_PORT: u16 = 9000;
 /// Environment switch for per-record channel-1 verbose lines.
 const INPUT_VERBOSE_ENV: &str = "EVERFALL_INPUT_VERBOSE";
 
-/// Environment path for the deliberate desync provocation lever.
+/// Environment list of per-connection actor GUIDs (comma separated hex).
+///
+/// When defined and non-blank, this complete list is assigned to sessions in
+/// connection order (cycling modulo the list length). When unset or blank, the
+/// legacy behavior applies: the CLI actor (if any) is the only actor.
+const PEER_ACTORS_ENV: &str = "EVERFALL_PEER_ACTORS";
+
+/// Environment path for the deliberate provocation lever.
 ///
 /// Off by default when unset or empty. The file is re-read on every world tick
 /// and contains either a global wire-frame `x,y` decimal position (matching the
@@ -60,6 +67,93 @@ pub(crate) fn input_verbosity_from_env() -> InputVerbosity {
         Ok(value) if value == "1" || value.eq_ignore_ascii_case("true") => InputVerbosity::Verbose,
         _ => InputVerbosity::Summary,
     }
+}
+
+/// Parse one 32-hex actor GUID (no dashes, no `0x`, upper/lower case).
+///
+/// Every character must be an ASCII hex digit before parsing: `from_str_radix`
+/// alone would accept a leading sign such as `+1` in a two-character pair.
+fn parse_actor_guid(text: &str) -> Result<[u8; 16], String> {
+    if text.len() != 32 {
+        return Err(format!(
+            "expected 32 hex characters, got {} byte(s)",
+            text.len()
+        ));
+    }
+    if !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("expected only ASCII hex characters".to_owned());
+    }
+    let mut actor = [0_u8; 16];
+    for (index, slot) in actor.iter_mut().enumerate() {
+        let pair = &text[index * 2..index * 2 + 2];
+        *slot = u8::from_str_radix(pair, 16)
+            .map_err(|_| format!("invalid hex pair {pair:?} at byte {index}"))?;
+    }
+    Ok(actor)
+}
+
+/// Parse `EVERFALL_PEER_ACTORS`: comma-separated actor GUIDs, trimmed, 1..=16,
+/// no empty entries and no duplicates.
+pub(crate) fn parse_peer_actors(raw: &str) -> Result<Vec<[u8; 16]>, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("EVERFALL_PEER_ACTORS is empty".to_owned());
+    }
+    let parts: Vec<&str> = trimmed.split(',').map(str::trim).collect();
+    if parts.len() > 16 {
+        return Err(format!(
+            "EVERFALL_PEER_ACTORS has {} actors, maximum is 16",
+            parts.len()
+        ));
+    }
+    let mut actors: Vec<[u8; 16]> = Vec::with_capacity(parts.len());
+    for (index, part) in parts.iter().enumerate() {
+        if part.is_empty() {
+            return Err(format!("EVERFALL_PEER_ACTORS entry {} is empty", index + 1));
+        }
+        let actor = parse_actor_guid(part)
+            .map_err(|why| format!("EVERFALL_PEER_ACTORS entry {}: {why}", index + 1))?;
+        if actors.contains(&actor) {
+            return Err(format!(
+                "EVERFALL_PEER_ACTORS entry {} duplicates an earlier actor",
+                index + 1
+            ));
+        }
+        actors.push(actor);
+    }
+    Ok(actors)
+}
+
+/// Resolve the actor sequence: a non-blank `EVERFALL_PEER_ACTORS` list wins
+/// completely (the CLI actor is validated but not injected); otherwise the
+/// legacy list is `[cli_actor]` (empty when the CLI had no actor).
+pub(crate) fn resolve_peer_actors(
+    cli_actor: Option<[u8; 16]>,
+    env_value: Option<&str>,
+) -> Result<Vec<[u8; 16]>, String> {
+    match env_value {
+        Some(raw) if !raw.trim().is_empty() => parse_peer_actors(raw),
+        _ => Ok(cli_actor.into_iter().collect()),
+    }
+}
+
+fn peer_actors_from_var(
+    cli_actor: Option<[u8; 16]>,
+    value: Result<String, env::VarError>,
+) -> Result<Vec<[u8; 16]>, String> {
+    match value {
+        Ok(raw) => resolve_peer_actors(cli_actor, Some(&raw)),
+        Err(env::VarError::NotPresent) => resolve_peer_actors(cli_actor, None),
+        Err(env::VarError::NotUnicode(_)) => Err(
+            "EVERFALL_PEER_ACTORS is not valid Unicode; refusing to guess the actor list"
+                .to_owned(),
+        ),
+    }
+}
+
+/// Read `EVERFALL_PEER_ACTORS` and resolve the per-connection actor sequence.
+pub(crate) fn peer_actors_from_env(cli_actor: Option<[u8; 16]>) -> Result<Vec<[u8; 16]>, String> {
+    peer_actors_from_var(cli_actor, env::var(PEER_ACTORS_ENV))
 }
 
 /// The movement-force file path from `EVERFALL_MOVEMENT_FORCE_FILE`, or `None`
@@ -451,5 +545,105 @@ mod tests {
         fs::write(&path, "").expect("empty force");
         assert_eq!(lever.read(), (None, None));
         fs::remove_file(&path).expect("remove force");
+    }
+
+    fn actor_from_hex(hex: &str) -> [u8; 16] {
+        parse_actor_guid(hex).expect("valid test actor")
+    }
+
+    #[test]
+    fn peer_actor_list_parses_comma_separated_guids_and_falls_back_to_cli() {
+        let a = actor_from_hex("00112233445566778899aabbccddeeff");
+        let b = actor_from_hex("ffeeddccbbaa99887766554433221100");
+        assert_eq!(
+            parse_peer_actors("00112233445566778899aabbccddeeff").unwrap(),
+            vec![a]
+        );
+        assert_eq!(
+            parse_peer_actors(
+                " 00112233445566778899aabbccddeeff , ffeeddccbbaa99887766554433221100 "
+            )
+            .unwrap(),
+            vec![a, b]
+        );
+        assert_eq!(
+            parse_peer_actors("FFEEDDCCBBAA99887766554433221100").unwrap(),
+            vec![b],
+            "hex case is accepted"
+        );
+
+        assert_eq!(resolve_peer_actors(Some(a), None).unwrap(), vec![a]);
+        assert_eq!(resolve_peer_actors(Some(a), Some("")).unwrap(), vec![a]);
+        assert_eq!(resolve_peer_actors(Some(a), Some("   ")).unwrap(), vec![a]);
+        assert_eq!(
+            resolve_peer_actors(None, None).unwrap(),
+            Vec::<[u8; 16]>::new()
+        );
+        assert_eq!(
+            resolve_peer_actors(Some(a), Some("ffeeddccbbaa99887766554433221100")).unwrap(),
+            vec![b],
+            "env list wins completely over CLI actor"
+        );
+        for bad in [
+            "",
+            "   ",
+            "00112233445566778899aabbccddeef",
+            "00112233445566778899aabbccddeeff0",
+            "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+            "000000000000000000000000000000+1",
+            "000000000000000000000000000000-1",
+            "00112233445566778899aabbccddeeff,",
+            ",00112233445566778899aabbccddeeff",
+            "00112233445566778899aabbccddeeff,00112233445566778899aabbccddeeff",
+            "00112233445566778899aabbccddeeff,not-a-guid",
+        ] {
+            let error = parse_peer_actors(bad).expect_err("bad list must fail");
+            assert!(
+                error.starts_with("EVERFALL_PEER_ACTORS"),
+                "error prefix for {bad:?}: {error}"
+            );
+        }
+        assert_eq!(
+            parse_peer_actors("000000000000000000000000000000+1")
+                .expect_err("plus sign is not hex"),
+            "EVERFALL_PEER_ACTORS entry 1: expected only ASCII hex characters"
+        );
+        assert_eq!(
+            parse_peer_actors("").expect_err("empty"),
+            "EVERFALL_PEER_ACTORS is empty"
+        );
+        assert_eq!(
+            parse_peer_actors("00112233445566778899aabbccddeeff,")
+                .expect_err("trailing empty entry"),
+            "EVERFALL_PEER_ACTORS entry 2 is empty"
+        );
+        assert_eq!(
+            parse_peer_actors("00112233445566778899aabbccddeeff,00112233445566778899aabbccddeeff")
+                .expect_err("duplicate"),
+            "EVERFALL_PEER_ACTORS entry 2 duplicates an earlier actor"
+        );
+        let many: String = (0_u8..17)
+            .map(|index| format!("{:032x}", u128::from(index) + 1))
+            .collect::<Vec<_>>()
+            .join(",");
+        assert_eq!(
+            parse_peer_actors(&many).expect_err("more than 16 actors"),
+            "EVERFALL_PEER_ACTORS has 17 actors, maximum is 16"
+        );
+
+        assert_eq!(
+            peer_actors_from_var(None, Err(env::VarError::NotPresent)).unwrap(),
+            Vec::<[u8; 16]>::new()
+        );
+        let non_unicode = peer_actors_from_var(
+            Some(a),
+            Err(env::VarError::NotUnicode(std::ffi::OsString::from("bad"))),
+        )
+        .expect_err("non-Unicode env must fail closed");
+        assert!(
+            non_unicode.starts_with("EVERFALL_PEER_ACTORS"),
+            "non-Unicode error prefix: {non_unicode}"
+        );
+        assert!(non_unicode.contains("not valid Unicode"), "{non_unicode}");
     }
 }
