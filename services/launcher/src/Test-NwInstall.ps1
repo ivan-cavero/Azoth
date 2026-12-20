@@ -689,7 +689,22 @@ function Invoke-NwInstallDiagnostic {
 
 try {
     if ([string]::IsNullOrWhiteSpace($RuntimeRoot)) {
-        $RuntimeRoot = Join-Path $PSScriptRoot '..\..\..\private-client\runtime'
+        $repoRoot = Join-Path $PSScriptRoot '..\..\..'
+        $pointer = Join-Path $repoRoot '.azoth\private-install.json'
+        $portableRoot = $null
+        if (Test-Path -LiteralPath $pointer) {
+            try {
+                $pointerData = Get-Content -LiteralPath $pointer -Raw | ConvertFrom-Json
+                if ($pointerData.root) { $portableRoot = [string]$pointerData.root }
+            } catch {
+                $portableRoot = $null
+            }
+        }
+        if ($portableRoot) {
+            $RuntimeRoot = Join-Path $portableRoot 'runtime'
+        } else {
+            $RuntimeRoot = Join-Path $repoRoot 'private-client\runtime'
+        }
     }
     $RuntimeRoot = Get-NwNormalizedPath $RuntimeRoot
     Invoke-NwInstallDiagnostic

@@ -16,7 +16,7 @@ const INPUT_VERBOSE_ENV: &str = "EVERFALL_INPUT_VERBOSE";
 /// Environment list of per-connection actor GUIDs (comma separated hex).
 ///
 /// When defined and non-blank, this complete list is assigned to sessions in
-/// connection order (cycling modulo the list length). When unset or blank, the
+/// rotation order, preferring free actors. When unset or blank, the
 /// legacy behavior applies: the CLI actor (if any) is the only actor.
 const PEER_ACTORS_ENV: &str = "EVERFALL_PEER_ACTORS";
 
@@ -27,6 +27,9 @@ const PEER_ACTORS_ENV: &str = "EVERFALL_PEER_ACTORS";
 /// lab's `AZOTH_MOVEMENT_FORCE_FILE` format) or a peer-scoped
 /// `<SocketAddr> x,y` line (for example `127.0.0.1:27001 9400.5,2700.25`).
 const MOVEMENT_FORCE_FILE_ENV: &str = "EVERFALL_MOVEMENT_FORCE_FILE";
+
+/// Optional path where the process writes its PUBLIC certificate (never the key).
+const PUBLIC_CERT_FILE_ENV: &str = "EVERFALL_PUBLIC_CERT_FILE";
 
 /// Lab-compatible strict coordinate bound: `-100000 < value < 100000`.
 const MOVEMENT_FORCE_LIMIT: f32 = 100_000.0;
@@ -39,6 +42,13 @@ pub(crate) enum InputVerbosity {
     Summary,
     /// Also one short line for every parsed channel-1 record.
     Verbose,
+}
+
+/// The explicit public-certificate export path, when configured.
+pub(crate) fn public_certificate_path_from_env() -> Option<PathBuf> {
+    let value = env::var(PUBLIC_CERT_FILE_ENV).ok()?;
+    let trimmed = value.trim();
+    (!trimmed.is_empty()).then(|| PathBuf::from(trimmed))
 }
 
 /// Resolve the bind port from `argv[1]`, else `EVERFALL_NET_PORT`, else 9000.

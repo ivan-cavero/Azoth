@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use everfall_net::{Milestone, NetError, RsaIdentity, Server};
 use openssl::nid::Nid;
-use openssl::ssl::{ErrorCode, Ssl, SslContext, SslMethod, SslStream};
+use openssl::ssl::{ErrorCode, Ssl, SslContext, SslMethod, SslStream, SslVerifyMode};
 
 const PING: &[u8] = b"everfall-ping";
 const PONG: &[u8] = b"everfall-pong";
@@ -33,6 +33,7 @@ fn openssl_dtls12_handshake_and_round_trip_over_loopback() {
     let identity = RsaIdentity::generate().expect("server identity");
     let server =
         Server::bind("127.0.0.1:0".parse().expect("server addr"), &identity).expect("bind server");
+    let client_context = verified_client_context(&identity);
     let server_addr = server.local_addr().expect("server local addr");
 
     let stop = Arc::new(AtomicBool::new(false));
@@ -41,7 +42,8 @@ fn openssl_dtls12_handshake_and_round_trip_over_loopback() {
         thread::spawn(move || run_server(server, &stop))
     };
 
-    let client_connected = run_client(server_addr, PING, PONG).expect("client run");
+    let client_connected =
+        run_client(&client_context, server_addr, PING, PONG).expect("client run");
 
     stop.store(true, Ordering::Relaxed);
     let milestones = server_thread.join().expect("server thread panicked");
@@ -67,10 +69,35 @@ fn openssl_dtls12_handshake_and_round_trip_over_loopback() {
 }
 
 #[test]
+fn a_different_server_certificate_with_the_same_name_is_rejected() {
+    let trusted = RsaIdentity::generate().expect("trusted test identity");
+    let context = verified_client_context(&trusted);
+    let other = RsaIdentity::generate().expect("different test identity");
+    let server = Server::bind("127.0.0.1:0".parse().expect("loopback"), &other).expect("bind");
+    let addr = server.local_addr().expect("local address");
+    let stop = AtomicBool::new(false);
+    let (result, milestones) = thread::scope(|scope| {
+        let worker = scope.spawn(|| run_server(server, &stop));
+        let result = run_client(&context, addr, PING, PONG);
+        stop.store(true, Ordering::Relaxed);
+        (result, worker.join().expect("server thread"))
+    });
+    assert!(
+        matches!(&result, Err(NetError::Ssl(error)) if error.to_string().contains("certificate verify failed")),
+        "expected certificate rejection, got {result:?}"
+    );
+    assert!(!milestones.iter().any(|event| matches!(
+        event,
+        Milestone::Connected { .. } | Milestone::ApplicationData { .. }
+    )));
+}
+
+#[test]
 fn two_openssl_clients_get_their_own_pong() {
     let identity = RsaIdentity::generate().expect("server identity");
     let server =
         Server::bind("127.0.0.1:0".parse().expect("server addr"), &identity).expect("bind server");
+    let client_context = verified_client_context(&identity);
     let server_addr = server.local_addr().expect("server local addr");
 
     let stop = Arc::new(AtomicBool::new(false));
@@ -79,8 +106,9 @@ fn two_openssl_clients_get_their_own_pong() {
         thread::spawn(move || run_server(server, &stop))
     };
 
-    let client_a = thread::spawn(move || run_client(server_addr, PING_A, PONG_A));
-    let client_b = thread::spawn(move || run_client(server_addr, PING_B, PONG_B));
+    let context_a = client_context.clone();
+    let client_a = thread::spawn(move || run_client(&context_a, server_addr, PING_A, PONG_A));
+    let client_b = thread::spawn(move || run_client(&client_context, server_addr, PING_B, PONG_B));
     let connected_a = client_a
         .join()
         .expect("client A panicked")
@@ -124,6 +152,7 @@ fn garbage_from_second_address_does_not_break_first_client() {
     let identity = RsaIdentity::generate().expect("server identity");
     let mut server =
         Server::bind("127.0.0.1:0".parse().expect("server addr"), &identity).expect("bind server");
+    let client_context = verified_client_context(&identity);
     let server_addr = server.local_addr().expect("server local addr");
     let stop = Arc::new(AtomicBool::new(false));
     let (closed_tx, closed_rx) = mpsc::channel();
@@ -156,7 +185,7 @@ fn garbage_from_second_address_does_not_break_first_client() {
     let (ready_tx, ready_rx) = mpsc::channel();
     let (go_tx, go_rx) = mpsc::channel();
     let client_thread = thread::spawn(move || -> Result<bool, NetError> {
-        let mut stream = connect_client(server_addr)?;
+        let mut stream = connect_client(&client_context, server_addr)?;
         if !exchange(&mut stream, PING, PONG)? {
             return Ok(false);
         }
@@ -295,18 +324,34 @@ fn reply_for(ping: &[u8]) -> Option<&'static [u8]> {
 }
 
 /// Run the `openssl` client to `Connected` plus one application-data round trip.
-fn run_client(server_addr: SocketAddr, outbound: &[u8], expected: &[u8]) -> Result<bool, NetError> {
-    let mut stream = connect_client(server_addr)?;
+fn run_client(
+    context: &SslContext,
+    server_addr: SocketAddr,
+    outbound: &[u8],
+    expected: &[u8],
+) -> Result<bool, NetError> {
+    let mut stream = connect_client(context, server_addr)?;
     exchange(&mut stream, outbound, expected)
 }
 
-/// Run the `openssl` DTLS client handshake up to `Connected`.
-fn connect_client(server_addr: SocketAddr) -> Result<SslStream<UdpTransport>, NetError> {
-    let context = SslContext::builder(SslMethod::dtls_client())
-        .map_err(NetError::Stack)?
-        .build();
+/// Trust only the certificate generated for this loopback server.
+fn verified_client_context(identity: &RsaIdentity) -> SslContext {
+    let mut context = SslContext::builder(SslMethod::dtls_client()).expect("DTLS context");
+    context
+        .cert_store_mut()
+        .add_cert(identity.certificate().to_owned())
+        .expect("test server trust anchor");
+    context.set_verify(SslVerifyMode::PEER);
+    context.build()
+}
+
+/// Run the DTLS client handshake up to Connected.
+fn connect_client(
+    context: &SslContext,
+    server_addr: SocketAddr,
+) -> Result<SslStream<UdpTransport>, NetError> {
     let socket = UdpSocket::bind("127.0.0.1:0")?;
-    let mut ssl = Ssl::new(&context).map_err(NetError::Stack)?;
+    let mut ssl = Ssl::new(context).map_err(NetError::Stack)?;
     ssl.set_mtu(MTU).map_err(NetError::Stack)?;
     let mut stream = SslStream::new(
         ssl,

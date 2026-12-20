@@ -108,7 +108,7 @@ fn millis_to_seconds(ms: u64) -> f64 {
     (high * 4_294_967_296.0 + low) / 1000.0
 }
 
-fn planar_distance(a: PlanarPoint, b: PlanarPoint) -> f64 {
+pub(crate) fn planar_distance(a: PlanarPoint, b: PlanarPoint) -> f64 {
     let dx = f64::from(a.x) - f64::from(b.x);
     let dy = f64::from(a.y) - f64::from(b.y);
     dx.hypot(dy)

@@ -60,7 +60,20 @@ if ($Instance -le 0) {
 }
 if ($Instance -lt 1) { throw "Instance must be 1 or greater (got $Instance)." }
 if (-not $RuntimeRoot) {
-    $RuntimeRoot = Join-Path $repo 'private-client\runtime'
+    $portableRoot = $env:AZOTH_PRIVATE_ROOT
+    if (-not $portableRoot) {
+        $pointer = Join-Path $repo '.azoth\private-install.json'
+        if (Test-Path -LiteralPath $pointer) {
+            try {
+                $pointerData = Get-Content -LiteralPath $pointer -Raw | ConvertFrom-Json
+                if ($pointerData.root) { $portableRoot = [string]$pointerData.root }
+            } catch {
+                $portableRoot = $null
+            }
+        }
+    }
+    if (-not $portableRoot) { $portableRoot = Join-Path $repo 'private-client' }
+    $RuntimeRoot = Join-Path $portableRoot 'runtime'
 }
 $repoLauncher = Split-Path -Parent $PSScriptRoot
 $stubDll = Join-Path $repoLauncher 'steam_stub\steam_api64.dll'
@@ -68,6 +81,9 @@ $stubBuild = Join-Path $repoLauncher 'steam_stub\build.ps1'
 $privateRoot = Split-Path -Parent $RuntimeRoot
 $profileLocal = Join-Path $privateRoot 'profile\Local'
 $profileRoaming = Join-Path $privateRoot 'profile\Roaming'
+$configRoot = Join-Path $privateRoot 'config'
+$cacheRoot = Join-Path $privateRoot 'cache'
+$logsRoot = Join-Path $privateRoot 'logs'
 # Per-instance state: instance 1 keeps `private-client\state` (ef.py reads
 # `state\game.pid` there), instance N>1 gets `state\instance-N` so the two
 # clients cannot overwrite each other's pid file or source-hash record.
@@ -84,7 +100,7 @@ $profileRoaming = Join-Path $privateRoot 'profile\Roaming'
 # 2026-10-22: `pwsh` is absent on this machine, so `launcher_shell()` falls back to 5.1
 # and the second-client path never launched.
 $stateDir = if ($Instance -eq 1) { Join-Path $privateRoot 'state' } else { Join-Path (Join-Path $privateRoot 'state') "instance-$Instance" }
-$repoTmp = if ($Instance -eq 1) { Join-Path $repo '.azoth\tmp' } else { Join-Path (Join-Path $repo '.azoth\tmp') "instance-$Instance" }
+$repoTmp = if ($Instance -eq 1) { Join-Path $cacheRoot 'tmp' } else { Join-Path (Join-Path $cacheRoot 'tmp') "instance-$Instance" }
 New-Item -ItemType Directory -Force -Path $repoTmp | Out-Null
 $env:TEMP = $repoTmp
 $env:TMP = $repoTmp
@@ -138,7 +154,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $InstallRoot 'Bin64\NewWorld.exe')))
 }
 $InstallRoot = (Resolve-Path -LiteralPath $InstallRoot).Path
 $RuntimeRoot = (Resolve-Path -LiteralPath $RuntimeRoot).Path
-foreach ($path in @($RuntimeRoot, $privateRoot, (Join-Path $RuntimeRoot 'Bin64'), $stateDir)) {
+foreach ($path in @($RuntimeRoot, $privateRoot, (Join-Path $RuntimeRoot 'Bin64'), $stateDir, $configRoot, $cacheRoot, $logsRoot, $profileLocal, $profileRoaming)) {
     $directory = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
     if ($directory -and ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw "Private directory must not redirect writes: $path"
@@ -186,7 +202,7 @@ if (-not (Test-Path -LiteralPath $stubDll)) {
 
 $rtBin = Join-Path $RuntimeRoot 'Bin64'
 New-Item -ItemType Directory -Force -Path $rtBin | Out-Null
-New-Item -ItemType Directory -Force -Path $profileLocal, $profileRoaming, $stateDir | Out-Null
+New-Item -ItemType Directory -Force -Path $profileLocal, $profileRoaming, $stateDir, $configRoot, $cacheRoot, $logsRoot | Out-Null
 
 function Copy-PrivateFile([string]$Src, [string]$Dst) {
     $parent = Split-Path -Parent $Dst
@@ -291,6 +307,9 @@ Write-Host "  runtime: $RuntimeRoot"
 Write-Host "  stub:    $rtBin\steam_api64.dll"
 Write-Host "  assets:  $assetsDst  (private copy)"
 Write-Host "  profile: $privateRoot\profile"
+Write-Host "  config:  $configRoot"
+Write-Host "  cache:   $cacheRoot"
+Write-Host "  logs:    $logsRoot"
 Write-Host "  log:     $privateLog"
 Write-Host "  state:   $stateDir"
 Write-Host "  Steam process is NOT required."

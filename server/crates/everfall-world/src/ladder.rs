@@ -64,11 +64,12 @@ use everfall_wire::generated::{
 use everfall_wire::{
     Bundle, BundleError, CarrierError, Compression, Datagram, Envelope, FragmentExtent,
     LocalPlayerState, MF_CHUNKS, MF_DATA_CHANNEL, MF_RELIABLE, MOVEMENT_FRAME_OFFSET,
-    MessageRecord, Opaque, POSITION_MAX, POSITION_MIN, SPAWN_BASELINE_EXTENTS, SpawnBaselineState,
+    MessageRecord, POSITION_MAX, POSITION_MIN, SPAWN_BASELINE_EXTENTS, SpawnBaselineState,
     StateComponent, WireError, Writer, chunk_ranges, typed_record,
 };
 
 use crate::emitter::{Emission, EmitError, emit};
+use crate::remote::{RemoteActorError, RemoteActorTemplate};
 
 /// When the heartbeat is due after the registration answer: at once.
 ///
@@ -188,9 +189,6 @@ const SPAWN_POSITION_Y_OFFSET: usize = SPAWN_POSITION_X_OFFSET + 4;
 
 /// The first `sequence_counter` instance of `0x18a6` in the capture.
 const FIRST_GRID_TRACKING_COUNTER: u8 = 1;
-
-/// The Opaque id the `MsgClientAddEntry` card gives its `actor_id` field.
-const CLIENT_ADD_ENTRY_ACTOR_ID: &str = "msg.client-add-entry.actor_id";
 
 /// Which rung of the post-registration ladder a planned record belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -384,6 +382,9 @@ pub struct PostV3Ladder {
     /// The session actor GUID `0xa4` names, used as the no-journal fallback
     /// when sealing the spawn.
     actor_guid: [u8; 16],
+    /// Optional remote-actor record template; absent in unit ladders that do
+    /// not load the fixture.
+    remote_actor: Option<RemoteActorTemplate>,
 }
 
 impl PostV3Ladder {
@@ -410,9 +411,9 @@ impl PostV3Ladder {
         let coatlicue_timing = FlowWorldEntryRungCoatlicueTiming::decode(rungs.coatlicue_timing)?;
         let self_identification =
             FlowWorldEntryRungSelfIdentification::decode(rungs.self_identification)?;
-        let mut client_add_entry = MsgClientAddEntry::decode(rungs.client_add_entry)?;
-        client_add_entry.actor_id =
-            Opaque::new(CLIENT_ADD_ENTRY_ACTOR_ID, rungs.actor_guid.to_vec());
+        // Validate the captured rung even when the session supplies a different actor.
+        MsgClientAddEntry::decode(rungs.client_add_entry)?;
+        let client_add_entry = MsgClientAddEntry::decode(&rungs.actor_guid)?;
         let time_synch = MsgTimeSynch0x14f::decode(rungs.time_synch)?;
         let mut grid_tracking = MsgGridTrackingUpdatePhasing::decode(rungs.grid_tracking)?;
         grid_tracking.local_actor_id_word0 = actor_word0(rungs.actor_guid);
@@ -586,6 +587,7 @@ impl PostV3Ladder {
             spawn: Some(spawn_baseline),
             spawn_sealed: false,
             actor_guid,
+            remote_actor: None,
         })
     }
 
@@ -767,6 +769,37 @@ impl PostV3Ladder {
         Ok(())
     }
 
+    /// Install the remote-actor record template used by [`Self::remote_actor_chunks`].
+    pub fn set_remote_actor_template(&mut self, template: RemoteActorTemplate) {
+        self.remote_actor = Some(template);
+    }
+
+    /// The chunked records of one remote-actor state send (record 90).
+    ///
+    /// Uses the same session replication counter as the local-player stream so
+    /// the client's monotonic high-water stays shared across all state bundles.
+    ///
+    /// # Errors
+    /// Returns an error when no template is installed, the template refuses the
+    /// position, or the bundle cannot be framed.
+    pub fn remote_actor_chunks(
+        &mut self,
+        actor: [u8; 16],
+        position: PlanarPoint,
+    ) -> Result<Vec<StateChunk>, LadderError> {
+        let template = self
+            .remote_actor
+            .as_ref()
+            .ok_or(LadderError::RemoteActor(RemoteActorError::MissingMovement))?;
+        let seq = self.next_state_seq;
+        self.next_state_seq = self.next_state_seq.wrapping_add(1);
+        let bundle = template
+            .render(actor, position, seq)
+            .map_err(LadderError::RemoteActor)?;
+        let payload = state_record_payload(&bundle)?;
+        Ok(chunk_state_record(payload))
+    }
+
     /// The chunked records of one periodic local-player state send.
     ///
     /// Successive bursts rotate the four captured record-1 variants in the
@@ -797,17 +830,7 @@ impl PostV3Ladder {
         self.next_state_seq = self.next_state_seq.wrapping_add(1);
         self.next_state_variant = (variant + 1) % count;
         let payload = state_record_payload(&bundle.with_replication_seq(seq))?;
-        let mut out = Vec::new();
-        if payload.len() <= SINGLE_RECORD_LIMIT {
-            out.push((payload, None));
-            return Ok(out);
-        }
-        let ranges = chunk_ranges(payload.len());
-        let count = ranges.len();
-        for (index, range) in ranges.into_iter().enumerate() {
-            out.push((payload[range].to_vec(), Some(Chunk { index, count })));
-        }
-        Ok(out)
+        Ok(chunk_state_record(payload))
     }
 
     /// The repeating `0x15d` ping this ladder opens with.
@@ -922,6 +945,23 @@ fn replace_tracked_objectives(
             .ok_or(EmitError::MissingObjectives)? = entry;
     }
     Ok(())
+}
+
+/// Cut one framed state record into the records the transport sends: a payload
+/// at or below the measured single-record limit stays single; a larger payload
+/// is cut at the measured 1100-byte chunk width, declaring its chunk count.
+#[must_use]
+pub fn chunk_state_record(payload: Vec<u8>) -> Vec<StateChunk> {
+    if payload.len() <= SINGLE_RECORD_LIMIT {
+        return vec![(payload, None)];
+    }
+    let ranges = chunk_ranges(payload.len());
+    let count = ranges.len();
+    ranges
+        .into_iter()
+        .enumerate()
+        .map(|(index, range)| (payload[range].to_vec(), Some(Chunk { index, count })))
+        .collect()
 }
 
 /// Frame one record payload into the typed envelope: a VLQ32 length, the type
@@ -1109,6 +1149,8 @@ pub enum LadderError {
         /// How many bundles were supplied.
         found: usize,
     },
+    /// The remote-actor template refused to render or frame a state bundle.
+    RemoteActor(RemoteActorError),
 }
 
 impl From<WireError> for LadderError {
@@ -1157,6 +1199,7 @@ impl fmt::Display for LadderError {
                     "state bundles: expected {STATE_BUNDLE_VARIANT_COUNT} variants, found {found}"
                 )
             }
+            Self::RemoteActor(source) => write!(f, "remote actor state: {source}"),
         }
     }
 }
@@ -1168,6 +1211,7 @@ impl std::error::Error for LadderError {
             Self::Bundle(source) | Self::StateBundle { source, .. } => Some(source),
             Self::Emission(source) => Some(source),
             Self::Carrier(source) => Some(source),
+            Self::RemoteActor(source) => Some(source),
             _ => None,
         }
     }

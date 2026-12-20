@@ -146,21 +146,24 @@ class TrafficLog:
         self._lock = threading.Lock()
         self._hits: dict[str, dict] = {}
         self._seq = 0
-        # Rebuild counters from any existing jsonl so restarts keep totals.
+        self._prior = self._prior_atlas()
+        # The atlas may include older runs; the JSONL may include newer ones.
+        # They overlap, so use the larger total per family before adding live hits.
         try:
-            if self.jsonl_path.exists():
-                for line in self.jsonl_path.read_text(
-                    encoding="utf-8", errors="replace"
-                ).splitlines():
+            with self.jsonl_path.open(encoding="utf-8", errors="replace") as history:
+                for line in history:
                     try:
                         rec = json.loads(line)
                     except ValueError:
                         continue
-                    if rec.get("norm"):
+                    if isinstance(rec, dict) and isinstance(rec.get("norm"), str) and rec["norm"]:
                         self._bump(rec["norm"], rec.get("method", ""), rec.get("ts", ""))
-                self._write_atlas()
         except OSError:
-            pass
+            return
+        for norm, entry in self._hits.items():
+            prior = self._prior.get(norm, {})
+            entry["hits"] = max(entry["hits"], int(prior.get("hits") or 0))
+        self._write_atlas()
 
     # -- public -------------------------------------------------------
     def record_full(
@@ -195,9 +198,14 @@ class TrafficLog:
             raw_payloads = self._write_raw_payloads(n, req_body, resp_body)
             if raw_payloads:
                 rec["raw_payloads"] = raw_payloads
-            with self.jsonl_path.open("a", encoding="utf-8") as f:
-                f.write(json.dumps(rec) + "\n")
-            self._bump(norm, method, ts, req_body, resp_body)
+            with self._lock:
+                with self.jsonl_path.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(rec) + "\n")
+                new_family = norm not in self._hits and norm not in self._prior
+                self._bump(norm, method, ts, req_body, resp_body, live=True)
+                self._write_atlas()
+            if new_family:
+                print(f"[gw] TRAFFIC new endpoint family: {method} {norm}")
         except OSError:
             pass
 
@@ -231,44 +239,41 @@ class TrafficLog:
         ts: str,
         req_body: bytes = b"",
         resp_body: bytes = b"",
+        *,
+        live: bool = False,
     ) -> None:
-        new_family = norm not in self._hits
-        with self._lock:
-            entry = self._hits.setdefault(
-                norm,
-                {
-                    "methods": set(),
-                    "hits": 0,
-                    "first": ts or _now(),
-                    "last": ts or _now(),
-                },
-            )
-            entry["hits"] += 1
-            if method:
-                entry["methods"].add(method)
-            entry["last"] = ts or _now()
-            # Keep the first GOOD example per family for the atlas/OpenAPI.
-            # A family whose first capture exceeded the cap keeps a truncated
-            # stub; replace it when a later capture fits whole.
-            if new_family or "example" not in entry:
-                example: dict = {}
-                if req_body:
-                    ex = _body_field(req_body, MAX_EXAMPLE_BYTES)
-                    if ex:
-                        example["request"] = ex
-                if resp_body:
-                    ex = _body_field(resp_body, MAX_EXAMPLE_BYTES)
-                    if ex:
-                        example["response"] = ex
-                if example:
-                    entry["example"] = example
-            elif entry["example"].get("response", {}).get("truncated") and resp_body:
+        entry = self._hits.setdefault(
+            norm,
+            {
+                "methods": set(),
+                "hits": int(self._prior.get(norm, {}).get("hits") or 0) if live else 0,
+                "first": ts or _now(),
+                "last": ts or _now(),
+            },
+        )
+        entry["hits"] += 1
+        if method:
+            entry["methods"].add(method)
+        entry["last"] = ts or _now()
+        # Keep the first GOOD example per family for the atlas/OpenAPI.
+        # A family whose first capture exceeded the cap keeps a truncated
+        # stub; replace it when a later capture fits whole.
+        if "example" not in entry:
+            example: dict = {}
+            if req_body:
+                ex = _body_field(req_body, MAX_EXAMPLE_BYTES)
+                if ex:
+                    example["request"] = ex
+            if resp_body:
                 ex = _body_field(resp_body, MAX_EXAMPLE_BYTES)
-                if ex and not ex.get("truncated"):
-                    entry["example"]["response"] = ex
-        self._write_atlas()
-        if new_family:
-            print(f"[gw] TRAFFIC new endpoint family: {method} {norm}")
+                if ex:
+                    example["response"] = ex
+            if example:
+                entry["example"] = example
+        elif entry["example"].get("response", {}).get("truncated") and resp_body:
+            ex = _body_field(resp_body, MAX_EXAMPLE_BYTES)
+            if ex and not ex.get("truncated"):
+                entry["example"]["response"] = ex
 
     def _prior_atlas(self) -> dict[str, dict]:
         """The families already in the atlas file, by normalized path.
@@ -296,13 +301,13 @@ class TrafficLog:
             self.atlas_path.parent.mkdir(parents=True, exist_ok=True)
             # Merge: this session's hits win for the families it touched, and every
             # family this session did not touch survives with its accumulated counts.
-            merged: dict[str, dict] = dict(self._prior_atlas())
+            merged = self._prior.copy()
             for norm, e in self._hits.items():
                 prior = merged.get(norm) or {}
                 entry = {
                     "path": norm,
                     "methods": sorted(set(e["methods"]) | set(prior.get("methods") or [])),
-                    "hits": int(prior.get("hits") or 0) + e["hits"],
+                    "hits": e["hits"],
                     "first": min(
                         [t for t in (prior.get("first"), e["first"]) if t] or [e["first"]]
                     ),

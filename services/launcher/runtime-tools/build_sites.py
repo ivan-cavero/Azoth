@@ -23,13 +23,15 @@ stable neighbouring instruction instead of from its old address.
 from __future__ import annotations
 
 import hashlib
-import os
 import sys
 from pathlib import Path
 from typing import Iterable, NamedTuple
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "services" / "launcher" / "runtime-tools"))
+from private_paths import private_exe as _private_exe  # noqa: E402
+from private_paths import source_exe as _source_exe  # noqa: E402
 IMAGE_BASE = 0x140000000
 
 # Builds whose sites this directory knows. Identity is the full SHA-256 of
@@ -54,17 +56,11 @@ class Site(NamedTuple):
 
 
 def private_exe() -> Path:
-    return REPO / "private-client" / "runtime" / "Bin64" / "NewWorld.exe"
+    return _private_exe()
 
 
 def official_exe() -> Path:
-    install = Path(
-        os.environ.get(
-            "AZOTH_GAME_INSTALL",
-            r"C:\Program Files (x86)\Steam\steamapps\common\New World",
-        )
-    )
-    return install / "Bin64" / "NewWorld.exe"
+    return _source_exe()
 
 
 def sha256_file(path: Path) -> str:

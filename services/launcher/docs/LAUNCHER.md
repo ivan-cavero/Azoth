@@ -2,11 +2,14 @@
 
 ## Current implementation
 
-`services/launcher/src/Start-NwPrivate.ps1` prepares a runtime under the
-ignored repo-local `private-client/runtime/` directory. It copies
-`NewWorld.exe` and writable configs so disk patches cannot reach the Steam
-install, links the large read-only asset tree, and uses the Azoth Steam API
-stub.
+`services/launcher/src/Start-NwPrivate.ps1` uses the runtime selected by
+`AZOTH_PRIVATE_ROOT` or `.azoth/private-install.json` (falling back to the
+ignored repo-local `private-client/runtime/`). On this checkout the portable
+root is `D:\Games\New World Private`: `runtime/` holds the independent copy
+of `NewWorld.exe`, configs and the full `assets/` tree (no links/hardlinks),
+while `config/`, `profile/`, `cache/`, `logs/` and `state/` are separate
+directories. It uses the Azoth Steam API stub. See
+[`portable-private-install.md`](../../docs/runbooks/portable-private-install.md).
 
 The game does not honour the launcher's `$env:LOCALAPPDATA` override: it
 resolves its profile through the Windows known-folder API, so `Game.log` and

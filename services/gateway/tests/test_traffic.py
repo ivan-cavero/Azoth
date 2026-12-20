@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import urllib.request
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -73,20 +74,44 @@ class TestTruncation(unittest.TestCase):
 
 
 class TestCaptureEndToEnd(unittest.TestCase):
-    def test_full_capture_and_openapi(self):
-        tmp = pathlib.Path(tempfile.mkdtemp())
-        os.environ["AZOTH_TRAFFIC_JSONL"] = str(tmp / "traffic.jsonl")
-        os.environ["AZOTH_ATLAS_JSONL"] = str(tmp / "observed.json")
+    def setUp(self) -> None:
+        self.enterContext(patch.dict(os.environ))
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        os.environ["AZOTH_TRAFFIC_JSONL"] = str(self.tmp / "traffic.jsonl")
+        os.environ["AZOTH_ATLAS_JSONL"] = str(self.tmp / "observed.json")
+        os.environ["AZOTH_TRAFFIC_PAYLOAD_DIR"] = str(self.tmp / "payloads")
         os.environ.pop("AZOTH_NO_TRAFFIC", None)
+
+    def test_history_is_published_once_and_restart_does_not_duplicate_hits(self) -> None:
+        from azoth_gateway.routes.traffic import TrafficLog
+
+        history = self.tmp / "traffic.jsonl"
+        atlas = self.tmp / "observed.json"
+        row = json.dumps({"method": "GET", "norm": "/ping", "ts": "2026-01-01"})
+        history.write_text((row + "\n") * 3 + "broken\n", encoding="utf-8")
+        with patch.object(TrafficLog, "_write_atlas", autospec=True) as publish:
+            TrafficLog(history, atlas)
+            publish.assert_called_once()
+        log = TrafficLog(history, atlas)
+        for method in ("GET", "POST"):
+            log.record_full(method, "/ping", 200)
+        TrafficLog(history, atlas)
+        entry, = json.loads(atlas.read_text(encoding="utf-8"))["endpoints"]
+        self.assertEqual(entry["hits"], 5)
+        self.assertEqual(entry["methods"], ["GET", "POST"])
+        self.assertEqual(entry["first"], "2026-01-01")
+
+    def test_full_capture_and_openapi(self):
+        tmp = self.tmp
 
         from azoth_gateway.app import run_in_thread
         from azoth_gateway.config import Config
 
-        cfg = Config(port=18084, discovery_dir=tmp)
+        cfg = Config(port=0, discovery_dir=tmp)
         srv, _th = run_in_thread(cfg)
         try:
             post = urllib.request.Request(
-                "http://127.0.0.1:18084/games/new-world/tokens",
+                f"http://127.0.0.1:{srv.server_port}/games/new-world/tokens",
                 data=b"{}",
                 method="POST",
             )
@@ -94,6 +119,8 @@ class TestCaptureEndToEnd(unittest.TestCase):
             self.assertIn(b"accessToken", body)
         finally:
             srv.shutdown()
+            srv.server_close()
+            _th.join()
 
         recs = [json.loads(line) for line in (tmp / "traffic.jsonl").read_text().splitlines()]
         self.assertEqual(len(recs), 1)
@@ -125,7 +152,7 @@ class TestCaptureEndToEnd(unittest.TestCase):
         that session's hits and deleted 1,359 lines. The loss is silent: the file stays
         valid JSON and every reader just sees a smaller world.
         """
-        tmp = pathlib.Path(tempfile.mkdtemp())
+        tmp = self.tmp
         atlas_path = tmp / "observed.json"
         atlas_path.write_text(
             json.dumps(
@@ -179,7 +206,7 @@ class TestCaptureEndToEnd(unittest.TestCase):
         assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        tmp = pathlib.Path(tempfile.mkdtemp())
+        tmp = self.tmp
         (tmp / "traffic.jsonl").write_text(
             json.dumps(
                 {

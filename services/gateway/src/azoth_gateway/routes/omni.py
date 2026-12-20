@@ -32,7 +32,7 @@ import json
 import time
 from pathlib import Path
 
-from .identity import AZOTH_PERSONA, AZOTH_STEAM_ID  # re-exported for callers
+from .identity import AZOTH_PERSONA, AZOTH_STEAM_ID, persona_for_instance  # re-exported for callers
 
 # Rapid-iteration override: if <discovery_dir>/tokens.json exists, serve its
 # bytes verbatim (no gateway restart needed between game retries). The dir is
@@ -55,14 +55,15 @@ def _jwt(claims: dict) -> str:
     )
 
 
-def _token_set() -> dict:
+def _token_set(instance: str | int | None = None) -> dict:
+    persona = persona_for_instance(instance)
     try:
         now_ms = int(time.time() * 1000)
     except (OSError, OverflowError):  # defensive; time.time() never raises
         now_ms = 0
     access = _jwt(
         {
-            "sub": AZOTH_PERSONA,
+            "sub": persona,
             "iss": "https://tokenservice.amazongames.com",
             "aud": "new-world",
             "iat": now_ms,
@@ -71,7 +72,7 @@ def _token_set() -> dict:
     )
     fallback = _jwt(
         {
-            "sub": AZOTH_PERSONA,
+            "sub": persona,
             "refresh": True,
             "iat": now_ms,
             "exp": now_ms + 86_400_000,
@@ -89,23 +90,23 @@ def _token_set() -> dict:
             "identityType": "steam",
             "platform": "steam",
             "identityId": AZOTH_STEAM_ID,
-            "personaId": AZOTH_PERSONA,
+            "personaId": persona,
         },
         "account": {
             "type": "full",
             "ageGroup": 1,
-            "identityId": AZOTH_PERSONA,
-            "personaId": AZOTH_PERSONA,
+            "identityId": persona,
+            "personaId": persona,
         },
     }
 
 
-def tokens_response(discovery_dir: Path | None = None) -> bytes:
+def tokens_response(discovery_dir: Path | None = None, instance: str | int | None = None) -> bytes:
     if discovery_dir is not None:
         fp = discovery_dir / OVERRIDE_NAME
         if fp.is_file():
             return fp.read_bytes()
-    return (json.dumps(_token_set()) + "\n").encode()
+    return (json.dumps(_token_set(instance)) + "\n").encode()
 
 
 def is_tokens_path(path: str) -> bool:

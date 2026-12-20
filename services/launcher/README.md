@@ -1,10 +1,15 @@
 # Launcher
 
 The current private launcher is
-[`src/Start-NwPrivate.ps1`](src/Start-NwPrivate.ps1). It prepares the ignored
-`private-client/runtime/` tree from the operator's Steam install, copies the
-executable and writable configuration files, and requires a separate copy of
-the installation's entire `assets` directory under `private-client/runtime/`.
+[`src/Start-NwPrivate.ps1`](src/Start-NwPrivate.ps1). It uses the private root
+selected by `AZOTH_PRIVATE_ROOT` or `.azoth/private-install.json` (falling
+back to ignored `private-client/runtime/`). On this checkout that is
+`D:\Games\New World Private\runtime\`; it copies the executable and
+writable configuration files from the operator's install and requires a
+separate copy of the installation's entire `assets` directory under the
+selected runtime. `config/`, `profile/`, `cache/`, `logs/` and `state/` are
+separate directories under the selected root. See
+[`portable-private-install.md`](../../docs/runbooks/portable-private-install.md).
 Prepare that copy before launch. The launcher refuses a missing or linked
 assets root. Discovery includes Steam libraries and `Games\New World` on
 mounted local drives. Use `-InstallRoot` to resolve multiple installations.
@@ -15,7 +20,8 @@ hashes against the atlas, file identities and asset paths and sizes.
 It does not rehash every package or launch the client.
 
 The `python ef.py game` supervisor hides the launcher console and records
-lifecycle state and launcher output under `.azoth/`.
+lifecycle state under `.azoth/state/` and launcher output under the selected
+private root's `logs/` directory.
 
 Two environment facts measured 2026-10-07, both in
 [`PRIVATE-CLIENT-RUNBOOK.md`](../../docs/archive/1.400/PRIVATE-CLIENT-RUNBOOK.md):

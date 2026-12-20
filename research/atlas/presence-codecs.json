@@ -1,16 +1,16 @@
 {
-  "$comment": "The six message types a server needs to replicate actors, identified in build 1.460.6033.6024067. This file records IDENTITY, not layouts: each layout still has to be decoded. It exists because rep.py carried the claim 'the missing ones are the server's replica updates W-direction counterparts. Nothing known to send yet.' \u2014 that claim is false, and this is the evidence.",
+  "$comment": "Six candidate messages for actor replication on 1.460.6033.6024067. Registration alone does not establish which messages create a visible remote body.",
   "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
   "evidence": "observed",
-  "method": "The client registers these types, so it can unmarshal them. Identity came from the descriptor region (name + brace type id + dashed wire id) and from research/derived/wire-type-names.json, which resolves each wire number to its GUID.",
-  "descriptor_region": "0x1485800E0 holds 'AddActorMessage' followed by its brace type id and its dashed wire id, preceded by the same six-qword shared tail the facet descriptors use.",
+  "method": "For AddActorMessage, FUN_146ac20a0 constructs the name and parses the type GUID at 0x1485800f0 (slot 121). See ontology/concepts/msg.add-actor.json. Other entries retain the original descriptor and wire-type-names research.",
+  "descriptor_region": "The lowercase GUID at 0x148580118 belongs to slot 449. Its proximity to the AddActorMessage name at 0x1485800e0 caused a false match.",
   "messages": [
     {
-      "wire_type": 449,
+      "wire_type": 121,
       "name": "AddActorMessage",
       "type_id": "96C829CE-DFBC-4763-959C-32A6B22D81EF",
-      "wire_id": "bc291efa-72fe-4c7b-b9f6-859ee42fb1a0",
-      "layout": "NOT DECODED"
+      "wire_id": null,
+      "layout": "Partial: see wire_layout_add_actor_message. The first 16 bytes are opaque."
     },
     {
       "wire_type": 574,
@@ -240,7 +240,7 @@
     "method": "scripts/find-codec-facet.py greps the type name as little-endian immediates inside a per-function block, then reads six qwords at the facet VA from the executable's .rdata. Validated against AddActorMessage, whose MARSHAL/UNMARSHAL were derived independently by following the descriptor getter.",
     "facets": {
       "AddActorMessage": {
-        "wire": 449,
+        "wire": 121,
         "getter": "FUN_146ac20a0",
         "facet": "0x148575298",
         "marshal": "0x146a33990",
@@ -296,7 +296,7 @@
     "what_is_still_missing": "The MEANING of most fields. SpawnActorsMsg being one u64 is a strong hint that it names an actor rather than carrying a list, and AddActorMessage's 16-byte head is consistent with an actor id, but neither is proven.",
     "the_shape_split": {
       "fixed_layout_messages": [
-        "AddActorMessage (449)",
+        "AddActorMessage (121)",
         "SpawnActorsMsg (574)",
         "FragmentUpdateMsg (422)",
         "UpdateMsg (106)"

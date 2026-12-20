@@ -1,6 +1,7 @@
 """Gateway minimo tests (stdlib unittest, no pytest needed)."""
 
 import json
+import os
 import pathlib
 import struct
 import sys
@@ -8,6 +9,7 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -47,32 +49,33 @@ class GatewayTest(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cfg = Config(
             host="127.0.0.1",
-            port=18080,
+            port=0,
             schemas=SCHEMAS,
             discovery_dir=pathlib.Path(cls.tmp.name),
         )
-        import os
-
-        os.environ["AZOTH_NO_TRAFFIC"] = "1"  # tests must not touch the atlas
-        cls.srv, cls.th = run_in_thread(cfg)
+        with patch.dict(os.environ, AZOTH_NO_TRAFFIC="1"):
+            cls.srv, cls.th = run_in_thread(cfg)
+        cls.port = cls.srv.server_port
 
     @classmethod
     def tearDownClass(cls):
         cls.srv.shutdown()
+        cls.srv.server_close()
+        cls.th.join()
         cls.tmp.cleanup()
 
     def test_health(self):
-        code, _, body = get(18080, "/healthz")
+        code, _, body = get(self.port, "/healthz")
         self.assertEqual(code, 200)
         self.assertTrue(json.loads(body)["ok"])
 
     def test_channel_garbage_path(self):
-        code, h, body = get(18080, "/STEAM_APP_ID.1.BRANCH.xyz123.json")
+        code, h, body = get(self.port, "/STEAM_APP_ID.1.BRANCH.xyz123.json")
         self.assertEqual(code, 200)
         self.assertIn("ETag", h)
         self.assertIn("fra-prod", body.decode())
         # 304 on If-None-Match
-        code2, _, _ = get(18080, "/STEAM_APP_ID.1063730.json", {"If-None-Match": h["ETag"]})
+        code2, _, _ = get(self.port, "/STEAM_APP_ID.1063730.json", {"If-None-Match": h["ETag"]})
         self.assertEqual(code2, 304)
 
     def test_cms_has_etag(self):
@@ -81,23 +84,23 @@ class GatewayTest(unittest.TestCase):
             "/marketingtiles/STEAM_APP_ID.1063730/metadata.json",
             "/motd/worlds_STEAM_APP_ID.1063730.json",
         ):
-            code, h, _ = get(18080, p)
+            code, h, _ = get(self.port, p)
             self.assertEqual(code, 200, p)
             self.assertIn("ETag", h, p)
 
     def test_cms_is_not_channel(self):
-        _, ch_h, ch_body = get(18080, "/STEAM_APP_ID.1063730.json")
+        _, ch_h, ch_body = get(self.port, "/STEAM_APP_ID.1063730.json")
         for p in (
             "/newsstories/STEAM_APP_ID.1063730/metadata.json",
             "/marketingtiles/STEAM_APP_ID.1063730/metadata.json",
             "/motd/worlds_STEAM_APP_ID.1063730.json",
         ):
-            _, h, body = get(18080, p)
+            _, h, body = get(self.port, p)
             self.assertNotEqual(body, ch_body, p)
             self.assertNotEqual(h.get("ETag"), ch_h.get("ETag"), p)
 
     def test_unknown_goes_to_discovery(self):
-        code, _, body = get(18080, "/prod/some/unknown/route")
+        code, _, body = get(self.port, "/prod/some/unknown/route")
         self.assertEqual(code, 404)
         self.assertIn("unknown-path", body.decode())
 
@@ -107,7 +110,7 @@ class GatewayTest(unittest.TestCase):
         for method in ("GET", "POST"):
             data = b"{}" if method == "POST" else None
             req = urllib.request.Request(
-                "http://127.0.0.1:18080/prod/credentials/omni",
+                f"http://127.0.0.1:{self.port}/prod/credentials/omni",
                 data=data,
                 headers={"Content-Type": "application/json"},
                 method=method,
@@ -135,7 +138,7 @@ class GatewayTest(unittest.TestCase):
             ),
             ("/applications/publicGameplay/configuration-sets/CognitoId/x/versionless", 5887),
         ):
-            with urllib.request.urlopen(f"http://127.0.0.1:18080{path}") as r:
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}") as r:
                 self.assertEqual(r.status, 200)
                 body = r.read()
             doc = json.loads(body.decode())
@@ -149,7 +152,7 @@ class GatewayTest(unittest.TestCase):
             "/applications/publicGameplay/configuration-sets/WorldId/"
             f"{WORLD_ID}/6031%3B6004151"
         )
-        with urllib.request.urlopen(f"http://127.0.0.1:18080{path}") as r:
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}") as r:
             self.assertEqual(r.status, 200)
             doc = json.loads(r.read().decode())
         self.assertIn("game-security", doc)
@@ -165,14 +168,14 @@ class GatewayTest(unittest.TestCase):
             "/applications/publicGameplay/configuration-sets/WorldId/"
             f"{WORLD_ID}/6031%3B6004151"
         )
-        with urllib.request.urlopen(f"http://127.0.0.1:18080{path}") as r:
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}") as r:
             self.assertEqual(r.status, 200)
             doc = json.loads(r.read().decode())
         self.assertIs(doc["javelin.enable-agid-account-linking"], False)
 
     def test_post_goes_to_discovery(self):
         req = urllib.request.Request(
-            "http://127.0.0.1:18080/prod/some/future/endpoint",
+            f"http://127.0.0.1:{self.port}/prod/some/future/endpoint",
             data=b'{"hello":"azoth"}',
             headers={"Content-Type": "application/json"},
             method="POST",
@@ -187,7 +190,7 @@ class GatewayTest(unittest.TestCase):
 
     def test_omni_tokens_mock(self):
         req = urllib.request.Request(
-            "http://127.0.0.1:18080/games/new-world/tokens",
+            f"http://127.0.0.1:{self.port}/games/new-world/tokens",
             data=b'{"platformIdentityType":"steam"}',
             headers={"Content-Type": "application/json"},
             method="POST",
@@ -219,7 +222,7 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(pa["identityId"], AZOTH_STEAM_ID)
 
     def test_getlogininfo_mock(self):
-        code, _, body = get(18080, "/prod/game/getlogininfo/jwt/omni")
+        code, _, body = get(self.port, "/prod/game/getlogininfo/jwt/omni")
         self.assertEqual(code, 200)
         doc = json.loads(body.decode())
         # Two schemas in one body (first-light-verified, FUN_1474e01e0 /
@@ -247,7 +250,7 @@ class GatewayTest(unittest.TestCase):
         # The client talks to the gateway-CF of ITS region; the world list is
         # scoped so each region only sees its own worlds.
         hdrs = {"X-Forwarded-Host": "d1w0bfy6smo4d1.cloudfront.net"}  # fra-prod
-        _, _, body = get(18080, "/prod/game/getlogininfo/jwt/omni", hdrs)
+        _, _, body = get(self.port, "/prod/game/getlogininfo/jwt/omni", hdrs)
         doc = json.loads(body.decode())
         names = [w["publicName"] for w in doc["worlds"]]
         self.assertEqual(names, ["Everfall"])  # fra-prod has exactly one world
@@ -258,18 +261,18 @@ class GatewayTest(unittest.TestCase):
         )
         # Another region -> its own world.
         hdrs["X-Forwarded-Host"] = "d2oeuvxi3kfsrw.cloudfront.net"  # iad-prod
-        _, _, body = get(18080, "/prod/game/getlogininfo/jwt/omni", hdrs)
+        _, _, body = get(self.port, "/prod/game/getlogininfo/jwt/omni", hdrs)
         names = [w["publicName"] for w in json.loads(body.decode())["worlds"]]
         self.assertEqual(names, ["First Light"])
         # Unknown host -> falls back to every world (tests' Host is 127.0.0.1).
-        _, _, body = get(18080, "/prod/game/getlogininfo/jwt/omni")
+        _, _, body = get(self.port, "/prod/game/getlogininfo/jwt/omni")
         self.assertEqual(len(json.loads(body.decode())["worlds"]), 5)
 
     def test_getlogininfo_override_file(self):
         override = pathlib.Path(self.tmp.name) / "getlogininfo.json"
         override.write_text('{"custom":true}\n', encoding="utf-8")
         try:
-            code, _, body = get(18080, "/prod/game/getlogininfo/jwt/omni")
+            code, _, body = get(self.port, "/prod/game/getlogininfo/jwt/omni")
             self.assertEqual(code, 200)
             self.assertEqual(json.loads(body.decode()), {"custom": True})
         finally:
@@ -278,7 +281,7 @@ class GatewayTest(unittest.TestCase):
     def test_queue_v2_mock(self):
         # Initial enqueue issues a parseable ticket.
         req = urllib.request.Request(
-            "http://127.0.0.1:18080/prod/game/login/queue/v2/enqueue",
+            f"http://127.0.0.1:{self.port}/prod/game/login/queue/v2/enqueue",
             data=b"{}",
             headers={"Content-Type": "application/json"},
             method="POST",
@@ -300,7 +303,7 @@ class GatewayTest(unittest.TestCase):
         # Refresh path (with ticket id) returns the READY envelope whose
         # Token carries the ticket — this moves the client to the REP.
         with urllib.request.urlopen(
-            "http://127.0.0.1:18080/prod/game/login/queue/v2/"
+            f"http://127.0.0.1:{self.port}/prod/game/login/queue/v2/"
             "86ae8332-ed32-420e-985c-61011022847a/jwt/omni?tokenVersion=10"
         ) as r:
             doc = json.loads(r.read().decode())
@@ -311,7 +314,7 @@ class GatewayTest(unittest.TestCase):
         self.assertTrue(q["Token"]["Signature"])
 
     def test_characters_list_and_validator(self):
-        code, _, body = get(18080, "/characters")
+        code, _, body = get(self.port, "/characters")
         self.assertEqual(code, 200)
         doc = json.loads(body.decode())
         self.assertIsInstance(doc, list)
@@ -319,12 +322,12 @@ class GatewayTest(unittest.TestCase):
         self.assertTrue(doc[0]["name"])
         self.assertEqual(doc[0]["worldId"], WORLD_ID)
 
-        code, _, body = get(18080, "/characters/validator")
+        code, _, body = get(self.port, "/characters/validator")
         self.assertEqual(code, 200)
         self.assertTrue(json.loads(body.decode())["valid"])
 
     def test_motd_from_registry(self):
-        code, _, body = get(18080, "/motd/worlds_STEAM_APP_ID.1063730.json")
+        code, _, body = get(self.port, "/motd/worlds_STEAM_APP_ID.1063730.json")
         self.assertEqual(code, 200)
         doc = json.loads(body.decode())
         # Registry world id + worldSet names (data/worlds.json).
@@ -334,7 +337,7 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(doc["globalAnnouncement"]["title"], "")
 
     def test_channel_registry_display_name(self):
-        code, _, body = get(18080, "/STEAM_APP_ID.1063730.json")
+        code, _, body = get(self.port, "/STEAM_APP_ID.1063730.json")
         self.assertEqual(code, 200)
         doc = json.loads(body.decode())
         # Region names come from the registry, not live @mm_ cluster ids.
@@ -343,7 +346,7 @@ class GatewayTest(unittest.TestCase):
         self.assertNotIn("@mm_", body.decode())
 
     def test_images_dds_placeholder(self):
-        code, h, body = get(18080, "/images/newstile2.dds")
+        code, h, body = get(self.port, "/images/newstile2.dds")
         self.assertEqual(code, 200)
         self.assertEqual(h.get("Content-Type"), "image/dds")
         self.assertEqual(body[:4], b"DDS ")
@@ -385,31 +388,31 @@ class GatewayTest(unittest.TestCase):
             encoding="utf-8",
         )
         try:
-            _, _, body = get(18080, "/prod/game/getlogininfo/jwt/omni")
+            _, _, body = get(self.port, "/prod/game/getlogininfo/jwt/omni")
             lil = json.loads(body.decode())["LoginInfoList"]
             self.assertEqual(lil["Worlds"][0]["WorldStatus"], "MAINTENANCE")
             self.assertFalse(lil["Worlds"][0]["IsRecommended"])
             self.assertEqual(lil["Worlds"][0]["WorldType"], "OpenWorld")
-            _, _, body = get(18080, "/prod/game/worlds/list/jwt/omni")
+            _, _, body = get(self.port, "/prod/game/worlds/list/jwt/omni")
             self.assertEqual(json.loads(body.decode())["worlds"][0]["status"], "MAINTENANCE")
 
-            _, _, body = get(18080, "/motd/worlds_STEAM_APP_ID.1063730.json")
+            _, _, body = get(self.port, "/motd/worlds_STEAM_APP_ID.1063730.json")
             motd = json.loads(body.decode())
             self.assertEqual(motd["worlds"][WORLD_ID]["announcement"], "Back at 21:00 UTC")
 
             # Queue keeps serving a parseable ticket off the fallback world.
-            _, _, body = get(18080, "/prod/game/login/queue/v2/enqueue")
+            _, _, body = get(self.port, "/prod/game/login/queue/v2/enqueue")
             self.assertEqual(
                 json.loads(body.decode())["LoginQueueResponse"]["WorldName"], "azoth-1"
             )
         finally:
             override.unlink()
         # Hot-reload back: packaged registry (ACTIVE) is served again.
-        _, _, body = get(18080, "/prod/game/getlogininfo/jwt/omni")
+        _, _, body = get(self.port, "/prod/game/getlogininfo/jwt/omni")
         self.assertEqual(
             json.loads(body.decode())["LoginInfoList"]["Worlds"][0]["WorldStatus"], "ACTIVE"
         )
-        _, _, body = get(18080, "/motd/worlds_STEAM_APP_ID.1063730.json")
+        _, _, body = get(self.port, "/motd/worlds_STEAM_APP_ID.1063730.json")
         self.assertEqual(json.loads(body.decode())["worlds"][WORLD_ID]["announcement"], "")
 
 

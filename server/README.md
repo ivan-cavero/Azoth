@@ -273,6 +273,29 @@ is shared/locked by client 1 (`worldd.log` is the authority); in two-actors-b
 the driver's automatic JUGAR click missed client 2 and a manual click with focus
 worked.
 
+## Remote actor replication, 2026-12-20
+
+Remote observers now receive presence + state replication when a peer is inside
+the 50-unit AOI: `ClientAddEntryMsg` (`0xa4`, actor GUID) first, record-90
+`ReplicatedStateBundle` one 4 ms chunk gap later (same replication counter as
+the local record-1 stream), record 90 only on accepted moves, and
+`ClientRemoveEntryMsg` (`0xa8`, actor GUID) on leave/disconnect; a reconnect
+re-registers with `0xa4`. The record-90 template remains the partial fixture
+from `0x8a_T0x8_R.bin` with actor GUID and `worldPosAbs` substituted; the other
+14 fragments are opaque.
+
+Live two-client evidence (`.azoth/logs/runs/run-20261220-124242-multiplayer/`,
+private 1.460 client `97f17df3...`, not stock): both peers reached InGame with
+distinct actor GUIDs A/B, enter/move/leave events and `world-state: peers=2`;
+B moved 16.531 u and A logged 66 remote move updates. Verified OpenSSL peers
+received `0xa4` for the other actor + record 90 on enter, `0xa8` on close and
+`0xa4` + record 90 on reconnect. **Remote visuals are still blocked:** the
+1.460 client logs 26 `Slice: Couldn't get Transform component on the slice!`
+warnings for `slices/remoteplayer.dynamicslice` at remote enter and renders no
+remote body; screenshots show both local worlds only. Attempt 1 without `0xa4`
+(`run-20261220-122336-multiplayer/`) sent record 90 alone and drew no body (its
+post-join Game.log was not preserved, so no warning count is claimed).
+
 ## Trial builds
 
 Run `./build-trial.ps1` from `server/` before a measured trial; it builds

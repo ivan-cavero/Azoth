@@ -76,10 +76,10 @@ def resolve_site() -> int:
     Steam executable is the stable identity.
     """
     import hashlib
-    import os
 
-    install = os.environ.get("AZOTH_GAME_INSTALL") or r"C:\Program Files (x86)\Steam\steamapps\common\New World"
-    official = Path(install) / "Bin64" / "NewWorld.exe"
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from private_paths import source_exe  # noqa: PLC0415
+    official = source_exe()
     try:
         digest = hashlib.sha256(official.read_bytes()).hexdigest()
     except OSError:

@@ -15,8 +15,11 @@ import struct
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "reverse" / "tools" / "corpus"))
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "reverse" / "tools" / "corpus"))
 from catalog import PE  # noqa: E402
+from lab.paths import PRIVATE, private_install_config  # noqa: E402
 
 PATCH_VA = 0x145DCE8B5
 ORIGINAL = bytes.fromhex("0f8419010000")
@@ -36,12 +39,13 @@ DEFAULT_VA = 0x145DCF9F5
 
 
 def paths() -> tuple[Path, Path]:
-    root = Path(__file__).resolve().parents[2]
-    private = root / "private-client" / "runtime" / "Bin64" / "NewWorld.exe"
+    private = PRIVATE / "runtime" / "Bin64" / "NewWorld.exe"
+    configured = private_install_config().get("source")
     install = Path(
         os.environ.get(
             "AZOTH_GAME_INSTALL",
-            r"C:\Program Files (x86)\Steam\steamapps\common\New World",
+            configured
+            or r"C:\Program Files (x86)\Steam\steamapps\common\New World",
         )
     )
     official = install / "Bin64" / "NewWorld.exe"

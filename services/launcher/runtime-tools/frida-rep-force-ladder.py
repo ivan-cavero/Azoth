@@ -62,11 +62,12 @@ DEFAULT_SITES = (0x145A934A0, 0x145A916F0, 0x145A934F0)
 def resolve_patches():
     """Build the patch list for this build, keyed by the OFFICIAL exe's hash."""
     import hashlib
-    import os
+    import sys
     from pathlib import Path
 
-    install = os.environ.get("AZOTH_GAME_INSTALL") or r"C:\Program Files (x86)\Steam\steamapps\common\New World"
-    official = Path(install) / "Bin64" / "NewWorld.exe"
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from private_paths import source_exe  # noqa: PLC0415
+    official = source_exe()
     try:
         digest = hashlib.sha256(official.read_bytes()).hexdigest()
     except OSError:

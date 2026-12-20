@@ -24,6 +24,7 @@ mod dispatcher;
 pub mod emitter;
 pub mod ladder;
 mod movement;
+pub mod remote;
 pub mod rep;
 
 pub use crate::dispatcher::{
@@ -35,6 +36,10 @@ pub use crate::ladder::{
     LadderError, PlannedRecord, PostV3Ladder, Rung,
 };
 pub use crate::movement::{MAX_PENDING_CLAIMS, PeerMovement, SUMMARY_PERIOD_MS};
+pub use crate::remote::{
+    CLIENT_REMOVE_ENTRY_WIRE_ID, RemoteActorChange, RemoteActorError, RemoteActorTemplate,
+    client_remove_entry_record,
+};
 pub use crate::rep::{
     CONNECT_REPLY_COOLDOWN_MS, ConnectReply, InputObservation, RECORD_HEAD_BYTES,
     REGISTRATION_REQUEST_WIRE_ID, ReceivedRecord, ReceivedVerdict, RepAnswer, RepError,

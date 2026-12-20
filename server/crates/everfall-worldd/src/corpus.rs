@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use everfall_world::ladder::CapturedRungs;
-use everfall_world::{Decision, PostV3Ladder};
+use everfall_world::{Decision, PostV3Ladder, RemoteActorTemplate};
 
 /// The repository root, from this crate's compile-time manifest directory.
 fn repo_root() -> PathBuf {
@@ -133,7 +133,7 @@ pub(crate) fn post_v3_ladder(actor_guid: Option<[u8; 16]>) -> Result<PostV3Ladde
         ));
     }
 
-    PostV3Ladder::from_captured(
+    let mut ladder = PostV3Ladder::from_captured(
         &CapturedRungs {
             ping: &ping,
             calendar_connected: &calendar_connected,
@@ -150,5 +150,11 @@ pub(crate) fn post_v3_ladder(actor_guid: Option<[u8; 16]>) -> Result<PostV3Ladde
         &extents,
         &Decision::Accepted,
     )
-    .map_err(|error| error.to_string())
+    .map_err(|error| error.to_string())?;
+    let remote = state_bundle_body(&bundles, "0x8a_T0x8_R.bin")
+        .ok_or("remote-actor record-90 fixture 0x8a_T0x8_R.bin absent")?;
+    let template = RemoteActorTemplate::from_captured(&remote)
+        .map_err(|error| format!("remote-actor template: {error}"))?;
+    ladder.set_remote_actor_template(template);
+    Ok(ladder)
 }

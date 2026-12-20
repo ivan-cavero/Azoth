@@ -75,6 +75,11 @@
       "kind": "check",
       "file": "check-paths.py"
     },
+    "check-rust-boundaries": {
+      "path": "check/check-rust-boundaries.py",
+      "kind": "check",
+      "file": "check-rust-boundaries.py"
+    },
     "check-scripts": {
       "path": "check/check-scripts.py",
       "kind": "check",
@@ -354,6 +359,11 @@
       "path": "session/capture-segments.py",
       "kind": "session",
       "file": "capture-segments.py"
+    },
+    "private-install": {
+      "path": "toolchain/private-install.py",
+      "kind": "toolchain",
+      "file": "private-install.py"
     }
   }
 }

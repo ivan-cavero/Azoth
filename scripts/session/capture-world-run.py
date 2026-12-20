@@ -21,8 +21,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 REP_LOG = ROOT / "services" / "world" / "rep_traffic.jsonl"
 REPO = Path(__file__).resolve().parents[2]
-GAME_LOG = REPO / "private-client" / "profile" / "Local" / "AGS" / "New World" / "Game.log"
-EXE = REPO / "private-client" / "runtime" / "Bin64" / "NewWorld.exe"
+sys.path.insert(0, str(REPO / "lab"))
+from paths import PRIVATE  # noqa: E402
+GAME_LOG = Path(os.environ.get("LOCALAPPDATA", "")) / "AGS" / "New World" / "Game.log"
+EXE = PRIVATE / "runtime" / "Bin64" / "NewWorld.exe"
 GATEWAY_LOG = Path(
     os.environ.get("AZOTH_TRAFFIC_JSONL")
     or ROOT / "services" / "gateway" / "traffic.jsonl"

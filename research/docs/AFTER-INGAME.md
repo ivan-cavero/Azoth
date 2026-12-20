@@ -21,9 +21,11 @@ not what blocks play today. It is what a real server must satisfy without a patc
 
 ## 2. The world itself
 
-The `Slice:` lines are the client instantiating replicated entities
-(`slices/remoteplayer.dynamicslice`, …). They come from `0x08` replicated-state bundles. Python
-replays 466 of them from the capture; Rust authors one (the local player's 9-fragment record).
+In `run-20261203-python-ms/Game.log:744-769`, all 26 remote-player lines say
+`Couldn't get Transform component on the slice!` for `slices/remoteplayer.dynamicslice`.
+These warnings show a failed lookup. They establish neither a visible body nor a mapping
+from a particular message to a remote actor. The Python run replayed 466 state bundles;
+the Rust run above sent only the local player's nine-fragment record.
 A world needs the server to own and send the entities around the player, under interest
 management. This is the largest piece of work and the core of an authoritative server.
 

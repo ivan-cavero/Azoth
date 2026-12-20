@@ -99,7 +99,11 @@ def start(name: str, command: list[str], cwd: Path, marker: str, log: Path,
         "log": str(log),
         "started": datetime.now().astimezone().isoformat(timespec="seconds"),
     })
-    print(f"[ef] {name} started (pid {proc.pid}); log: {log.relative_to(ROOT)}")
+    try:
+        shown = log.relative_to(ROOT)
+    except ValueError:
+        shown = log
+    print(f"[ef] {name} started (pid {proc.pid}); log: {shown}")
     return 0
 
 

@@ -95,6 +95,19 @@ impl WorldState {
         self.peers.iter().map(|(&peer, view)| (peer, view))
     }
 
+    /// Inclusive planar radius using server-held positions, including during a freeze.
+    #[must_use]
+    pub fn in_range(&self, observer: PeerId, other: PeerId, radius: f64) -> bool {
+        if observer == other || !radius.is_finite() || radius < 0.0 {
+            return false;
+        }
+        let position = |id| self.peer(id).and_then(|view| view.position);
+        match (position(observer), position(other)) {
+            (Some(a), Some(b)) => crate::movement::planar_distance(a, b) <= radius,
+            _ => false,
+        }
+    }
+
     /// Number of recorded peers.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -122,6 +135,31 @@ mod tests {
             adopted: 1,
             held: 0,
         }
+    }
+
+    #[test]
+    fn range_tracks_held_positions_and_excludes_self_and_missing_peers() {
+        let mut world = WorldState::new();
+        let a = PeerId::new(1);
+        let b = PeerId::new(2);
+        world.record(a, view(0.0, 0.0, Authority::Client));
+        world.record(b, PeerView::default());
+        assert!(!world.in_range(a, a, 5.0));
+        assert!(!world.in_range(a, b, 5.0));
+        let mut held = view(3.0, 4.0, Authority::Held);
+        held.frozen = true;
+        world.record(b, held);
+        assert!(world.in_range(a, b, 5.0));
+        assert!(world.in_range(b, a, 5.0));
+        for radius in [4.99, -5.0, f64::NAN, f64::INFINITY] {
+            assert!(!world.in_range(a, b, radius), "radius={radius}");
+        }
+        world.record(b, view(3.0, 4.1, Authority::Client));
+        assert!(!world.in_range(a, b, 5.0));
+        world.record(b, view(f32::NAN, 0.0, Authority::Client));
+        assert!(!world.in_range(a, b, 5.0));
+        world.remove(b);
+        assert!(!world.in_range(b, a, 5.0));
     }
 
     #[test]

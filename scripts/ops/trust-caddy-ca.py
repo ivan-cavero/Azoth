@@ -20,6 +20,7 @@ Usage:
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -27,7 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CADDY_ROOT = ROOT / ".azoth" / "caddy" / "data" / "caddy" / "pki" / "authorities" / "local" / "root.crt"
 
-PS = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass"]
+PS = [shutil.which("pwsh") or "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass"]
 
 # Read-only: report the on-disk thumbprint and every trusted Caddy root.
 _CHECK = r"""

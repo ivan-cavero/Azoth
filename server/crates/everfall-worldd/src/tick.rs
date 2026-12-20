@@ -120,7 +120,7 @@ impl TickStats {
 /// Applies each peer's stream pause/resume state to its `RepSession` and retires
 /// a peer from `Sessions` when its policy computes `Disconnect`; the returned
 /// addresses are the peers the driver must also remove from `InputLog` and the
-/// DTLS `Server`. Only the movement queues and that pause flag are touched: REP
+/// DTLS `Server`. Remote positions follow the accepted movement for the tick. REP
 /// pacing, deadlines, plan rungs, journal, time and ACKs are unchanged here, and
 /// the measured duration excludes transport sends and pacing.
 pub(crate) fn world_tick(
@@ -150,7 +150,20 @@ pub(crate) fn world_tick(
             disconnected.push(peer);
         }
     }
+    const TRIAL_RADIUS: f64 = 50.0;
+    for (peer, line) in sessions.refresh_remote_positions(TRIAL_RADIUS) {
+        log::log_peer(peer, format_args!("{line}"));
+    }
     if index > 0 && index.is_multiple_of(500) {
+        for (peer, count, ready, changes) in sessions.nearby_counts(TRIAL_RADIUS) {
+            log::log_peer(
+                peer,
+                format_args!(
+                    "aoi: radius={TRIAL_RADIUS} nearby_actors={count} ready_actors={ready} entered={} moved={} left={}",
+                    changes.entered, changes.moved, changes.left
+                ),
+            );
+        }
         let registry = sessions.world_state();
         let frozen = registry.peers().filter(|(_, view)| view.frozen).count();
         log::log(format_args!(

@@ -97,6 +97,14 @@ impl RsaIdentity {
     pub fn private_key(&self) -> &PKeyRef<Private> {
         &self.private_key
     }
+
+    /// The public certificate in PEM form, for an explicitly verified test peer.
+    ///
+    /// # Errors
+    /// Returns [`CertError`] if OpenSSL cannot encode the public certificate.
+    pub fn public_certificate_pem(&self) -> Result<Vec<u8>, CertError> {
+        Ok(self.certificate.to_pem()?)
+    }
 }
 
 /// Serial number from the current unix time, as `make_self_signed_cert` does.

@@ -34,7 +34,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import os
 import struct
 import sys
 import time
@@ -83,8 +82,9 @@ def rel32_jmp(site_va: int, target_va: int) -> bytes:
 
 def find_private_exe() -> Path:
     """Our private runtime exe (no EAC), never the Steam install."""
-    repo = Path(__file__).resolve().parents[3]
-    exe = repo / "private-client" / "runtime" / "Bin64" / "NewWorld.exe"
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "services" / "launcher" / "runtime-tools"))
+    from private_paths import private_exe  # noqa: PLC0415
+    exe = private_exe()
     if exe.is_file():
         return exe
     raise SystemExit(

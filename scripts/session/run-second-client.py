@@ -42,7 +42,9 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-PRIVATE = REPO / "private-client"
+sys.path.insert(0, str(REPO / "lab"))
+from paths import PRIVATE  # noqa: E402
+
 PRIVATE_RUN = REPO / "scripts" / "session" / "private-run.py"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

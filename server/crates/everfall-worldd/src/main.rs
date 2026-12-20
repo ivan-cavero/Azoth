@@ -43,7 +43,7 @@ mod tick;
 
 use crate::config::{
     InputVerbosity, MovementForceLever, input_verbosity_from_env, peer_actors_from_env,
-    port_from_args_or_env, trial_args,
+    port_from_args_or_env, public_certificate_path_from_env, trial_args,
 };
 use crate::corpus::{hex_bytes, post_v3_ladder};
 use crate::sessions::{Outgoing, Pumped, Sessions, TrialConfig};
@@ -106,6 +106,11 @@ fn main() -> ExitCode {
         }
     };
 
+    if let Err(error) = export_public_certificate(&certificate) {
+        eprintln!("{error}");
+        return ExitCode::FAILURE;
+    }
+
     let mut server = match Server::bind(bind, &certificate) {
         Ok(server) => server,
         Err(error) => {
@@ -163,6 +168,23 @@ fn main() -> ExitCode {
         }
         pump_ladder(&mut sessions, &mut server, start);
     }
+}
+
+/// Write the explicit public-certificate export path, never the private key.
+fn export_public_certificate(certificate: &RsaIdentity) -> Result<(), String> {
+    let Some(path) = public_certificate_path_from_env() else {
+        return Ok(());
+    };
+    let pem = certificate
+        .public_certificate_pem()
+        .map_err(|error| format!("public certificate encode failed: {error}"))?;
+    std::fs::write(&path, pem)
+        .map_err(|error| format!("public certificate export failed: {error}"))?;
+    log::log(format_args!(
+        "public certificate exported for verified test peers: {}",
+        path.display()
+    ));
+    Ok(())
 }
 
 fn actor_guid_hex(actor: [u8; 16]) -> String {

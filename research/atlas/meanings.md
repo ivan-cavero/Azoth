@@ -83,7 +83,7 @@ Naming a field removes it from this list. None of these ids is a gameplay noun.
 | `flow.world-entry.rung.level-info.unexplained` | **Measured live on 1.460, 2026-10-26** by reading the decoded struct out of `FUN_146447ac0`. Named and closed: the two strings are `NewWorld_VitaeEterna` (size 20) and `coatlicue/NewWorld_VitaeEterna` (size 30); the four `u32` at `0x38/0x3c/0x40/0x44` are **floats to the client** (the struct holds `0x45000000` etc. while the record holds the bytes reversed, so the byte swap happens in the deserializer, not the handler) and equal 2048.0, 16.0, 12272.0, 10250.0; the dedup key at struct `+0xa8` is `0xC17F9BE48F` = `record[0x66:0x6e]` big-endian, confirming the wire→struct link for the one field the lab already rewrites; and struct `+0xa0..+0xa3` = `[1,1,1,0]`, which occurs at exactly one offset in the record (`0x62`), so the old 10-byte "tag block" at `0x5c` is really 6 unnamed bytes plus those four flags. **Still unnamed:** what the four floats describe. The geometric reading (`2048/16 = 128`, `12272/16 = 767`) suggested world coordinates and that is now **refuted**: across 7,216 position samples the player sits at x 9023..9362, y 2743..3027, z 58..88, and 12272/10250 are outside every range. The `u64` at `0x48`, the 6 bytes at `0x5c` and the `0x50` flags remain unnamed. The handler `FUN_146447ac0` itself reads only `+0xa1`, `+0xa2` and `+0xa8`, but a **second reader** widens the client's read set (2026-10-29): `FUN_146449f90` = `LoadContextAndLevel` (`0x146449f90-0x14644a44a`) reads the decoded `+0x28` (level path -> `G` vtable `+0x168` at `0x14644a205`), the four floats (decoded `+0x50` -> `Javelin::SectorDataManager` vtable `+0x18` at `0x14644a10e`), the decoded `+0x60` u64 and `+0x68` sub-object (-> `clientContext` Initialize `FUN_14171c670` at `0x14644a1a8`), and the whole struct (-> `G` vtable `+0x1b8` at `0x14644a21b` plus a heap copy at `G+0x1c0`). The floats now have a **consumer** but still **no name** (`Javelin::SectorDataManager` has no vftable RTTI, so its `+0x18` body is not statically reachable); candidate only: a sector/level extent rectangle x 2048..12272, y 16..10250, which fits all 7,216 position samples. The `u64`/6 bytes/`0x50` flags have **no consumer found** (write-only carry). | floats have a consumer but no name; consumer map widened 2026-10-29 |
 | `flow.world-entry.rung.spawn.body` | Spawn record id 1. The record and its payload layout are verified against the official replay, and **all 48 fragments are now named** (2026-10-26): a fragment's second varint is a type-table index and the registration hook names it, giving 47 distinct types, every one a `*ReplicatedState`. The boundaries, previously closed as underdetermined from the bytes, were measured live and committed in `research/derived/spawn-fragments.json`; each fragment's `header_size`/`payload_length` is derived from `off_in_payload` and the two prefix varints against the wire-bodies 0x8 body (`corpus:0x2a_T0x8_R.bin`; `0x25_T0x8_R.bin` is NOT used because its preamble leaves the typed marker broken). 48 fragment bytes = 141 header + 46,250 payload = 46,391, plus the 2-byte `[01 30]` record head = 46,393. `local_player_uuid` (fragment 17 key 9 type 3935, fragment payload offset 33 / record payload 11,783 / wire-body 11,794, `guid16`, zeros followed by `0a "Mixed Nuts"`) and `actor_id` (fragment 23 key 0 type 10, fragment payload offset 22 / record payload 29,731, `guid16`, anchor `00 00 00 02`) are the two 16-byte write spans. The runner's `0xa4`, `0x14f`, `0x18a6` bodies are re-encoded from their named cards, never pasted raw bytes. See "The 48 spawn fragments, named". | layout verified; 48 fragments named and extents derived; local_player_uuid measured |
 | `flow.world-entry.rung.state-stream.body` | The resend of that spawn, about once a second. The quiet cable is measured. The body is the spawn. **Authored in Rust 2026-12-03** (`PostV3Ladder::state_stream_chunks`): after the plan drains, the session re-emits the SAME typed bundle (record id 1, the nine authored fragments) every `STATE_STREAM_PERIOD_MS` = 250 ms, chunked at the measured 1100-byte cut with a 4 ms gap, and the ONLY byte that changes is the replication counter, re-encoded as a prefix varint (never overwritten in place). The counter starts at `STATE_STREAM_SEQ_FLOOR` = 0x80, one past every captured counter, because the client's unreliable-replication gate drops a bundle whose counter is not strictly greater than its high-water. The plan's own state rung keeps the capture's counter, because that is what the reference sends first. **Measured live 2026-12-03** (`.azoth/logs/runs/run-20261203-stream3/`): 2101 sends after `InGame`, 1571 of them 1114-byte state chunks, zero framing errors, zero resends. **The client accepted none of it**: its log shows ONE `ReceiveStateBundle` line for the whole session, a `clientContext == nullptr` skip, and it never emits the `0x635` input stream that Python gets it to send. `Slice:` = 0 and zero `0x1098`, so the time reply is still unexercised. The stream's bytes are correct and flowing; what is missing is the client accepting them. | bytes flow; client accepts none |
-| `flow.world-entry.presence.fields` | Add-actor fanout. **Wire corrected 2026-10-29: `AddActorMessage` is wire 121** (type id `96C829CE-DFBC-4763-959C-32A6B22D81EF`), not 449 - `re message-names 449` resolves to `ActorStatusNotificationMessage`, so `presence-codecs.json`'s 449 + `bc291efa-...` assignment must move. The payload is a **shared actor-presence payload**: three sibling facet unmarshals (`FUN_146a339a0`, `FUN_146a5f520`, `FUN_146a5f970`) all reach the same reader `FUN_146a6b3e0`, and only `FUN_146a339a0` is pinned to a name (facet table `0x148575298`). The 16-byte head is **not a proven ActorGuid**: the reader copies it raw (`FUN_1408787b0`, 16 bytes) with no byte swap while every numeric field beside it is swapped, the ctor default-inits it from `FUN_1407f7f20()`, and no consumer was reached (the apply side is a per-component vtable `+0x90/+0xa0/+0xb0`). Fifteen fields are tabulated (tail grouped through `FUN_146a6e090` at `+0x38/+0x40/+0x48/+0x50/+0x78/+0xa0/+0xc8/+0xcc/+0xd0/+0xf4`); the body is variable (prefix vectors at `0x50/0x78/0xa0`, two sub-records at `0xd0/0xf4`) with an **inferred** floor of ~56-59 bytes, not measured. | fields tabulated; head not an ActorGuid; wire corrected |
+| `flow.world-entry.presence.fields` | Candidate remote actor introduction. Build `30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`. **Wire corrected 2026-10-29: `AddActorMessage` is wire 121** (type id `96C829CE-DFBC-4763-959C-32A6B22D81EF`), not 449 - `re message-names 449` resolves to `ActorStatusNotificationMessage`. The registry now uses 121; the separate wire GUID remains unset. The payload is a **shared actor-presence payload**: three sibling facet unmarshals (`FUN_146a339a0`, `FUN_146a5f520`, `FUN_146a5f970`) all reach the same reader `FUN_146a6b3e0`, and only `FUN_146a339a0` is pinned to a name (facet table `0x148575298`). The 16-byte head is **not a proven ActorGuid**: the reader copies it raw (`FUN_1408787b0`, 16 bytes) with no byte swap while every numeric field beside it is swapped, the ctor default-inits it from `FUN_1407f7f20()`, and no consumer was reached (the apply side is a per-component vtable `+0x90/+0xa0/+0xb0`). Fifteen fields are tabulated (tail grouped through `FUN_146a6e090` at `+0x38/+0x40/+0x48/+0x50/+0x78/+0xa0/+0xc8/+0xcc/+0xd0/+0xf4`); the body is variable (prefix vectors at `0x50/0x78/0xa0`, two sub-records at `0xd0/0xf4`) with an **inferred** floor of ~56-59 bytes, not measured. | partial; `head16` opaque, `count_payload` and tail semantics unknown; no Rust emission |
 
 ## What the client walks
 
@@ -267,7 +267,9 @@ means the evidence points at it without closing it.
 | 16 | `WaitingForSpawnPoint` | Carrier | `[carrier+0xBC8]` becomes set | `0x663` | `LevelInfoChangedMsg` | 110 | handler and body verified; measured live on 1.460 |
 | 17 | `WaitingForPlayerSpawn` | Carrier | `[carrier+0x252]` becomes set | `0x8` | `ReplicatedStateBundle` | 46,407 | **the wall on 1.460**: the bundle arrives and the client still times out |
 | 18 | `InGame` | REP | the 1 Hz state stream | `0x8` ongoing | `ReplicatedStateBundle` | 7,167 | measured effect on 1.400; NOT reached on 1.460 |
-| after | presence | REP | server adds actors | `0x79` | `AddActorMessage` | — | head 16 B verified |
+| after | presence | REP | server registers an actor with the client | `0xa4` | `ClientAddEntryMsg` | 16 | measured twice for the local actor before level info; remote enter emits it before record 90 and reconnect re-registers; body `actor_id` guid16 |
+| after | presence | REP | server adds actors | `0x79` | `AddActorMessage` | - | head 16 B verified |
+| after | presence | REP | server removes a disconnected actor | `0xa8` | `ClientRemoveEntryMsg` | 16 | named; unmarshal `0x1407c8d90` reads 16 raw bytes (`FUN_1408787b0(...,0x10)`) on the same `ClientActorRoutingAuthorizationTrait` as `ClientAddEntryMsg`; body is `actor_id` guid16 (measured statically; live OpenSSL peer received the 16-byte body on close) |
 
 **`0x8` is `ReplicatedStateBundle`, not `ReceiveStateBundle`.** Corrected 2026-10-26
 by the registration hook: GUID for `typeIndex[8]` resolves to
@@ -457,7 +459,7 @@ matters more than the status:
 - **17** — the record and its payload layout are verified, including the actor id
   at 29,731 and the position at 38,332/38,336. The 48 fragment boundaries are now
   measured live and all 48 fragments are named; see the spawn row.
-- **presence** — `AddActorMessage` is wire `0x79`, not `0x449`, and its head is a
+- **presence** — `AddActorMessage` is wire `0x79`, not decimal `449`, and its head is a
   proven 16-byte fixed read that is *not* proven to be an actor id.
 
 The one rung with no wire type at all is greetings, because it is a Carrier
@@ -717,6 +719,67 @@ payload lengths come from the next boundary and sum to 46,250 B, so
   **fragment payload offset 22**, length 16, type `guid16`: record payload
   29,731 (wire-bodies body 29,742), bytes `1a 95 4a bc ... 26 18 e0`,
   preceded by the `00 00 00 02` anchor at record payload 29,727.
+
+**Remote actor, partial (`envelope.state-bundle.remote-actor`, 2026-12-20).**
+The redacted replay's `0x8a_T0x8_R.bin` contains record 90, 665 payload bytes.
+Its 16 header candidates match distinct key/type pairs in `spawn-fragments.json`
+(registry build `30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`;
+the replay's executable hash is unknown). Key 0/type 10 at payload 432 has
+the same 22-byte prefix as the local spawn, followed by `actor_id` at 456..472.
+This identifies the actor for the recipient. Key 16/type 11 at 322 has a
+108-byte body with a candidate absolute X/Y at payload 374..382. Its group-0
+mask differs from the local stream. The other bodies, including the rest of
+type 11, remain `envelope.state-bundle.fragment.payload`. The first 665 bytes
+of `0xac_T0x8_R.bin` differ only at offsets 333..335 and 373 inside type 11;
+297 more bytes follow. The final audio fragment width agrees with the spawn.
+Across 22 first-record remote samples (12 distinct actors), group-0 mask
+`0x21ff3fafffffff` is constant. Candidate walk for this mask only: after
+the mask skip 22 bytes (`remote_prefix`, unsplit), read four triples of
+prefix varint, u16, prefix varint, then skip two bytes (`remote_before_xy`).
+The result matches the lab position search at +50 (14 samples) or +51 (8).
+For record 88, `0x84` to `0xa8`, the second triple's final varint grows by
+one byte while the same XY pair moves from +50 to +51. The scan is a
+cross-check against a heuristic, not client-side evidence. The generated
+local stream codec does not cover this mask. Keep this walk in tests.
+**Field `worldPosAbs` at group-0 mask bit 27 (independent second signal):**
+the local spawn ALC body (record 1, key 16/type 11 at payload 38310) has group
+mask `0x03` and group-0 mask `0x20ff3fae001c03` (bits 0,1,10,11,12,25,26,27,29,31..);
+the already-measured spawn X/Y `46 11 fe 91 45 2e 2b b9` sits at its field start
+(payload 38332, see `flow.world-entry.rung.spawn.body`) after the bits 0..12
+fields. The remote record-90 body has the same bit 27 selected and the candidate
+X/Y at body offset 50..57 (`payload 374..382`). Therefore the field is named
+`worldPosAbs`, encoded as two big-endian f32 (`x`, `y`) with no z/delta/scale on
+the wire; the field is 8 bytes in both fixtures. The 41 bytes before it (including
+variable-width bit 11/12 fields, the four slayer triples and the two bytes at
+bits 25/26) are opaque under id
+`envelope.state-bundle.remote-actor.before-position`; the 50 bytes after it are
+opaque under `envelope.state-bundle.remote-actor.after-position`. The other
+fourteen record-90 fragments stay `envelope.state-bundle.fragment.payload`. The
+remote mask has more selected bits than the local card; a separate remote
+codec/fixture template is partial, not a general ALC card. Client-side reader
+trace and visible remote rendering remain unverified; this row permits only a
+partial, fixture-specific emission with the measured mask and opaque runs, not
+a general encoder. Live 1.460 two-client test (2026-12-20,
+`.azoth/logs/runs/run-20261220-124242-multiplayer/`): the Rust worldd sends
+`ClientAddEntryMsg` (wire 0xa4, 16-byte `actor_id`) when a remote actor first
+becomes present to an observer, then record 90 one 4 ms chunk gap later, and
+re-registers after a removal; moves send record 90 only. On leaving
+AOI/disconnect it sends `ClientRemoveEntryMsg` (wire 0xa8, 16-byte `actor_id`).
+With 0xa4 + record 90 the 1.460 client instantiates the remote slice and logs
+exactly 26 `Slice: Couldn't get Transform component on the slice!` warnings for
+`slices/remoteplayer.dynamicslice` at the remote-enter instant (0 warnings
+before the peer arrives) and draws no remote body; A's screen stayed unchanged
+when B moved 16.5 units. Before 0xa4 emission was added (attempt 1) record 90
+alone drew no remote body; its post-join Game.log was not preserved, so its
+warning count is not claimed. Verified OpenSSL peers received 0xa4 + record 90 on
+enter, 0xa8 on close, and 0xa4 + record 90 on reconnect
+(`verified-conn-and-move.json`, `verified-remove-reconnect.json`). Remote
+client rendering therefore remains unverified/blocked on this client build;
+no claim of visibility is made. Static evidence for 0xa8: descriptor record function `FUN_1407ec920`
+installs vtable `0x147f45d88` whose slot 5 `FUN_1407c8d90` reads 16 raw bytes
+with `FUN_1408787b0(..., 0x10)`, matching `ClientAddEntryMsg`'s 16-byte `actor_id`
+shape on the same trait. See `everfall-wire/tests/remote_actor.rs` and
+`envelope.state-bundle.remote-actor`.
 
 **Fixture sources for the re-encoded rungs.** `export-wire-bodies.py` now
 also extracts `0xa4` (`corpus:0x8_T0xa4_R.bin`), `0x14f`
@@ -1815,7 +1878,7 @@ the GUID was wrong) while 32 were fragments that belong to nobody. `AddActorMess
 moved 449 → 121. The registration family gained names in the same pass: slots 2
 and 19 are `RegistrationRequestV2Msg` and `RegistrationRequestV3Msg`, and slot 3
 is `RegistrationResponseMsg`, independently confirming the registration rung.
-Slots 449, `0x5d1`, `0x663` and 8 remain honestly unnamed.
+Slot 449 was later resolved as `ActorStatusNotificationMessage` (see `flow.world-entry.presence.fields`).
 
 What the unmarshal facet `FUN_146a6b3e0` does prove is the head of the layout: it
 starts with `FUN_1408787b0(param_2, param_3, 0x10, &ok)`, and that helper is a

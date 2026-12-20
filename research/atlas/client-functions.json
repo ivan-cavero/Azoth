@@ -1,4 +1,16 @@
 {
+  "slice_transform_lookup_1460": {
+    "va": "0x14167a3e0",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Partial, static. At 0x14167a74e the Transform warning (0x148043c20) covers either a null FUN_1413fb980 result or a null virtual +0x20 result with the same FUN_141048e00 type key. The loop continues to the next entity. A successful lookup can supply a root when the queried value is 0xffffffff. A second root has a separate diagnostic (0x148043bd0). After the loop an unset root id or null root pointer triggers 'The slice has no valid root!' (0x148043c50) and state +0x15c = 2. Individual Transform warnings alone do not establish failure of the entire slice. See slice_transform_lookup_second_1460 for the other warning site.",
+    "found_by": "2026-12-20: xrefmap, Ghidra functions/14167a3e0-14167b02d.c and direct PE string checks. Private runtime 97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c, run-20261203-python-ms/Game.log:744-769: 26 warnings. Neither the executing site nor a successful root or visible remote actor can be inferred from this log."
+  },
+  "slice_transform_lookup_second_1460": {
+    "va": "0x141788ff0",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Partial, static. The second Transform warning site (0x1417892f0) also continues the entity loop on a null FUN_1413fb980 result or failed virtual +0x20 lookup. Root id +0x138 starts at 0xffffffff. A successful lookup with virtual +0x220 result pointing to that sentinel selects the entity (+0x138 id, +0x140 pointer). A second candidate logs at 0x1417892a0 and replaces the selection. Missing id or pointer after the loop takes the no-valid-root diagnostic at 0x1417899d4. Both that path and a path with a selected root reach LAB_1417899e3; reaching the shared block cannot distinguish success. No executing site, root selection or remote rendering established by warning counts.",
+    "found_by": "2026-12-20: xrefmap, Ghidra functions/141788ff0-141789b10.c:158-232,523. Of 11 local December Game.log files under .azoth/logs/runs/run-202612*/, run-20261203-python-raw:745-770 and run-20261203-python-ms:744-769 each contain 26 remoteplayer Transform warnings. Neither root diagnostic appears in any of the 11 logs. Diagnostic delivery is unverified."
+  },
   "tracked_objective_reconciliation_candidate_20261219": {
     "va": "0x143a6b080",
     "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

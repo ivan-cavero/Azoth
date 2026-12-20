@@ -43,6 +43,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO))
+from lab.paths import PRIVATE  # noqa: E402
 TOOLS = REPO / "reverse" / "tools"
 BUILDS = REPO / "research" / "atlas" / "builds.json"
 
@@ -84,7 +86,7 @@ ARTIFACTS: tuple[Spec, ...] = (
         "type/scan-wire-names.py",
         "out",
         outname="wire-type-names.json",
-        typeindex="private-client/runtime/typeindex.json",
+        typeindex=str(PRIVATE / "runtime" / "typeindex.json"),
     ),
     Spec(
         "research/derived/client-facet-factories.json",

@@ -8,7 +8,7 @@ from datetime import datetime
 
 from lab.env import WINDOWS_HIDDEN, launcher_shell, local_env
 from lab.host import mode
-from lab.paths import LOGS, PRIVATE, ROOT
+from lab.paths import PRIVATE, PRIVATE_LOGS, ROOT
 from lab.procs import process_command, read_record, running, start, stop
 
 
@@ -96,11 +96,12 @@ def game_action(action: str, args: list[str]) -> int:
             return 2
         command.extend(["-InstallRoot", args[1]])
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    PRIVATE_LOGS.mkdir(parents=True, exist_ok=True)
     return start(
         "game", command, ROOT,
         "Start-NwPrivate.ps1",
-        LOGS / f"game-{stamp}.log",
-        local_env(),
+        PRIVATE_LOGS / f"game-{stamp}.log",
+        local_env({"AZOTH_PRIVATE_ROOT": str(PRIVATE)}),
     )
 
 

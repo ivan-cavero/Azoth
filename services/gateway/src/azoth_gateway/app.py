@@ -8,6 +8,7 @@ capped. Gateway is login-only (never on the world tick hot path).
 from __future__ import annotations
 
 import json
+import re
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,6 +38,11 @@ from .routes.getlogininfo import (
     region_from_headers,
 )
 from .routes.health import Metrics
+from .routes.identity import (
+    InstanceRegistry,
+    instance_from_persona,
+    persona_from_headers,
+)
 from .routes.images import images_response, is_images_path
 from .routes.omni import is_tokens_path, tokens_response
 from .routes.privacy import is_privacy_path, privacy_response
@@ -67,6 +73,7 @@ class State:
                 jsonl_path=GATEWAY_ROOT / "traffic.jsonl",
                 atlas_path=REPO_ROOT / "research" / "atlas" / "observed-endpoints.json",
             )
+        self.identities = InstanceRegistry()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -84,6 +91,21 @@ class Handler(BaseHTTPRequestHandler):
         print(f"[gw] {self.command} {self.path} " + (format % args))
 
     # -- durable full-traffic capture (routes/traffic.py) --------------
+    def _persona(self) -> str | None:
+        persona = persona_from_headers(self.headers)
+        if persona is not None:
+            return persona
+        match = re.search(r"/players/(amzn1\.[A-Za-z0-9._-]+)/", self.path)
+        return match.group(1) if match else None
+
+    def _instance(self) -> int | None:
+        header = self.headers.get("X-Azoth-Instance")
+        if isinstance(header, str) and header.strip().isdigit():
+            value = int(header.strip())
+            if value >= 1:
+                return value
+        return instance_from_persona(self._persona())
+
     def setup(self) -> None:
         super().setup()
         self._az_req_body = b""
@@ -188,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
             key = "getlogininfo"
             region_id = region_from_headers(self.headers)
             payload = getlogininfo_response(
-                st.cfg.discovery_dir, region_id, self.headers.get("X-Azoth-Instance")
+                st.cfg.discovery_dir, region_id, self._instance()
             )
             self._send_body(payload, ctype="application/x-amz-json-1.1", aws_id=True)
             st.metrics.hit(key)
@@ -214,7 +236,9 @@ class Handler(BaseHTTPRequestHandler):
                 characters_validator_response(st.cfg.discovery_dir),
             )
         elif is_characters_path(path):
-            key, payload = "characters", characters_response(st.cfg.discovery_dir)
+            key, payload = "characters", characters_response(
+                st.cfg.discovery_dir, self._instance()
+            )
         elif is_privacy_path(path):
             key, payload = "privacy", privacy_response(st.cfg.discovery_dir)
         elif is_queue_path(path):
@@ -222,7 +246,7 @@ class Handler(BaseHTTPRequestHandler):
                 st.cfg.discovery_dir,
                 path,
                 region_from_headers(self.headers),
-                self.headers.get("X-Azoth-Instance"),
+                self._instance(),
             )
         elif is_entitlements_sync_path(path):
             key, payload = (
@@ -331,7 +355,7 @@ class Handler(BaseHTTPRequestHandler):
             st.metrics.hit("omni:credentials")
             keep = {k: v[:200] for k, v in self.headers.items()}
             st.discovery.dump(self.command, path, dict(keep))
-            payload = credentials_response(st.cfg.discovery_dir)
+            payload = credentials_response(st.cfg.discovery_dir, persona=self._persona())
             print(f"[gw] {self.command} {path} -> omni credentials mock")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -377,8 +401,19 @@ class Handler(BaseHTTPRequestHandler):
         if is_tokens_path(self.path):
             st.metrics.hit("omni:tokens")
             st.discovery.dump(self.command, self.path, dict(keep), body)
-            payload = tokens_response(st.cfg.discovery_dir)
-            print(f"[gw] POST {self.path} {len(body)}B -> omni tokens mock")
+            fallback_token = None
+            try:
+                parsed = json.loads(body.decode("utf-8")) if body else {}
+                if isinstance(parsed, dict) and isinstance(parsed.get("fallbackToken"), str):
+                    fallback_token = parsed["fallbackToken"]
+            except (UnicodeDecodeError, ValueError):
+                fallback_token = None
+            instance = st.identities.reserve(
+                header_instance=self.headers.get("X-Azoth-Instance"),
+                fallback_token=fallback_token,
+            )
+            payload = tokens_response(st.cfg.discovery_dir, instance)
+            print(f"[gw] POST {self.path} {len(body)}B -> omni tokens mock (instance {instance})")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
@@ -391,7 +426,7 @@ class Handler(BaseHTTPRequestHandler):
         if is_credentials_path(self.path):
             st.metrics.hit("omni:credentials")
             st.discovery.dump(self.command, self.path, dict(keep), body)
-            payload = credentials_response(st.cfg.discovery_dir)
+            payload = credentials_response(st.cfg.discovery_dir, persona=self._persona())
             print(f"[gw] POST {self.path} {len(body)}B -> omni credentials mock")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")

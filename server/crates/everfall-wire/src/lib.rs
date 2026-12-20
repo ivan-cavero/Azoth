@@ -63,8 +63,8 @@ pub use crate::state_bundle::{
     UNRECOVERED_FRAGMENT_PAYLOAD, chunk_ranges,
 };
 pub use crate::state_component::{
-    LocalPlayerState, SPAWN_BASELINE_EXTENTS, SpawnBaselineState, SpawnGdeMetadata,
-    SpawnPlayerComponent,
+    LocalPlayerState, REMOTE_ACTOR_RECORD_ID, RemoteActorState, RemoteAlcState,
+    SPAWN_BASELINE_EXTENTS, SpawnBaselineState, SpawnGdeMetadata, SpawnPlayerComponent,
 };
 pub use crate::system::{
     DEFAULT_WELCOME, SM_CLOCK_SYNC, SM_CONNECT_ACK, SM_CONNECT_REQUEST, SM_CT_ACKS, SM_DISCONNECT,

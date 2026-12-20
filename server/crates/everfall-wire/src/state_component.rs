@@ -929,7 +929,7 @@ impl SpawnGdeMetadata {
         &self.prefix
     }
 
-    /// The local player's actor GUID, 16 bytes in wire order.
+    /// The actor GUID, 16 bytes in wire order.
     pub const fn actor_id(&self) -> [u8; GUID16_LEN] {
         self.actor_id
     }
@@ -948,6 +948,321 @@ impl SpawnGdeMetadata {
     fn write_to(&self, writer: &mut Writer<'_>) {
         writer.opaque(&self.prefix);
         writer.raw(&self.actor_id);
+    }
+}
+
+impl StateComponent for SpawnGdeMetadata {
+    const UID: &'static str = "envelope.state-bundle.remote-actor";
+
+    fn type_indices() -> &'static [u64] {
+        &[Self::TYPE_INDEX]
+    }
+
+    fn type_index(&self) -> u64 {
+        Self::TYPE_INDEX
+    }
+
+    fn read_body(type_index: u64, reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        check(type_index, Self::TYPE_INDEX)?;
+        Self::read_from(reader)
+    }
+
+    fn write_body(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        self.write_to(writer);
+        Ok(())
+    }
+}
+
+/// The remote-actor record id in the measured fixture (`0x8a_T0x8_R.bin`).
+pub const REMOTE_ACTOR_RECORD_ID: u64 = 90;
+
+/// Partial remote-actor ALC body for the fixture's measured group-0 mask
+/// `0x21ff3fafffffff`. The measured `worldPosAbs` field (group-0 member 27,
+/// two big-endian f32) is mutable; the surrounding fields stay opaque until
+/// their individual codecs are named.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RemoteAlcState {
+    group_mask: u8,
+    entry_mask: u64,
+    before_position: Opaque,
+    world_pos_x: f32,
+    world_pos_y: f32,
+    after_position: Opaque,
+}
+
+impl RemoteAlcState {
+    /// `wire-type:11`, the ALC replicated state.
+    pub const TYPE_INDEX: u64 = 11;
+    /// The measured group-0-only mask for the remote fixture body.
+    pub const GROUP_MASK: u8 = 1;
+    /// The measured group-0 member mask of the remote fixture body.
+    pub const ENTRY_MASK: u64 = 0x0021_ff3f_afff_ffff;
+    /// Bytes before the measured `worldPosAbs` field, after the mask.
+    pub const BEFORE_POSITION_LEN: usize = 41;
+    /// Bytes after the measured `worldPosAbs` field.
+    pub const AFTER_POSITION_LEN: usize = 50;
+    /// Total measured body bytes.
+    pub const PAYLOAD_LEN: usize = 1 + 8 + Self::BEFORE_POSITION_LEN + 8 + Self::AFTER_POSITION_LEN;
+    const BEFORE_POSITION_ID: &'static str = "envelope.state-bundle.remote-actor.before-position";
+    const AFTER_POSITION_ID: &'static str = "envelope.state-bundle.remote-actor.after-position";
+
+    /// Build a body with opaque runs around the two measured f32 coordinates.
+    #[must_use]
+    pub fn new(before_position: Opaque, x: f32, y: f32, after_position: Opaque) -> Self {
+        Self {
+            group_mask: Self::GROUP_MASK,
+            entry_mask: Self::ENTRY_MASK,
+            before_position,
+            world_pos_x: x,
+            world_pos_y: y,
+            after_position,
+        }
+    }
+
+    /// The measured absolute wire-frame X coordinate.
+    #[must_use]
+    pub const fn world_pos_x(&self) -> f32 {
+        self.world_pos_x
+    }
+
+    /// The measured absolute wire-frame Y coordinate.
+    #[must_use]
+    pub const fn world_pos_y(&self) -> f32 {
+        self.world_pos_y
+    }
+
+    /// Replace the measured `worldPosAbs` X/Y pair.
+    pub fn set_position(&mut self, x: f32, y: f32) {
+        self.world_pos_x = x;
+        self.world_pos_y = y;
+    }
+
+    /// The measured absolute wire-frame `(x, y)` pair.
+    #[must_use]
+    pub const fn position(&self) -> (f32, f32) {
+        (self.world_pos_x, self.world_pos_y)
+    }
+
+    /// The opaque bytes before `worldPosAbs`.
+    #[must_use]
+    pub const fn before_position(&self) -> &Opaque {
+        &self.before_position
+    }
+
+    /// The opaque bytes after `worldPosAbs`.
+    #[must_use]
+    pub const fn after_position(&self) -> &Opaque {
+        &self.after_position
+    }
+
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        let group_mask = reader.u8("group_mask")?;
+        if group_mask != Self::GROUP_MASK {
+            return Err(WireError::Unexpected {
+                field: "remote_actor_group_mask",
+            });
+        }
+        let entry_mask = reader.mask_varint("entry_mask")?;
+        if entry_mask != Self::ENTRY_MASK {
+            return Err(WireError::Unexpected {
+                field: "remote_actor_entry_mask",
+            });
+        }
+        let before_position = reader.opaque(
+            "before_position",
+            Self::BEFORE_POSITION_ID,
+            Self::BEFORE_POSITION_LEN,
+        )?;
+        let world_pos_x = reader.f32be("worldPosAbs.x")?;
+        let world_pos_y = reader.f32be("worldPosAbs.y")?;
+        let after_position = reader.opaque(
+            "after_position",
+            Self::AFTER_POSITION_ID,
+            Self::AFTER_POSITION_LEN,
+        )?;
+        Ok(Self {
+            group_mask,
+            entry_mask,
+            before_position,
+            world_pos_x,
+            world_pos_y,
+            after_position,
+        })
+    }
+
+    fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        writer.u8(self.group_mask);
+        writer.mask_varint(self.entry_mask)?;
+        writer.opaque(&self.before_position);
+        writer.f32be(self.world_pos_x);
+        writer.f32be(self.world_pos_y);
+        writer.opaque(&self.after_position);
+        Ok(())
+    }
+}
+
+/// The two typed components of the remote-actor record-90 state bundle.
+///
+/// The remaining fourteen fragments of the measured record stay unrecovered
+/// opaque runs with their own type indices.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RemoteActorState {
+    /// Fragment key 0, type index 10, the remote actor id.
+    GdeMetadata(SpawnGdeMetadata),
+    /// Fragment key 16, type index 11, the partial ALC movement body.
+    Alc(RemoteAlcState),
+}
+
+impl RemoteActorState {
+    /// The measured fragment extents of record 90 in `0x8a_T0x8_R.bin`.
+    pub const EXTENTS: [FragmentExtent; 16] = [
+        FragmentExtent {
+            key: 29,
+            type_index: 6234,
+            payload_len: 10,
+        },
+        FragmentExtent {
+            key: 43,
+            type_index: 1525,
+            payload_len: 12,
+        },
+        FragmentExtent {
+            key: 9,
+            type_index: 3935,
+            payload_len: 55,
+        },
+        FragmentExtent {
+            key: 41,
+            type_index: 15,
+            payload_len: 48,
+        },
+        FragmentExtent {
+            key: 44,
+            type_index: 4236,
+            payload_len: 97,
+        },
+        FragmentExtent {
+            key: 12,
+            type_index: 1195,
+            payload_len: 25,
+        },
+        FragmentExtent {
+            key: 14,
+            type_index: 1528,
+            payload_len: 7,
+        },
+        FragmentExtent {
+            key: 70,
+            type_index: 899,
+            payload_len: 6,
+        },
+        FragmentExtent {
+            key: 49,
+            type_index: 3152,
+            payload_len: 6,
+        },
+        FragmentExtent {
+            key: 71,
+            type_index: 4878,
+            payload_len: 10,
+        },
+        FragmentExtent {
+            key: 39,
+            type_index: 5620,
+            payload_len: 12,
+        },
+        FragmentExtent {
+            key: 16,
+            type_index: 11,
+            payload_len: 108,
+        },
+        FragmentExtent {
+            key: 0,
+            type_index: 10,
+            payload_len: 38,
+        },
+        FragmentExtent {
+            key: 55,
+            type_index: 4176,
+            payload_len: 7,
+        },
+        FragmentExtent {
+            key: 62,
+            type_index: 3183,
+            payload_len: 174,
+        },
+        FragmentExtent {
+            key: 13,
+            type_index: 603,
+            payload_len: 3,
+        },
+    ];
+
+    /// The GDE metadata fragment, if present.
+    pub const fn gde_metadata(&self) -> Option<&SpawnGdeMetadata> {
+        match self {
+            Self::GdeMetadata(value) => Some(value),
+            Self::Alc(_) => None,
+        }
+    }
+
+    /// The GDE metadata fragment, mutably.
+    pub fn gde_metadata_mut(&mut self) -> Option<&mut SpawnGdeMetadata> {
+        match self {
+            Self::GdeMetadata(value) => Some(value),
+            Self::Alc(_) => None,
+        }
+    }
+
+    /// The ALC movement fragment, if present.
+    pub const fn alc(&self) -> Option<&RemoteAlcState> {
+        match self {
+            Self::GdeMetadata(_) => None,
+            Self::Alc(value) => Some(value),
+        }
+    }
+
+    /// The ALC movement fragment, mutably.
+    pub fn alc_mut(&mut self) -> Option<&mut RemoteAlcState> {
+        match self {
+            Self::GdeMetadata(_) => None,
+            Self::Alc(value) => Some(value),
+        }
+    }
+}
+
+impl StateComponent for RemoteActorState {
+    const UID: &'static str = "envelope.state-bundle.remote-actor";
+
+    fn type_indices() -> &'static [u64] {
+        &[SpawnGdeMetadata::TYPE_INDEX, RemoteAlcState::TYPE_INDEX]
+    }
+
+    fn type_index(&self) -> u64 {
+        match self {
+            Self::GdeMetadata(_) => SpawnGdeMetadata::TYPE_INDEX,
+            Self::Alc(_) => RemoteAlcState::TYPE_INDEX,
+        }
+    }
+
+    fn read_body(type_index: u64, reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        match type_index {
+            SpawnGdeMetadata::TYPE_INDEX => {
+                Ok(Self::GdeMetadata(SpawnGdeMetadata::read_from(reader)?))
+            }
+            RemoteAlcState::TYPE_INDEX => Ok(Self::Alc(RemoteAlcState::read_from(reader)?)),
+            other => Err(WireError::UnsupportedType { type_index: other }),
+        }
+    }
+
+    fn write_body(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        match self {
+            Self::GdeMetadata(value) => {
+                value.write_to(writer);
+                Ok(())
+            }
+            Self::Alc(value) => value.write_to(writer),
+        }
     }
 }
 

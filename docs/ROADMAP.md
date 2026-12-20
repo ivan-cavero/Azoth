@@ -510,9 +510,9 @@ instance points at that id.
 
 ### 2. Second player (after 1)
 
-The client already renders remote players from `slices/remoteplayer.dynamicslice`; the work is a
-server-side entity with its own state and an **AOI filter** so each client receives only nearby
-entities. **Acceptance:** two clients see each other move.
+The two-actor trial established independent movement. Remote rendering remains blocked
+(see item 1). The server can track which other actors each observer should see and
+exclude the observer's own actor. **Acceptance:** two clients see each other move.
 
 ### 3. Farming / gathering (parallel)
 

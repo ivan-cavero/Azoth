@@ -27,15 +27,15 @@ use everfall_wire::generated::{
     MsgGridTrackingUpdatePhasing, MsgTimeSynch0x14f,
 };
 use everfall_wire::{
-    Bundle, Compression, Datagram, Envelope, MessageRecord, SPAWN_BASELINE_EXTENTS,
-    SpawnBaselineState,
+    Bundle, Compression, Datagram, Envelope, MessageRecord, RemoteActorState,
+    SPAWN_BASELINE_EXTENTS, SpawnBaselineState,
 };
-use everfall_world::Decision;
 use everfall_world::ladder::{
     CHUNK_GAP_MS, CapturedRungs, HEARTBEAT_OFFSET_MS, HEARTBEAT_PERIOD_MS, LadderError,
     MESSAGE_INTERVAL_MS, PostV3Ladder, Rung,
 };
 use everfall_world::rep::{RepParseError, RepSession};
+use everfall_world::{Decision, PlanarPoint, RemoteActorChange, RemoteActorTemplate};
 
 const PING_WIRE_ID: u32 = 0x15d;
 const CALENDAR_WIRE_ID: u32 = 0x40a;
@@ -198,7 +198,12 @@ fn ladder_result_from_states(
 
 fn ladder_with_actor(actor_guid: [u8; 16]) -> PostV3Ladder {
     let states = state_bundle_bodies();
-    ladder_result_from_states(actor_guid, &states).expect("the captured corpus builds the ladder")
+    let mut ladder = ladder_result_from_states(actor_guid, &states)
+        .expect("the captured corpus builds the ladder");
+    let remote = RemoteActorTemplate::from_captured(&bundle_body("0x8a_T0x8_R.bin"))
+        .expect("the remote-actor fixture decodes");
+    ladder.set_remote_actor_template(remote);
+    ladder
 }
 
 fn ladder() -> PostV3Ladder {
@@ -886,6 +891,392 @@ fn state_replication_seq(payload: &[u8]) -> Option<u64> {
     let mut reader = everfall_wire::Reader::new(&payload[vlq_len + 3..]);
     reader.u8("prologue head").ok()?;
     reader.prefix_varint("replication_seq").ok()
+}
+
+#[test]
+fn queued_remote_actor_sends_record_90_and_client_remove_entry() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let last_offset = ladder()
+        .records()
+        .last()
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("the plan has records");
+    for elapsed in 0..=last_offset {
+        session.tick(clock + elapsed).expect("drain plan");
+    }
+
+    let actor = [0x5a; 16];
+    let position = PlanarPoint::new(9342.75, 2787.5);
+    let now = clock + last_offset + 10;
+    session.queue_remote_change(RemoteActorChange::Present { actor, position });
+    assert_eq!(session.pending_remote_len(), 1);
+    let added = session.tick(now).expect("remote add-entry tick");
+    assert_eq!(added.len(), 1, "one add-entry datagram");
+    let (add_wire, add_body) = record_payload(&added[0]);
+    assert_eq!(
+        add_wire, 0xa4,
+        "ClientAddEntryMsg registers the remote actor"
+    );
+    assert_eq!(add_body, actor, "add body is the 16-byte actor id");
+    let present = session
+        .tick(now + CHUNK_GAP_MS)
+        .expect("remote present tick");
+    assert_eq!(present.len(), 1, "one remote-actor datagram");
+    let (wire, body) = record_payload(&present[0]);
+    assert_eq!(
+        wire, 0x08,
+        "remote actor state is a replicated-state bundle"
+    );
+    let decoded = Datagram::decode(&present[0]).expect("plaintext");
+    let payload = decoded.records()[0].payload();
+    let vlq_len = 1 + payload[0].leading_ones() as usize;
+    let bundle =
+        Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &RemoteActorState::EXTENTS)
+            .expect("record 90 bundle");
+    assert_eq!(bundle.records()[0].record_id(), 90);
+    assert_eq!(bundle.replication_seq(), 0x80);
+    let emitted_actor = bundle
+        .components()
+        .find_map(RemoteActorState::gde_metadata)
+        .expect("actor id")
+        .actor_id();
+    assert_eq!(emitted_actor, actor);
+    let (x, y) = bundle
+        .components()
+        .find_map(RemoteActorState::alc)
+        .expect("movement")
+        .position();
+    assert_eq!(x.to_bits(), position.x.to_bits());
+    assert_eq!(y.to_bits(), position.y.to_bits());
+    assert_eq!(body.len(), payload.len() - vlq_len - 3);
+    assert_eq!(session.pending_remote_len(), 0);
+
+    session.queue_remote_change(RemoteActorChange::Absent { actor });
+    let removed = session
+        .tick(now + 2 * CHUNK_GAP_MS)
+        .expect("remote remove tick");
+    assert_eq!(removed.len(), 1, "one remove-entry datagram");
+    let (remove_wire, remove_body) = record_payload(&removed[0]);
+    assert_eq!(remove_wire, 0xa8, "ClientRemoveEntryMsg");
+    assert_eq!(remove_body, actor, "remove body is the 16-byte actor id");
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario covers coalescing, removal and reconnect on the shared counter"
+)]
+fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let last_offset = ladder()
+        .records()
+        .last()
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("the plan has records");
+    for elapsed in 0..=last_offset {
+        session.tick(clock + elapsed).expect("drain plan");
+    }
+
+    let actor = [0x5a; 16];
+    let p1 = PlanarPoint::new(9342.75, 2787.5);
+    let p2 = PlanarPoint::new(9343.0, 2788.0);
+    let p3 = PlanarPoint::new(9344.0, 2789.0);
+    let now = clock + last_offset + 10;
+
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        position: p1,
+    });
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        position: p2,
+    });
+    assert_eq!(
+        session.pending_remote_len(),
+        1,
+        "two moves of one actor coalesce"
+    );
+    let added = session.tick(now).expect("remote add-entry tick");
+    assert_eq!(added.len(), 1);
+    let (add_wire, add_body) = record_payload(&added[0]);
+    assert_eq!(
+        add_wire, 0xa4,
+        "ClientAddEntryMsg registers the remote actor"
+    );
+    assert_eq!(add_body, actor);
+    let first = session
+        .tick(now + CHUNK_GAP_MS)
+        .expect("remote present tick");
+    assert_eq!(first.len(), 1);
+    let decoded = Datagram::decode(&first[0]).expect("plaintext datagram");
+    let payload = decoded.records()[0].payload();
+    let vlq_len = 1 + payload[0].leading_ones() as usize;
+    let bundle =
+        Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &RemoteActorState::EXTENTS)
+            .expect("record 90 bundle");
+    assert_eq!(bundle.replication_seq(), 0x80);
+    assert_eq!(
+        bundle
+            .components()
+            .find_map(RemoteActorState::alc)
+            .expect("movement")
+            .position(),
+        (p2.x, p2.y),
+        "the newest position is the one emitted"
+    );
+
+    // A queued move followed by a removal collapses to the single removal.
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        position: p3,
+    });
+    session.queue_remote_change(RemoteActorChange::Absent { actor });
+    assert_eq!(session.pending_remote_len(), 1);
+    let removed = session
+        .tick(now + 2 * CHUNK_GAP_MS)
+        .expect("remote remove tick");
+    assert_eq!(removed.len(), 1, "one remove-entry datagram");
+    let (remove_wire, remove_body) = record_payload(&removed[0]);
+    assert_eq!(remove_wire, 0xa8, "ClientRemoveEntryMsg");
+    assert_eq!(remove_body, actor, "remove body is the 16-byte actor id");
+    let decoded_removed = Datagram::decode(&removed[0]).expect("plaintext datagram");
+    let remove_record = &decoded_removed.records()[0];
+    assert_eq!(remove_record.channel(), 0);
+    assert!(remove_record.is_reliable());
+    assert_eq!(session.pending_remote_len(), 0);
+
+    // A reconnect after the removal sends a new record 90, and the removal did
+    // not consume the shared replication counter.
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        position: p1,
+    });
+    let readded = session
+        .tick(now + 3 * CHUNK_GAP_MS)
+        .expect("remote re-add tick");
+    assert_eq!(readded.len(), 1);
+    let (readd_wire, readd_body) = record_payload(&readded[0]);
+    assert_eq!(readd_wire, 0xa4, "re-entry registers the actor again");
+    assert_eq!(readd_body, actor);
+    let reentered = session
+        .tick(now + 4 * CHUNK_GAP_MS)
+        .expect("remote re-enter tick");
+    assert_eq!(reentered.len(), 1);
+    let decoded = Datagram::decode(&reentered[0]).expect("plaintext datagram");
+    let payload = decoded.records()[0].payload();
+    let vlq_len = 1 + payload[0].leading_ones() as usize;
+    let bundle =
+        Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &RemoteActorState::EXTENTS)
+            .expect("record 90 bundle after reconnect");
+    assert_eq!(bundle.replication_seq(), 0x81);
+    assert_eq!(
+        bundle
+            .components()
+            .find_map(RemoteActorState::alc)
+            .expect("movement")
+            .position(),
+        (p1.x, p1.y)
+    );
+}
+
+#[test]
+fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let last_offset = ladder()
+        .records()
+        .last()
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("the plan has records");
+    for elapsed in 0..=last_offset {
+        session.tick(clock + elapsed).expect("drain plan");
+    }
+
+    let actor = [0x5c; 16];
+    let p1 = PlanarPoint::new(9342.75, 2787.5);
+    let p2 = PlanarPoint::new(9343.5, 2788.25);
+    let now = clock + last_offset + 10;
+
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        position: p1,
+    });
+    let added = session.tick(now).expect("entry add tick");
+    assert_eq!(record_payload(&added[0]).0, 0xa4);
+    let entry = session.tick(now + CHUNK_GAP_MS).expect("entry state tick");
+    assert_eq!(record_payload(&entry[0]).0, 0x08);
+
+    // A move of a registered actor is only a record-90 state update.
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        position: p2,
+    });
+    let moved = session
+        .tick(now + 2 * CHUNK_GAP_MS)
+        .expect("move state tick");
+    assert_eq!(
+        record_payload(&moved[0]).0,
+        0x08,
+        "a move must not resend ClientAddEntryMsg"
+    );
+
+    session.queue_remote_change(RemoteActorChange::Absent { actor });
+    let removed = session.tick(now + 3 * CHUNK_GAP_MS).expect("remove tick");
+    assert_eq!(record_payload(&removed[0]).0, 0xa8);
+
+    // After a removal the next presence registers the actor again before record 90.
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        position: p1,
+    });
+    let readded = session
+        .tick(now + 4 * CHUNK_GAP_MS)
+        .expect("re-entry add tick");
+    assert_eq!(record_payload(&readded[0]).0, 0xa4);
+    let reentry = session
+        .tick(now + 5 * CHUNK_GAP_MS)
+        .expect("re-entry state tick");
+    assert_eq!(record_payload(&reentry[0]).0, 0x08);
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one deterministic scenario drains the plan and watches one local burst followed by the queued remote state"
+)]
+fn local_state_stream_goes_first_and_remote_state_shares_the_counter() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let last_offset = ladder()
+        .records()
+        .last()
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("the plan has records");
+    for elapsed in 0..=last_offset {
+        session.tick(clock + elapsed).expect("drain plan");
+    }
+
+    let actor = [0x6b; 16];
+    let position = PlanarPoint::new(9342.75, 2787.5);
+    let stream_due = clock + last_offset + MESSAGE_INTERVAL_MS;
+    session.queue_remote_change(RemoteActorChange::Present { actor, position });
+    assert_eq!(session.pending_remote_len(), 1);
+
+    let mut local_chunks = 0usize;
+    let mut local_total = 0usize;
+    let mut local_seq = None;
+    let mut last_local_at = None;
+    let mut remote_at = None;
+    let mut remote_seq = None;
+    let mut remote_datagram = None;
+    let mut remote_add_at = None;
+    let mut remote_add_datagram = None;
+    for elapsed in 0..=80_u32 {
+        for datagram in session.tick(stream_due + elapsed).expect("stream tick") {
+            if is_keepalive(&datagram) || is_heartbeat(&datagram) {
+                continue;
+            }
+            let decoded = Datagram::decode(&datagram).expect("plaintext datagram");
+            let record = &decoded.records()[0];
+            let payload = record.payload();
+            if is_chunk(&datagram) {
+                assert!(
+                    remote_at.is_none(),
+                    "a remote change split the local chunk run at {elapsed} ms"
+                );
+                if local_chunks == 0 {
+                    assert_eq!(
+                        state_record_id(payload),
+                        Some(1),
+                        "the local player stream takes the first tick"
+                    );
+                    local_total = usize::from(record.num_chunks());
+                    local_seq = state_replication_seq(payload);
+                }
+                local_chunks += 1;
+                last_local_at = Some(elapsed);
+            } else {
+                let (wire_id, body) = split_payload(payload);
+                if wire_id == 0xa4 {
+                    assert!(remote_add_at.is_none(), "one add entry per entry");
+                    assert_eq!(body, actor, "add entry names the remote actor");
+                    remote_add_at = Some(elapsed);
+                    remote_add_datagram = Some(datagram.clone());
+                } else {
+                    assert_eq!(wire_id, 0x08, "remote actor state bundle");
+                    assert_eq!(
+                        state_record_id(payload),
+                        Some(90),
+                        "the queued remote actor bundle"
+                    );
+                    assert_eq!(
+                        remote_add_at,
+                        Some(elapsed.saturating_sub(CHUNK_GAP_MS)),
+                        "the add entry lands one chunk gap before record 90"
+                    );
+                    remote_at = Some(elapsed);
+                    remote_seq = state_replication_seq(payload);
+                    remote_datagram = Some(datagram.clone());
+                }
+            }
+        }
+    }
+
+    assert!(
+        local_total > 1,
+        "the local player's burst is a chunked record: {local_total}"
+    );
+    assert_eq!(local_chunks, local_total, "the local burst finishes whole");
+    let last_local_at = last_local_at.expect("a local stream chunk left");
+    let remote_at = remote_at.expect("the queued remote actor left after the burst");
+    assert!(
+        remote_at > last_local_at,
+        "the local stream has priority: local ended at {last_local_at} ms, remote left at {remote_at} ms"
+    );
+    assert_eq!(
+        local_seq,
+        Some(everfall_world::ladder::STATE_STREAM_SEQ_FLOOR)
+    );
+    assert_eq!(
+        remote_seq,
+        local_seq.map(|seq| seq + 1),
+        "the local and remote state share one advancing counter"
+    );
+    assert_eq!(session.pending_remote_len(), 0);
+
+    let remote_add_datagram = remote_add_datagram.expect("remote add-entry datagram");
+    let (add_wire, add_body) = record_payload(&remote_add_datagram);
+    assert_eq!(
+        add_wire, 0xa4,
+        "ClientAddEntryMsg registers the remote actor"
+    );
+    assert_eq!(add_body, actor);
+
+    let remote_datagram = remote_datagram.expect("remote datagram");
+    let decoded = Datagram::decode(&remote_datagram).expect("plaintext datagram");
+    let payload = decoded.records()[0].payload();
+    let vlq_len = 1 + payload[0].leading_ones() as usize;
+    let bundle =
+        Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &RemoteActorState::EXTENTS)
+            .expect("record 90 bundle");
+    assert_eq!(
+        bundle
+            .components()
+            .find_map(RemoteActorState::gde_metadata)
+            .expect("actor id")
+            .actor_id(),
+        actor
+    );
+    assert_eq!(
+        bundle
+            .components()
+            .find_map(RemoteActorState::alc)
+            .expect("movement")
+            .position(),
+        (position.x, position.y)
+    );
 }
 
 #[test]

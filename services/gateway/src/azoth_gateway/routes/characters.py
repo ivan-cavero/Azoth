@@ -24,7 +24,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .identity import AZOTH_CHARACTER_ID
+from .identity import (
+    AZOTH_CHARACTER_ID,
+    character_for_instance,
+    character_name_for_instance,
+    persona_for_instance,
+)
 from .registry import AZOTH_WORLD_ID
 
 # Compatibility name retained for tools that imported the old placeholder.
@@ -34,21 +39,22 @@ LIST_OVERRIDE_NAME = "characters.json"
 VALIDATOR_OVERRIDE_NAME = "characters_validator.json"
 
 
-def _placeholder() -> dict:
+def _placeholder(instance: str | int | None = None) -> dict:
     return {
-        "characterId": PLACEHOLDER_CHARACTER_ID,
-        "name": "Azoth",
+        "characterId": character_for_instance(instance),
+        "name": character_name_for_instance(instance, "Azoth"),
         "level": 1,
         "worldId": AZOTH_WORLD_ID,
+        "personaId": persona_for_instance(instance),
     }
 
 
-def characters_response(discovery_dir: Path | None = None) -> bytes:
+def characters_response(discovery_dir: Path | None = None, instance: str | int | None = None) -> bytes:
     if discovery_dir is not None:
         fp = discovery_dir / LIST_OVERRIDE_NAME
         if fp.is_file():
             return fp.read_bytes()
-    return (json.dumps([_placeholder()]) + "\n").encode()
+    return (json.dumps([_placeholder(instance)]) + "\n").encode()
 
 
 def characters_validator_response(discovery_dir: Path | None = None) -> bytes:

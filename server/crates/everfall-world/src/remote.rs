@@ -1,0 +1,182 @@
+//! Remote-actor state template and presence messages.
+//!
+//! The record-90 fixture is the measured 16-fragment remote-player record in
+//! `research/fixtures/wire/wire-fixtures.json` (`0x8a_T0x8_R.bin`). The
+//! template decodes it through the partial remote state codec, then renders a
+//! copy with the server-owned actor GUID and wire-frame position substituted.
+//! The unresolved fragments stay opaque runs with their measured extents.
+
+use core::fmt;
+
+use everfall_sim::PlanarPoint;
+use everfall_wire::generated::MsgClientAddEntry;
+use everfall_wire::{
+    Bundle, BundleError, POSITION_MAX, POSITION_MIN, REMOTE_ACTOR_RECORD_ID, RemoteActorState,
+    WireError, typed_record,
+};
+
+/// `ClientRemoveEntryMsg`, wire 0xa8: the removal counterpart of `0xa4`.
+///
+/// The body is the 16-byte actor GUID; see the partial note in meanings.md.
+pub const CLIENT_REMOVE_ENTRY_WIRE_ID: u32 = 0xa8;
+
+/// One presence change an observer needs from the authoritative world state.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RemoteActorChange {
+    /// The actor is visible at `position` (creation or movement update).
+    Present {
+        /// Actor GUID in wire order.
+        actor: [u8; 16],
+        /// Authoritative wire-frame position.
+        position: PlanarPoint,
+    },
+    /// The actor left AOI or disconnected; remove it from the observer.
+    Absent {
+        /// Actor GUID in wire order.
+        actor: [u8; 16],
+    },
+}
+
+/// The decoded record-90 template used to render remote-actor state bundles.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RemoteActorTemplate {
+    bundle: Bundle<RemoteActorState>,
+}
+
+/// Why a remote-actor template could not be loaded or rendered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RemoteActorError {
+    /// Bundle framing or a codec refused the bytes.
+    Bundle(BundleError),
+    /// The fixture did not contain exactly one record-90 record.
+    RecordShape,
+    /// The template has no actor-id fragment.
+    MissingActor,
+    /// The template has no movement fragment.
+    MissingMovement,
+    /// A position was not finite or outside the measured world bounds.
+    InvalidPosition,
+}
+
+impl From<BundleError> for RemoteActorError {
+    fn from(source: BundleError) -> Self {
+        Self::Bundle(source)
+    }
+}
+
+impl fmt::Display for RemoteActorError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Bundle(source) => write!(f, "remote actor bundle: {source}"),
+            Self::RecordShape => write!(f, "remote actor fixture is not one record 90"),
+            Self::MissingActor => write!(f, "remote actor fixture has no actor id"),
+            Self::MissingMovement => write!(f, "remote actor fixture has no movement body"),
+            Self::InvalidPosition => write!(f, "remote actor position is invalid"),
+        }
+    }
+}
+
+impl std::error::Error for RemoteActorError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Bundle(source) => Some(source),
+            _ => None,
+        }
+    }
+}
+
+impl RemoteActorTemplate {
+    /// Decode the measured record-90 fixture body.
+    ///
+    /// # Errors
+    /// Returns an error when the fixture does not decode under the measured
+    /// extents, does not carry one record 90, or lacks the actor/movement
+    /// fragments.
+    pub fn from_captured(body: &[u8]) -> Result<Self, RemoteActorError> {
+        let bundle = Bundle::<RemoteActorState>::decode(body, &RemoteActorState::EXTENTS)?;
+        if bundle.records().len() != 1 || bundle.records()[0].record_id() != REMOTE_ACTOR_RECORD_ID
+        {
+            return Err(RemoteActorError::RecordShape);
+        }
+        let mut has_actor = false;
+        let mut has_movement = false;
+        for component in bundle.components() {
+            has_actor |= component.gde_metadata().is_some();
+            has_movement |= component.alc().is_some();
+        }
+        if !has_actor {
+            return Err(RemoteActorError::MissingActor);
+        }
+        if !has_movement {
+            return Err(RemoteActorError::MissingMovement);
+        }
+        Ok(Self { bundle })
+    }
+
+    /// Render one remote-actor bundle with the supplied actor id, position, and
+    /// fresh replication counter.
+    ///
+    /// # Errors
+    /// Refuses an invalid coordinate or a template that lost a required
+    /// component.
+    pub fn render(
+        &self,
+        actor: [u8; 16],
+        position: PlanarPoint,
+        replication_seq: u64,
+    ) -> Result<Bundle<RemoteActorState>, RemoteActorError> {
+        if !valid_position(position) {
+            return Err(RemoteActorError::InvalidPosition);
+        }
+        let mut bundle = self.bundle.clone().with_replication_seq(replication_seq);
+        let mut has_actor = false;
+        let mut has_movement = false;
+        for component in bundle.components_mut() {
+            if let Some(gde) = component.gde_metadata_mut() {
+                gde.set_actor_id(actor);
+                has_actor = true;
+            }
+            if let Some(alc) = component.alc_mut() {
+                alc.set_position(position.x, position.y);
+                has_movement = true;
+            }
+        }
+        if !has_actor {
+            return Err(RemoteActorError::MissingActor);
+        }
+        if !has_movement {
+            return Err(RemoteActorError::MissingMovement);
+        }
+        Ok(bundle)
+    }
+}
+
+/// The `ClientAddEntryMsg` record payload for one actor (wire `0xa4`).
+///
+/// Registers a remote actor with the client before its record-90 state bundle,
+/// mirroring the local ladder's two `0xa4` rungs. Re-encoded through the card.
+///
+/// # Errors
+/// Returns a wire error if the card or frame cannot be encoded.
+pub fn client_add_entry_record(actor: [u8; 16]) -> Result<Vec<u8>, WireError> {
+    let card = MsgClientAddEntry::decode(&actor)?;
+    let mut body = Vec::new();
+    card.encode(&mut body)?;
+    typed_record(MsgClientAddEntry::WIRE_ID, &body)
+}
+
+/// The `ClientRemoveEntryMsg` record payload for one actor.
+///
+/// # Errors
+/// Returns a wire error if the frame cannot be encoded.
+pub fn client_remove_entry_record(actor: [u8; 16]) -> Result<Vec<u8>, WireError> {
+    typed_record(CLIENT_REMOVE_ENTRY_WIRE_ID, &actor)
+}
+
+fn valid_position(position: PlanarPoint) -> bool {
+    position.x.is_finite()
+        && position.y.is_finite()
+        && (POSITION_MIN..=POSITION_MAX).contains(&position.x)
+        && (POSITION_MIN..=POSITION_MAX).contains(&position.y)
+}

@@ -48,7 +48,8 @@ REPO = Path(__file__).resolve().parents[2]
 LAUNCHER = REPO / "services" / "launcher" / "src" / "Start-NwPrivate.ps1"
 PATCH_DIR = REPO / "services" / "launcher" / "runtime-tools"
 PYTHON = REPO / ".azoth" / "venv" / "Scripts" / "python.exe"
-PRIVATE = REPO / "private-client"
+sys.path.insert(0, str(REPO / "lab"))
+from paths import PRIVATE, PRIVATE_LOGS  # noqa: E402
 
 GAME_LOG = Path(os.environ.get("LOCALAPPDATA", "")) / "AGS" / "New World" / "Game.log"
 
@@ -212,7 +213,7 @@ def launch(instance: int) -> None:
     # One launcher log per instance: two clients appending to one file would
     # interleave their banner/pid lines. Instance 1 keeps the historical name.
     name = "private-run-launcher.log" if instance == 1 else f"private-run-launcher-instance{instance}.log"
-    log = REPO / ".azoth" / "logs" / name
+    log = PRIVATE_LOGS / name
     log.parent.mkdir(parents=True, exist_ok=True)
     out = log.open("ab")
     subprocess.Popen(
@@ -240,14 +241,14 @@ def snapshot_shared_log(instance: int) -> None:
     if not GAME_LOG.is_file():
         return
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    dest = REPO / ".azoth" / "logs" / f"game-before-instance{instance}-{stamp}.log"
+    dest = PRIVATE_LOGS / f"game-before-instance{instance}-{stamp}.log"
     try:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(GAME_LOG, dest)
     except OSError as exc:
         print(f"  [run] could not snapshot the shared Game.log: {exc}")
         return
-    print(f"  [run] shared Game.log snapshotted to {dest.relative_to(REPO)}")
+    print(f"  [run] shared Game.log snapshotted to {dest}")
 
 
 def wait_for_pid(instance: int, *, timeout: float = 180.0) -> int | None:
