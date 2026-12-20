@@ -133,10 +133,17 @@ After the single-client stack works (gateway warm, Caddy up, world stopped,
 same server:
 
 ```powershell
-# terminal A: server with the optional peer-scoped force lever
+# terminal A: server with per-peer actors and the optional peer-scoped force lever
 cd server
+$env:EVERFALL_PEER_ACTORS = '00112233445566778899aabbccddeeff,0a1b2c3d4e5f60718293a4b5c6d7e8f9'
 $env:EVERFALL_MOVEMENT_FORCE_FILE = '<path to force file>'
 .\target\debug\everfall-worldd.exe 9000 <actor GUID> <objective ids...>
+#    EVERFALL_PEER_ACTORS (F5c): 1..16 comma-separated 32-hex actor GUIDs,
+#    strict ASCII hex, unique. When defined and non-blank it replaces the CLI
+#    actor for the whole list (connection order, cycling); unset/blank falls
+#    back to the CLI actor. Errors start with "EVERFALL_PEER_ACTORS ...".
+#    Practical caution: use GUIDs with byte 8 in 0x80..=0xbf (RFC variant 10)
+#    and avoid a 00 last byte; see the failed-GUID note below.
 
 # terminal B: client 1 (default instance), then wait until it is InGame
 python scripts/session/private-run.py
@@ -147,10 +154,12 @@ python scripts/session/private-run.py --instance 2 --settle 60 --render-timeout 
 #    python scripts/session/run-second-client.py
 ```
 
-Measured 2026-12-20 (`.azoth/logs/runs/run-20261220-two-client/`): clients
-connected as separate DTLS peers `127.0.0.1:27000` and `127.0.0.1:27001` (local
-ephemeral ports; do not hardcode them in assertions), both rendered world/HUD
-and both logged `registration answered: character_id=...`. `scripts/session/run-second-client.py`
+Measured 2026-12-20 (`.azoth/logs/runs/run-20261220-two-client/`; per-peer
+actors in `run-20261220-two-actors-b/` with `EVERFALL_PEER_ACTORS` A/B above):
+clients connected as separate DTLS peers `127.0.0.1:27000` and
+`127.0.0.1:27001` (local ephemeral ports; do not hardcode them in assertions),
+both rendered world/HUD and both logged `registration answered: character_id=...`
+(same gateway character_id in both runs). `scripts/session/run-second-client.py`
 failed during that run with `ModuleNotFoundError: No module named 'winwindow'`;
 fixed in `0e29b945` (adds `scripts/gui` to its import path), so it now imports
 `winwindow`. The `private-run.py --instance 2 --settle 60 --render-timeout 20`
@@ -158,9 +167,33 @@ form above remains valid and is what produced the measured client 2.
 
 - **`worldd.log` is the authority** for per-peer behavior: every per-peer line
   ends with ` (peer <addr>)`. `Game.log` is shared and locked by client 1;
-  client 2 writes no own `Game.log` in this setup. `private-run.py` still
-  reports the known false negative `0 [WARNING] Slice:` despite rendered
-  world/HUD; take per-client screenshots by HWND/PID instead.
+  client 2 writes no own `Game.log` in this setup (the driver may read client
+  1's log and mis-click for instance 2). `private-run.py` still reports the
+  known false negative `0 [WARNING] Slice:` despite rendered world/HUD; take
+  per-client screenshots by HWND/PID instead.
+- **Per-peer actors (F5c) verification:** in `worldd.log` each connection
+  logs `session actor=<hex> (peer <addr>)` (actor A for 27000, B for 27001 in
+  the measured two-actors-b run) and per-actor ladder/seed lines. In the client
+  log check `Player Actor: <32 uppercase hex>` equals the assigned actor; the
+  new GUID appears in channel-1 `0x635` verbose lines (with
+  `EVERFALL_INPUT_VERBOSE=1`, heads differ per peer: tail8 A `00 11 22 33 44
+  55 66 77`, B `0a 1b 2c 3d 4e 5f 60 71`), `0x5b2` is Accepted with the
+  seeded IDs retained, `0x1098` answers time, and there are 0
+  `ActorMismatch`, 0 state/unmarshal errors. `EVERFALL_PEER_ACTORS` errors
+  fail closed with the `EVERFALL_PEER_ACTORS ...` prefix.
+- **Manual JUGAR click:** in two-actors-b the driver's automatic click missed
+  JUGAR for instance 2 (it read the shared client-1 `Game.log`); a manual click
+  on JUGAR after verifying the client-2 window has foreground worked. Do not
+  treat a missing client-2 world as a server or actor failure before checking
+  that click.
+- **Failed GUID caution (not implemented validation):** the
+  `ffeeddccbbaa99887766554433221100` actor stalled client 1.460 after InGame
+  in a black load (no `GDERenderManager Init`, `Player Actor`, `0x5b2` or
+  `0x635`), even as a single client; the server was correct. Cause not
+  isolated. Every working GUID observed so far has byte 8 (index 8) in the RFC
+  variant-10 range `0x80..=0xbf`; the failed one has `0x77` (variant `01`),
+  `ff` first and `00` last. Prefer `0x80..=0xbf` at byte 8 and avoid a
+  `00` last byte until a one-byte A/B test is done.
 - **Focus and input:** identify each client's HWND/PID (measured run: client 1
   pid/hwnd `4616/0x1270ce0`, client 2 `29340/0x710a20`) and bring the target
   window to foreground (Alt or `SetForegroundWindow`) before a W hold, then
@@ -214,10 +247,11 @@ previous positions, and after 3 plausible claims the stream resumes
 session, so re-provoking a recovered peer keeps counting toward 20; restart the
 session or use a peer with fewer than 5/20 cumulative violations. An
 unset/blank/unreadable file leaves the position unchanged. Every per-peer log
-line ends with ` (peer <addr>)`. Lint and test gate from `server/` (2026-12-19:
-330 tests pass, clippy and fmt clean): `cargo test --workspace --offline --locked`,
-`cargo clippy --workspace --all-targets --offline --locked -- -D warnings`,
-`cargo fmt --check`.
+line ends with ` (peer <addr>)`. `EVERFALL_PEER_ACTORS` (F5c) assigns
+per-peer actor GUIDs as described above. Lint and test gate from `server/`
+(2026-12-20: 344 tests pass, clippy and fmt clean): `cargo test --workspace
+--offline --locked`, `cargo clippy --workspace --all-targets --offline --locked
+-- -D warnings`, `cargo fmt --check`.
 
 ## What to watch (server stdout, timestamped)
 
@@ -240,6 +274,8 @@ line ends with ` (peer <addr>)`. Lint and test gate from `server/` (2026-12-19:
 | `movement-held …` / `movement-desync …` / `movement-decision …` | validation outcome: `hold` on implausible movement, `freeze` pauses record-1 at 5 violations, `accept … recovered` resumes after 3 plausible claims, `disconnect` at 20 violations |
 | `movement-forced …` / `movement-force-released …` | force lever applied/removed; release restores the previous server position |
 | `movement-disconnect: retired from sessions after Disconnect` | peer retired after reaching 20 violations |
+| `session actor=<hex> (peer …)` | actor GUID assigned to that connection (F5c; from `EVERFALL_PEER_ACTORS` in connection order or the CLI actor) |
+| `world-state: peers=N frozen=M` | periodic per-peer world state view summary (~10 s, F5a) |
 | `world tick summary: ticks=… overruns=… schedule_overruns=… max_us=… avg_us=…` | periodic 20 ms tick timing report |
 
 The expected shape of a successful run is: `datagram received` (ClientHello)

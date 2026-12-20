@@ -1,6 +1,6 @@
 # State application: reconciling L19, L21 and the Python control
 
-Status: **partially observed** (2026-12-19/20, private trials) for a full `trackedObjectives` replacement rendered in the journal and HUD, client-side player movement under a clean W hold, and server-side movement authority (hold, record-1 freeze and recovery) on a single private peer, plus two simultaneous private peers with independent input and per-peer FREEZE isolation (2026-12-20); **unknown** for the stock client, individual ID mapping, independent repetition, distinct per-instance identity, shared world/other-entity replication, direct stream/fragment application, and application of a specific server player update. The proposed test remains a candidate for those open gaps.
+Status: **partially observed** (2026-12-19/20, private trials) for a full `trackedObjectives` replacement rendered in the journal and HUD, client-side player movement under a clean W hold, server-side movement authority (hold, record-1 freeze and recovery) on a single private peer, two simultaneous private peers with independent input and per-peer FREEZE isolation, a per-peer world state view (F5a), and distinct per-peer actor GUIDs adopted by the client (F5c/A-B, including two actors with different A/B GUIDs and isolated FREEZE, 2026-12-20); **unknown** for the stock client, individual ID mapping, independent repetition, distinct gateway character identity, shared world/other-entity replication, direct stream/fragment application, and application of a specific server player update. The proposed test remains a candidate for those open gaps.
 
 Reclassified from preserved local evidence on 2026-12-19; runs F, A1 and F3d (2026-12-19) and two-client (2026-12-20) added below. No client or server was launched for this note, no probe or cryptographic tool was run, and no file other than this note was written. Only aggregate counts, timestamps, sizes and log templates are reproduced; raw payloads and identifiers are not copied.
 
@@ -68,6 +68,24 @@ In `.azoth/logs/runs/run-20261220-two-client/` two private clients ran simultane
 - **Cumulative violations (optional extra, policy):** changing the selector directly without emptying the file, after peer 27001 had 12 prior violations and had recovered, accumulated the counter to 13 (`held violations=13`, later `freeze reason=13`, and at 20 `movement-disconnect`); the same happened to peer 27000 on its selector change, and both clients showed disconnect. `violations` is cumulative per simulator session and `CorrectionPolicy` reads that counter (faithful to `movement.py`); it is not reset between recovery episodes. To re-provoke a peer without Disconnect, restart the session or use a peer with fewer than 5/20 cumulative violations, or change the policy in a future change. This extra ran after the main trial and symmetry were already complete and clean.
 - **Limits:** both clients share the same gateway `character_id` (the client sends no `X-Azoth-Instance`; no per-instance identity); they do not see each other as remote bodies (no world/entity replication; `remoteplayer.dynamicslice` blocked in 1.460); private DTLS-patched copy, not stock; `run-second-client.py` import fixed in `0e29b945`; `Game.log` shared/locked by client 1.
 
+### Run F5a (2026-12-20): per-peer world state view
+
+Commit `b5540d62` (tests 340) adds `PeerId`, `PeerView` and `WorldState` to `everfall-sim` and `PeerMovement::view`; `Sessions` registers and updates a view per peer on connect, drain and remove and logs `world-state: peers=N frozen=M` every ~10 s. It adds no wire message or pacing change; it is the server-side base for shared state, with no new client-application evidence by itself.
+
+### Run F5c and A/B actor GUID (2026-12-20): the client adopts the server actor
+
+Commit `934810e3` (strict-hex parse retouch included; workspace 344 tests, clippy/fmt clean; binary SHA-256 `C321F0D19E05A220E09D91B922DAA67C5535EBE240E30CC26B318E25F8B0F246`) adds `EVERFALL_PEER_ACTORS`: comma-separated 32-hex actor GUIDs (no dashes/`0x`), 1..16 unique entries, strict ASCII hex, non-Unicode env fail-closed; unset/blank falls back to the CLI actor, while a defined non-blank list replaces the CLI actor completely (a CLI actor is still validated if present); errors start with `EVERFALL_PEER_ACTORS ...`. `main::build_actor_ladders` builds ladders per actor; `Sessions::connect` assigns actors in connection order cycling the list with that actor's journal, ladder and seed; logs `session actor=<hex> (peer ...)`; emits `0xa4`, `0x18a6`, spawn `actor_id` and `0x5b2` per actor.
+
+Evidence (single private client, `.azoth/logs/runs/run-20261220-actor-guid/`): actor `00112233445566778899aabbccddeeff` -> client log `Player Actor: 00112233445566778899AABBCCDDEEFF`, 0 occurrences of the old captured GUID; the new GUID appears in `0x635`; InGame, world/HUD rendered, W 4.5 s from `(9341.4336,2790.1025)` to `(9351.5010,2769.4297)` (22.9939 u); summary `adopted=1401 held=0 violations=0`; `0x5b2` Accepted six IDs; journal open; 0 state/unmarshal errors. Finding: the client adopts the server's actor GUID; it is not wired to the captured GUID.
+
+### Run two actors b (2026-12-20): distinct A/B actors, independent input, isolated FREEZE
+
+`.azoth/logs/runs/run-20261220-two-actors-b/` with `EVERFALL_PEER_ACTORS=00112233445566778899aabbccddeeff,0a1b2c3d4e5f60718293a4b5c6d7e8f9`: peer27000 got actor A and peer27001 actor B (both Connected, `registration answered` with the same gateway `character_id` 1111..., InGame, world/HUD rendered, `0x5b2` Accepted with six retained IDs, `0x1098` time answered, verbose `0x635` active). Inbound `0x635` heads differ per peer (tail8 A `00 11 22 33 44 55 66 77`, B `0a 1b 2c 3d 4e 5f 60 71`); 0 `ActorMismatch`. Movement independence: W 4.5 s with only client 1 foreground moved peer27000 22.9939 u and peer27001 0; W with only client 2 moved peer27001 22.9939 u and peer27000 0; 0 held/desync/freeze in control. Isolated FREEZE on peer27001 (`127.0.0.1:27001 9400.5,2700.25`, 616 ms): only peer27001 logged forced/hold/desync/freeze; its record-1 burst ended and it sent 0 chunks for ~462 ms while keepalive/heartbeat continued; peer27000 received 12 chunks during the window; release -> recovered `stream_flowing=true`; 12<20 without disconnect; `worldd.err` 0 B, 0 fatal/panic/Closed/rep error/NOT PARSED/ladder error/ActorMismatch. Operational notes: for client 2 the driver's automatic JUGAR click failed (the driver read client 1's shared `Game.log`); a manual click on JUGAR with verified focus worked. `Game.log` is shared/locked by client 1, so `worldd.log` is the authority for per-peer lines. The client is the private DTLS-patched copy, not stock; `Slice:` remains the known false negative.
+
+### Failed actor GUID (2026-12-20): `ffeeddccbbaa99887766554433221100`
+
+In `.azoth/logs/runs/run-20261220-two-actors/` (`attempt1`) and `run-20261220-actor2-single/` the server behaved correctly (per-actor ladder/stream/ACKs, 0 errors, actor B assigned), but client 1.460 stopped after InGame in a black load without `GDERenderManager Init`, `Player Actor`, `0x5b2` or `0x635`. It failed also with a single client, so it is a GUID/client variable, not the second peer. Exact cause not isolated. All observed working GUIDs (`1a954abc...`, `001122...`, `0a1b...`) have byte 8 (index 8) in RFC variant 10 (`0x80..=0xbf`: `0xbe`/`0x88`/`0x82`); the failed GUID has `0x77` (variant `01`), plus `ff` first and `00` last. Practical caution for `EVERFALL_PEER_ACTORS`: use byte 8 in `0x80..=0xbf` and avoid `00` last; this is not implemented validation, and a one-byte A/B test is pending.
+
 ### Reproduction rules
 
 - Client log counts: locate the line containing `new state InGame` and count exact substrings `new state InGame`, `ReceiveStateBundle`, `ReceiveStateBundle` plus `clientContext == nullptr`, `Slice:`, and `State(InGame) is timeout`. In the saved Python logs all 26 `Slice:` lines have the same wording (`Slice: Couldn't get Transform component on the slice!`).
@@ -83,6 +101,7 @@ In `.azoth/logs/runs/run-20261220-two-client/` two private clients ran simultane
 4. **Run F observes the full tracked replacement at the UI in a private trial, not on stock.** The journal card and HUD tracker followed a server-retained 6→5 selection change after a real click, with the periodic bundle shrinking 635→627 B. The click could explain a local UI change, so this is consistency with the server state, not proof of a server-driven field update; the stock client, unchanged/A-B repetitions and per-ID mapping remain open. Run A1 adds client-side movement in a private trial: rotation of the four record-1 variants led to the loaded 311 B form and, under a clean 4.5 s W hold, moving 401–409 B frames with a 22.9939 u displacement; this is client behavior; run F3d below adds server validation of position claims on a single private peer. No saved evidence demonstrates that a specific player update was applied by either server. Prior Python-control experiments also showed that accepted state bundles or changed position fragments without error did not move the player (`research/sessions/session-20261018T1135Z-minimal-position-bundle-negative/REPORT.md`, `research/sessions/session-20261018T1200Z-hybrid-correction-negative/REPORT.md`).
 5. **Run F3d observes server movement authority on a single private peer.** The server accepted a 22.9939 u W control with 0 violations, held/froze the stream after an 84.775 u forced teleport (violations 5, threshold 2.000 u, streak 5), kept heartbeat/keepalive flowing while record-1 was silent 0.514 s (no 1114/635 B chunks, ≈2 bursts not delivered), and resumed after 3 plausible claims with `stream_flowing=true`; 12 violations stayed below the 20-violation disconnect. It does not establish stock behavior, two simultaneous clients, or world/other-entity replication.
 6. **Run two-client extends movement authority and FREEZE isolation to two private peers.** Independent W holds moved only the foreground client's peer on the same 22.9939 u route (109/110 moving sample lines for the active peer, 0/110 for the idle peer); a peer-scoped force froze only the selected peer (84.775 u, 5 violations, 0 chunks for ~450 ms, recovery after 3 claims), while the other peer kept receiving stream chunks with 0 held/desync/freeze lines; symmetry on the second peer reproduced the same isolation. Violations are cumulative per session, so re-provoking a recovered peer accumulates toward the 20-violation Disconnect. It still does not establish distinct per-peer character identity, cross-peer visibility, shared world/entity replication, stock behavior, or direct application of a specific server update.
+7. **F5c and the two-actors-b run establish distinct server-assigned actor GUIDs per peer.** The single-client A/B run shows the client adopting the server's actor GUID (`Player Actor` matches the new GUID, 0 old GUID, new GUID in `0x635`, movement accepted with 0 violations). Two actors with `EVERFALL_PEER_ACTORS` get distinct actor GUIDs A/B, distinct inbound `0x635` heads, independent movement and isolated FREEZE/recovery with 0 `ActorMismatch` and 0 server errors. F5a adds the per-peer `WorldState`/`PeerView` base without changing wire or pacing. Limits: both peers still share one gateway `character_id`, do not see each other as bodies, and run the private DTLS-patched client (not stock); a third GUID (`ffeedd...`, byte 8 `0x77`) stalled the client after InGame even alone, cause unisolated; working GUIDs so far have byte 8 in `0x80..=0xbf`.
 
 ## Discarded hypotheses
 
@@ -118,14 +137,18 @@ of expected gameplay values. Keep three questions separate:
    readout: journal card `Fijado`/`Quitar` vs `Fijar` and HUD tracker count,
    following a server-retained 6→5 selection and 635→627 B bundle change after
    a click. Run two-client confirmed two peers can hold independent inputs and
-   isolated FREEZE, but both still share one gateway character_id and do not see
-   each other as remote bodies. Still open: reproduce on the **stock** client
-   without world patches or the private DTLS copy; distinguish per-peer
-   identities (A/B GUID) and shared record-1 state across peers; replicate world
-   state and other players (`remoteplayer.dynamicslice` blocked in 1.460); run
-   independent A/B pairs (changed server value, same request/build/window) plus
-   an unchanged run; isolate the other five IDs; and remember the click itself
-   can explain a local UI update, so require the readout to follow the server
-   value and stay stable in the unchanged run. Stop if the field is unobservable
-   or the request alone explains the change. Compare secondary counters only
-   over identical windows; never score them as acceptance.
+   isolated FREEZE. F5c and two-actors-b supply per-peer actor identities A/B
+   (distinct `Player Actor`, distinct `0x635` heads, independent W, isolated
+   FREEZE; 0 `ActorMismatch`), and F5a adds the `WorldState` base. Still open:
+   reproduce on the **stock** client without world patches or the private DTLS
+   copy; distinct gateway `character_id` per instance (`X-Azoth-Instance` not
+   sent); shared record-1 selection/state across peers (decide F5b); replicate
+   world state and other players (`remoteplayer.dynamicslice` blocked in 1.460,
+   missing extents/layouts; fix aspirational presence ontology 449 vs 121);
+   own spawn/config; run independent A/B pairs (changed server value, same
+   request/build/window) plus an unchanged run; isolate the remaining IDs; and
+   remember the click itself can explain a local UI update, so require the
+   readout to follow the server value and stay stable in the unchanged run.
+   Stop if the field is unobservable or the request alone explains the change.
+   Compare secondary counters only over identical windows; never score them as
+   acceptance.

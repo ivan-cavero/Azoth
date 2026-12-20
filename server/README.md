@@ -223,6 +223,56 @@ authority. `private-run.py` still reports `0 [WARNING] Slice:` (false negative).
   `Game.log` shared. See [state application](../research/docs/state-application.md)
   and the [private-client runbook](../research/docs/PRIVATE-CLIENT-RUNBOOK.md).
 
+## Per-peer world state and actor identities, 2026-12-20 (F5)
+
+F5a `b5540d62` adds `PeerId`, `PeerView` and `WorldState` to
+`everfall-sim::world_state` and `PeerMovement::view` in `everfall-world`;
+`Sessions` updates a view per peer on connect, drain and remove and logs
+`world-state: peers=N frozen=M` every ~10 s. No wire message or pacing changed
+(tests 340).
+
+F5c `934810e3` adds `EVERFALL_PEER_ACTORS`: comma-separated 32-hex actor GUIDs
+(no dashes, no `0x`), 1..16 entries, unique, ASCII hex only. Unset or blank
+falls back to the CLI actor; when defined and non-blank its complete list
+replaces the CLI actor (a CLI actor is still validated if present); a non-Unicode
+environment value fails closed. Parse/config errors start with
+`EVERFALL_PEER_ACTORS ...`. `main::build_actor_ladders` builds a ladder per
+actor; `Sessions::connect` assigns actors in connection order (cycling modulo
+the list length) and takes that actor's journal, ladder and seed; the server logs
+`session actor=<hex> (peer ...)` and emits `0xa4`, `0x18a6`, spawn
+`actor_id` and `0x5b2` per actor. The strict-hex parse retouch is included in
+`934810e3`. Workspace 344 tests pass, clippy/fmt clean; binary SHA-256
+`C321F0D19E05A220E09D91B922DAA67C5535EBE240E30CC26B318E25F8B0F246` (after the
+retouch).
+
+Evidence: `.azoth/logs/runs/run-20261220-actor-guid/` (single client, actor
+`00112233445566778899aabbccddeeff` -> `Player Actor:
+00112233445566778899AABBCCDDEEFF`, 0 old GUID, new GUID in `0x635`, W 22.9939 u,
+`adopted=1401 held=0 violations=0`, `0x5b2` Accepted six IDs, journal open, 0
+state/unmarshal errors: the client adopts the server GUID). Two actors:
+`.azoth/logs/runs/run-20261220-two-actors-b/` with
+`EVERFALL_PEER_ACTORS=00112233445566778899aabbccddeeff,0a1b2c3d4e5f60718293a4b5c6d7e8f9`;
+peer27000 actor A, peer27001 actor B; both InGame and rendered, `0x5b2` Accepted
+(retained six IDs), `0x1098` answered; inbound `0x635` heads differ per peer
+(tail8 A `00 11 22 33 44 55 66 77`, B `0a 1b 2c 3d 4e 5f 60 71`), 0
+`ActorMismatch`. Independent W moved only the focused client's peer 22.9939 u;
+peer-scoped FREEZE on peer27001 (616 ms) froze only that peer (~462 ms without
+record-1 chunks; peer27000 got 12 chunks), recovered after release, 12<20.
+
+Failed GUID warning: `ffeeddccbbaa99887766554433221100`
+(`run-20261220-two-actors`, `attempt1`, `run-20261220-actor2-single`) left
+the client 1.460 stalled after InGame in a black load (no `GDERenderManager
+Init`, `Player Actor`, `0x5b2` or `0x635`), even as a single client; the
+server was correct. Cause not isolated. Every observed working GUID has byte 8
+(index 8) in the RFC variant-10 range `0x80..=0xbf`; the failed GUID has `0x77`
+(and `ff` first / `00` last). Practical caution, not implemented validation:
+use byte 8 in `0x80..=0xbf` and avoid `00` last; one-byte A/B test pending.
+Limits: both clients still share the gateway `character_id`, do not see each
+other as bodies, and run the private DTLS-patched copy (not stock); `Game.log`
+is shared/locked by client 1 (`worldd.log` is the authority); in two-actors-b
+the driver's automatic JUGAR click missed client 2 and a manual click with focus
+worked.
+
 ## Trial builds
 
 Run `./build-trial.ps1` from `server/` before a measured trial; it builds
@@ -254,7 +304,7 @@ cargo clippy --workspace --all-targets --offline --locked -- -D warnings
 cargo fmt --check
 ```
 
-On 2026-12-19 the workspace passed 330 tests, 0 failed; clippy, `cargo fmt
+On 2026-12-20 the workspace passed 344 tests, 0 failed; clippy, `cargo fmt
 --check` and `test-build-trial.ps1` passed. `cargo clippy` and `cargo fmt --check` do not link; they run on any
 machine with the pinned toolchain. `cargo test` links a Windows executable and
 requires the Windows SDK above.
