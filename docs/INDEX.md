@@ -7,6 +7,7 @@ is rebuilt. Facts live in `research/atlas/`, especially
 | Need | Where |
 | --- | --- |
 | Run the lab | `README.md` |
+| Client Manager development plan | [Client Manager](plans/client-manager.md) |
 | Host routing on Windows | `docs/ADMIN.md` |
 | Boxes and ownership | `docs/ARCHITECTURE.md` |
 | Legal and preservation | `docs/LEGAL.md` |
