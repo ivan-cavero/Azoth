@@ -90,6 +90,7 @@ Full rules: `.agents/skills/security/SKILL.md`.
 
 ```text
 python ef.py setup          # Windows, once: pinned Python
+python ef.py run zword      # install/configure Zword MCP + skill for OpenCode
 python ef.py dev        # gateway + world + Caddy
 python ef.py game       # private client
 python ef.py status

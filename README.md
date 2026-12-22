@@ -53,8 +53,9 @@ python ef.py stop
 
 The Steam install stays read-only. The private client copy is
 `private-client/`. Logs are `.azoth/logs/`. `python ef.py setup --re` adds
-Ghidra. `python ef.py mode private` switches host routing and needs an
-elevated shell.
+Ghidra and Zword; `python ef.py run zword` downloads/verifies Zword and wires
+its MCP server and skill into OpenCode. `python ef.py mode private` switches
+host routing and needs an elevated shell.
 
 ## Where things live
 
