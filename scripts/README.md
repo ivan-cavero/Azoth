@@ -18,7 +18,7 @@ paths in docs and agents.
 
 | Folder | Owns |
 | --- | --- |
-| `toolchain/` | `bootstrap`, `doctor` (clone-anywhere) |
+| `toolchain/` | `bootstrap`, `doctor`, `zword` (clone-anywhere) |
 | `check/` | Doc/path CI gates |
 | `test/` | Offline e2e stubs |
 | `export/` | Capture → fixture exporters for Rust |

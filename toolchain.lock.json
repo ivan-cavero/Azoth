@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "updated": "2026-10-06",
+  "updated": "2026-12-22",
   "runtime": {
     "python": {
       "version": "3.14.8",
@@ -23,6 +23,11 @@
       "version": "2.11.7",
       "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.7/caddy_2.11.7_windows_amd64.zip",
       "sha256": "0a1edc0b799512051c57071ce0e798d3f2cf67dc98171366f1d2b326072e3b06"
+    },
+    "zword": {
+      "version": "v0.2.4",
+      "url": "https://github.com/sai2fast/zword/releases/download/v0.2.4/zword-v0.2.4-x86_64-pc-windows-msvc.zip",
+      "sha256": "c05e379e4aa4bff5a2a45cf4117b1c5998e27c1670c566e9cf01c7ffcdbf9179"
     }
   },
   "python": {

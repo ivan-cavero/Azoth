@@ -364,6 +364,11 @@
       "path": "toolchain/private-install.py",
       "kind": "toolchain",
       "file": "private-install.py"
+    },
+    "zword": {
+      "path": "toolchain/zword.py",
+      "kind": "toolchain",
+      "file": "zword.py"
     }
   }
 }

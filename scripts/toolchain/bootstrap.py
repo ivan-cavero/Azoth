@@ -70,6 +70,9 @@ def refresh_lock() -> dict:
             "caddy": latest_github_asset(
                 "caddyserver/caddy", r"caddy_[0-9.]+_windows_amd64\.zip"
             ),
+            "zword": latest_github_asset(
+                "sai2fast/zword", r"zword-v[0-9.]+-x86_64-pc-windows-msvc\.zip"
+            ),
         },
         "python": {
             "pyOpenSSL": read_json("https://pypi.org/pypi/pyOpenSSL/json")["info"]["version"],
@@ -171,11 +174,12 @@ def install_caddy(lock: dict) -> None:
 
 
 def install_re_toolchain(lock: dict) -> None:
-    """Ghidra + JDK — large; only for `setup --re` / `--all`."""
+    """Ghidra + JDK + Zword - large; only for `setup --re` / `--all`."""
     ghidra = lock["tools"]["ghidra"]
     jdk = lock["tools"]["jdk"]
     _install_archive("ghidra", ghidra, TOOLS / "ghidra", "analyzeHeadless.bat")
     _install_archive("jdk", jdk, TOOLS / "jdk", "javac.exe")
+    _install_archive("zword", lock["tools"]["zword"], TOOLS / "zword", "zword-mcp.exe")
 
 
 def install_toolchain(lock: dict, *, with_re: bool) -> None:
@@ -279,7 +283,7 @@ def main() -> int:
         print(
             "usage: python scripts/bootstrap.py [--core|--re|--all|--purge] [--update]\n"
             "  --core   Python + venv + Caddy (default)\n"
-            "  --re     also Ghidra + JDK (reverse engineering)\n"
+            "  --re     also Ghidra + JDK + Zword (reverse engineering)\n"
             "  --all    core + re\n"
             "  --purge  delete .azoth toolchain caches + deploy/bin/caddy.exe\n"
             "  --update refresh toolchain.lock.json from upstream first"
@@ -316,6 +320,7 @@ def main() -> int:
         return 1
     if with_re:
         print("RE toolchain ready. Ghidra workspaces stay under reverse/builds/<sha256>/.")
+        print("Configure Zword for OpenCode with: python ef.py run zword")
     else:
         print("Core toolchain ready. Add RE tools later with: python ef.py setup --re")
     print("Verify with: python ef.py doctor")
