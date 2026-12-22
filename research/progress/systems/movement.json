@@ -1,0 +1,72 @@
+{
+  "id": "movement",
+  "title": "Movement",
+  "why": "The player walks, and the server decides where they really are.",
+  "reviewed": false,
+  "capabilities": [
+    {
+      "id": "input-position",
+      "title": "Read the player's position from their input messages",
+      "knowledge": "decoded",
+      "server": "verified",
+      "evidence": [
+        "card:msg.action-list-receive-input-from-client",
+        "server/crates/everfall-wire/src/action_list_input.rs",
+        "server/crates/everfall-wire/tests/input_stream.rs",
+        "run:run-20261219-f3d-authority"
+      ],
+      "missing": "Name the rest of the input body: only part of it is used."
+    },
+    {
+      "id": "walk",
+      "title": "Walk on the ground",
+      "knowledge": "understood",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-sim/src/movement.rs",
+        "server/crates/everfall-world/src/movement.rs",
+        "run:run-20261219-f3d-authority"
+      ],
+      "missing": "Running, dodging, swimming and climbing are not listed yet."
+    },
+    {
+      "id": "speed-teleport-check",
+      "title": "Reject impossible speed and teleports",
+      "knowledge": "none",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-sim/src/movement.rs",
+        "server/crates/everfall-world/src/movement.rs",
+        "run:run-20261219-f3d-authority"
+      ],
+      "missing": "The limits (12 u/s, 5 and 20 violations) are ours, not the official server's. Try it with a client that really cheats."
+    },
+    {
+      "id": "independent-movement",
+      "title": "Several players move independently",
+      "knowledge": "understood",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-worldd/src/sessions.rs",
+        "run:run-20261220-two-client"
+      ],
+      "missing": "More than two live clients."
+    },
+    {
+      "id": "vertical-collision",
+      "title": "Height, falls and collision with the terrain",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "The server only checks X and Y. It needs the terrain data."
+    },
+    {
+      "id": "position-correction",
+      "title": "Send a player back to the right position",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "Identify the message that corrects the client. The server can only pause the stream."
+    }
+  ]
+}

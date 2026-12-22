@@ -30,3 +30,5 @@ Accepted ADRs on this branch:
 | [0008](0008-funding-ladder.md) | Funding ladder F0–F4; no pay-to-win |
 | [0009](0009-native-dev-vs-compose.md) | Daily loop = `az.dev`; Compose = Linux/CI/prod |
 | [0010](0010-rust-authoritative-python-oracle.md) | Rust is the authoritative server; Python is a frozen oracle |
+| [0011](0011-knowledge-records.md) | One record per fact; progress computed from the records (proposed) |
+| [0012](0012-rust-only.md) | Everything ends up in Rust; Python leaves without losing knowledge (proposed) |
