@@ -2,7 +2,7 @@
   "uid": "flow.presence",
   "kind": "flow",
   "name": "Actor presence replication",
-  "summary": "Proposed server-side visibility of other actors. Two distinct local actors have entered the world; the 1.460 client creates 61-component remote entities at captured transforms, but neither client rendered the other body.",
+  "summary": "Proposed server-side visibility of other actors. Two distinct local actors have entered the world; the 1.460 client creates 61-component remote entities at captured transforms. On 2026-12-22 a two-field runtime shim (raw renderNode+0x40 bit 0x10 and CCCharInstance+0xcf0 bit 0x2000, private copy 97f17df3) drew 3 remote bodies in run-23, but the real GDE+0x20 listener route lacks the remoteplayer metadata descriptor (+0x30), and pose/animation, nameplates and remote movement remain open.",
   "purpose": "Turns the world from a single-player capture replay into multiplayer.",
   "authority": "server",
   "lifecycle": {
@@ -23,7 +23,11 @@
     { "type": "atlas", "ref": "research/atlas/presence-codecs.json" },
     { "type": "doc", "ref": "research/docs/state-application.md (F5 two-actor trial; remote GDE wrap-up 2026-12-20: 61/126 components, empty render-side facet)" },
     { "type": "live", "ref": "D:\\Dev\\Azoth\\.azoth\\logs\\runs\\run-20261220-wrapup\\summary.md (12 remote 61-component entities with plausible transforms, no rendered body; run-20261220-2110-components/comps-dump.jsonl shows empty AsyncRenderTransform facet and SkinnedMeshComponent fields)" },
-    { "type": "log", "ref": "D:\\Dev\\Azoth\\.azoth\\logs\\runs\\run-20261220-124242-multiplayer\\summary.md (0xa4 + record 90 creates remote slice entities; body not rendered)" }
+    { "type": "log", "ref": "D:\\Dev\\Azoth\\.azoth\\logs\\runs\\run-20261220-124242-multiplayer\\summary.md (0xa4 + record 90 creates remote slice entities; body not rendered)" },
+    { "type": "doc", "ref": "research/docs/state-application.md (2026-12-22 visible-body two-field shim; real listener metadata descriptor +0x30 missing; pose/nameplate open)" },
+    { "type": "live", "ref": ".azoth/logs/runs/run-20261222-render-init-23/summary13.md (two-field shim draws 3 remote bodies; renderNode list 2005 -> 2016, private copy 97f17df3)" },
+    { "type": "live", "ref": ".azoth/logs/runs/run-20261222-render-init-26/summary14.md (pose T/A static, no nameplate; helper+0x240 frozen; listener GDE+0x20 NULL for remoteplayer)" },
+    { "type": "live", "ref": ".azoth/logs/runs/run-20261222-render-init-27/summary15.md (38-byte GdeMetadataReplicatedState is slice instance+actor only; no client metadata records/+0x30 descriptor for remoteplayer; name tag type 100 absent)" }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
   "owners": { "crate": null, "module": null }

@@ -318,6 +318,21 @@ peer; it is re-read each tick, and empty/missing/blank or a selector change
 releases only previously forced peers and restores their previous positions.
 Every per-peer log line ends with ` (peer <addr>)`.
 
+## Temporary remote render shim (client-side, not server)
+
+For a demo of visible remote bodies the private 1.460 client still needs a
+two-field runtime shim (`*(u32*)(renderNode+0x40) |= 0x10`,
+`*(u32*)(CCCharInstance+0xcf0) &= ~0x2000`; raw offsets, no promoted
+semantics). The versioned probe `reverse/probes/client/frida-remote-render-shim.py`
+auto-applies it once per remote, supports `--dry-run`, refuses a non-private
+build or active EAC, prints JSONL/status and kills the client on teardown.
+From the repo root with the private client in game:
+`python reverse/probes/client/frida-remote-render-shim.py --min-remotes 12 --timeout 180`
+(or `--dry-run`). This is not the real route: remoteplayer `GDE+0x20` listener
+metadata (descriptor `+0x30`) is still missing and pose/nameplate/movement
+remain open; see `research/docs/state-application.md` and
+`.azoth/logs/runs/run-20261222-render-init-23/summary13.md`.
+
 ## Tests
 
 ```text

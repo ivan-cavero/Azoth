@@ -821,6 +821,44 @@ more record-90 bytes. Evidence (outside repo, read-only):
 and `D:\Dev\Azoth\.azoth\logs\runs\run-20261220-124242-multiplayer\summary.md`. See
 also the correction in `research/docs/state-application.md`.
 
+**Remote visible bodies, live 2026-12-22 (`envelope.state-bundle.remote-actor`,
+continuation).** On the same private 1.460 copy (`97f17df3...`; installed stock
+`30fe6461...` untouched, EAC Stopped), a two-field runtime shim draws the
+already-created remote bodies: `*(u32*)(renderNode + 0x40) |= 0x10` lets the
+render node enter the render-list gate `FUN_146ba39e0`, and
+`*(u32*)(CCCharInstance + 0xcf0) &= ~0x2000` makes `FUN_146e5ac20` take the
+part-drawing branch `FUN_146e33ce0` instead of `FUN_146e3d040`. Raw handles and
+offsets for this build: renderNode = `SkinnedMeshComponent + 0x1c0` (ctor
+`0x140b19050`), CCCharInstance = `*(renderNode + 0x5c0)` (ctor `0x146e0c3c0`,
+vtable `0x1485c2850`). The two-bit differential (run-22) leaves `rn+0x1fb=1`,
+`rn+0x277=1`, `helper+0x250=0` redundant; run-23 applies the shim to 11 of 12
+remote entities (one E-only control stays out), the renderNode list rises
+2005 -> 2016 and screenshots show 3 remote bodies in the street. These offsets,
+VAs and bit numbers are raw client-memory observations only; no client field or
+wire field is named or promoted.
+The real initialization route is still missing: all 12 `remoteplayer` GDEs
+return NULL for the `GDE+0x20` listener lookup, while the two `other-8` GDEs
+carry a listener (vtable `0x149f78720`, thunk `0x14698e490 -> 0x146741930`)
+installed once by `FUN_1468798b0` from metadata-owner/component records (0x70
+bytes each) whose descriptor `+0x30` is non-null. `GdeMetadataReplicatedState`
+(key 0/type 10, 38 B) for remoteplayer carries only the
+`slices/remoteplayer.dynamicslice` slice instance and `actor_id`; the client
+creates no metadata records for that slice and the server cannot put the
+descriptor list in the 38-byte payload. Borrowing the other-8 context corrupts
+the client (P0g) and a hand-forged listener was not tested.
+Pose and nameplate remain open: with the shim the remote `helper+0x240` stays at
+2 while local advances 353 -> 714, the 43 part matrices stay in bind/T-pose,
+part `+0x10` is 0 vs `0x4000` local, helper vectors `+0x2f0/+0x920/+0xd18` stay
+null and `rn+0x480` rotation stays identity (position is correct).
+`PlayerNameTagComponentClientFacet` is never called (0 calls) and remote record
+90 carries no type 100 `PlayerNameTagComponentReplicatedState` (GUID
+`1774c5d5-...`); the remote roster is 61 components vs 126 local with 0
+remote-only. Remote positions did not move in the static replay. Evidence
+(gitignored): `.azoth/logs/runs/run-20261222-render-init-21..27/` summaries
+`summary12.md`..`summary15.md`, trace JSONL and `view-after*.png` captures;
+probe `reverse/probes/client/frida-remote-render-shim.py` (temporary shim, not
+the real route).
+
 **Fixture sources for the re-encoded rungs.** `export-wire-bodies.py` now
 also extracts `0xa4` (`corpus:0x8_T0xa4_R.bin`), `0x14f`
 (`corpus:0x27_T0x14f_R.bin`), `0x18a6` (`corpus:0x38_T0x18a6_R.bin`),
