@@ -1,6 +1,7 @@
 # How Everfall records what it knows
 
-Status: accepted (ADR 0011). The old notes have not been migrated yet.
+Status: accepted (ADR 0011). The pending items were collected on 2026-12-22, and their
+`sources` give the line numbers of that day. The other old notes have not been migrated yet.
 
 The goal is that any question about the game ("what is `0xf7f`?", "did we test
 that?", "how much is left?") has one place to look, for people and for agents.
@@ -74,11 +75,16 @@ repository is public and must not carry game assets.
 id: pending-movement-violation-reset
 title: What has to be done or answered
 area: movement
+priority: normal            # next | normal | later
 state: open                 # open | blocked | done | dropped
 blocked_by:                 # required when blocked
 system: movement            # optional, a system id
 sources: [STATUS.md:39]     # every place it came from
 ```
+
+`next` means the current goal needs it. `cargo run -q -- pending`, from `tools/`, prints
+the list, most urgent first. Search `research/pending/` before adding an item, and add a
+source to an existing one instead of repeating it.
 
 The text says why it matters and how we will know it is finished. `done` needs a
 `## Closed` section with the evidence; `dropped` needs one with the reason.

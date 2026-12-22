@@ -1,0 +1,16 @@
+---
+id: pending-fragment-codecs
+title: Decode the payload of each kind of spawn fragment
+area: reverse
+priority: normal
+state: open
+blocked_by:
+system:
+sources: [docs/ROADMAP.md:492]
+---
+
+Finished when each of the 48 fragments has a codec taken from the client's reader.
+
+## Notes
+
+- Per-component fragment payload codecs are undecoded, and type_index to component name via typeindex.json named only 1 of 48. Derive the codecs from the client's readers. State when collected: Partly advanced: 47 types named (STATUS.md:72) and several codec cards exist, but not all payloads are decoded. (`docs/ROADMAP.md:492`)

@@ -44,7 +44,7 @@ impl Repository {
         );
         repository.write(
             PENDING,
-            "---\nid: pending-example\ntitle: Do it\narea: movement\nstate: open\n\
+            "---\nid: pending-example\ntitle: Do it\narea: movement\npriority: normal\nstate: open\n\
              blocked_by:\nsystem: movement\nsources: [STATUS.md:1]\n---\nWhy.\n",
         );
         repository.write(
@@ -249,4 +249,33 @@ fn the_report_counts_every_state() {
     for entry in report.server {
         assert_eq!(entry.count, usize::from(entry.state == Server::Verified));
     }
+}
+
+#[test]
+fn the_pending_list_shows_urgent_items_first_and_hides_finished_ones() {
+    let repository = Repository::new();
+    let item = |id: &str, priority: &str, state: &str| {
+        format!(
+            "---\nid: pending-{id}\ntitle: Title {id}\narea: a\npriority: {priority}\n\
+             state: {state}\nsources: [x]\n---\n## Closed\n"
+        )
+    };
+    repository.write(PENDING, &item("example", "later", "open"));
+    repository.write(
+        "research/pending/urgent.md",
+        &item("urgent", "next", "open"),
+    );
+    repository.write("research/pending/old.md", &item("old", "next", "done"));
+
+    let base = KnowledgeBase::load(&repository.0).expect("the records load");
+    assert_eq!(base.problems(), []);
+    let list = base.pending_list().to_string();
+    let urgent = list
+        .find("Title urgent")
+        .expect("the urgent item is listed");
+    let later = list
+        .find("Title example")
+        .expect("the later item is listed");
+    assert!(urgent < later, "wrong order:{list}");
+    assert!(!list.contains("Title old"), "finished item listed:{list}");
 }

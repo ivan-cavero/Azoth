@@ -1,4 +1,4 @@
-//! `everfall-knowledge check | report | json`
+//! `everfall-knowledge check | report | pending | json`
 
 use std::env;
 use std::error::Error;
@@ -7,7 +7,7 @@ use std::process::ExitCode;
 
 use everfall_knowledge::KnowledgeBase;
 
-const USAGE: &str = "usage: everfall-knowledge check | report | json";
+const USAGE: &str = "usage: everfall-knowledge check | report | pending | json";
 
 fn main() -> ExitCode {
     match run() {
@@ -34,6 +34,7 @@ fn run() -> Result<ExitCode, Box<dyn Error>> {
     match command.as_str() {
         "check" => println!("knowledge records: ok"),
         "report" => print!("{}", base.report()),
+        "pending" => print!("{}", base.pending_list()),
         "json" => println!("{}", serde_json::to_string_pretty(&base.report())?),
         _ => return Err(USAGE.into()),
     }

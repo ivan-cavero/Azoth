@@ -207,6 +207,8 @@ pub struct Pending {
     pub title: String,
     /// The part of the project it belongs to.
     pub area: String,
+    /// When it should be done.
+    pub priority: Priority,
     /// Where it stands.
     pub state: PendingState,
     /// What it waits for, when blocked.
@@ -215,6 +217,18 @@ pub struct Pending {
     pub system: Option<String>,
     /// Every place it was written down.
     pub sources: Vec<String>,
+}
+
+/// When a pending item should be done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Priority {
+    /// The current goal needs it.
+    Next,
+    /// Useful, and nothing waits for it.
+    Normal,
+    /// Not worth starting yet.
+    Later,
 }
 
 /// Where a pending item stands.

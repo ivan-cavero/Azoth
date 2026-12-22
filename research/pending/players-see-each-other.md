@@ -1,0 +1,16 @@
+---
+id: pending-players-see-each-other
+title: Make two clients see each other move
+area: replication
+priority: next
+state: blocked
+blocked_by: pending-remote-render-route and pending-remote-animation
+system:
+sources: [docs/ROADMAP.md:515]
+---
+
+Finished when each client shows the other walking, without the shim.
+
+## Notes
+
+- Second-player acceptance: each of two clients sees the other's body move. Server already sends 0xa4, record 90 and 0xa8 per observer. State when collected: STATUS.md:53: no remote body drawn in the live trial; visibility needs an unresolved client render route or shim. (`docs/ROADMAP.md:515`)

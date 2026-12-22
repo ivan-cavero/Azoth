@@ -1,0 +1,16 @@
+---
+id: pending-unanswered-requests
+title: Decide the answer to each request the server leaves unanswered
+area: protocol
+priority: normal
+state: open
+blocked_by:
+system:
+sources: [docs/ROADMAP.md:290]
+---
+
+Finished when each one has a card that says it needs an answer or that it does not.
+
+## Notes
+
+- Requests still listed in the coverage line's `no_replay_response` need measured handling. Do not emit a plausible reply for a setter without evidence. State when collected: Described as visible remaining work; no proof the list is empty. (`docs/ROADMAP.md:290`)

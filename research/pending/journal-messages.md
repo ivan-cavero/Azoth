@@ -1,0 +1,16 @@
+---
+id: pending-journal-messages
+title: Decode the rest of the journal and contract messages
+area: objectives
+priority: later
+state: open
+blocked_by:
+system:
+sources: [research/docs/INTERACTION-DECOMP-PLAN.md:127]
+---
+
+Finished when every message of both families has a card.
+
+## Notes
+
+- Objectives (30) and Contracts (16) messages: decode those left after the first entry points and confirm them with live records. Needs a real objective. State when collected: The atlas decoded a subset; the plan puts this group after server state exists. (`research/docs/INTERACTION-DECOMP-PLAN.md:127`)

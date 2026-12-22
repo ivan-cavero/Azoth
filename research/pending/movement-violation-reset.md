@@ -2,6 +2,7 @@
 id: pending-movement-violation-reset
 title: Decide whether movement violations reset after a player recovers
 area: movement
+priority: normal
 state: open
 blocked_by:
 system: movement

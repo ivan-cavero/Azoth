@@ -4,12 +4,15 @@
 
 mod base;
 mod front_matter;
+mod pending_list;
 mod record;
 mod report;
 
 pub use base::{KnowledgeBase, Problem};
+pub use pending_list::PendingList;
 pub use record::{
     Capability, Client, Date, EvidenceKind, EvidenceRef, Finding, FindingStatus, FunctionInventory,
-    Hex, Knowledge, MeasuredBuild, Pending, PendingState, Run, RunResult, Server, Sha256, System,
+    Hex, Knowledge, MeasuredBuild, Pending, PendingState, Priority, Run, RunResult, Server, Sha256,
+    System,
 };
 pub use report::{FunctionTotal, Report, StateCount};

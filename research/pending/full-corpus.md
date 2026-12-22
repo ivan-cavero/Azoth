@@ -1,0 +1,16 @@
+---
+id: pending-full-corpus
+title: Extract every function of the current client
+area: reverse
+priority: normal
+state: open
+blocked_by:
+system:
+sources: [docs/ROADMAP.md:606]
+---
+
+Finished when each of the 335,546 functions of 1.460 is decompiled or listed as failed.
+
+## Notes
+
+- Deferred: a full 423k-function decompilation is started only explicitly through `python ef.py re corpus`; setup never starts it. State when collected: Explicitly deferred; whether a corpus exists for the current build was not verified. (`docs/ROADMAP.md:606`)
