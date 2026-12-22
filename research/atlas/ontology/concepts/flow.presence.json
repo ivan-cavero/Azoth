@@ -2,7 +2,7 @@
   "uid": "flow.presence",
   "kind": "flow",
   "name": "Actor presence replication",
-  "summary": "Proposed server-side visibility of other actors. Two distinct local actors have entered the world; neither client rendered the other.",
+  "summary": "Proposed server-side visibility of other actors. Two distinct local actors have entered the world; the 1.460 client creates 61-component remote entities at captured transforms, but neither client rendered the other body.",
   "purpose": "Turns the world from a single-player capture replay into multiplayer.",
   "authority": "server",
   "lifecycle": {
@@ -21,7 +21,9 @@
   "status": "candidate",
   "evidence": [
     { "type": "atlas", "ref": "research/atlas/presence-codecs.json" },
-    { "type": "doc", "ref": "research/docs/state-application.md (F5 two-actor trial)" }
+    { "type": "doc", "ref": "research/docs/state-application.md (F5 two-actor trial; remote GDE wrap-up 2026-12-20: 61/126 components, empty render-side facet)" },
+    { "type": "live", "ref": "D:\\Dev\\Azoth\\.azoth\\logs\\runs\\run-20261220-wrapup\\summary.md (12 remote 61-component entities with plausible transforms, no rendered body; run-20261220-2110-components/comps-dump.jsonl shows empty AsyncRenderTransform facet and SkinnedMeshComponent fields)" },
+    { "type": "log", "ref": "D:\\Dev\\Azoth\\.azoth\\logs\\runs\\run-20261220-124242-multiplayer\\summary.md (0xa4 + record 90 creates remote slice entities; body not rendered)" }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
   "owners": { "crate": null, "module": null }

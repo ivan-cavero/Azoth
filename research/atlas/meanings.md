@@ -781,6 +781,46 @@ with `FUN_1408787b0(..., 0x10)`, matching `ClientAddEntryMsg`'s 16-byte `actor_i
 shape on the same trait. See `everfall-wire/tests/remote_actor.rs` and
 `envelope.state-bundle.remote-actor`.
 
+**Remote render-side block, live log 2026-12-20 (`envelope.state-bundle.remote-actor`,
+continuation).** On the private 1.460 client (installed build
+`30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`, private copy
+`97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c`, not stock)
+the normal `remoteplayer.dynamicslice` swap for remote actors creates 12 remote
+entities of 61 components with plausible X/Y/Z transforms (Z 82-88) alongside
+the 126-component local player entities. The 26 `Slice: Couldn't get Transform
+component ... remoteplayer.dynamicslice` warnings are empty prefab entities
+with 0 components and are not the cause; the entity loop continues. Synthetic
+Transforms attached to those empty entities only produce "more than one root"
+errors. The 61-component set is a strict subset of the 126-component local
+player (Character, PlayerAppearance, SkinnedMeshComponent,
+AsyncRenderTransformComponent, Transform `484ae67d`, PlayerPositionTracking,
+Interest and others are present; no remote-only component type). Render-side
+payloads differ from the visible local player: the remote
+`AsyncRenderTransformComponent` client facet (`component+0x80`) is largely
+zero (`f+0x48,0x50,0x58,0x60,0x68` = 0; `f+0x30` = 0x64 vs 0 local;
+`f+0x78` = 0x3e8 vs 0x3e7; body `+0x130/+0x1d0/+0x1d8` zero vs nonzero local),
+`SkinnedMeshComponent` fields `+0x17c` (differs from local `0xc9`), `+0x1b8`
+(`0xf`), `+0x1c8/+0x1d0/+0x1e0` zero vs nonzero local, while `+0x178` matches
+(`0x3e8`/1000); `PlayerAppearanceComponent` does carry a distinct nonempty
+payload per actor. These offsets are raw client-memory observations only; no
+field is named or promoted, and they do not establish semantics. Discarded:
+the slice Transform warnings; no-swap (removes warnings and loads
+`player.dynamicslice` but creates no remote 61-component entities); GDE flags
+`+0x15e`/`+0x15d`; injected `0xa4`; duplicating spawn record `0x2a` under slot
+95 (crash at fault offset `0x165b917`); record-90 bytes/UUID/slice GUID/subasset;
+forcing position in the record; `AsyncRenderTransform` as world position (it
+does not contain it); and `SkinnedMeshComponentRenderNode` (not an entity
+component on either side). Remote entities are created but not rendered; the
+block is client render-side initialization/attachment or portrayal, not more
+record-90 bytes. Next lever is a temporal local-vs-remote render-side probe, not
+more record-90 bytes. Evidence (outside repo, read-only):
+`D:\Dev\Azoth\.azoth\logs\runs\run-20261220-wrapup\summary.md`,
+`D:\Dev\Azoth\.azoth\logs\runs\run-20261220-2110-components\` (`components.jsonl`,
+`comps-dump.jsonl`, `components.jsonl.txt`),
+`D:\Dev\Azoth\.azoth\logs\runs\run-20261220-1500-remote-gde-investigation\summary.md`,
+and `D:\Dev\Azoth\.azoth\logs\runs\run-20261220-124242-multiplayer\summary.md`. See
+also the correction in `research/docs/state-application.md`.
+
 **Fixture sources for the re-encoded rungs.** `export-wire-bodies.py` now
 also extracts `0xa4` (`corpus:0x8_T0xa4_R.bin`), `0x14f`
 (`corpus:0x27_T0x14f_R.bin`), `0x18a6` (`corpus:0x38_T0x18a6_R.bin`),
