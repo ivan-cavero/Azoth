@@ -1,6 +1,6 @@
 # How Everfall records what it knows
 
-Status: proposed, phase 1 of `feat/knowledge-base` (ADR 0011). Nothing has been migrated yet.
+Status: accepted (ADR 0011). The old notes have not been migrated yet.
 
 The goal is that any question about the game ("what is `0xf7f`?", "did we test
 that?", "how much is left?") has one place to look, for people and for agents.

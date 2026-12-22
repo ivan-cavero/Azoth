@@ -1,7 +1,7 @@
 # 0007. Testing doctrine — scenarios over decoration
 
 Date: 2026-10-24
-Status: accepted
+Status: accepted - property tests and Criterion benches are not in place yet.
 
 ## Context
 

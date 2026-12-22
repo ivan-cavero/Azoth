@@ -73,45 +73,17 @@ Take a screenshot only when the question is visual (did the menu open, is the
 character rendered, did the view move). Never decide "the game ignored input"
 from pixels alone when a log line or counter can settle it.
 
-## Input channels (measured, in preference order)
+## Input and pictures
 
-| Channel | Tool | Use for | Do not use for |
-| --- | --- | --- | --- |
-| Window messages | `scripts/gui/post-input.py` | Keys/clicks without stealing the user's focus or cursor | Anything the engine reads via Raw Input (movement may not register) |
-| Real SendInput keys | `scripts/gui/send-input.py` | Console (`~` = VK 0xC0), text, single keys the game ignores via messages | Holding a key |
-| Real SendInput hold | `scripts/gui/hold-key.py` | Movement (W = scan `0x11` / VK `0x57`), ~1.5 s holds | Single menu keys (overkill) |
-| Real SendInput click | `scripts/gui/click-window.py` | Game UI buttons (window-local x y) | — |
-| orca computer | harness skill | Other apps (browsers, editors) | The game: its press-key cannot hold, lacks `~`, and its clicks do not reach a Raw Input window |
+`efm` sends keys, clicks and camera movement to a client on its own desktop, so it
+never takes the user's focus, mouse or keyboard. `efm capture A` returns the path of a
+picture. Coordinates expire: capture again after any action that changes the screen.
 
-The game reads Raw Input; only `SendInput` with a real scan code reaches its
-movement path. Window-posted input reaches menus but may not reach movement —
-verify per action, one variable at a time.
-
-## Focus: the step everyone skips
-
-`SetForegroundWindow` is refused unless the caller is foreground; a synthetic
-key then lands in whatever window the user is in (measured 2026-10-04: an
-entire "W does not move" round went to Discord). Always:
-
-1. `python scripts/gui/focus-window.py "<title substring>" --check` — refuses if
-   focus failed; never send input after a refused focus.
-2. Send the input.
-3. Verify the effect on state (log/counter) or a fresh screenshot.
-
-The user shares this machine. Prefer `post-input.py` when the user may be
-typing; use focus-stealing channels only for the measured action, then release.
-
-## Screenshot pipeline
-
-1. `python ef.py shot <out.png>` — captures the game window (PrintWindow; no
-   focus steal).
-2. `python scripts/gui/shrink-image.py <capture.png>` — ALWAYS; never read the
-   raw PNG.
-3. Read the shrunk image. It is scaled: map any coordinate back
-   (`window_x = shrunk_x * window_width / shrunk_width`) before passing
-   window-local coordinates to `click-window.py`.
-4. Coordinates expire: after any action that changes the screen, re-capture
-   before clicking again. Never click from a stale frame.
+The scripts in `scripts/gui/` are for a client started without `efm`. They need the
+window on the user's desktop, and some take the focus: always run
+`focus-window.py --check` first, because a key sent without focus lands in whatever
+window the user is typing in (measured 2026-10-04). Shrink their screenshots with
+`shrink-image.py` before opening them.
 
 ## Measure change, do not eyeball it
 

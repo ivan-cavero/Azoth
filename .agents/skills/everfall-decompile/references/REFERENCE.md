@@ -7,12 +7,9 @@ How to look. Not a license to decompile past the one question in `STATUS.md`.
 1. Confirm the exact client build and question.
 2. Check `research/atlas/ontology/`, `research/atlas/`, and the focused
    reference under `research/docs/` before rediscovering a known fact.
-3. For native code, query the cached xref map first; use strings and AZ
-   reflection metadata to identify candidates, then decompile only the relevant
-   function or caller chain with `python ef.py re decompile`.
-4. Use Capstone for byte layout and parser questions. Run `python ef.py setup`
-   once to install Ghidra/JDK in `.azoth/tools/`; keep each project, pseudocode,
-   and cache under ignored `reverse/builds/<full-executable-sha256>/`.
+3. Pick the cheapest tool that can answer: `TOOLS.md`.
+4. `python ef.py setup` installs Ghidra and its JDK in `.azoth/tools/`. Keep each
+   project, pseudocode and cache under `reverse/builds/<full-executable-sha256>/`.
 5. Stop when the evidence answers the decision at hand. Do not expand a focused
    question into naming or validating the whole executable.
 

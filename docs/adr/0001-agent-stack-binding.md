@@ -1,7 +1,7 @@
 # 0001. Agent stack binding
 
 Date: 2026-10-24
-Status: accepted
+Status: retired 2026-12-22 - this agent stack is no longer used, and its plan is archived. Rules for agents live in AGENTS.md.
 
 ## Context
 

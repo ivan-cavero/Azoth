@@ -1,7 +1,7 @@
 # 0004. DTLS crypto stack
 
 Date: 2026-10-24
-Status: accepted
+Status: accepted - the crate is now `everfall-net`.
 
 ## Context
 

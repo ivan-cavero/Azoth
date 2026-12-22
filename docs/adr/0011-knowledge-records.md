@@ -1,7 +1,7 @@
 # 0011. One record per fact, and progress computed from the records
 
 Date: 2026-12-22
-Status: proposed
+Status: accepted
 
 ## Context
 

@@ -1,7 +1,7 @@
 # 0012. Everything we write ends up in Rust, and Python leaves without losing knowledge
 
 Date: 2026-12-22
-Status: proposed
+Status: accepted
 
 ## Context
 

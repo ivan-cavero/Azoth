@@ -1,7 +1,7 @@
 # 0006. Process binary naming (`worldd` → `world`)
 
 Date: 2026-10-24
-Status: accepted
+Status: superseded 2026-12 - the server is one binary, `everfall-worldd`. See docs/plans/worldd-restructure.md.
 
 ## Context
 
