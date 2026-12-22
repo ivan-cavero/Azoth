@@ -74,6 +74,7 @@ if (mod === null) {
     const at = (va) => base.add(va - 0x140000000);
     const startedAt = Date.now();
     const facets = new Map();          // AsyncRender component ptr -> remote facet rec
+    const pendingComponents = new Map(); // AsyncRender component ptr -> component ptr (entity/gde not ready yet)
     const gdes = new Map();            // GDE ptr -> { actor }
     const guidByObj = new Map();
     const guidFnByVtable = new Map();
@@ -197,7 +198,7 @@ if (mod === null) {
         const key = c.toString();
         if (facets.has(key)) return;
         const rec = {
-          component: key, entity: entity.toString(), gde: gdeKey, actor: actor,
+          component: key, entity: entity.toString(), gde: gdeKey, actor: actor, role: 'remote',
           comps: compCount(entity), source: source, firstSeenMs: Date.now() - startedAt,
           comp: null, rn: null, helper: null,
         };
@@ -220,6 +221,22 @@ if (mod === null) {
         emit({ ev: 'remote_handles', actor: rec.actor, entity: rec.entity, comp: rec.comp, rn: rec.rn, helper: rec.helper, ms: Date.now() - startedAt });
         return true;
       } catch (e) { return false; }
+    }
+    function drainPending(source) {
+      for (const [k, c] of Array.from(pendingComponents.entries())) {
+        try {
+          if (facets.has(k)) { pendingComponents.delete(k); continue; }
+          const entity = rptr(c.add(0x08));
+          if (!entity) continue;
+          const role = classify(entity);
+          if (role === 'remote') {
+            ensureRemote(c, source);
+            if (facets.has(k)) pendingComponents.delete(k);
+          } else if (role !== 'unknown') {
+            pendingComponents.delete(k);
+          }
+        } catch (e) {}
+      }
     }
     function readyRemoteCount() {
       let n = 0;
@@ -334,6 +351,7 @@ if (mod === null) {
         try {
           const c = args[0];
           if (!isAsyncComponent(c)) return;
+          pendingComponents.set(c.toString(), c);
           ensureRemote(c, 'gde_attach');
         } catch (e) {}
       },
@@ -381,12 +399,13 @@ if (mod === null) {
       pollCount++;
       try {
         const now = Date.now();
+        drainPending('poll');
         let remoteFacets = 0;
         for (const rec of facets.values()) {
           remoteFacets++;
-          if (rec.gde && rec.actor) {
+          if (rec.gde) {
             const g = gdes.get(rec.gde);
-            if (g && g.actor) rec.actor = g.actor;
+            if (g && g.actor && !rec.actor) rec.actor = g.actor;
           }
           resolveRemote(rec);
         }
