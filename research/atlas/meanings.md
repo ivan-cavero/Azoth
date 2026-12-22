@@ -859,6 +859,39 @@ remote-only. Remote positions did not move in the static replay. Evidence
 probe `reverse/probes/client/frida-remote-render-shim.py` (temporary shim, not
 the real route).
 
+**Remote draw matrix, all-12 sampling, run-32 forensic, h240/nameplate statics
+(live 2026-12-22, after `4234bff6`; same private copy `97f17df3...`, stock
+`30fe6461...` untouched, EAC Stopped).** Continuation of the raw-observation
+chain; still no client or wire field named or promoted. The remote body draw
+consumes `renderNode+0x480` (3x4 row-major matrix, indices 3/7/11 = X/Y/Z),
+not the Transform component: writing index 3 (+X), 7 (+Y) or 11 (+Z) moved the
+shim-drawn body on screen, +2.5 in X/Z put it on the roof, and restoring it
+returned the body to the street (`view-p0y53b-*`, `view-p0y53-*` captures in
+run-53). The Transform component offsets `+0x14c/+0x15c/+0x16c` are resynced by
+the game in <50 ms and do not move the draw. A+E after world-visible draws the
+body (T-pose, run-53). All-12 sampling in 4 fresh sessions (runs 49/51/52/53):
+fe77 and 3c757 always in position A (`[9351.7939,2751.8801,87.4733]` /
+`[9345.2646,2781.7849,87.5133]`) with base flags (`rn40=0x902004` /
+`0x4090200c`, `cf0=0x2005`, `h240=2/1`, `inList=false`); never native B or
+native A/E. Facet `+0x30/+0x78` garbage is intermittent also in A, so it is
+not a run-32 signature. A repeated-hooks bug in probes 51/52 crashed
+frida-agent; fixed in probe53. Run-32 forensic: fe77 was already drawn in
+T-pose in run-32's own frames (view-before 15:39:11, view-after-late
+15:39:32) before part1/direct and without A/E, at position B
+`[9350.46,2752.1614]` and with camera 156.47 deg that moved it out from behind
+the ramp; run-46 replicated probe32 and failed, and the native run-32
+condition was not reproduced in 4 fresh sessions. User captures show T-pose +
+nameplate, not remote animation; the new blob `7e70` is a T-pose close-up
+without nameplate taken after the client closed (not run-32). `helper+0x240`:
+static writer candidate `FUN_146c01800` (`*(param_1+0x240)=*(param_2+0x19)`),
+no direct callers (virtual/indirect), no runtime VA captured (watchpoint
+failed). Nameplate: factory `0x143e99f40` has 0 calls and only an indirect
+vtable reference `0x1482d31f0`; `record_fn 0x143ee4d80` in lambda
+`0x143eafd10` and thunk `0x143ef26a0`; type 100 absent in record 90/spawn;
+layout undecoded; no safe cap=1. Evidence (gitignored):
+`.azoth/logs/runs/run-20261222-render-init-53/summary24.md`,
+`...-49/summary23.md`, `...-9/forensic-run32.md`.
+
 **Fixture sources for the re-encoded rungs.** `export-wire-bodies.py` now
 also extracts `0xa4` (`corpus:0x8_T0xa4_R.bin`), `0x14f`
 (`corpus:0x27_T0x14f_R.bin`), `0x18a6` (`corpus:0x38_T0x18a6_R.bin`),
