@@ -38,7 +38,7 @@ from pathlib import Path
 
 import frida
 
-from _paths import REPO_ROOT, require_build, safe_shutdown
+from _paths import REPO_ROOT, RUNTIME_EXE, choose_client, require_build, safe_shutdown
 
 PROBE_BUILD_SHA256 = "97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c"
 STOCK_BUILD_SHA256 = "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033"
@@ -444,21 +444,6 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def private_exe_path() -> Path:
-    pointer = REPO_ROOT / ".azoth" / "private-install.json"
-    root = None
-    if pointer.is_file():
-        try:
-            data = json.loads(pointer.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and data.get("root"):
-                root = Path(str(data["root"]))
-        except Exception:
-            root = None
-    if root is None:
-        root = REPO_ROOT / "private-client"
-    return root / "runtime" / "Bin64" / "NewWorld.exe"
-
-
 def eac_is_stopped() -> bool:
     try:
         out = subprocess.run(["sc.exe", "query", "EasyAntiCheat_EOS"], capture_output=True, text=True, timeout=15, check=False)
@@ -469,6 +454,7 @@ def eac_is_stopped() -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--pid", type=int, help="client to attach to; needed when several run")
     ap.add_argument("--wait", type=int, default=180)
     ap.add_argument("--timeout", type=int, default=120)
     ap.add_argument("--delay-ms", type=int, default=5000)
@@ -482,7 +468,7 @@ def main() -> int:
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     require_build(PROBE_BUILD_SHA256, "frida-remote-render-shim")
-    private_exe = private_exe_path()
+    private_exe = RUNTIME_EXE
     if not private_exe.is_file():
         print(f"[shim] FAIL: private exe not found: {private_exe}", flush=True)
         return 1
@@ -511,12 +497,9 @@ def main() -> int:
     if not pids:
         print("[shim] no NewWorld.exe before --wait expired", flush=True)
         return 1
-    if len(pids) > 1:
-        print(f"[shim] FAIL: multiple NewWorld.exe {pids}", flush=True)
-        return 1
+    pid = choose_client(pids, args.pid)
     if args.attach_delay > 0:
         time.sleep(args.attach_delay)
-    pid = pids[0]
     if pid not in find_pids():
         print("[shim] NewWorld.exe exited before attach", flush=True)
         return 1

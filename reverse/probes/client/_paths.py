@@ -37,11 +37,32 @@ Probes that hook a hot function must export ``teardown``. A probe that does not
 export it still works with ``kill=True``; with ``kill=False`` the helper warns.
 """
 
+import os
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 LOCAL_STATE = REPO_ROOT / ".azoth"
-RUNTIME_EXE = REPO_ROOT / "private-client" / "runtime" / "Bin64" / "NewWorld.exe"
+sys.path.append(str(REPO_ROOT))
+from lab.paths import private_root  # noqa: E402
+
+RUNTIME_EXE = private_root() / "runtime" / "Bin64" / "NewWorld.exe"
+
+
+def choose_client(running: list[int], requested: int | None = None) -> int:
+    """The PID to attach to. Several clients can run at once, so never guess.
+
+    `requested` wins, then `EVERFALL_CLIENT_PID`, then the only client running.
+    """
+    if requested is None and os.environ.get("EVERFALL_CLIENT_PID"):
+        requested = int(os.environ["EVERFALL_CLIENT_PID"])
+    if requested is not None:
+        if requested not in running:
+            raise SystemExit(f"PID {requested} is not a running NewWorld.exe; running: {running}")
+        return requested
+    if len(running) != 1:
+        raise SystemExit(f"{len(running)} NewWorld.exe running {running}; choose one with --pid (see `efm status`)")
+    return running[0]
 
 
 def runtime_build_sha256() -> str:

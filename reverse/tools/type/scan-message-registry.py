@@ -32,7 +32,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from common import default_paths  # noqa: E402
+from common import TYPEINDEX, default_paths  # noqa: E402
 
 # The kind layout put this file one level deeper than the reorg assumed:
 # `parents[2]` is `reverse/`, so every path below resolved one level too high.
@@ -163,7 +163,7 @@ def scan_names(exe: Path) -> dict[str, str]:
 
 
 def type_table() -> list[str]:
-    path = ROOT / "private-client" / "runtime" / "typeindex.json"
+    path = TYPEINDEX
     if not path.is_file():
         # This file is not in git (private-client/ is ignored) and there is no
         # `ef.py disk` command. The LAUNCHER places it, copying it from the

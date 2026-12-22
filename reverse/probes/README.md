@@ -20,9 +20,9 @@ SIMD arithmetic, not the varint branch ladder those hooks assume.
 A probe that hooks a VA must declare the build it was derived on and call the guard:
 
 ```python
-from _paths import probe_capture, require_build, safe_shutdown
+from _paths import choose_client, probe_capture, require_build, safe_shutdown
 
-PROBE_BUILD_SHA256 = "<sha256 of private-client/runtime/Bin64/NewWorld.exe>"
+PROBE_BUILD_SHA256 = "<sha256 of the private NewWorld.exe>"
 ...
 require_build(PROBE_BUILD_SHA256, "my-probe")
 ```
@@ -35,19 +35,27 @@ build, an unreadable exe, and a probe that declares no build at all.
 The guard is `reverse/probes/client/_paths.py::require_build`;
 `reverse/tools/tests/test_probe_build_guard.py` pins its behaviour.
 
+## Several clients at once
+
+`efm` can run four clients. Attaching by the name `NewWorld.exe` then fails, and a
+probe that takes the first process it finds measures a client you did not choose.
+Call `choose_client(running, args.pid)`: it uses `--pid`, then `EVERFALL_CLIENT_PID`,
+then the only client running, and refuses to guess. `ef.py probe` refuses to start a
+probe without it while several clients run.
+
 ## Status of the existing probes
 
-**One of 128 probes carries a guard as of 2026-10-26.** Everything else was written
-between 2026-10 and 2026-10-25 against 1.400 (`8654f01d`), so:
+Counted 2026-12-22: 141 probes, 10 call `require_build`, and one,
+`frida-remote-render-shim.py`, also calls `choose_client`. Most of the others were
+written against 1.400 (`8654f01d`):
 
-- A capture taken **before 2026-10-26** is valid for the build it was taken on. Do not
-  discard it; do not read it as describing 1.460.
-- Running any of those probes **today** on the 1.460 lab will attach happily and
-  measure whatever now lives at those addresses. The result is not interpretable.
+- A capture is valid for the build it was taken on. Do not discard an old one, and do
+  not read it as describing 1.460.
+- Running an old probe today attaches and measures whatever now lives at those
+  addresses. The result cannot be interpreted.
 
-The honest position is that these are historical instruments. Reviving one is two
-steps: re-derive its VAs against the target build, then record that build's runtime
-SHA-256 in `PROBE_BUILD_SHA256`.
+To revive one: find its addresses again in the current build, record that build in
+`PROBE_BUILD_SHA256`, and add both calls.
 
 ## Builds
 

@@ -114,7 +114,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from common import default_paths  # noqa: E402
+from common import TYPEINDEX, default_paths  # noqa: E402
 from catalog import PE  # noqa: E402
 
 # The kind layout put this file one level deeper than the reorg assumed:
@@ -303,7 +303,7 @@ def type_table() -> dict[str, int]:
     regression the scanners exist to prevent. The file is not in git
     (private-client/ is ignored); the launcher copies it from the Steam install.
     """
-    path = ROOT / "private-client" / "runtime" / "typeindex.json"
+    path = TYPEINDEX
     if not path.is_file():
         # The file is not in git (private-client/ is ignored) and there is no
         # `ef.py disk` command. The LAUNCHER copies it from the Steam install

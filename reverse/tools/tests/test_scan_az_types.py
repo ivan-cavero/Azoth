@@ -183,15 +183,13 @@ class RegistryBuildTest(unittest.TestCase):
         self.root = pathlib.Path(tmp.name)
         self.exe = self.root / "NewWorld.exe"
         self.exe.write_bytes(self.data)
-        runtime = self.root / "private-client" / "runtime"
-        runtime.mkdir(parents=True)
-        (runtime / "typeindex.json").write_text(
+        (self.root / "typeindex.json").write_text(
             json.dumps({"typeIndex": [GUID_A.upper().replace("-", ""), GUID_B.upper().replace("-", "")]}),
             encoding="utf-8",
         )
 
     def _build(self) -> dict:
-        with mock.patch.object(az, "ROOT", self.root):
+        with mock.patch.object(az, "TYPEINDEX", self.root / "typeindex.json"):
             return az.build(self.exe)
 
     def test_records_both_forms_and_the_wire_type_of_the_guid(self) -> None:

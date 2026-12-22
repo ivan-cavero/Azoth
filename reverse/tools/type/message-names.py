@@ -51,12 +51,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from common import default_paths  # noqa: E402
+from common import TYPEINDEX, default_paths  # noqa: E402
 from catalog import PE  # noqa: E402
 from peutil import PEx  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
-TYPEINDEX = ROOT / "private-client" / "runtime" / "typeindex.json"
 
 # Independently proven before this tool existed; see meanings.md.
 CONTROLS = {

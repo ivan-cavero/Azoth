@@ -23,6 +23,12 @@ for _kind in sorted(TOOLS.iterdir()):
         if str(_kind) not in sys.path:
             sys.path.append(str(_kind))
 
+# `lab.paths` owns where the private client lives; it may be on another drive.
+sys.path.append(str(REPO))
+from lab.paths import private_install_config, private_root  # noqa: E402
+
+TYPEINDEX = private_root() / "runtime" / "typeindex.json"
+
 STEAM_APP_ID = "1063730"
 CHANNEL_CONFIG_URL = (
     f"https://d2c74t4zimux3r.cloudfront.net/STEAM_APP_ID.{STEAM_APP_ID}.json"
@@ -97,10 +103,11 @@ def redact(text: str) -> str:
 def default_paths() -> dict[str, Path]:
     pf86 = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
     repo = Path(__file__).resolve().parents[2]
-    private = repo / "private-client"
+    private = private_root()
     local = private / "profile" / "Local"
     roaming = private / "profile" / "Roaming"
     configured_install = os.environ.get("AZOTH_GAME_INSTALL")
+    configured_install = configured_install or private_install_config().get("source")
     install = Path(configured_install) if configured_install else None
     manifest = private / "state" / "client-source.json"
     if install is None:

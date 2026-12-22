@@ -15,9 +15,11 @@ build refuses rather than assuming the best.
 
 from __future__ import annotations
 
+import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 PROBES = Path(__file__).resolve().parents[2] / "probes" / "client"
 sys.path.insert(0, str(PROBES))
@@ -91,6 +93,31 @@ class BuildGuardTest(unittest.TestCase):
         except SystemExit:
             pass  # a probe that refuses at import is still a probe that refuses
         self.assertEqual(module.PROBE_BUILD_SHA256, "")
+
+
+class ChooseClientTest(unittest.TestCase):
+    """Several clients can run at once; measuring the wrong one looks like success."""
+
+    def setUp(self):
+        self.enterContext(mock.patch.dict(os.environ))
+        os.environ.pop("EVERFALL_CLIENT_PID", None)
+
+    def test_the_only_client_needs_no_choice(self):
+        self.assertEqual(_paths.choose_client([10]), 10)
+
+    def test_two_clients_without_a_choice_are_refused(self):
+        with self.assertRaises(SystemExit) as caught:
+            _paths.choose_client([10, 20])
+        self.assertIn("--pid", str(caught.exception))
+
+    def test_the_argument_wins_over_the_environment(self):
+        os.environ["EVERFALL_CLIENT_PID"] = "10"
+        self.assertEqual(_paths.choose_client([10, 20]), 10)
+        self.assertEqual(_paths.choose_client([10, 20], 20), 20)
+
+    def test_a_pid_that_is_not_a_client_is_refused(self):
+        with self.assertRaises(SystemExit):
+            _paths.choose_client([10], 99)
 
 
 if __name__ == "__main__":

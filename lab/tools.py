@@ -61,7 +61,22 @@ def run_probe(args: list[str]) -> int:
     if not probe.is_file():
         print(f"probe not found: {probe}")
         return 2
+    source = probe.read_text(encoding="utf-8")
+    # Without the shared chooser a probe may silently take the first client it finds.
+    if "choose_client(" not in source and _running_clients() > 1:
+        print(f"{name} cannot choose between clients. Leave one open, or add choose_client() to it.")
+        return 2
+    if "require_build(" not in source:
+        print(f"WARNING: {name} does not check the client build. Its addresses may belong to 1.400.")
     return subprocess.call([app_python(), str(probe), *args[1:]], cwd=ROOT, env=local_env())
+
+
+def _running_clients() -> int:
+    listing = subprocess.run(
+        ["tasklist", "/FI", "IMAGENAME eq NewWorld.exe", "/FO", "CSV", "/NH"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    return listing.lower().count('"newworld.exe"')
 
 
 def reverse_tool(args: list[str]) -> int:

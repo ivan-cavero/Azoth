@@ -110,7 +110,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from common import default_paths  # noqa: E402
+from common import TYPEINDEX, default_paths  # noqa: E402
 
 # `parents[2]` is `reverse/`, but `private-client/` and `research/` live at the repository root, so
 # every path below resolved one level too high. Measured 2026-10-25: the tool raised
@@ -119,7 +119,6 @@ from common import default_paths  # noqa: E402
 # table kept a stale name instead of being regenerated.
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "research" / "derived" / "wire-type-names.json"
-TYPEINDEX = ROOT / "private-client" / "runtime" / "typeindex.json"
 
 BUILD_SHA256 = "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033"
 

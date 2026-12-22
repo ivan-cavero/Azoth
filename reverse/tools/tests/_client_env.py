@@ -26,13 +26,16 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-PRIVATE = REPO / "private-client"
+sys.path.append(str(REPO))
+from lab.paths import private_root  # noqa: E402
+
+PRIVATE = private_root()
 RUNTIME_EXE = PRIVATE / "runtime" / "Bin64" / "NewWorld.exe"
 TYPEINDEX = PRIVATE / "runtime" / "typeindex.json"
 
 NO_PRIVATE_CLIENT = (
-    "the private client is not in this checkout (private-client/runtime/Bin64/"
-    "NewWorld.exe is licensed and untracked); this test reads that client"
+    "the private client is not installed (NewWorld.exe is licensed and untracked); "
+    "this test reads that client"
 )
 NOT_WINDOWS = "this test drives Windows APIs (ctypes.windll) and this is not Windows"
 NO_FRIDA = "the frida package is not installed; this test attaches to a live process"
