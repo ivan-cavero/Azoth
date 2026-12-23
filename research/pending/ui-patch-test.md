@@ -6,11 +6,11 @@ priority: normal
 state: open
 blocked_by:
 system:
-sources: [odd/tasks/lyshine-ui.md:119]
+sources: [docs/archive/logs/lyshine-ui.md:119]
 ---
 
 Finished when the edited panel is seen in the game, and the install stays untouched.
 
 ## Notes
 
-- L10: copy the lyshine patch pak to <install>/Assets/, add it as the first PaksList.lst line and check the edited canvas in game. Human-owned step, never run. State when collected: File says NOT run; no later evidence found. AGENTS.md keeps the Steam install read-only, so use the private client. (`odd/tasks/lyshine-ui.md:119`)
+- L10: copy the lyshine patch pak to <install>/Assets/, add it as the first PaksList.lst line and check the edited canvas in game. Human-owned step, never run. State when collected: File says NOT run; no later evidence found. AGENTS.md keeps the Steam install read-only, so use the private client. (`docs/archive/logs/lyshine-ui.md:119`)

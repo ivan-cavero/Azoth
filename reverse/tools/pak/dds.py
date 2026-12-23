@@ -3,7 +3,7 @@ r"""Decode a New World UI `.dds` texture to PNG with the standard library only.
 
 WHY THIS EXISTS
 ===============
-The LyShine UI pipeline (`odd/tasks/lyshine-ui.md`, tasks T5) turns a sprite into
+The LyShine UI pipeline (`docs/archive/logs/lyshine-ui.md`, tasks T5) turns a sprite into
 something a preview can show. `lyshineui/` in `DataStrm*.pak` holds 54,334 `.dds`
 entries, all method-15 payloads decoded by `pakread.read_entry`; those bytes are
 standard DDS (the `DDS ` magic, a DDS_HEADER and a pixel format). A sprite is a

@@ -107,4 +107,4 @@ Before you investigate anything, search what is known: `tools\blood.ps1 records 
 
 Observed versus inferred, client build SHA-256, evidence path, what was not run, the failed hypothesis, and the single next blocker. Write the finding and update the card (`research/KNOWLEDGE.md`) before calling a protocol step done.
 
-Do not read `docs/journal/raw/` or `docs/archive/` whole. `STATUS.md` stays at or under 80 lines.
+Do not read `docs/journal/raw/` or `docs/archive/` whole. `STATUS.md` stays under 60 lines and 6 KB.

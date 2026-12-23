@@ -22,7 +22,7 @@ Three sources meet on a `.rs` file, and they are not equal.
 
 | Order | Source | Covers |
 | --- | --- | --- |
-| 1 | This file, `everfall-server`, `protocols`, `docs/PLAN.md` | What the server is allowed to do: meaning cards, crate boundaries, the 20 ms tick, OpenSSL in one crate, tickets, no token in a log |
+| 1 | This file, `everfall-server`, `protocols` | What the server is allowed to do: meaning cards, crate boundaries, the 20 ms tick, OpenSSL in one crate, tickets, no token in a log |
 | 2 | `rust-best-practices` | How to write the Rust that does it: API shape, derives, error types, doc sections, iterator idiom |
 | 3 | `rust-review` | How to report on it: a prioritized report, never a rewrite |
 

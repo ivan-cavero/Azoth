@@ -3,7 +3,7 @@
 
 WHY THIS EXISTS
 ===============
-The LyShine UI pipeline (`odd/tasks/lyshine-ui.md`, task T2) needs an organized
+The LyShine UI pipeline (`docs/archive/logs/lyshine-ui.md`, task T2) needs an organized
 inventory of what UI exists before a reader, a preview renderer or a writer can
 touch it. The bytes are already described by the PAK index
 (`.azoth/cache/pak-index/pakindex.db`, built by `pak-index`): one row per PAK

@@ -6,11 +6,11 @@ priority: normal
 state: open
 blocked_by:
 system:
-sources: [docs/ROADMAP.md:606]
+sources: [docs/archive/logs/roadmap.md:606]
 ---
 
 Finished when each of the 335,546 functions of 1.460 is decompiled or listed as failed.
 
 ## Notes
 
-- Deferred: a full 423k-function decompilation is started only explicitly through `python ef.py re corpus`; setup never starts it. State when collected: Explicitly deferred; whether a corpus exists for the current build was not verified. (`docs/ROADMAP.md:606`)
+- Deferred: a full 423k-function decompilation is started only explicitly through `python ef.py re corpus`; setup never starts it. State when collected: Explicitly deferred; whether a corpus exists for the current build was not verified. (`docs/archive/logs/roadmap.md:606`)

@@ -6,11 +6,11 @@ priority: later
 state: open
 blocked_by:
 system:
-sources: [odd/tasks/lyshine-ui.md:107]
+sources: [docs/archive/logs/lyshine-ui.md:107]
 ---
 
 Finished when the 18 unnamed types have a name.
 
 ## Notes
 
-- L9: 61 of 289 fpsscreen elements (18 type ids) are unnamed and appear only as a dashed inventory in the HTML preview. State when collected: No later commit or note found that names these ids. (`odd/tasks/lyshine-ui.md:107`)
+- L9: 61 of 289 fpsscreen elements (18 type ids) are unnamed and appear only as a dashed inventory in the HTML preview. State when collected: No later commit or note found that names these ids. (`docs/archive/logs/lyshine-ui.md:107`)

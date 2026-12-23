@@ -25,7 +25,7 @@ const RAW_ALLOWED = [
   "research/derived/",
   "research/fixtures/",
   "research/generated/",
-  "odd/tasks/",
+  "docs/archive/logs/",
   "docs/plans/",
   "docs/adr/",
   "STATUS.md",
@@ -91,7 +91,7 @@ function sectionsFor(path: string, kind: string): (Section | "rust")[] {
   if (path === "STATUS.md") return ["roadmap", "runs"];
   if (path === "server/README.md") return ["runs"];
   if (path.startsWith("server/")) return path.endsWith(".rs") && !path.split("/").includes("target") ? ["rust"] : [];
-  if (path.startsWith("odd/tasks/") || path.startsWith("docs/plans/")) return path.endsWith(".md") ? ["roadmap", "runs"] : [];
+  if (path.startsWith("docs/archive/logs/") || path.startsWith("docs/plans/")) return path.endsWith(".md") ? ["roadmap", "runs"] : [];
   if (path.startsWith("docs/adr/")) return path.endsWith(".md") ? ["roadmap"] : [];
   if (path.startsWith("research/atlas/ontology/concepts/")) return ["atlas", "progress"];
   if (path.startsWith("research/findings/")) return path.endsWith(".md") ? ["meanings", "wire", "runs", "activity", "progress"] : [];
@@ -162,7 +162,7 @@ watchTree("research/runs", false);
 watchTree("research/pending", false);
 watchTree("research/progress", true);
 watchTree("research/docs", false);
-watchTree("odd/tasks", false);
+watchTree("docs/archive/logs", false);
 watchTree("docs/adr", false);
 watchTree("docs/plans", false);
 watchTree("server", true, (name) => !name.startsWith("target/"));

@@ -37,7 +37,7 @@ const CITATION_SOURCES = [
   "research/runs/*.md",
   "research/atlas/builds.json",
   "server/README.md",
-  "odd/tasks/*.md",
+  "docs/archive/logs/*.md",
   "research/docs/*.md",
   "docs/plans/*.md",
 ];
@@ -944,7 +944,7 @@ function buildRoadmap() {
       markdown: isFile(status) ? readText(status) : "",
       modified: isFile(status) ? isoMtime(status) : null,
     },
-    tasks: glob("odd/tasks/*.md").map(parseTaskFile),
+    tasks: glob("docs/archive/logs/*.md").map(parseTaskFile),
     adrs,
     plans,
     research_docs: researchDocs,

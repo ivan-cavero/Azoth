@@ -50,7 +50,7 @@ Python world that signs with RSA 2048.
   here; it would bind 9000.
 - Caddy IS needed: the private client resolves the AWS hosts to 127.0.0.1 and
   logs in over HTTPS 443, so without it the login never starts
-  (`Auth manager does not exist`, `odd/tasks/1.460-frontier.md` L32).
+  (`Auth manager does not exist`, `docs/archive/logs/1.460-frontier.md` L32).
 - Caddy's local leaf certificates live about 12 h. After the lab sat idle for
   weeks (measured 2026-12-03), the first `caddy start` failed to renew the expired
   ones (`tls.renew ... cannot find the path specified` in `.azoth/logs/caddy.log`)
@@ -351,7 +351,7 @@ client-side patch set `private-run` applies.
 > rung 15 and the `0x65c` handler runs once; against this Rust server the handler
 > never runs because **not one record of the post-registration ladder reaches the
 > client's stream parser** (paired: parse 2187 vs 1, enqueue 1805 vs 0). See
-> `odd/tasks/carrier-inbound.md` L6/L7 and rung-15 L34/L36.
+> `docs/archive/logs/carrier-inbound.md` L6/L7 and rung-15 L34/L36.
 
 ## Rung 15: what state 2 is, and the part the server owes
 

@@ -14,6 +14,6 @@ still calls that body unknown. It does not decide position, items, or currency.
 
 Channel and region HTTP stay here until their JSON fields are named the
 same way as a world message. The world process that replaces the replay
-will be Rust, one named message at a time. See `docs/PLAN.md`.
+will be Rust, one named message at a time.
 
 Nested notes: [`AGENTS.md`](AGENTS.md).

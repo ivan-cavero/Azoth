@@ -6,11 +6,11 @@ priority: normal
 state: open
 blocked_by:
 system:
-sources: [STATUS.md:59]
+sources: [docs/archive/logs/status.md:59]
 ---
 
 Finished when the cause is known, or the reading method is shown to be wrong.
 
 ## Notes
 
-- Facet +0x30/+0x78 garbage appears intermittently, also in position A, so it is not a run-32 signature. State when collected: Observed with no cause given. (`STATUS.md:59`)
+- Facet +0x30/+0x78 garbage appears intermittently, also in position A, so it is not a run-32 signature. State when collected: Observed with no cause given. (`docs/archive/logs/status.md:59`)

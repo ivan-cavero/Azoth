@@ -16,7 +16,7 @@ workspace = true
 # client ClientHellos, dying with `dtls error: timeout: connect`, because the
 # client requires an RSA certificate and dimpl lists RSA as a non-goal. OpenSSL
 # does RSA and ECDSA, is the audited stack the Python lab already uses through
-# pyOpenSSL, and is what `docs/PLAN.md` prescribes for this crate.
+# pyOpenSSL, and is what the `everfall-server` skill prescribes for this crate.
 #
 # This links a prebuilt OpenSSL development package (see `server/README.md`),
 # NOT the `vendored` feature: building OpenSSL from source drags in a C toolchain

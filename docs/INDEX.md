@@ -1,7 +1,6 @@
 # Docs
 
-Read `STATUS.md` for the current step and `docs/PLAN.md` for how the server
-is rebuilt. How knowledge is recorded: `research/KNOWLEDGE.md`. Discoveries are in
+Read `STATUS.md` for the current step. How knowledge is recorded: `research/KNOWLEDGE.md`. Discoveries are in
 `research/findings/`, facts in `research/atlas/`, pending work in `research/pending/`.
 
 | Need | Where |

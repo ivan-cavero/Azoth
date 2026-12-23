@@ -6,7 +6,7 @@ priority: normal
 state: open
 blocked_by:
 system: movement
-sources: [STATUS.md:39, research/docs/state-application.md:68]
+sources: [docs/archive/logs/status.md:39, research/docs/state-application.md:68]
 ---
 
 Violations add up for the whole session and disconnect at 20, even if the player

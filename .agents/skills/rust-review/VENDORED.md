@@ -24,7 +24,7 @@ None. This file is upstream verbatim.
 ## Precedence
 
 Everfall's own rules win over this skill wherever they disagree. A finding that
-cites an upstream rule but breaks `docs/PLAN.md` or a concept card
+cites an upstream rule but breaks the `everfall-server` skill or a concept card
 is not a finding. The binding statement is in [`../rust/SKILL.md`](../rust/SKILL.md),
 section "Precedence".
 

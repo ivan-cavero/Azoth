@@ -9,6 +9,8 @@ priv fn s_seed() needs { std.sys.Fs } fails { Failure } {
     t_write("research/UNNAMED.md", "| `flow.x` | the tail of FUN_1426d64f0 |\n")?
     t_write("research/GLOSSARY.md", "Azoth\n")?
     t_write("research/docs/NOTES.md", "nothing here\n")?
+    t_write("docs/adr/0001-a.md", "nothing here\n")?
+    t_write("docs/archive/logs/old.md", "an old swimming note\n")?
 }
 
 priv fn s_search(query: str) -> str needs { std.sys.Fs } fails { Failure } {
@@ -57,6 +59,7 @@ test "words match in any case and all of them must appear" {
         s_seed()?
         assert s_search("EQUIP asks")?.contains("msg.example")
         assert s_search("equip swim")? == "nothing recorded about equip swim\n"
+        assert s_search("OLD swimming")?.contains("docs/archive/logs/old.md")
     }
 }
 

@@ -29,7 +29,8 @@ Follow [`docs/runbooks/contributor-loop.md`](docs/runbooks/contributor-loop.md).
    you need Ghidra). Purge leftovers with `python ef.py setup --purge`.
 2. Prefer a focused branch; keep PRs reviewable.
 3. Update the atlas / ontology when you learn a wire fact — chat is not durable.
-4. Keep `STATUS.md` ≤ ~80 lines; put diaries under `docs/journal/raw/`.
+4. Keep `STATUS.md` under 60 lines and 6 KB: the state and the next step. What you
+   measured goes to `research/findings/` and `research/runs/`.
 5. Do not add a Rust crate for a message whose fields are still unknown.
 6. Tests must encode a **real failure mode or player-visible outcome** (ADR
    0007). No decorative getter tests.

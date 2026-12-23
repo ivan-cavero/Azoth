@@ -4,6 +4,7 @@ priv const IDENTITY_LIMIT: u64 = 10
 priv const OTHER_LIMIT: u64 = 5
 priv const EXPAND_LIMIT: u64 = 20
 priv const CARDS: str = "research/atlas/ontology/concepts"
+priv const DOCUMENT_FOLDERS: [str; 3] = ["research/docs", "docs/adr", "docs/archive/logs"]
 priv const FUNCTIONS: str = "research/atlas/client-functions.json"
 
 /// One part of a query. A number matches the same value however it is written:
@@ -411,10 +412,12 @@ priv fn KnowledgeBase.add_names(b: KnowledgeBase, mut entries: Vec<Entry>, mut n
 
 priv fn KnowledgeBase.add_documents(b: KnowledgeBase, mut entries: Vec<Entry>, mut notes: Vec<str>) needs { std.sys.Fs } {
     let paths: Vec<str> = ["research/UNNAMED.md", "research/GLOSSARY.md"]
-    let listed: Vec<(str, str)> = try {
-        files("md", b.root, "research/docs")?
-    } catch { Failure { message } => { notes.push(message.clone()); [] } }
-    for pair in listed { paths.push(pair.1.clone()) }
+    for folder in DOCUMENT_FOLDERS {
+        let listed: Vec<(str, str)> = try {
+            files("md", b.root, folder)?
+        } catch { Failure { message } => { notes.push(message.clone()); continue } }
+        for pair in listed { paths.push(pair.1.clone()) }
+    }
     for path in paths {
         let text: str = try {
             read_rel(b.root, path)?

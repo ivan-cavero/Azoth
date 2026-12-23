@@ -189,7 +189,7 @@ tools\blood.ps1 records search --all movement     # without cutting long lists
 ```
 
 It prints the cards, findings, runs, systems, pending items, client functions, names
-and documents, each with its state and file. `(related)` marks what is linked to a
+and documents (also the closed logs in `docs/archive/logs/`), each with its state and file. `(related)` marks what is linked to a
 direct match. An address also finds a function whose recorded range contains it.
 Read the state first: a corrected or superseded finding says what replaced it.
 

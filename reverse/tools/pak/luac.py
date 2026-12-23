@@ -3,7 +3,7 @@ r"""Read and disassemble a New World LyShine UI `.luac` script.
 
 WHY THIS EXISTS
 ===============
-The LyShine UI pipeline (`odd/tasks/lyshine-ui.md`, task T7) keeps 1,100 compiled
+The LyShine UI pipeline (`docs/archive/logs/lyshine-ui.md`, task T7) keeps 1,100 compiled
 Lua scripts under `lyshineui/` in `DataStrm*.pak` (measured by `uiassets`, T2).
 They are the UI *behaviours* -- what a button click does, how a screen wires its
 widgets -- so they cannot be read from the canvas layout alone. This is a

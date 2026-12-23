@@ -30,7 +30,6 @@ New World client
 | `tools/` | Internal tools in Blood |
 | `reverse/` | Decompilation tools, probes, per-build corpora |
 | `deploy/` | Caddy, local certificates, host routing |
-| `docs/PLAN.md` | How the real server is allowed to grow |
 | `docs/archive/` | Older plans, including the Rust workspace design |
 
 The world process owns the simulation and the socket.

@@ -6,14 +6,14 @@ priority: normal
 state: open
 blocked_by:
 system:
-sources: [odd/tasks/interaction-contract.md:65, research/findings/2026-10-26-channel1-body-shape-tracks-ui.md, research/findings/2026-10-26-field-offset-trap.md]
+sources: [docs/archive/logs/interaction-contract.md:65, research/findings/2026-10-26-channel1-body-shape-tracks-ui.md, research/findings/2026-10-26-field-offset-trap.md]
 ---
 
 Finished when the writer has been read, and the bytes have a meaning.
 
 ## Notes
 
-- L3 next blocker: explain the 15 bytes inserted before the 0x635 position marker when inventory or skills opens (283 to 298 B, marker 91 to 94), on build 30fe6461. State when collected: meanings.md:2942 still lists the meaning of the 15 inserted bytes as unknown. (`odd/tasks/interaction-contract.md:65`)
+- L3 next blocker: explain the 15 bytes inserted before the 0x635 position marker when inventory or skills opens (283 to 298 B, marker 91 to 94), on build 30fe6461. State when collected: meanings.md:2942 still lists the meaning of the 15 inserted bytes as unknown. (`docs/archive/logs/interaction-contract.md:65`)
 - Open question from `finding-2026-10-26-channel1-body-shape-tracks-ui`: What the 15 inserted bytes mean.
 - Open question from `finding-2026-10-26-channel1-body-shape-tracks-ui`: What the width and semantics of the repeated `0x04`/`0x00` field are (one byte of a bitfield, or an enum).
 - Open question from `finding-2026-10-26-channel1-body-shape-tracks-ui`: What the other nine differing offsets are.

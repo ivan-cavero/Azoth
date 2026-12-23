@@ -759,7 +759,7 @@ fn is_registration_request(record: &MessageRecord) -> bool {
 /// The reference does the same (`rep.py`, V3 branch of `handle_app_data`), and
 /// against the Python world the client then ingests the ladder; with a fixed stub
 /// in this slot it ingests the `0x3` and nothing after it
-/// (`odd/tasks/carrier-inbound.md` L11). There is no fallback: a request without a
+/// (`docs/archive/logs/carrier-inbound.md` L11). There is no fallback: a request without a
 /// session uuid is reported, not answered with an invented token.
 struct RegistrationIdentity {
     session_token: [u8; 32],
@@ -1269,7 +1269,7 @@ impl RepSession {
     /// An `SM_CT_ACKS` reply carries the CLIENT's envelope sequence, so a data
     /// datagram numbered at or below the latest inbound envelope shares its number
     /// with an ACK the client may already have taken. Measured 2026-12-03
-    /// (`odd/tasks/carrier-inbound.md` L16): the ACK for the client's envelope 8
+    /// (`docs/archive/logs/carrier-inbound.md` L16): the ACK for the client's envelope 8
     /// left 35 ms before the `0x40a`, also envelope 8, and nothing from the `0x40a`
     /// on reached a handler. The reference applies the same rule on every inbound
     /// datagram (`next_out_seq = max(next_out_seq, inbound + 1)` in `rep.py`).

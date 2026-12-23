@@ -20,7 +20,7 @@
 //! RSA certificate, which a pure-ECDSA engine cannot do.
 //!
 //! OpenSSL does RSA and ECDSA, is the audited stack the Python lab already uses
-//! through pyOpenSSL, and is what `docs/PLAN.md` prescribes for this crate
+//! through pyOpenSSL, and is what the `everfall-server` skill prescribes for this crate
 //! ("DTLS and UDP. OpenSSL stays inside this crate"). The certificate is minted
 //! in memory by [`cert::RsaIdentity`] with `CN=New World`, matching
 //! `services/world/src/azoth_world/rep.py`.

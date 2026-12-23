@@ -1,7 +1,7 @@
 # Contributor loop
 
-Day to day on Everfall. The current step is `STATUS.md`. The rebuild rule is
-`docs/PLAN.md`.
+Day to day on Everfall. The current step is `STATUS.md`. How the server
+grows is in the `everfall-server` skill.
 
 ## Clone
 

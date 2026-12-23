@@ -6,11 +6,11 @@ priority: later
 state: open
 blocked_by:
 system:
-sources: [docs/ROADMAP.md:32]
+sources: [docs/archive/logs/roadmap.md:32]
 ---
 
 Finished when every script in `scripts/catalog.json` has a known caller or is deleted.
 
 ## Notes
 
-- Finish auditing the remaining operator scripts by caller and purpose; keep one-off experiments out of normal startup. State when collected: No proof of a completed audit found. (`docs/ROADMAP.md:32`)
+- Finish auditing the remaining operator scripts by caller and purpose; keep one-off experiments out of normal startup. State when collected: No proof of a completed audit found. (`docs/archive/logs/roadmap.md:32`)

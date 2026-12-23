@@ -33,7 +33,6 @@ sends the result. Crypto stays off the 20 ms tick. The stock client remains
 the test. A patched client, later, would be a second protocol beside this
 one, not a way around an unnamed field.
 
-How that server is allowed to come back is [`docs/PLAN.md`](docs/PLAN.md).
 The current step is [`STATUS.md`](STATUS.md).
 
 ## Run

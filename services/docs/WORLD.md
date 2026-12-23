@@ -13,7 +13,7 @@ not the diagnosis. Movement remains unproven: the player transform has not been
 shown to change, and reliable position message 4216 currently fails facet-target
 dispatch. See [live status](../../STATUS.md), the
 [world investigation](../../docs/archive/1.400/WORLD-INVESTIGATION.md), and the
-[ordered work plan](../../docs/ROADMAP.md).
+[ordered work plan](../../docs/archive/logs/roadmap.md).
 
 The [performance document](PERFORMANCE.md) contains future measurement targets;
 they are not implemented guarantees for the current stub.

@@ -1,9 +1,7 @@
 # Everfall Rust lints
 #
-# The workspace lints for the day `server/` comes back. Copy `clippy.toml` from
-# this directory next to the workspace `Cargo.toml`, and paste the blocks below
-# into it. Nothing here creates a crate by itself; `docs/PLAN.md` still decides
-# when the first one is justified.
+# The lints of the `server/` workspace. For another workspace, copy `clippy.toml`
+# from this directory next to its `Cargo.toml`, and paste the blocks below into it.
 #
 # Provenance: the surviving `[workspace.lints]` of the deleted tree
 # (`git show 7bb8894^:server/Cargo.toml`), merged with the drop-in set from

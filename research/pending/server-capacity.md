@@ -6,11 +6,11 @@ priority: later
 state: open
 blocked_by:
 system:
-sources: [docs/ROADMAP.md:332]
+sources: [docs/archive/logs/roadmap.md:332]
 ---
 
 Finished when a sustained load has a run with hardware, latency, tick times and memory.
 
 ## Notes
 
-- Run a sustained representative load as defined in ARCHITECTURE.md and record hardware, workload, latency, tick deadlines, bandwidth, CPU, memory and reconnect results before claiming capacity. State when collected: STATUS.md records at most two live clients. (`docs/ROADMAP.md:332`)
+- Run a sustained representative load as defined in ARCHITECTURE.md and record hardware, workload, latency, tick deadlines, bandwidth, CPU, memory and reconnect results before claiming capacity. State when collected: STATUS.md records at most two live clients. (`docs/archive/logs/roadmap.md:332`)

@@ -9,7 +9,7 @@ canvas container is AZ ObjectStream, the public O3DE binary serialization
 format, so a reader is reproducible on any machine instead of a blind
 reverse-engineering pass.
 
-This tool is the FOUNDATION of the LyShine UI pipeline (`odd/tasks/lyshine-ui.md`,
+This tool is the FOUNDATION of the LyShine UI pipeline (`docs/archive/logs/lyshine-ui.md`,
 task T1). It does one thing and proves it: parse the ObjectStream into a neutral
 IR (a plain Python dict) and re-serialize it **byte-for-byte identical**. Every
 byte that is not a field this tool names is carried through verbatim, so an

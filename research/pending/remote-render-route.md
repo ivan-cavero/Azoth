@@ -6,13 +6,13 @@ priority: next
 state: open
 blocked_by:
 system:
-sources: [STATUS.md:63, research/docs/state-application.md:172]
+sources: [docs/archive/logs/status.md:63, research/docs/state-application.md:172]
 ---
 
 Finished when a remote body is drawn with no writes to client memory.
 
 ## Notes
 
-- Find what creates the 0x70-byte records with descriptor +0x30, comparing the other-8 GDEs with remoteplayer.dynamicslice GUID a660.... State when collected: Next (c); STATUS.md:57 says the client creates no such records for the remoteplayer slice. (`STATUS.md:63`)
-- Either register the real GDE+0x20 listener (vtable 0x149f78720, installed by FUN_1468798b0) with correct owner/descriptor, or use a slice the client already registers. Borrowing other-8 context is forbidden (P0g). State when collected: Depends on locating the metadata-owner record creator. (`STATUS.md:63`)
+- Find what creates the 0x70-byte records with descriptor +0x30, comparing the other-8 GDEs with remoteplayer.dynamicslice GUID a660.... State when collected: Next (c); docs/archive/logs/status.md:57 says the client creates no such records for the remoteplayer slice. (`docs/archive/logs/status.md:63`)
+- Either register the real GDE+0x20 listener (vtable 0x149f78720, installed by FUN_1468798b0) with correct owner/descriptor, or use a slice the client already registers. Borrowing other-8 context is forbidden (P0g). State when collected: Depends on locating the metadata-owner record creator. (`docs/archive/logs/status.md:63`)
 - The 12 remoteplayer GDE+0x20 lookups are NULL. Find who creates the 0x70 B metadata-owner records (descriptor +0x30) read by FUN_1468798b0, which installs listener vtable 0x149f78720. State when collected: Bodies draw only with the two-write shim; STATUS Next (c) lists the real route. (`research/docs/state-application.md:172`)

@@ -73,7 +73,7 @@ def check_re() -> None:
 def check_rust() -> None:
     code, out = _run(["cargo", "--version"])
     if code != 0:
-        _warn("cargo / Rust", "not required until a meaning card allows server/. See docs/PLAN.md")
+        _warn("cargo / Rust", "needed to build server/. See server/README.md")
         return
     _ok("cargo", out.splitlines()[0] if out else "cargo")
     rustc_host = ""

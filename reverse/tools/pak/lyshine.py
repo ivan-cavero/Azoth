@@ -15,7 +15,7 @@ canvas readable (`research/derived/lyshine-classes.json`):
     `zlib.crc32(name.lower())`, so a matching CRC names the field. A CRC with no
     seed entry is reported as `unknown <crc>` -- never guessed.
 
-This tool is tasks T3/T6 (`odd/tasks/lyshine-ui.md`, specs S2 and S4): it names
+This tool is tasks T3/T6 (`docs/archive/logs/lyshine-ui.md`, specs S2 and S4): it names
 the model and renders it to ONE self-contained HTML file (inline CSS, absolutely
 positioned divs). It can also embed each element's sprite as a PNG data URI,
 resolved through the pak index and decoded by `dds` (T5) -- those game texture

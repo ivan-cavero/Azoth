@@ -6,11 +6,11 @@ priority: normal
 state: open
 blocked_by:
 system:
-sources: [docs/ROADMAP.md:329]
+sources: [docs/archive/logs/roadmap.md:329]
 ---
 
 Finished when one rule reads its values from validated tables with stable ids.
 
 ## Notes
 
-- Add client content as validated data with stable IDs, implement new authoritative behaviour in the world runtime, and identify client changes separately. State when collected: No evidence of a content data layer found in the checked files. (`docs/ROADMAP.md:329`)
+- Add client content as validated data with stable IDs, implement new authoritative behaviour in the world runtime, and identify client changes separately. State when collected: No evidence of a content data layer found in the checked files. (`docs/archive/logs/roadmap.md:329`)
