@@ -9,10 +9,10 @@ jobs:
   docs-and-scripts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.15"
       - name: Doc / path / script catalog gates
         run: |
           python scripts/check/check-docs.py
@@ -43,12 +43,12 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The installer does not always use the folder in server/.cargo/config.toml.
       # Variables set here win over that file.
       - name: OpenSSL development package
         run: |
-          choco install openssl --version 4.1.0 -y --no-progress
+          choco install openssl -y --no-progress
           $dir = 'C:/Program Files/OpenSSL', 'C:/Program Files/OpenSSL-Win64' |
             Where-Object { Test-Path "$_/lib/VC/x64/MD/libssl.lib" } | Select-Object -First 1
           if (-not $dir) { throw 'OpenSSL import libraries not found' }
@@ -67,7 +67,7 @@ jobs:
       BLOOD_VERSION: 0.0.20
       BLOOD_SHA256: 84c56ebaf9043debfb346ecb1e1463bfe58f95ad533884f2b26b890d7d7d91c7
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Blood
         run: |
           archive="blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
