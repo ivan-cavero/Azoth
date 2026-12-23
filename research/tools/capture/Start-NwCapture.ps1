@@ -221,11 +221,11 @@ try {
     # analysis tools moved from tools/re to the repository root's reverse/tools.
     $re = Join-Path $ProjectRoot 'reverse\tools'
     if (Test-Path -LiteralPath $pcap) {
-        & $PythonExe -u (Join-Path $re 'net.py') analyze $pcap --out (Join-Path $session 'network\pktmon.analysis.json')
+        & $PythonExe -u (Join-Path $re 'wire\net.py') analyze $pcap --out (Join-Path $session 'network\pktmon.analysis.json')
     } else {
         Write-Host 'No pcap. Game.log is still useful if you played.' -ForegroundColor Yellow
     }
-    & $PythonExe -u (Join-Path $re 'endpoints.py') --session $session --out (Join-Path $session 'extracted\endpoints_catalog.json')
+    & $PythonExe -u (Join-Path $re 'type\endpoints.py') --session $session --out (Join-Path $session 'extracted\endpoints_catalog.json')
     Write-Host ''
     Write-Host 'Done:' -ForegroundColor Green
     Write-Host "  $session\REPORT.md"
