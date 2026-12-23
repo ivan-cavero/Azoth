@@ -11,13 +11,6 @@ from lab.env import app_python, local_env
 from lab.paths import ROOT
 
 
-def cargo(_args: list[str]) -> int:
-    print("Run cargo itself, from server/ or platform/client-manager/.")
-    if _args:
-        print("ignored:", " ".join(_args))
-    return 2
-
-
 def run_script(args: list[str]) -> int:
     if not args or args[0] in {"list", "--help", "-h"}:
         print("usage: python ef.py run <script-stem|path> [args]")

@@ -13,10 +13,10 @@ One word for one thing. The project is Everfall. Azoth is the in-game resource a
 
 | Kind | Form | Example |
 | --- | --- | --- |
-| Python module, script, Astro file | kebab-case or snake_case to match the folder | `check-docs.py`, `live-panel.astro` |
+| Python module, script | kebab-case or snake_case to match the folder | `check-docs.py` |
 | Python function | snake_case, verb | `load_registry` |
 | Rust function | snake_case, verb | `apply_move` |
-| Rust type, Astro component | PascalCase | `TerritoryId` |
+| Rust type | PascalCase | `TerritoryId` |
 | Rust crate | `everfall-` prefix, kebab | `everfall-sim` |
 | Constant | SCREAMING_SNAKE | `CHUNK_PAYLOAD` |
 | Boolean | is/has/can | `is_in_game` |

@@ -66,7 +66,6 @@ tested. Do not read `docs/archive/` or `docs/journal/raw/` whole: search them.
 | `rust-review` | reviewing Rust |
 | `blood` | any `.blood` file |
 | `python` | changing the lab |
-| `javascript` | `platform/web` |
 | `security` | secrets, login, Easy Anti-Cheat, probes, dependencies |
 | `naming` | a new file, type, function or crate |
 

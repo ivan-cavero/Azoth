@@ -21,7 +21,6 @@ New World client
 | `services/gateway` | HTTP the client needs before it opens the world |
 | `services/world` | DTLS lab and the current entry ladder |
 | `services/launcher` | Private client copy and launch |
-| `platform/web` | Site prototype. It is not published |
 | `platform/launcher` | Future player launcher. Not the way we start the game today |
 | `research/atlas` | Facts: concept cards, builds, client functions |
 | `research/findings` | Discoveries, one file each |

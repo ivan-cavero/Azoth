@@ -11,8 +11,8 @@ from lab.host import mode
 from lab.migrate import migrate_appdata
 from lab.paths import ROOT
 from lab.procs import stop
-from lab.services import call_script, dev, refresh_live, run_tests, service_action
-from lab.tools import cargo, reverse_tool, run_probe, run_script
+from lab.services import call_script, dev, run_tests, service_action
+from lab.tools import reverse_tool, run_probe, run_script
 
 
 def main(usage: str | None = None) -> int:
@@ -45,18 +45,14 @@ def main(usage: str | None = None) -> int:
         return status()
     if head == "stop":
         game_action("stop", [])
-        for name in ("world", "gateway", "caddy", "web"):
+        for name in ("world", "gateway", "caddy"):
             stop(name)
-        refresh_live()
         return 0
-    if head in {"gateway", "world", "caddy", "web"}:
+    if head in {"gateway", "world", "caddy"}:
         action = rest[0] if rest else "start"
         if action == "test":
             return run_tests(head)
-        code = service_action(head, action)
-        if head == "web" and action in {"start", "stop", "restart"}:
-            refresh_live()
-        return code
+        return service_action(head, action)
     if head == "dev":
         action = rest[0] if rest else "start"
         return dev(action)
@@ -76,8 +72,6 @@ def main(usage: str | None = None) -> int:
         return run_probe(rest)
     if head == "re":
         return reverse_tool(rest)
-    if head == "cargo":
-        return cargo(rest)
     if head in {"click", "post", "shot", "key"}:
         stem = {
             "click": "click-window",

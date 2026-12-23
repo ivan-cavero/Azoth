@@ -49,18 +49,14 @@ Desktop.ini
 .DS_Store
 *.small.jpg
 
-# --- web / dashboards ---
-platform/web/node_modules/
-platform/web/dist/
-platform/web/.astro/
-platform/web/src/data/repo-facts.gen.json
+# --- web tooling output ---
 **/node_modules/
 **/dist/
 playwright-report/
 test-results/
 coverage/
 
-# --- Rust (no server tree until a meaning card allows it) ---
+# --- Rust ---
 **/target/
 
 # --- env secrets ---

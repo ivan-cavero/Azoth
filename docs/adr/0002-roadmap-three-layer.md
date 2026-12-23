@@ -1,7 +1,7 @@
 # 0002. Roadmap three-layer model
 
 Date: 2026-10-24
-Status: superseded by 0011 - `platform/web` keeps its public copy until it is removed.
+Status: superseded by 0011 (the public site was deleted on 2026-12-23)
 
 ## Context
 

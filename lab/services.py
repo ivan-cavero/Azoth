@@ -1,29 +1,13 @@
-"""Gateway, world, Caddy, and the static site."""
+"""Gateway, world and Caddy."""
 
 from __future__ import annotations
 
-import os
 import subprocess
 
 from lab.catalog import resolve_script
 from lab.env import app_python, local_env
 from lab.paths import LOGS, ROOT
 from lab.procs import read_record, running, start, stop
-
-
-def refresh_live() -> int:
-    script = ROOT / "platform" / "web" / "scripts" / "update_live.py"
-    if not script.exists():
-        return 0
-    try:
-        return subprocess.call(
-            [app_python(), str(script)],
-            cwd=ROOT,
-            env=local_env(),
-            stdout=subprocess.DEVNULL,
-        )
-    except OSError:
-        return 0
 
 
 def service_command(name: str) -> tuple[list[str], object, str, object, dict[str, str] | None]:
@@ -61,20 +45,6 @@ def service_command(name: str) -> tuple[list[str], object, str, object, dict[str
             str(exe),
             LOGS / "caddy.log",
             env,
-        )
-    if name == "web":
-        dist = ROOT / "platform" / "web" / "dist"
-        if not (dist / "index.html").is_file():
-            raise FileNotFoundError(
-                "platform/web/dist is missing; run `npm run build` in platform/web/"
-            )
-        port = os.environ.get("AZOTH_WEB_PORT", "8090")
-        return (
-            [python, "-u", "-m", "http.server", port, "--bind", "127.0.0.1"],
-            dist,
-            f"http.server {port}",
-            LOGS / "web.log",
-            None,
         )
     raise ValueError(name)
 
@@ -122,7 +92,6 @@ def dev(action: str) -> int:
     if action == "stop":
         for name in ("caddy", "world", "gateway"):
             stop(name)
-        refresh_live()
         return 0
     if action not in {"start", "restart"}:
         print("usage: python ef.py dev [start|stop|restart|status]")
@@ -138,9 +107,7 @@ def dev(action: str) -> int:
         if code:
             for started_name in reversed(started):
                 stop(started_name)
-            refresh_live()
             return code
-    refresh_live()
     return 0
 
 

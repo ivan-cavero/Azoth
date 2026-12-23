@@ -86,7 +86,6 @@ sidebar "instrument" with an engraved chart plate, verdigris accent) is retired 
 | Surface | Path | State |
 | --- | --- | --- |
 | Native launcher: install, updates, worlds, account | `platform/launcher/` | Working prototype on Rune; sample data, simulated install and update |
-| Public site | `platform/web/` | Owned separately; adopts these tokens when it moves to this direction |
 | Accounts on the web, internal tools | not built | Follow this file when they start |
 
 ## Overview

@@ -6,11 +6,11 @@ priority: later
 state: open
 blocked_by:
 system:
-sources: [reports/Plan para acelerar Everfall.md:20]
+sources: [docs/archive/acceleration-plan-2026-12-19/report.md:20]
 ---
 
 Finished when the launch stops with a clear message in both cases.
 
 ## Notes
 
-- Confirm that launch stops cleanly when the external drive changes letter or disappears. State when collected: The report says these remain to be tested; no later test was found. (`reports/Plan para acelerar Everfall.md:20`)
+- Confirm that launch stops cleanly when the external drive changes letter or disappears. State when collected: The report says these remain to be tested; no later test was found. (`docs/archive/acceleration-plan-2026-12-19/report.md:20`)

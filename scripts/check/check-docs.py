@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Enforce knowledge-OS doc budgets (PLAN-master-platform P0).
+"""Enforce the size limits and required files of the docs.
 
 Fails when:
   - root STATUS.md exceeds STATUS_MAX_LINES or STATUS_MAX_BYTES
   - a multi-k line STATUS novel reappears at repo root under another name
-  - public gen-roadmap still imports the v1 inventory
+  - a required document or skill is missing
 """
 
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 
@@ -44,10 +43,6 @@ def main() -> None:
         if path.name == "STATUS.md" and n >= NOVEL_LINE_FLOOR:
             fail(f"STATUS.md is a novel again ({n} lines)")
 
-    gen = (ROOT / "platform/web/scripts/gen-roadmap.mjs").read_text(encoding="utf-8")
-    if "roadmap-full" in gen or "roadmap-v1-inventory" in gen:
-        fail("gen-roadmap.mjs must import roadmap-v2 only, not v1 inventory")
-
     raw_readme = ROOT / "docs/journal/raw/README.md"
     if not raw_readme.is_file():
         fail("docs/journal/raw/README.md missing (agents need the do-not-load rule)")
@@ -65,8 +60,6 @@ def main() -> None:
         ROOT / ".agents/skills/rust/references/REFERENCE.md",
         ROOT / ".agents/skills/python/SKILL.md",
         ROOT / ".agents/skills/python/references/REFERENCE.md",
-        ROOT / ".agents/skills/javascript/SKILL.md",
-        ROOT / ".agents/skills/javascript/references/REFERENCE.md",
         ROOT / ".agents/skills/protocols/SKILL.md",
         ROOT / ".agents/skills/protocols/references/REFERENCE.md",
         ROOT / ".agents/skills/security/SKILL.md",
@@ -81,7 +74,7 @@ def main() -> None:
             fail(f"missing reorg artifact: {required.relative_to(ROOT)}")
 
     print(
-        f"check-docs: ok (STATUS.md {len(lines)}/{STATUS_MAX_LINES} lines; roadmap v2 wired)"
+        f"check-docs: ok (STATUS.md {len(lines)}/{STATUS_MAX_LINES} lines)"
     )
 
 

@@ -18,7 +18,7 @@ Stop if you cannot show the process was launched without EAC. Do not document a 
 
 `python ef.py setup` installs pinned tools under `.azoth/`. Do not point those downloads at a mirror. If a checksum fails, stop.
 
-npm installs for the site use `platform/web/package-lock.json`. Do not pipe a remote script into a shell.
+Do not pipe a remote script into a shell.
 
 ## Git
 

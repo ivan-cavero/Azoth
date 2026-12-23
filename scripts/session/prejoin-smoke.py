@@ -54,9 +54,7 @@ CHECKS: list[tuple[str, str, str, int]] = [
      "/auth/platform/user/code", 200),
 ]
 
-# Endpoints on the gateway's own health surface. `/live.json` is deliberately NOT
-# here: it is a landing-site asset (site/public/live.json), not a gateway route, so
-# checking it against the gateway host is a wrong test, not a gateway defect.
+# Endpoints on the gateway's own health surface.
 HEALTH_CHECKS: list[tuple[str, str, str, int]] = [
     ("gw-healthz", "d1w0bfy6smo4d1.cloudfront.net", "/healthz", 200),
     ("gw-ping", "d1w0bfy6smo4d1.cloudfront.net", "/ping", 200),

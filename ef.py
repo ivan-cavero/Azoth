@@ -21,7 +21,6 @@
   python ef.py re campaign ...    # incremental phase-scoped decompilation
   python ef.py probe <name>       # run a client reverse-engineering probe
   python ef.py run list|<stem> …  # helpers under scripts/<kind>/ (catalog.json)
-  python ef.py cargo <args…>      # refused until a meaning card allows Rust
 
 Runtime files, PIDs and logs live under .azoth/ (gitignored). See
 docs/runbooks/contributor-loop.md and scripts/README.md.

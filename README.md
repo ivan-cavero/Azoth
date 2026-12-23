@@ -64,7 +64,6 @@ host routing and needs an elevated shell.
 | `services/gateway` | The HTTP the client needs before it opens a world |
 | `services/world` | The DTLS measuring lab, including capture replay |
 | `services/launcher` | How the private client is started |
-| `platform/web` | The public site |
 | `research/atlas` | Facts: concept cards, builds, client functions |
 | `research/findings` | What was discovered, one file each, with its evidence |
 | `research/pending` | What is left to do |
