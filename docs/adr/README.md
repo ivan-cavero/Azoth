@@ -33,3 +33,4 @@ line changes, and it says where to look instead.
 | [0010](0010-rust-authoritative-python-oracle.md) | Rust is the authoritative server | Yes, extended by 0012 |
 | [0011](0011-knowledge-records.md) | One record per fact, computed progress | Yes |
 | [0012](0012-rust-only.md) | Everything ends up in Rust | Yes |
+| [0013](0013-blood-trial.md) | Start with Blood in one internal tool | Yes |

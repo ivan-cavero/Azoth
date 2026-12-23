@@ -175,7 +175,7 @@ def main() -> int:
     if not (root / "server" / "Cargo.toml").is_file():
         print("server/ is not in this checkout.")
         print("This helper used to write Rust fixtures. It does not recreate server/.")
-        print("See research/atlas/meanings.md.")
+        print("See research/KNOWLEDGE.md.")
         return 2
     blocks = load_blocks()
     body = blocks.get(BLOCK)

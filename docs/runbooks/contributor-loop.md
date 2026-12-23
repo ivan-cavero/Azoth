@@ -20,9 +20,9 @@ download is large. `python ef.py setup --purge` removes the local tools.
 Compose under `deploy/local/` is for Linux and CI. The Windows loop is
 `python ef.py dev`.
 
-There is no Rust workspace. Do not run `cargo` against `server/`. When a row
-in `research/atlas/meanings.md` names its fields, `docs/PLAN.md` says how the
-first crate is allowed to appear.
+The server is a Rust workspace in `server/` and the internal tools are another in
+`tools/`. Run `cargo` from those folders. A message is encoded only after its
+concept card names the fields.
 
 ## Tests
 

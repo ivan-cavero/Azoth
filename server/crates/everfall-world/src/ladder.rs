@@ -149,7 +149,7 @@ const RELIABLE_CHUNKS_DATA_CHANNEL: u8 = MF_RELIABLE | MF_CHUNKS | MF_DATA_CHANN
 /// and the name is the client's own - the registration hook resolves
 /// `typeIndex[1617]` to `ReceivePlayerSpawnPointMsg@ClientViewListenerTrait@Javelin`.
 /// It sits between the self-identification and the level info in the capture
-/// (`research/atlas/meanings.md`, "The first typed exchange, measured").
+/// (`research/findings/2026-10-25-first-typed-exchange.md`, "The first typed exchange, measured").
 const SPAWN_POINT_WIRE_ID: u32 = 0x651;
 
 /// The spawn baseline bundle body length from the committed `wire_id: 8` fixture.
@@ -181,7 +181,7 @@ const SPAWN_RECORD_PAYLOAD_OFFSET: usize = 14;
 /// Measured accessor-frame `position_x` offset in the spawn record payload:
 /// fragment 36 (`ALCReplicatedState`, key 16, type 11), payload offset 20, plus
 /// record header/prologue offsets. See `research/derived/spawn-fragments.json`
-/// and `research/atlas/meanings.md` ("`position_x` BE f32 at 38,332").
+/// and `research/findings/2026-10-26-spawn-fragments-named.md` ("`position_x` BE f32 at 38,332").
 const SPAWN_POSITION_X_OFFSET: usize = SPAWN_RECORD_PAYLOAD_OFFSET + 38_332;
 
 /// `position_y` is the next big-endian f32 after `position_x`.

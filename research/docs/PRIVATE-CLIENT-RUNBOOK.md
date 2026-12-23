@@ -358,7 +358,7 @@ client-side patch set `private-run` applies.
 `[carrier+0xA0] == 2` is a field the client writes, not a value it parses:
 
 - the getter is a pure comparison — `0x145A934A0` is
-  `cmp dword [rcx+0xA0],2 ; sete al ; ret` (`research/atlas/meanings.md`, the
+  `cmp dword [rcx+0xA0],2 ; sete al ; ret` (`research/findings/2026-10-25-carrier-flags-move-three-rungs.md`, the
   Carrier flag table); and
 - a scan of the whole 1.460 image finds **no** `mov dword [reg+0xA0], 2` — every
   such byte pattern in `.text` is a stack local (`c7 45 a0`). The value comes from

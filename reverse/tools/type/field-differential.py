@@ -3,7 +3,7 @@
 
 WHY THIS EXISTS
 ===============
-`research/atlas/meanings.md` records the gap plainly: 6 of 185 wire types are laid out
+`research/findings/2026-10-26-field-names-not-encodings.md` records the gap plainly: 6 of 185 wire types are laid out
 to the byte. The other 179 are named but not readable, so a server cannot compose them.
 The atlas also records why naming does not close that gap -- a field NAME is not a field
 ENCODING, and each field goes through its own codec.

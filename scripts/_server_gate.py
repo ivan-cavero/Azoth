@@ -19,5 +19,5 @@ def refuse_if_no_server(start: Path) -> int:
         return 0
     print("server/ is not in this checkout.")
     print("This helper used to write Rust fixtures. It does not recreate server/.")
-    print("See research/atlas/meanings.md.")
+    print("See research/KNOWLEDGE.md.")
     return 2

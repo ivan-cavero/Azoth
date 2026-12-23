@@ -25,7 +25,7 @@ NAMES COME FROM TWO TABLES, THEN TWO LAST-RESORT REGISTRIES
    registration hook. Its name wins wherever it names a wire.
 2. `research/derived/wire-type-names.json` -- the build's own type table, named from the
    brace-wrapped `<Name>\\0...\\0<GUID>` descriptor form in `.rdata`. It is produced by the
-   adjacency heuristic `scan-wire-names.py`, which `research/atlas/meanings.md` documents as
+   adjacency heuristic `scan-wire-names.py`, which `research/findings/2026-10-28-wire-label-audit.md` documents as
    disproven: of the wires both tables name, 620 disagree. It supplies a name only for a wire
    the verified table leaves unnamed, so a wire is never dropped just because the verified
    table is silent about it.
@@ -80,7 +80,7 @@ from azoth_world.rep import parse_datagram, parse_envelope  # noqa: E402
 
 NAMES = ROOT / "research" / "derived" / "wire-type-names.json"
 # The verified table: the name the client's own registration hook recorded. NAMES is
-# produced by the adjacency heuristic `scan-wire-names.py`, which `research/atlas/meanings.md`
+# produced by the adjacency heuristic `scan-wire-names.py`, which `research/findings/2026-10-28-wire-label-audit.md`
 # documents as disproven, so a verified name overrides it wherever the two disagree.
 VERIFIED = ROOT / "research" / "derived" / "message-names.json"
 JAVELIN = ROOT / "research" / "atlas" / "javelin-messages.json"

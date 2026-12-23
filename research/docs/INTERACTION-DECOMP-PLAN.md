@@ -3,7 +3,7 @@
 How the 564 client→server messages behind the twelve in-world menus get their fields
 named, so a server can compose them instead of forwarding a capture.
 
-Companion files: `../atlas/meanings.md` § *The interaction contract* (what is measured
+Companion files: `../findings/2026-10-26-interaction-contract-per-surface.md` (what is measured
 today), `DECOMP-PLAN.md` (the program), `DECOMPILATION.md` (the command surface),
 `../atlas/decomp-campaign.json` (the phase manifest).
 
@@ -17,7 +17,7 @@ twelve menus and joins them to the 179 component facet families behind them. The
 *identity* — which wire type is `AttributeComponentServerFacet_RequestSpendAttributePoints`
 — is settled and regressible.
 
-The **fields** are not. `meanings.md` already records why that gap is not closed by names:
+The **fields** are not. `../findings/2026-10-26-field-names-not-encodings.md` already records why that gap is not closed by names:
 *a field NAME is not a field ENCODING*. Knowing that `0x5de` is "spend attribute points"
 does not say where the attribute index and the point count sit, how they are encoded, or
 what the server must do to be believed. Out of 185 wire types in the old inventory, 6 were
@@ -46,9 +46,9 @@ is how a layout ends up wrong in the atlas.
 | 2 | **Find the writer/reader** | from the registration record's function pointer: `re xref <va>`, `re pe callers <va>` | The registration stores a thunk to the type record; the record carries the serializer. That chain, not a guess from the name. |
 | 3 | **Decompile it** | `re decompile --target <va>` (or `--symbol` if named) | Pseudocode gives the field ORDER and the codec call per field. |
 | 4 | **Confirm on bytes** | a live session that drives the surface, then `re segment-types --offset` to pull the record, then compare field by field | A layout that has not been matched against a real record is a guess. This step is the evidence word *measured*; without it the row is *partial*. |
-| 5 | **File it** | `research/atlas/meanings.md` (row with build SHA-256 and the evidence word) + `client-functions.json` (the function) | The atlas is the contract. A function decompiled and not filed is not understanding. |
+| 5 | **File it** | A finding in `research/findings/` (with build SHA-256 and the evidence word) + `client-functions.json` (the function) | The atlas is the contract. A function decompiled and not filed is not understanding. |
 
-The wire numbers in this plan are binary-verified with `re message-names`; four of the plan's labels were corrected on 2026-10-28 (see the wire-label audit table in `../atlas/meanings.md` § *Wire-label audit of the interaction plan (2026-10-28)*).
+The wire numbers in this plan are binary-verified with `re message-names`; four of the plan's labels were corrected on 2026-10-28 (see the wire-label audit table in `../findings/2026-10-28-wire-label-audit.md`).
 
 The codec per field is the part that bites: each field goes through its own reader, and the
 prefix varint (`FUN_14087b760`, recorded as `prefix_varint_reader_1460`) is the marshalling

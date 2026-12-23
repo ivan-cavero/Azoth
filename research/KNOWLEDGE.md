@@ -1,7 +1,8 @@
 # How Everfall records what it knows
 
 Status: accepted (ADR 0011). The pending items were collected on 2026-12-22, and their
-`sources` give the line numbers of that day. The other old notes have not been migrated yet.
+`sources` give the line numbers of that day. `meanings.md` became the findings; each one
+says in `source` which lines it came from, and keeps their text word for word.
 
 The goal is that any question about the game ("what is `0xf7f`?", "did we test
 that?", "how much is left?") has one place to look, for people and for agents.
@@ -32,7 +33,7 @@ title: One sentence that states the fact
 status: current             # current | corrected | superseded
 replaced_by:                # finding id, required when superseded
 evidence: [decompile, capture]  # decompile | capture | live | ab | static-data | inference
-build: <full SHA-256 of the client>
+builds: [<full SHA-256>]    # every client it was read from; empty when not known
 wires: [0xf7f]
 functions: [0x142746100]
 cards: [msg.player-cull-limit-pct-change-request]
@@ -57,7 +58,7 @@ title: The question the run asked
 result: confirmed           # confirmed | refuted | inconclusive | failed
 build: <SHA-256 of the installed client>
 client: private-patched     # stock | private-patched
-server: <SHA-256 of the server binary>
+server: <SHA-256 of the server binary>   # empty when nobody wrote it down
 folder: .azoth/logs/runs/run-20261219-f3d-authority
 findings: []
 ```
@@ -82,7 +83,7 @@ system: movement            # optional, a system id
 sources: [STATUS.md:39]     # every place it came from
 ```
 
-`next` means the current goal needs it. `cargo run -q -- pending`, from `tools/`, prints
+`next` means the current goal needs it. `tools/blood.ps1 records pending` prints
 the list, most urgent first. Search `research/pending/` before adding an item, and add a
 source to an existing one instead of repeating it.
 
@@ -110,16 +111,38 @@ serve something by replay without understanding it.
 | `implemented` | It does it, with tests | evidence with a `server/` path |
 | `verified` | A real client confirmed it | `server/` path and a run |
 
-`lab: true` marks something only the frozen Python lab does. It is shown apart
-and never counts as the server.
+`lab: true` marks something only the Python programs do. It is shown apart and
+never counts as the server.
 
 Evidence is `card:<uid>`, `finding:<id>`, `run:<id>` or a repository path.
-`reviewed: false` marks a draft nobody has checked; the report counts drafts
-apart so that they never pass for facts.
+A new capability is a draft until a person checks it and sets `reviewed: true`.
+Agents never set it. The report counts the checked ones apart, so a draft never
+passes for a fact.
+
+### The dictionary grows
+
+Nobody knows the full list yet. Any agent that finds something new adds it, without
+asking, in the same change as the finding:
+
+1. Look for it first: search the systems, the cards and the findings.
+2. A new thing the game does is a capability in the system it belongs to. When no
+   system fits, create one: a file in `research/progress/systems/` with one
+   sentence of `why`.
+3. When a capability turns out to be several things, split it. When two are the
+   same, join them and keep all the evidence.
+4. Put each client component in `research/progress/components.json`: a system,
+   `engine` or `test`. If its name does not tell, leave it out. It stays in the
+   gaps list instead of hiding behind a guess.
+5. Run `check`, then `record <today>`.
+
+`tools/blood.ps1 records gaps` lists what still needs a place: components
+of the client without a system, systems without a component, cards that no
+capability cites, and capabilities nobody has checked. The components come from
+the names inside the client, so this list does not depend on our memory.
 
 ### Percentages
 
-`cargo run -q -- report`, from `tools/`, computes them. Nobody types one.
+`tools/blood.ps1 records report` computes them. Nobody types one.
 
 - Every capability counts the same. No weights: a weight is an opinion that would
   move the number without anything having been learned.
@@ -131,8 +154,11 @@ apart so that they never pass for facts.
 - The percentage only covers what the systems list. Until every system exists it
   is not a percentage of the game, and the report says so.
 
-From phase 4, each change of these numbers adds one dated line to a tracked
-history with the totals, so a chart can tell progress from a longer list.
+`tools/blood.ps1 records record <date>` saves the totals of the day in
+`research/progress/history.jsonl`, one line per day with a change. It keeps the
+number of capabilities too, so a chart can tell progress from a longer list. The
+history starts on 2026-12-23: earlier states were never written down, and only
+the dates of findings, runs and cards can be drawn before that day.
 
 ## Functions
 
@@ -156,5 +182,5 @@ what the game "should" do, because the total comes from the binary itself.
 - A fact lives in one record. The others link to it.
 - Evidence or it is a guess, and a guess says so.
 - Never delete a finding because it was wrong. Correct or supersede it.
-- `cargo run -q -- check`, from `tools/`, must pass before the work is called done.
+- `tools/blood.ps1 records check` must pass before the work is called done.
 - Before deleting code, its measurements and reasons go into a record (ADR 0012).

@@ -29,7 +29,7 @@
   "evidence": [
     {
       "type": "decompile",
-      "ref": "Member reader 0x143a69460 (vtable 0x1482599b0 +0x30, build 30fe6461): count FUN_14087b760, chunk mask 0x14087a330, then the element loop. No capture sets the member's mask bit; the 'lab cannot drive server-authoritative state' negative in research/atlas/meanings.md explains why."
+      "ref": "Member reader 0x143a69460 (vtable 0x1482599b0 +0x30, build 30fe6461): count FUN_14087b760, chunk mask 0x14087a330, then the element loop. No capture sets the member's mask bit; the 'lab cannot drive server-authoritative state' negative in research/findings/2026-11-01-lab-cannot-drive-server-state.md explains why."
     },
     {
       "type": "decompile",

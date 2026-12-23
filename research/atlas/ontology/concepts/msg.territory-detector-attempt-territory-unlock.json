@@ -26,7 +26,7 @@
       "type": "u64be",
       "evidence": "measured",
       "note": "First u64 of the shared message head, and the sending facet's own local id - identity, not request data. Filled by FUN_1416c1c40(facet) = *[*[facet+8]+8] + [GDE+0x10], the key the facet registers itself under in the Context's facet map (FUN_14167c560) and the key the RMI dispatcher looks up. Measured 0x759beaec651b75fc in the live 0x8f9 body.",
-      "provenance": "meanings.md#the-shared-heads-first-u64-is-the-sending-facets-local-id-2026-11-01"
+      "provenance": "research/findings/2026-11-01-shared-head-first-u64-facet-id.md"
     },
     {
       "name": "local_actor_id_word0",
@@ -37,7 +37,7 @@
       "type": "u64be",
       "evidence": "measured",
       "note": "Second u64 of the shared message head, and the first 8 bytes of the client's own actor id - identity, not request data. Writer FUN_1414dbca0 copies msg+0x10 through a stack local and writes it big-endian (htonl64 FUN_1461668a0); the send builder fills it from FUN_1416be9f0 = [session+0x88]. Measured 0xbf85314bbc4a951a in the live 0x8f9 body and in every committed request head.",
-      "provenance": "meanings.md#the-shared-2-x-u64be-head-recovered-2026-11-01"
+      "provenance": "research/findings/2026-11-01-shared-u64-head-recovered.md"
     },
     {
       "name": "unlock_token",
@@ -47,8 +47,8 @@
       "size": 16,
       "type": "guid16",
       "evidence": "measured",
-      "note": "16 raw bytes copied verbatim by the writer and read verbatim by the reader (no byte swap); the atlas names the run a token (meanings.md row 0x8f9: '16 raw token (+0x38)') but what it identifies is unnamed. Measured 43de2bbb1478eea20365f26914786158 in the live body.",
-      "provenance": "meanings.md#third-batch-2026-10-29-the-signup-queries-and-both-detector-wires"
+      "note": "16 raw bytes copied verbatim by the writer and read verbatim by the reader (no byte swap); the atlas names the run a token (research/findings/2026-10-29-territory-families-enumeration.md row 0x8f9: '16 raw token (+0x38)') but what it identifies is unnamed. Measured 43de2bbb1478eea20365f26914786158 in the live body.",
+      "provenance": "research/findings/2026-10-29-territory-families-enumeration.md"
     },
     {
       "name": "field_c",
@@ -58,8 +58,8 @@
       "size": 8,
       "type": "u64be",
       "evidence": "measured",
-      "note": "u64 BE (object slot +0x48, writer/reader agree); meaning unnamed. Measured 0xa2ee7814bb2bde43. meanings.md row 0x8f9.",
-      "provenance": "meanings.md#third-batch-2026-10-29-the-signup-queries-and-both-detector-wires"
+      "note": "u64 BE (object slot +0x48, writer/reader agree); meaning unnamed. Measured 0xa2ee7814bb2bde43. research/findings/2026-10-29-territory-families-enumeration.md row 0x8f9.",
+      "provenance": "research/findings/2026-10-29-territory-families-enumeration.md"
     },
     {
       "name": "field_d",
@@ -69,8 +69,8 @@
       "size": 8,
       "type": "u64be",
       "evidence": "measured",
-      "note": "u64 BE (object slot +0x50, writer/reader agree); meaning unnamed. Measured 0xf29e99bd29238cbd. meanings.md row 0x8f9.",
-      "provenance": "meanings.md#third-batch-2026-10-29-the-signup-queries-and-both-detector-wires"
+      "note": "u64 BE (object slot +0x50, writer/reader agree); meaning unnamed. Measured 0xf29e99bd29238cbd. research/findings/2026-10-29-territory-families-enumeration.md row 0x8f9.",
+      "provenance": "research/findings/2026-10-29-territory-families-enumeration.md"
     },
     {
       "name": "field_e",
@@ -80,8 +80,8 @@
       "size": 2,
       "type": "u16be",
       "evidence": "measured",
-      "note": "u16 BE (object slot +0x24); meaning unnamed. Measured 0x9cfa. meanings.md row 0x8f9.",
-      "provenance": "meanings.md#third-batch-2026-10-29-the-signup-queries-and-both-detector-wires"
+      "note": "u16 BE (object slot +0x24); meaning unnamed. Measured 0x9cfa. research/findings/2026-10-29-territory-families-enumeration.md row 0x8f9.",
+      "provenance": "research/findings/2026-10-29-territory-families-enumeration.md"
     },
     {
       "name": "field_f",
@@ -91,8 +91,8 @@
       "size": 4,
       "type": "u32be",
       "evidence": "measured",
-      "note": "u32 BE (object slot +0x20, the LAST field on the wire although the first in the object); meaning unnamed. Measured 0x00000000. meanings.md row 0x8f9.",
-      "provenance": "meanings.md#third-batch-2026-10-29-the-signup-queries-and-both-detector-wires"
+      "note": "u32 BE (object slot +0x20, the LAST field on the wire although the first in the object); meaning unnamed. Measured 0x00000000. research/findings/2026-10-29-territory-families-enumeration.md row 0x8f9.",
+      "provenance": "research/findings/2026-10-29-territory-families-enumeration.md"
     }
   ],
   "relations": [
@@ -104,7 +104,7 @@
   "evidence": [
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md 'Third batch, 2026-10-29 - the signup queries and both detector wires' row 0x8f9: '54 B: head + 16 raw token (+0x38) + u64 BE +0x48 + u64 BE +0x50 + u16 +0x24 + u32 +0x20', writer 0x1429c1f60 / reader 0x1429c2010"
+      "ref": "research/findings/2026-10-29-territory-families-enumeration.md 'Third batch, 2026-10-29 - the signup queries and both detector wires' row 0x8f9: '54 B: head + 16 raw token (+0x38) + u64 BE +0x48 + u64 BE +0x50 + u16 +0x24 + u32 +0x20', writer 0x1429c1f60 / reader 0x1429c2010"
     },
     {
       "type": "capture",

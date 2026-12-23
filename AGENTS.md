@@ -23,7 +23,7 @@ If the request is ambiguous, ask: "¿Lo resuelvo o lo dejamos en guía?"
 
 - **Lab**: Python 3. Gateway, DTLS world, launcher. Command: `python ef.py`. Frozen reference: it replays a capture (ADR 0010).
 - **Site**: Astro in `platform/web`. Package manager: npm. Never yarn, pnpm, or bun in this repo.
-- **Server**: Rust, authoritative, `server/` (`everfall-wire`, `-net`, `-sim`, `-world`, binary `-worldd`). A field is encoded only after `research/atlas/meanings.md` names it.
+- **Server**: Rust, authoritative, `server/` (`everfall-wire`, `-net`, `-sim`, `-world`, binary `-worldd`). A field is encoded only after a concept card in `research/atlas/ontology/concepts/` names it.
 - **Edge**: Caddy. Steam install is read-only. Private client is `private-client/`. Tools and logs are `.azoth/`.
 - **Formatting**: do not invent a format pass. Match the file you are editing.
 
@@ -46,7 +46,7 @@ If the request is ambiguous, ask: "¿Lo resuelvo o lo dejamos en guía?"
 | Domain | Skill | Load it when |
 | --- | --- | --- |
 | Current step | `everfall-next` | "qué es lo siguiente", "por dónde vamos" |
-| Message meaning | `everfall-meaning` | naming a field or updating `research/atlas/meanings.md` |
+| Message meaning | `everfall-meaning` | naming a field, or writing a card or a finding |
 | Decompile | `everfall-decompile` | one client function |
 | Live client | `everfall-live` | a session against the private client |
 | Rust server shape | `everfall-server` | adding `server/` or a gameplay crate |
@@ -103,6 +103,6 @@ Site, from `platform/web`: `npm install`, `npm run dev`, `npm run build`.
 
 ## Handoff
 
-Observed versus inferred, client build SHA-256, evidence path, what was not run, the failed hypothesis, and the single next blocker. Update `research/atlas/meanings.md` before calling a protocol step done.
+Observed versus inferred, client build SHA-256, evidence path, what was not run, the failed hypothesis, and the single next blocker. Write the finding and update the card (`research/KNOWLEDGE.md`) before calling a protocol step done.
 
 Do not read `docs/journal/raw/` or `docs/archive/` whole. `STATUS.md` stays at or under 80 lines.

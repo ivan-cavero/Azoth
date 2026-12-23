@@ -1,19 +1,19 @@
 # Protocol reference
 
-## Closing a row
+## Closing an unknown
 
-1. Read the row in `research/atlas/meanings.md` and `STATUS.md`. Pick one unknown.
+1. Read the card, `research/UNNAMED.md` and the pending list. Pick one unknown.
 2. Decompile or measure. One question.
-3. Update the row: what the field is, what is still unnamed, the build SHA-256, the evidence word.
+3. Write the finding and update the card: what the field is, what is still unnamed, the build SHA-256, the evidence word.
 4. Stop. Encoding in Rust is a later change that loads `everfall-server` and `rust`.
 
 ## Capture transformer
 
-Allowed only as a separate module or crate. Each unnamed slice has an id written in the meanings file. A test lists those ids. Adding a slice without a new id fails the test.
+Allowed only as a separate module or crate. Each unnamed slice has an id written in `research/UNNAMED.md`. A test lists those ids. Adding a slice without a new id fails the test.
 
-The simulation does not import the transformer. The process at the edge may call it while a row is still partial, and the log line says which id was sent.
+The simulation does not import the transformer. The process at the edge may call it while a card is still partial, and the log line says which id was sent.
 
-Retire an id by replacing the slice with named fields in the same change that updates the row. Do not leave both paths alive.
+Retire an id by replacing the slice with named fields in the same change that updates the card. Do not leave both paths alive.
 
 ## What not to copy
 

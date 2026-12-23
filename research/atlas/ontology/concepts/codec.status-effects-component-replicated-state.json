@@ -23,7 +23,7 @@
       "type": "nested(codec.status-effects-entries)",
       "evidence": "measured",
       "presence": { "group": 1, "member": 1 },
-      "note": "Group 1 member 1, named by the ctor's reflection string at 0x1482f9908 (`m_lightweightLocalEffectsMap`). The member object at ctor qword offset 0x1f7 carries vtable 0x1482f90b8; its reader is vtable +0x30 = 0x144043b20 and its zero-count branch is +0x78 = 0x144045080. The measured body is 02 02: group 1, member 1, then the member body. The base ctor 0x14162fff0 already creates group 0, so the ctor's three FUN_1416789e0 calls return groups 1, 2 and 3; group 1 is the first created group, whose members are m_localEffectsMap (0), m_lightweightLocalEffectsMap (1) and m_activeTrayIcons (2). This corrects the meanings.md note that attributed group 1 member 1 to 0x144044720, which is the group-2 member-1 reader: the byte-exact parse selects 0x144043b20/0x144045080."
+      "note": "Group 1 member 1, named by the ctor's reflection string at 0x1482f9908 (`m_lightweightLocalEffectsMap`). The member object at ctor qword offset 0x1f7 carries vtable 0x1482f90b8; its reader is vtable +0x30 = 0x144043b20 and its zero-count branch is +0x78 = 0x144045080. The measured body is 02 02: group 1, member 1, then the member body. The base ctor 0x14162fff0 already creates group 0, so the ctor's three FUN_1416789e0 calls return groups 1, 2 and 3; group 1 is the first created group, whose members are m_localEffectsMap (0), m_lightweightLocalEffectsMap (1) and m_activeTrayIcons (2). This corrects the research/findings/2026-11-04-six-replayed-fragments-resolved.md note that attributed group 1 member 1 to 0x144044720, which is the group-2 member-1 reader: the byte-exact parse selects 0x144043b20/0x144045080."
     }
   ],
   "relations": [
@@ -47,7 +47,7 @@
     },
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md 'The six replayed fragments are resolved; type 3935 is authored (2026-11-04)' and 'Two more replayed fragments are authored (2026-11-04)'; research/atlas/client-functions.json status_effects_component_replicated_state_codec_20261104"
+      "ref": "research/findings/2026-11-04-six-replayed-fragments-resolved.md 'The six replayed fragments are resolved; type 3935 is authored (2026-11-04)' and research/findings/2026-11-04-types-4176-4236-authored.md 'Two more replayed fragments are authored (2026-11-04)'; research/atlas/client-functions.json status_effects_component_replicated_state_codec_20261104"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

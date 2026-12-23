@@ -85,7 +85,7 @@
     },
     {
       "type": "atlas",
-      "ref": "research/derived/wire-type-names.json is wrong for these two slots as a consequence: it records 449 -> AddActorMessage (source rdata) and 121 -> name null. The correct pairing is 121 -> AddActorMessage and 449 -> ActorStatusNotificationMessage (later resolution in research/atlas/meanings.md, flow.world-entry.presence.fields)"
+      "ref": "research/derived/wire-type-names.json is wrong for these two slots as a consequence: it records 449 -> AddActorMessage (source rdata) and 121 -> name null. The correct pairing is 121 -> AddActorMessage and 449 -> ActorStatusNotificationMessage (later resolution in research/UNNAMED.md, flow.world-entry.presence.fields)"
     },
     {
       "type": "decompile",

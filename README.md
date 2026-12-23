@@ -13,8 +13,8 @@ its position, its items, or its currency. To do that we have to know what
 each message means. A captured blob is evidence of a shape. It is not a
 model of the game.
 
-So the rule is: name the fields, then send the message. Until a row in
-[`research/atlas/meanings.md`](research/atlas/meanings.md) names those
+So the rule is: name the fields, then send the message. Until a
+[concept card](research/atlas/ontology/concepts/) names those
 fields, the only thing allowed to emit the old bytes is the measuring lab.
 Rust does not encode an unnamed field.
 
@@ -66,13 +66,14 @@ host routing and needs an elevated shell.
 | `services/world` | The DTLS measuring lab, including capture replay |
 | `services/launcher` | How the private client is started |
 | `platform/web` | The public site |
-| `research/atlas` | Facts, and the meaning inventory |
+| `research/atlas` | Facts: concept cards, builds, client functions |
+| `research/findings` | What was discovered, one file each, with its evidence |
+| `research/pending` | What is left to do |
+| `server/` | The authoritative server, in Rust |
+| `tools/` | Internal tools, in Rust |
 | `reverse/` | Decompilation and live probes |
 | `deploy/` | Caddy and local certificates |
 | `scripts/` | Helpers behind `python ef.py run` |
-
-There is no `server/` directory. The previous Rust tree sent captured bytes
-whose fields were not named, so it was removed. Git history still has it.
 
 ## Names
 

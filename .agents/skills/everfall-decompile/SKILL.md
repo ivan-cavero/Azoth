@@ -13,7 +13,7 @@ Also load `protocols` and `security` before any live attach. This skill does not
 1. Take the one question from `STATUS.md`.
 2. Confirm the client SHA-256 before trusting an address.
 3. Choose the tool with `references/TOOLS.md`. Usually that is Zword (MCP tools, or `.azoth/tools/zword/v0.2.4/zword.exe`; install once with `python ef.py run zword`) on the stock `NewWorld.exe`, SHA-256 `30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`. Check the result a second way before recording it. Pseudocode is not source.
-4. Write the plain-language result, the address, the build, and what is still unknown into `research/atlas/meanings.md` or `research/atlas/client-functions.json`. Mark guesses as guessed.
+4. Write the plain-language result, the address, the build, and what is still unknown into a finding in `research/findings/` (format in `research/KNOWLEDGE.md`), and the function into `research/atlas/client-functions.json`. Mark guesses as guessed.
 5. Stop.
 
 Method, evidence rules, and the client map: `references/REFERENCE.md`.

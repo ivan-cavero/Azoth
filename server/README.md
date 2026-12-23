@@ -28,7 +28,7 @@ server. Obtain it from the session before dispatch. The decoded
 
 This is an Everfall rule tested in memory by
 [`inbound_requests.rs`](crates/everfall-world/tests/inbound_requests.rs).
-The [atlas](../research/atlas/meanings.md) describes the wire fields.
+The [concept cards](../research/atlas/ontology/concepts/) describe the wire fields.
 Only the first 64 bits of the actor ID are compared. Binding a live session
 to a unique server-owned identity and replicating the decision are still open.
 

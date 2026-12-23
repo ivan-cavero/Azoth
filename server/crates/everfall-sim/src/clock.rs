@@ -4,7 +4,7 @@
 //! and the server answers with `0x1096 SyncTimeChange` and `0x1097 SyncDayPhase`. Both
 //! replies carry a `local_facet_id` the client handed us and, in `0x1096`, a
 //! `time_of_day` `u64`. What that counter's unit and epoch are is NOT measured:
-//! `research/atlas/meanings.md` records the arithmetic that narrows it to a
+//! `research/findings/2026-12-03-time-messages-shared-host.md` records the arithmetic that narrows it to a
 //! nanosecond-like counter near a multi-year origin and explicitly refuses to name it.
 //!
 //! So this module does NOT pretend to know the client's epoch. It owns an elapsed

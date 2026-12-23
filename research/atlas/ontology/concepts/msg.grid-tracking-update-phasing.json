@@ -23,7 +23,7 @@
       "type": "u64be",
       "evidence": "measured",
       "note": "Measured f8 cb ed 57 c6 8b 18 f4 = 0xf8cbed57c68b18f4, identical in all four instances. First u64 of the shared message head: the sending facet's own local id, i.e. the GridTrackingComponentClientFacet this message is attributed to, which is exactly the facet the decompile evidence names as the sender. It is not the player's actor id (that is the next u64). The earlier card called this a 16-byte 'unresolved_id' and treated it as one opaque run; it is two known u64 and this is the first.",
-      "provenance": "corpus-wide scan of all 138 R records: 36 of them, spanning 10 wire types, carry this same two-u64 head; and the name plus the decompiled writer FUN_1414dbca0 are already earned in msg.time-sync-to-client.json and meanings.md#the-shared-heads-first-u64-is-the-sending-facets-local-id-2026-11-01"
+      "provenance": "corpus-wide scan of all 138 R records: 36 of them, spanning 10 wire types, carry this same two-u64 head; and the name plus the decompiled writer FUN_1414dbca0 are already earned in msg.time-sync-to-client.json and research/findings/2026-11-01-shared-head-first-u64-facet-id.md"
     },
     {
       "name": "local_actor_id_word0",
@@ -35,7 +35,7 @@
       "type": "u64be",
       "evidence": "measured",
       "note": "Measured bf 85 31 4b bc 4a 95 1a = 0xbf85314bbc4a951a, identical in all four instances, and the same u64 across all 36 records that carry the shared head. Second u64 of the head: the first 8 bytes of the client's own actor id. Read little-endian those eight bytes are 1a954abc4b3185bf, the first half of the actor id ClientAddEntryMsg (0xa4) hands the client, so the two byte orders agree on one value and this is the big-endian spelling.",
-      "provenance": "already earned in msg.time-sync-to-client.json (writer FUN_1414dbca0 via htonl64 FUN_1461668a0, reader FUN_14150e670) and meanings.md#the-shared-2-x-u64be-head-recovered-2026-11-01; re-measured here across 10 wire types"
+      "provenance": "already earned in msg.time-sync-to-client.json (writer FUN_1414dbca0 via htonl64 FUN_1461668a0, reader FUN_14150e670) and research/findings/2026-11-01-shared-u64-head-recovered.md; re-measured here across 10 wire types"
     },
     {
       "name": "tail_flags",

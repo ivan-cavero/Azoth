@@ -6,7 +6,7 @@ priority: later
 state: open
 blocked_by:
 system:
-sources: [research/docs/INTERACTION-DECOMP-PLAN.md:128]
+sources: [research/docs/INTERACTION-DECOMP-PLAN.md:128, research/findings/2026-10-29-territory-families-enumeration.md]
 ---
 
 Finished when both families have cards.
@@ -14,3 +14,6 @@ Finished when both families have cards.
 ## Notes
 
 - TerritoryInteractor (47) and TerritoryDetector (5) messages. First entry points are decoded without live records. State when collected: Atlas section 2528 keeps these rows partial; the plan says they need territory state. (`research/docs/INTERACTION-DECOMP-PLAN.md:128`)
+- Open question from `finding-2026-10-29-territory-families-enumeration`: whether any of the decoded Territory layouts has a live record
+- Open question from `finding-2026-10-29-territory-families-enumeration`: the remaining 35 TerritoryInteractor wires are undecoded
+- Open question from `finding-2026-10-29-territory-families-enumeration`: the 3 remaining TerritoryDetector wires are `DEBUG_` wires

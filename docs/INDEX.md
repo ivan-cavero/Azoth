@@ -1,8 +1,8 @@
 # Docs
 
 Read `STATUS.md` for the current step and `docs/PLAN.md` for how the server
-is rebuilt. Facts live in `research/atlas/`, especially
-`research/atlas/meanings.md`.
+is rebuilt. How knowledge is recorded: `research/KNOWLEDGE.md`. Discoveries are in
+`research/findings/`, facts in `research/atlas/`, pending work in `research/pending/`.
 
 | Need | Where |
 | --- | --- |
@@ -17,4 +17,5 @@ is rebuilt. Facts live in `research/atlas/`, especially
 
 `docs/archive/PLAN-master-platform.md` and
 `docs/archive/PLAN-backend-rust.md` are history. They described a Rust
-workspace that has been deleted. Do not treat them as the current design.
+workspace that was deleted before the current `server/`. Do not treat them as the
+current design.

@@ -122,7 +122,7 @@
     },
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md 'Type 5691 (TransmogComponentReplicatedState) parses field by field'; research/atlas/client-functions.json transmog_replicated_state_codec_20261103"
+      "ref": "research/findings/2026-11-03-types-3133-5691-parse.md 'Type 5691 (TransmogComponentReplicatedState) parses field by field'; research/atlas/client-functions.json transmog_replicated_state_codec_20261103"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

@@ -33,11 +33,11 @@
     },
     {
       "type": "decompile",
-      "ref": "Member reader 0x143a69460 (vtable 0x148259910 +0x30, build 30fe6461): count FUN_14087b760, chunk mask 0x14087a330, then the element loop. No capture sets the member's mask bit; the 'lab cannot drive server-authoritative state' negative in research/atlas/meanings.md explains why."
+      "ref": "Member reader 0x143a69460 (vtable 0x148259910 +0x30, build 30fe6461): count FUN_14087b760, chunk mask 0x14087a330, then the element loop. No capture sets the member's mask bit; the 'lab cannot drive server-authoritative state' negative in research/findings/2026-11-01-lab-cannot-drive-server-state.md explains why."
     },
     {
       "type": "decompile",
-      "ref": "Zero-count branch 0x143a69f40 (vtable +0x78): optional delta via FUN_1461adf60, then FUN_143a07c30 reads a prefix-varint count (refused above 8) and that many u64be via FUN_14087af30. Writer 0x143a4ba00 agrees. The reader resizes before replacing the values; see meanings.md, Tracked full replacement."
+      "ref": "Zero-count branch 0x143a69f40 (vtable +0x78): optional delta via FUN_1461adf60, then FUN_143a07c30 reads a prefix-varint count (refused above 8) and that many u64be via FUN_14087af30. Writer 0x143a4ba00 agrees. The reader resizes before replacing the values; see research/findings/2026-11-03-tracked-completed-objective-layouts.md, Tracked full replacement."
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

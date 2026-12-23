@@ -5,7 +5,7 @@ WHY THIS EXISTS
 ===============
 The 0x8 handler cannot be found by xref: the decode entry `0x146b6ea20` reaches
 handlers through a virtual slot, so no `call` to a handler exists in the image.
-The rung-17 evidence in `research/atlas/meanings.md` quotes log lines the client
+The rung-17 evidence in `research/findings/2026-10-26-rung-17-accepts-and-waits-superseded.md` quotes log lines the client
 prints on exactly the path in question:
 
     HandleUnexpectedMessage skipping ReceiveStateBundle for bundle message

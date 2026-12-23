@@ -57,7 +57,7 @@ from peutil import PEx  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 
-# Independently proven before this tool existed; see meanings.md.
+# Independently proven before this tool existed; see research/findings/2026-10-28-wire-label-audit.md.
 CONTROLS = {
     0x663: "LevelInfoChangedMsg",
     0x65C: "PlayerManagerSelfIdentificationMsg",

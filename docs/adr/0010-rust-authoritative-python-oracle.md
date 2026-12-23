@@ -21,7 +21,7 @@ game has to live, and it is blocked at rung 15.
    field semantics, game rules or client application. Bug fixes that keep the
    lab measuring are allowed; new features are not.
 3. Understanding comes first. Every field the Rust server sends has a name, a
-   reason, and evidence in `research/atlas/meanings.md`. "The client accepts it"
+   reason, and evidence in `research/atlas/meanings.md` (now `research/findings/`). "The client accepts it"
    is not an explanation.
 4. To claim authority, hold the request constant, vary server-owned state and
    assert the resulting value. Verify its mapping to a named output separately.

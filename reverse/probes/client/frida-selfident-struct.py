@@ -3,7 +3,7 @@
 
 WHY THIS EXISTS
 ===============
-`research/atlas/meanings.md` carries the 0x65c body as 12,706 bytes, 32 of which
+`research/findings/2026-10-26-0x65c-grid-body-measured.md` carries the 0x65c body as 12,706 bytes, 32 of which
 the official replay redacts. Static analysis of the handler proved the STRUCT
 (`0x00` u32, `0x08` std::vector, `0x28` u8, `0x2c` u64, `0x34` u32 = `0x38`) but
 cannot place one orphan byte in the wire order, because arithmetic over fabricated

@@ -77,7 +77,7 @@
   "evidence": [
     {
       "type": "decompile",
-      "ref": "object vtable 0x1481385c0, resolved by the name-accessor walk (its +0x08 slot is the name accessor: see the sentence that names the string). Message-object slots, using the convention meanings.md established on 2026-10-29 for 0xf37 and 0xda2, where the MARSHAL thunk 0x1414c0730 is `mov rax,[rdx]; jmp [rax+0x60]`: +0x58 = FUN_142cd1e00 is the APPLY handler, which resolves a manager singleton through FUN_1416bd7c0 and copies the value in without ever touching the stream; +0x60 = FUN_142cd1f00 is the WRITER, which serializes the body onto the stream; +0x68 = FUN_142cd20b0 is the READER, which deserializes the body off the stream"
+      "ref": "object vtable 0x1481385c0, resolved by the name-accessor walk (its +0x08 slot is the name accessor: see the sentence that names the string). Message-object slots, using the convention research/findings/2026-10-28-f37-equip-layout-and-trigger.md established on 2026-10-29 for 0xf37 and 0xda2, where the MARSHAL thunk 0x1414c0730 is `mov rax,[rdx]; jmp [rax+0x60]`: +0x58 = FUN_142cd1e00 is the APPLY handler, which resolves a manager singleton through FUN_1416bd7c0 and copies the value in without ever touching the stream; +0x60 = FUN_142cd1f00 is the WRITER, which serializes the body onto the stream; +0x68 = FUN_142cd20b0 is the READER, which deserializes the body off the stream"
     },
     {
       "type": "decompile",

@@ -17,7 +17,7 @@ Use six kinds of record with one home each, described in
 [`research/KNOWLEDGE.md`](../../research/KNOWLEDGE.md): card, finding, run, system,
 pending item and function. Text records are Markdown with a small front matter, one
 file each, so that two agents rarely edit the same file. A Rust tool,
-`tools/crates/everfall-knowledge`, validates them and computes every percentage.
+`tools/everfall-knowledge`, validates them and computes every percentage.
 
 Knowledge of the game and server coverage are measured separately. Capabilities have
 no weights.

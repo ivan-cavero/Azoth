@@ -86,7 +86,7 @@ def main() -> int:
     if opaque_sites > OPAQUE_NEW_MAX:
         problems.append(
             f"{opaque_sites} Opaque::new call sites (max {OPAQUE_NEW_MAX}); "
-            "name the field in research/atlas/meanings.md instead of adding a run"
+            "name the field in its concept card instead of adding a run"
         )
     if problems:
         for problem in problems:

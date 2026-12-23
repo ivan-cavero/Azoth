@@ -23,7 +23,7 @@
       "type": "nested(codec.objectives-tracked-objectives)",
       "evidence": "partial",
       "presence": { "group": 1, "member": 1 },
-      "note": "Group 1 member 1, named by the ctor's reflection string at 0x14825ac68; the member object at ctor offset 0x14d carries vtable 0x148259910 and its reader is vtable +0x30 = 0x143a69460. No live body sets this mask bit: the filed negative in meanings.md says the lab cannot drive server-authoritative state, so the layout is read from the reader and writer, not measured against bytes. The card models the non-zero masked map; a zero count takes the +0x78 branch 0x143a69f40, a sibling layout."
+      "note": "Group 1 member 1, named by the ctor's reflection string at 0x14825ac68; the member object at ctor offset 0x14d carries vtable 0x148259910 and its reader is vtable +0x30 = 0x143a69460. No live body sets this mask bit: the filed negative in research/findings/2026-11-01-lab-cannot-drive-server-state.md says the lab cannot drive server-authoritative state, so the layout is read from the reader and writer, not measured against bytes. The card models the non-zero masked map; a zero count takes the +0x78 branch 0x143a69f40, a sibling layout."
     },
     {
       "name": "completedObjectives",
@@ -85,7 +85,7 @@
     },
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md 'Type 3857 resolves to the candidate class, and the body parses (2026-11-02)' and 'The tracked and completed objective layouts, read from code (2026-11-03)'; research/atlas/client-functions.json objectives_replicated_state_codec_20261102"
+      "ref": "research/findings/2026-11-02-type-3857-body-parses.md 'Type 3857 resolves to the candidate class, and the body parses (2026-11-02)' and research/findings/2026-11-03-tracked-completed-objective-layouts.md 'The tracked and completed objective layouts, read from code (2026-11-03)'; research/atlas/client-functions.json objectives_replicated_state_codec_20261102"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

@@ -10,7 +10,7 @@ description: >-
 
 Load `rust`, `protocols`, and `security` before writing code.
 
-If `research/atlas/meanings.md` still marks the fields unknown, stop and use `everfall-meaning`. Do not recreate the deleted byte ladder.
+If the message has no concept card in `research/atlas/ontology/concepts/`, or its card still marks the fields unknown, stop and use `everfall-meaning`. Do not recreate the deleted byte ladder.
 
 ## Shape
 
@@ -20,6 +20,6 @@ If `research/atlas/meanings.md` still marks the fields unknown, stop and use `ev
 - One world binary calls sim, then wire, then the socket.
 - Channel and region HTTP stay in Python until their bodies are named the same way.
 
-Unnamed bytes live only in a transformer crate. Each one has an id from the meanings file. Sim does not depend on that crate.
+Unnamed bytes live only in a transformer crate. Each one has an id from `research/UNNAMED.md`. Sim does not depend on that crate.
 
 The stock client is the acceptance test. A patched client is a second explicit protocol, not a way around an unknown field.

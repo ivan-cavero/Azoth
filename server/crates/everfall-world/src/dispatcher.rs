@@ -21,7 +21,7 @@ use everfall_wire::generated::{
 /// `msg.objectives-update-tracked-objectives` and
 /// `msg.objectives-set-objective-auto-pinning` read "The server changes the
 /// objectives replicated state; the Objectives family has no reply for this
-/// request" -- and `research/atlas/meanings.md` records the registry check
+/// request" -- and `research/findings/2026-10-29-journal-contract-families.md` records the registry check
 /// behind it (2026-10-14): the family's only client facets are
 /// `OnObjectiveWarning` (0xd6b), `OnMilestoneCorrection` (0xefc),
 /// `SetObjectiveInstanceDisabled` (0x1634) and a debug one, and none of them

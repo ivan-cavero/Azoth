@@ -12,15 +12,15 @@ paths:
 
 # Protocols
 
-The inventory is `research/atlas/meanings.md`. This skill says how to change it and how code may use it. Field-level notes live in that file, not here. The checklist is [reference.md](references/REFERENCE.md).
+The inventory is the concept cards in `research/atlas/ontology/concepts/`, and the proof behind each one is in `research/findings/`. This skill says how code may use them. Field-level notes live there, not here. The checklist is [reference.md](references/REFERENCE.md).
 
-Also load `everfall-meaning` when you edit a row, and `security` when the bytes include a ticket or a certificate.
+Also load `everfall-meaning` when you edit a card, and `security` when the bytes include a ticket or a certificate.
 
 ## Rule
 
 The server sends a message because the simulation decided something. A capture is evidence of a shape, not permission to send the shape forever.
 
-If the row says unknown, the Python lab may keep emitting the old blob. Rust may not encode that message. The number of unnamed fields does not grow.
+If the card says unknown, the Python lab may keep emitting the old blob. Rust may not encode that message. The number of unnamed fields does not grow.
 
 ## Order
 

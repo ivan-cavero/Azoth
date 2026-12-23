@@ -132,7 +132,7 @@ of expected gameplay values. Keep three questions separate:
 1. **Decision.** Hold the request constant and change only the server's objective
    catalog. [The synthetic Rust test](../../server/crates/everfall-world/tests/objectives_loop.rs)
    keeps a different ID in each world despite equal drop counts.
-2. **Representation (partial).** The [tracked consumer](../atlas/meanings.md#the-tracked-and-completed-objective-layouts-read-from-code-2026-11-03)
+2. **Representation (partial).** The [tracked consumer](../findings/2026-11-03-tracked-completed-objective-layouts.md)
    uses `id` as a position. The journal compares the stored `value` directly
    and the request writer serializes that same u64. The trial's zero-change
    tracked branch replaces the whole list, including clearing, with an

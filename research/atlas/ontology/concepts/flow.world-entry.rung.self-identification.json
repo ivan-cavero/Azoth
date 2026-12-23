@@ -30,8 +30,8 @@
       "size": 1,
       "type": "u8",
       "evidence": "measured",
-      "note": "Measured 05. The same 05 also precedes the tail GUID, so it plausibly introduces an identity slot. meanings.md '0x65c body: measured'.",
-      "provenance": "meanings.md#0x65c-body-measured"
+      "note": "Measured 05. The same 05 also precedes the tail GUID, so it plausibly introduces an identity slot. research/findings/2026-10-26-0x65c-grid-body-measured.md '0x65c body: measured'.",
+      "provenance": "research/findings/2026-10-26-0x65c-grid-body-measured.md"
     },
     {
       "name": "identity_guid_prefix",
@@ -41,8 +41,8 @@
       "size": 16,
       "type": "guid16",
       "evidence": "measured",
-      "note": "GUID #1, redacted in the committed dump (zeros). Filled by AZOTH_REPLAY_SELFIDENT_GUID at target (0x06, 0x065C, 0x05, 16). meanings.md '0x65c body: measured'.",
-      "provenance": "meanings.md#0x65c-body-measured"
+      "note": "GUID #1, redacted in the committed dump (zeros). Filled by AZOTH_REPLAY_SELFIDENT_GUID at target (0x06, 0x065C, 0x05, 16). research/findings/2026-10-26-0x65c-grid-body-measured.md '0x65c body: measured'.",
+      "provenance": "research/findings/2026-10-26-0x65c-grid-body-measured.md"
     },
     {
       "name": "vtable_tag",
@@ -52,8 +52,8 @@
       "size": 4,
       "type": "u32be",
       "evidence": "measured",
-      "note": "Measured 0x14786158 (bytes 58 61 78 14), a VA into the image's .rdata. The same tag appears in 0x40a and 0x1be. meanings.md '0x65c body: measured'.",
-      "provenance": "meanings.md#0x65c-body-measured"
+      "note": "Measured 0x14786158 (bytes 58 61 78 14), a VA into the image's .rdata. The same tag appears in 0x40a and 0x1be. research/findings/2026-10-26-0x65c-grid-body-measured.md '0x65c body: measured'.",
+      "provenance": "research/findings/2026-10-26-0x65c-grid-body-measured.md"
     },
     {
       "name": "prefix_data",
@@ -63,8 +63,8 @@
       "size": 107,
       "type": "bytes(107)",
       "evidence": "measured",
-      "note": "Measured data, unnamed; ends in a run of zeros from 0x5d. Size stated, so carried as bytes(107); the meaning stays unnamed. meanings.md '0x65c body: measured'.",
-      "provenance": "meanings.md#0x65c-body-measured"
+      "note": "Measured data, unnamed; ends in a run of zeros from 0x5d. Size stated, so carried as bytes(107); the meaning stays unnamed. research/findings/2026-10-26-0x65c-grid-body-measured.md '0x65c body: measured'.",
+      "provenance": "research/findings/2026-10-26-0x65c-grid-body-measured.md"
     },
     {
       "name": "grid_side",
@@ -74,8 +74,8 @@
       "size": 1,
       "type": "u8",
       "evidence": "measured",
-      "note": "Measured 0x38 = 56, the grid side. meanings.md '0x65c body: measured'.",
-      "provenance": "meanings.md#0x65c-body-measured"
+      "note": "Measured 0x38 = 56, the grid side. research/findings/2026-10-26-0x65c-grid-body-measured.md '0x65c body: measured'.",
+      "provenance": "research/findings/2026-10-26-0x65c-grid-body-measured.md"
     },
     {
       "name": "grid_header",
@@ -85,8 +85,8 @@
       "size": 2,
       "type": "bytes(2)",
       "evidence": "measured",
-      "note": "Measured 80 31, unexplained. meanings.md '0x65c body: measured'.",
-      "provenance": "meanings.md#0x65c-body-measured"
+      "note": "Measured 80 31, unexplained. research/findings/2026-10-26-0x65c-grid-body-measured.md '0x65c body: measured'.",
+      "provenance": "research/findings/2026-10-26-0x65c-grid-body-measured.md"
     },
     {
       "name": "grid_cells",
@@ -96,8 +96,8 @@
       "size": 12544,
       "type": "bytes(12544)",
       "evidence": "measured",
-      "note": "The grid: 56 x 56 big-endian u32 cells = 12,544 bytes. The wire carries no row/column count prefix, so the fixed run is carried as bytes(12544); a cell is a small enum with 7 states plus an empty sentinel 0xFFFFFFFF. meanings.md '0x65c body: measured'.",
-      "provenance": "meanings.md#0x65c-body-measured"
+      "note": "The grid: 56 x 56 big-endian u32 cells = 12,544 bytes. The wire carries no row/column count prefix, so the fixed run is carried as bytes(12544); a cell is a small enum with 7 states plus an empty sentinel 0xFFFFFFFF. research/findings/2026-10-26-0x65c-grid-body-measured.md '0x65c body: measured'.",
+      "provenance": "research/findings/2026-10-26-0x65c-grid-body-measured.md"
     },
     {
       "name": "tail_zeros",
@@ -107,8 +107,8 @@
       "size": 10,
       "type": "bytes(10)",
       "evidence": "measured",
-      "note": "Measured ten zero bytes. meanings.md '0x65c body: measured'.",
-      "provenance": "meanings.md#0x65c-body-measured"
+      "note": "Measured ten zero bytes. research/findings/2026-10-26-0x65c-grid-body-measured.md '0x65c body: measured'.",
+      "provenance": "research/findings/2026-10-26-0x65c-grid-body-measured.md"
     },
     {
       "name": "tail_lead",
@@ -118,8 +118,8 @@
       "size": 1,
       "type": "u8",
       "evidence": "measured",
-      "note": "Measured 05, matching prefix_lead. meanings.md '0x65c body: measured'.",
-      "provenance": "meanings.md#0x65c-body-measured"
+      "note": "Measured 05, matching prefix_lead. research/findings/2026-10-26-0x65c-grid-body-measured.md '0x65c body: measured'.",
+      "provenance": "research/findings/2026-10-26-0x65c-grid-body-measured.md"
     },
     {
       "name": "identity_guid_tail",
@@ -129,8 +129,8 @@
       "size": 16,
       "type": "guid16",
       "evidence": "measured",
-      "note": "GUID #2, redacted in the committed dump (zeros), the last 16 bytes of the record. Filled by nothing today. meanings.md '0x65c body: measured'.",
-      "provenance": "meanings.md#0x65c-body-measured"
+      "note": "GUID #2, redacted in the committed dump (zeros), the last 16 bytes of the record. Filled by nothing today. research/findings/2026-10-26-0x65c-grid-body-measured.md '0x65c body: measured'.",
+      "provenance": "research/findings/2026-10-26-0x65c-grid-body-measured.md"
     }
   ],
   "relations": [
@@ -144,7 +144,7 @@
   "evidence": [
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md '0x65c body: measured — a 135-byte prefix, a 56x56 grid, a 27-byte tail': the whole record accounts exactly as 135 + 12,544 + 27 = 12,706, measured statically and by a live Frida probe that agree cell for cell"
+      "ref": "research/findings/2026-10-26-0x65c-grid-body-measured.md '0x65c body: measured — a 135-byte prefix, a 56x56 grid, a 27-byte tail': the whole record accounts exactly as 135 + 12,544 + 27 = 12,706, measured statically and by a live Frida probe that agree cell for cell"
     },
     {
       "type": "capture",

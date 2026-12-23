@@ -14,7 +14,7 @@ paths:
 
 Load this before any `.rs` edit. Also load `everfall-server` if the change adds a crate, and `protocols` if the change encodes a client message. The long checklist is [reference.md](references/REFERENCE.md).
 
-There is no `server/` tree until a row in `research/atlas/meanings.md` names the fields. This skill does not authorize creating that tree.
+The server is in `server/`. It encodes a field only after a concept card in `research/atlas/ontology/concepts/` names it.
 
 ## Precedence
 
@@ -39,7 +39,7 @@ diagnostics and `xtask` are operator-facing binaries. `missing_errors_doc` and
 calls in `src/`, and a `# Panics` section on each one is noise.
 
 The review skill owes two answers upstream does not know about: does every
-encoded field have a name in `research/atlas/meanings.md`, and does the change
+encoded field have a name in its concept card, and does the change
 keep I/O out of the simulation crate. A report that skips them is incomplete.
 
 ## Boundaries
@@ -70,7 +70,7 @@ A gameplay test states the fact: this message tells the client a named thing. By
 ## Before you finish
 
 - [ ] Sim has no I/O import
-- [ ] Every encoded field is named in `research/atlas/meanings.md`
+- [ ] Every encoded field is named in its concept card
 - [ ] The tick function does not perform a handshake
 - [ ] `cargo test` for the crates you touched is green
 - [ ] `cargo clippy --all-targets --all-features -- -D warnings` is green under

@@ -2,7 +2,7 @@
 
 `scripts/measure/inbound-inventory.py` used to name each wire from three registries in
 order, starting with `research/derived/wire-type-names.json` -- the adjacency heuristic
-`scan-wire-names.py` produces, which `research/atlas/meanings.md` documents as disproven:
+`scan-wire-names.py` produces, which `research/findings/2026-10-28-wire-label-audit.md` documents as disproven:
 of the wires both it and the client hook table name, 620 disagree. The tool must read the
 verified table `research/derived/message-names.json` (the client's own hook-record name)
 first, keep the adjacency table only for a wire the verified table does not name, and then

@@ -26,7 +26,7 @@
       "type": "u64be",
       "evidence": "partial",
       "note": "First u64 of the shared message head, and the sending facet's own local id - identity, not request data. The send builder fills msg+0x08 from FUN_1416c1c40(facet) = *[*[facet+8]+8] + [GDE+0x10]: [GDE+0x10] is the id handed out by the global id dispenser FUN_14144a9f0 at ClientGDE attach (writer FUN_141464890 <- FUN_14167c760), and *[*[facet+8]+8] is a base read off the object the GDE's server-GDE reference resolves to (FUN_1417db510). That same value is the key the facet registers itself under in the Context's facet map (FUN_14167c560: key FUN_1416c1c40(facet), value the facet object, slot array at Context+0x1b0) and the key the RMI dispatcher looks up, so it is the local id the server must address. The client names it itself: log field facetId, 'Failed to unregister the facet.', and on a duplicate collidingLocalId + collidingFacetName with 'We got a collision on facets IDs, RMIs may fail to be delivered to this facet.'; the dispatch failure line calls it targetLocalId. Measured 0x4c0c0ed6478a69da in all eight committed 0x9fc bodies across four sessions, while the same 2026-10-19 20:52 session carries three other values for three other facets.",
-      "provenance": "meanings.md#the-shared-heads-first-u64-is-the-sending-facets-local-id-2026-11-01"
+      "provenance": "research/findings/2026-11-01-shared-head-first-u64-facet-id.md"
     },
     {
       "name": "local_actor_id_word0",
@@ -37,7 +37,7 @@
       "type": "u64be",
       "evidence": "measured",
       "note": "Second u64 of the shared message head, and the first 8 bytes of the client's own actor id - identity, not request data. Writer FUN_1414dbca0 copies the message object's +0x10 through a stack local and writes it big-endian (htonl64 FUN_1461668a0) through the stream raw-write slot +0x40. The send builder fills +0x10 from FUN_1416be9f0, which dereferences the weak handle at the GDE's +0x60 (FUN_14165c230) and reads [session+0x88]. Measured 0xbf85314bbc4a951a in all 14 committed bodies of the six head-prefixed messages across five sessions; in the same records its little-endian bytes 1a954abc4b3185bf are the first 8 of the record's 16-byte actor id, the local player's actor id handed over by ClientAddEntryMsg (0xa4).",
-      "provenance": "meanings.md#the-shared-2-x-u64be-head-recovered-2026-11-01"
+      "provenance": "research/findings/2026-11-01-shared-u64-head-recovered.md"
     },
     {
       "name": "participant_id",
@@ -48,7 +48,7 @@
       "type": "bytes(16)",
       "evidence": "partial",
       "note": "The first '16-byte id': a raw run written from object +0x40 and read by FUN_1408787b0(object +0x40, 0x10).",
-      "provenance": "meanings.md#the-four-refused-inbound-requests-recovered-2026-10-31"
+      "provenance": "research/findings/2026-10-31-four-refused-inbound-recovered.md"
     },
     {
       "name": "u32_be_1",
@@ -59,7 +59,7 @@
       "type": "u32be",
       "evidence": "measured",
       "note": "First of the three '3x u32', at object +0x50; range validator FUN_142de8190. meaning unnamed.",
-      "provenance": "meanings.md#the-four-refused-inbound-requests-recovered-2026-10-31"
+      "provenance": "research/findings/2026-10-31-four-refused-inbound-recovered.md"
     },
     {
       "name": "u32_be_2",
@@ -70,7 +70,7 @@
       "type": "u32be",
       "evidence": "measured",
       "note": "Second of the three '3x u32', at object +0x54; range validator FUN_142de8330. meaning unnamed.",
-      "provenance": "meanings.md#the-four-refused-inbound-requests-recovered-2026-10-31"
+      "provenance": "research/findings/2026-10-31-four-refused-inbound-recovered.md"
     },
     {
       "name": "u32_be_3",
@@ -81,7 +81,7 @@
       "type": "u32be",
       "evidence": "measured",
       "note": "Third of the three '3x u32', at object +0x58; range validator FUN_142de8330. meaning unnamed.",
-      "provenance": "meanings.md#the-four-refused-inbound-requests-recovered-2026-10-31"
+      "provenance": "research/findings/2026-10-31-four-refused-inbound-recovered.md"
     },
     {
       "name": "blob_64",
@@ -92,8 +92,8 @@
       "evidence": "measured",
       "max": 64,
       "count": "prefix_varint",
-      "note": "The 'str <= 64' field is a raw byte blob: writer FUN_142dd8dc0 (object +0x60) and reader FUN_142db4a40 both use the shared prefix varint FUN_140877b10/FUN_14087b760 as the length prefix; over-cap (>64) writes length 0 and the reader rejects with status 4. prefixed_bytes carries that length prefix. meanings.md 'Contracts closed, 2026-10-29' sub-codec A and 'The four refused inbound requests recovered, 2026-10-31'.",
-      "provenance": "meanings.md#the-four-refused-inbound-requests-recovered-2026-10-31"
+      "note": "The 'str <= 64' field is a raw byte blob: writer FUN_142dd8dc0 (object +0x60) and reader FUN_142db4a40 both use the shared prefix varint FUN_140877b10/FUN_14087b760 as the length prefix; over-cap (>64) writes length 0 and the reader rejects with status 4. prefixed_bytes carries that length prefix. research/findings/2026-10-29-journal-contract-families.md 'Contracts closed, 2026-10-29' sub-codec A and research/findings/2026-10-31-four-refused-inbound-recovered.md 'The four refused inbound requests recovered, 2026-10-31'.",
+      "provenance": "research/findings/2026-10-31-four-refused-inbound-recovered.md"
     },
     {
       "name": "blob_256",
@@ -104,8 +104,8 @@
       "evidence": "measured",
       "max": 256,
       "count": "prefix_varint",
-      "note": "The 'str <= 256' field is a raw byte blob: writer FUN_142db2750 (object +0xc0) and reader FUN_142db4910 both use the shared prefix varint as the length prefix; over-cap (>256) writes length 0 and the reader rejects with status 4. prefixed_bytes carries that length prefix. meanings.md 'Contracts closed, 2026-10-29' sub-codec B and 'The four refused inbound requests recovered, 2026-10-31'.",
-      "provenance": "meanings.md#the-four-refused-inbound-requests-recovered-2026-10-31"
+      "note": "The 'str <= 256' field is a raw byte blob: writer FUN_142db2750 (object +0xc0) and reader FUN_142db4910 both use the shared prefix varint as the length prefix; over-cap (>256) writes length 0 and the reader rejects with status 4. prefixed_bytes carries that length prefix. research/findings/2026-10-29-journal-contract-families.md 'Contracts closed, 2026-10-29' sub-codec B and research/findings/2026-10-31-four-refused-inbound-recovered.md 'The four refused inbound requests recovered, 2026-10-31'.",
+      "provenance": "research/findings/2026-10-31-four-refused-inbound-recovered.md"
     },
     {
       "name": "count_u32",
@@ -116,7 +116,7 @@
       "type": "u32be",
       "evidence": "measured",
       "note": "The bare 'u32', written/read by FUN_140876e70/FUN_14087a3c0 from object +0x1c8. meaning unnamed.",
-      "provenance": "meanings.md#the-four-refused-inbound-requests-recovered-2026-10-31"
+      "provenance": "research/findings/2026-10-31-four-refused-inbound-recovered.md"
     },
     {
       "name": "index_ids",
@@ -127,7 +127,7 @@
       "max": 3,
       "count": "prefix_varint",
       "note": "The 'u32-vec <= 3': prefix-varint count, then count x u32 BE. Writer FUN_142db28d0 (object +0xa8, emits length 0 over 3) and reader FUN_142db87a0.",
-      "provenance": "meanings.md#the-four-refused-inbound-requests-recovered-2026-10-31"
+      "provenance": "research/findings/2026-10-31-four-refused-inbound-recovered.md"
     },
     {
       "name": "type_ids",
@@ -138,7 +138,7 @@
       "max": 25,
       "count": "prefix_varint",
       "note": "The 'u16-vec <= 25': prefix-varint count, then count x u16 BE. Writer inline at object +0x1d0 (cap 25) and reader FUN_142db7e40 (rejects count > 25).",
-      "provenance": "meanings.md#the-four-refused-inbound-requests-recovered-2026-10-31"
+      "provenance": "research/findings/2026-10-31-four-refused-inbound-recovered.md"
     },
     {
       "name": "trailing_id",
@@ -147,8 +147,8 @@
       "size": 16,
       "type": "bytes(16)",
       "evidence": "measured",
-      "note": "The final '16-byte id': a raw run written from object +0x30 and read by FUN_1408787b0(object +0x30, 0x10). meanings.md 'The four refused inbound requests recovered, 2026-10-31'.",
-      "provenance": "meanings.md#the-four-refused-inbound-requests-recovered-2026-10-31"
+      "note": "The final '16-byte id': a raw run written from object +0x30 and read by FUN_1408787b0(object +0x30, 0x10). research/findings/2026-10-31-four-refused-inbound-recovered.md 'The four refused inbound requests recovered, 2026-10-31'.",
+      "provenance": "research/findings/2026-10-31-four-refused-inbound-recovered.md"
     }
   ],
   "relations": [
@@ -163,7 +163,7 @@
     },
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md 'The Journal families: enumerated wires and the first decoded entry points (2026-10-29)': row 0x9fc ContractsComponentServerFacet_LookupContractsByParticipant is '~68..451 B: head + 16-byte id + 3x u32 + str <= 64 + str <= 256 + u32 + u32-vec <= 3 + u16-vec <= 25 + 16-byte id', writer FUN_142d9e5d0 / reader FUN_142d9e7a0"
+      "ref": "research/findings/2026-10-29-journal-contract-families.md 'The Journal families: enumerated wires and the first decoded entry points (2026-10-29)': row 0x9fc ContractsComponentServerFacet_LookupContractsByParticipant is '~68..451 B: head + 16-byte id + 3x u32 + str <= 64 + str <= 256 + u32 + u32-vec <= 3 + u16-vec <= 25 + 16-byte id', writer FUN_142d9e5d0 / reader FUN_142d9e7a0"
     },
     {
       "type": "capture",

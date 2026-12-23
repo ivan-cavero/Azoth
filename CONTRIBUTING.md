@@ -6,10 +6,10 @@ before you open a PR or share captures.
 
 ## What we want
 
-- Protocol facts with evidence. A new field name lands in
-  `research/atlas/meanings.md` before any code encodes it.
-- Rust only after that file names the fields. The shape is in `docs/PLAN.md`.
-  There is no `server/` tree until then.
+- Protocol facts with evidence. A new field name lands in a
+  concept card, with its finding, before any code encodes it. The formats are in
+  `research/KNOWLEDGE.md`.
+- Rust encodes a field only after its card names it. The server is in `server/`.
 - Docs that shrink chaos: short STATUS, ADRs for irreversible choices.
 - Tests and harnesses that prove a claim.
 

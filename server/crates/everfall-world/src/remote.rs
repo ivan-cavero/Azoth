@@ -17,7 +17,7 @@ use everfall_wire::{
 
 /// `ClientRemoveEntryMsg`, wire 0xa8: the removal counterpart of `0xa4`.
 ///
-/// The body is the 16-byte actor GUID; see the partial note in meanings.md.
+/// The body is the 16-byte actor GUID; measured in `research/findings/2026-10-25-complete-rung-map.md`.
 pub const CLIENT_REMOVE_ENTRY_WIRE_ID: u32 = 0xa8;
 
 /// One presence change an observer needs from the authoritative world state.

@@ -24,7 +24,7 @@ None. This file is upstream verbatim.
 ## Precedence
 
 Everfall's own rules win over this skill wherever they disagree. A finding that
-cites an upstream rule but breaks `docs/PLAN.md` or `research/atlas/meanings.md`
+cites an upstream rule but breaks `docs/PLAN.md` or a concept card
 is not a finding. The binding statement is in [`../rust/SKILL.md`](../rust/SKILL.md),
 section "Precedence".
 
@@ -33,5 +33,5 @@ section "Precedence".
 A review report, never a rewrite. When it runs in this project, the reviewer
 also has to answer the two questions upstream does not know about:
 
-- Does every encoded field have a name in `research/atlas/meanings.md`?
+- Does every encoded field have a name in its concept card (`research/atlas/ontology/concepts/`)?
 - Does the change keep I/O out of the simulation crate?

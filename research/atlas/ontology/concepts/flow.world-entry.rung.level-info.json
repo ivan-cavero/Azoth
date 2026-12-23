@@ -100,8 +100,8 @@
       "size": 10,
       "type": "bytes(10)",
       "evidence": "measured",
-      "note": "Measured 65 03 00 00 00 00 01 01 01 00, 10 bytes. The atlas splits it: six unnamed bytes then the four u8 the struct calls +0xa0..+0xa3 (01 01 01 00). Not read by the handler. The size (10) is stated, so the shape is carried as bytes(10); the meaning stays unknown. meanings.md '`0x663` laid out to the byte'.",
-      "provenance": "legacy status=candidate; meanings.md#0x663-laid-out-to-the-byte"
+      "note": "Measured 65 03 00 00 00 00 01 01 01 00, 10 bytes. The atlas splits it: six unnamed bytes then the four u8 the struct calls +0xa0..+0xa3 (01 01 01 00). Not read by the handler. The size (10) is stated, so the shape is carried as bytes(10); the meaning stays unknown. research/findings/2026-10-25-0x663-levelinfo-layout.md '`0x663` laid out to the byte'.",
+      "provenance": "legacy status=candidate; research/findings/2026-10-25-0x663-levelinfo-layout.md"
     },
     {
       "name": "level_context_key",

@@ -249,7 +249,7 @@
           "note": "0xf37 PaperdollComponentServerFacet_ServerEquipItem client->server marshal (object vtable 0x14852cb00 slot +0x60); reader FUN_1465ae570 at +0x68"
         }
       ],
-      "note": "Entry points and their wire types are measured and filed in research/atlas/meanings.md under 'The interaction contract'; the field layouts are not. Plan and order: research/docs/INTERACTION-DECOMP-PLAN.md. Add targets by resolving each message name to its serializer with `re pe str <MsgName>` then `re xref`/`re pe callers`, and record the VA here. First target: the writer of 0x5de AttributeComponentServerFacet_RequestSpendAttributePoints, because it is provokable from a panel the current replay already renders."
+      "note": "Entry points and their wire types are measured and filed in research/findings/2026-10-26-interaction-contract-per-surface.md; the field layouts are not. Plan and order: research/docs/INTERACTION-DECOMP-PLAN.md. Add targets by resolving each message name to its serializer with `re pe str <MsgName>` then `re xref`/`re pe callers`, and record the VA here. First target: the writer of 0x5de AttributeComponentServerFacet_RequestSpendAttributePoints, because it is provokable from a panel the current replay already renders."
     }
   ]
 }

@@ -31,7 +31,7 @@ Detail and the `ef.py` map: [reference.md](references/REFERENCE.md).
 
 ## Lab behavior
 
-A captured blob may stay only while `research/atlas/meanings.md` calls it unknown. Say that in the change. Do not add a permanent game rule that exists only in Python.
+A captured blob may stay only while its concept card or `research/UNNAMED.md` calls it unknown. Say that in the change. Do not add a permanent game rule that exists only in Python.
 
 ## Before you finish
 

@@ -35,4 +35,4 @@ jobs:
       - name: Atlas tool tests
         run: python -m unittest discover -s reverse/tools/tests
 
-  # Rust returns when research/atlas/meanings.md closes a row. See docs/PLAN.md.
+  # TODO: a job for server/ and tools/ (fmt, clippy, test).

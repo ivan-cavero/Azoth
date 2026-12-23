@@ -2,7 +2,7 @@
 
 `re segment-types` names each wire type in its per-window counts, and it used to read only
 `research/derived/wire-type-names.json` -- the adjacency heuristic `scan-wire-names.py`
-produces, which `research/atlas/meanings.md` documents as disproven: of the wires both it
+produces, which `research/findings/2026-10-28-wire-label-audit.md` documents as disproven: of the wires both it
 and the client hook table name, 620 disagree. The verified table
 `research/derived/message-names.json` carries the client's own hook-record name, so the
 tool must prefer it and keep the old table only for a wire the verified table does not

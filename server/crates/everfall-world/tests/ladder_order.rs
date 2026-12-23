@@ -13,7 +13,7 @@
 //! each assertion below is byte equality with the capture rather than "carried
 //! verbatim, unverified". What is NOT claimed for `0x40a`/`0x1be` is a MEANING:
 //! their 32-byte run and the shared 36-byte run are unnamed (see
-//! `research/atlas/meanings.md`), so the server may only ever send the captured
+//! `research/findings/2026-10-25-identity-block-and-tag.md`), so the server may only ever send the captured
 //! bytes for them, which is exactly what the test pins.
 
 use std::fs;

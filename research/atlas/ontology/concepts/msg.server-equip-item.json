@@ -26,7 +26,7 @@
       "type": "u64be",
       "evidence": "measured",
       "note": "First u64 of the shared message head, and the sending facet's own local id - identity, not request data. The send builder fills msg+0x08 from FUN_1416c1c40(facet) = *[*[facet+8]+8] + [GDE+0x10]: [GDE+0x10] is the id handed out by the global id dispenser FUN_14144a9f0 at ClientGDE attach (writer FUN_141464890 <- FUN_14167c760), and *[*[facet+8]+8] is a base read off the object the GDE's server-GDE reference resolves to (FUN_1417db510). That same value is the key the facet registers itself under in the Context's facet map (FUN_14167c560: key FUN_1416c1c40(facet), value the facet object, slot array at Context+0x1b0) and the key the RMI dispatcher looks up, so it is the local id the server must address. The client names it itself: log field facetId, 'Failed to unregister the facet.', and on a duplicate collidingLocalId + collidingFacetName with 'We got a collision on facets IDs, RMIs may fail to be delivered to this facet.'; the dispatch failure line calls it targetLocalId. Measured 0x307df08e15b85dab in all six live 0xf37 records.",
-      "provenance": "meanings.md#the-shared-heads-first-u64-is-the-sending-facets-local-id-2026-11-01"
+      "provenance": "research/findings/2026-11-01-shared-head-first-u64-facet-id.md"
     },
     {
       "name": "local_actor_id_word0",
@@ -37,7 +37,7 @@
       "type": "u64be",
       "evidence": "measured",
       "note": "Second u64 of the shared message head, and the first 8 bytes of the client's own actor id - identity, not request data. Writer FUN_1414dbca0 copies the message object's +0x10 through a stack local and writes it big-endian (htonl64 FUN_1461668a0) through the stream raw-write slot +0x40. The send builder fills +0x10 from FUN_1416be9f0, which dereferences the weak handle at the GDE's +0x60 (FUN_14165c230) and reads [session+0x88]. Measured 0xbf85314bbc4a951a in all 14 committed bodies of the six head-prefixed messages across five sessions; in the same records its little-endian bytes 1a954abc4b3185bf are the first 8 of the record's 16-byte actor id, the local player's actor id handed over by ClientAddEntryMsg (0xa4).",
-      "provenance": "meanings.md#the-shared-2-x-u64be-head-recovered-2026-11-01"
+      "provenance": "research/findings/2026-11-01-shared-u64-head-recovered.md"
     },
     {
       "name": "field_c",
@@ -47,8 +47,8 @@
       "size": 4,
       "type": "u32be",
       "evidence": "measured",
-      "note": "u32 BE validated as an int in [-1, 501] (FUN_142e6bae0). Measured 0x147, 0x14a, 0x142, 0x120 across the six live records. meanings.md 'The second field layout: 0xf37'.",
-      "provenance": "meanings.md#the-second-field-layout-0xf37"
+      "note": "u32 BE validated as an int in [-1, 501] (FUN_142e6bae0). Measured 0x147, 0x14a, 0x142, 0x120 across the six live records. research/findings/2026-10-28-f37-equip-layout-and-trigger.md 'The second field layout: 0xf37'.",
+      "provenance": "research/findings/2026-10-28-f37-equip-layout-and-trigger.md"
     },
     {
       "name": "field_d",
@@ -58,8 +58,8 @@
       "size": 4,
       "type": "u32be",
       "evidence": "measured",
-      "note": "u32 BE, validated by FUN_142d94d20. Measured 0x18/0x1b/0x19. meanings.md 'The second field layout: 0xf37'.",
-      "provenance": "meanings.md#the-second-field-layout-0xf37"
+      "note": "u32 BE, validated by FUN_142d94d20. Measured 0x18/0x1b/0x19. research/findings/2026-10-28-f37-equip-layout-and-trigger.md 'The second field layout: 0xf37'.",
+      "provenance": "research/findings/2026-10-28-f37-equip-layout-and-trigger.md"
     },
     {
       "name": "field_e",
@@ -69,8 +69,8 @@
       "size": 4,
       "type": "u32be",
       "evidence": "measured",
-      "note": "u32 BE, validated by FUN_142d94df0. Measured 0x1 on every live record. meanings.md 'The second field layout: 0xf37'.",
-      "provenance": "meanings.md#the-second-field-layout-0xf37"
+      "note": "u32 BE, validated by FUN_142d94df0. Measured 0x1 on every live record. research/findings/2026-10-28-f37-equip-layout-and-trigger.md 'The second field layout: 0xf37'.",
+      "provenance": "research/findings/2026-10-28-f37-equip-layout-and-trigger.md"
     },
     {
       "name": "item_id",
@@ -81,7 +81,7 @@
       "type": "guid16",
       "evidence": "measured",
       "note": "The 16-byte item instance id the client asks to equip, written and read verbatim with no byte swap; the builder FUN_146681060 fills msg+0x40 from FUN_145c495c0(itemDescriptor), so the client's own code names it the item's id. Carried as guid16 because the codec is exactly 16 raw bytes. Measured d4a8f40d618a4a67ae390da64abc15bb and five more item ids across the live records.",
-      "provenance": "meanings.md#the-second-field-layout-0xf37"
+      "provenance": "research/findings/2026-10-28-f37-equip-layout-and-trigger.md"
     },
     {
       "name": "field_g",
@@ -91,8 +91,8 @@
       "size": 1,
       "type": "bool_byte",
       "evidence": "measured",
-      "note": "A u8 bool (0/1) passed on the stack. Measured 0x00. meanings.md 'The second field layout: 0xf37'.",
-      "provenance": "meanings.md#the-second-field-layout-0xf37"
+      "note": "A u8 bool (0/1) passed on the stack. Measured 0x00. research/findings/2026-10-28-f37-equip-layout-and-trigger.md 'The second field layout: 0xf37'.",
+      "provenance": "research/findings/2026-10-28-f37-equip-layout-and-trigger.md"
     }
   ],
   "relations": [
@@ -108,11 +108,11 @@
     },
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md 'The second field layout: 0xf37, decoded statically' - writer FUN_1465ad7e0 / reader FUN_1465ae570 agree field for field"
+      "ref": "research/findings/2026-10-28-f37-equip-layout-and-trigger.md 'The second field layout: 0xf37, decoded statically' - writer FUN_1465ad7e0 / reader FUN_1465ae570 agree field for field"
     },
     {
       "type": "capture",
-      "ref": "research/atlas/meanings.md live attempt #6, 2026-10-29: client sent 'inbound-typed channel 0 type 0xf37 type_dec 3895 size 73' after a weapon-cell double-click; 45-byte body field for field; six further 45-byte bodies recovered from the local rep_traffic log"
+      "ref": "research/findings/2026-10-28-f37-equip-layout-and-trigger.md live attempt #6, 2026-10-29: client sent 'inbound-typed channel 0 type 0xf37 type_dec 3895 size 73' after a weapon-cell double-click; 45-byte body field for field; six further 45-byte bodies recovered from the local rep_traffic log"
     },
     {
       "type": "decompile",

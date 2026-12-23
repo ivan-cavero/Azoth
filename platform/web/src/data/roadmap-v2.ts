@@ -56,7 +56,7 @@ export const roadmapGroups: RoadmapGroup[] = [
         id: "E0-1",
         label: "Client enters a world on the lab",
         detail: "The private client can reach a world through the Python measuring rig. That rig replays a capture. It is not the authoritative server.",
-        evidence: "docs/PLAN.md; research/atlas/meanings.md",
+        evidence: "docs/PLAN.md; research/findings/",
         effort: "XL",
         state: "active",
       },

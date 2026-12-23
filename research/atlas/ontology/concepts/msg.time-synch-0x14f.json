@@ -38,7 +38,7 @@
       "type": "u16be",
       "evidence": "measured",
       "note": "Top 16 bits of the 48-bit counter. Read with time_low as ONE 48-bit big-endian nanosecond counter, the same split PingMsg uses because the closed codec vocabulary has no 48-bit integer. Measured 8d68 in seq 0x0a/0x27 and 8d69 in seq 0x3c/0x54, and the step between those two halves is what the 3 s gaps predict.",
-      "provenance": "meanings.md 'The first typed exchange, measured' (seq 0x0a R 0x14f 12 bytes TimeSynchMsg); the 48-bit split follows the measured 0x15d tick"
+      "provenance": "research/findings/2026-10-25-first-typed-exchange.md 'The first typed exchange, measured' (seq 0x0a R 0x14f 12 bytes TimeSynchMsg); the 48-bit split follows the measured 0x15d tick"
     },
     {
       "name": "time_low",
@@ -69,7 +69,7 @@
     },
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md 'The first typed exchange, measured': seq 0x0a is R 0x14f 12 bytes 'TimeSynchMsg'. The name is the client's own; the type table index is 335"
+      "ref": "research/findings/2026-10-25-first-typed-exchange.md 'The first typed exchange, measured': seq 0x0a is R 0x14f 12 bytes 'TimeSynchMsg'. The name is the client's own; the type table index is 335"
     },
     {
       "type": "log",

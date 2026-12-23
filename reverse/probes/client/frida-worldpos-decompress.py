@@ -3,7 +3,7 @@
 
 WHY THIS EXISTS
 ===============
-`research/atlas/meanings.md` records the delta format for `ALCReplicatedState` and
+`research/findings/2026-10-26-alc-delta-format-measured.md` records the delta format for `ALCReplicatedState` and
 names its field table, so `worldPosAbs` (group 0, bit 26) is known BY NAME. What is
 NOT known is the wire encoding of its absolute quad: the decompressor reads four
 host-order floats from `member+0x10..0x1c`, while the spawn payload carries an f32

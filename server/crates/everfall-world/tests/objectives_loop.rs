@@ -368,7 +368,7 @@ fn the_same_tracking_request_keeps_different_ids_under_different_world_rules() {
 
 #[test]
 fn the_retained_id_survives_the_tracked_slot_and_journal_request() {
-    // Static candidate in meanings.md, "Journal bridge". One synthetic append
+    // Static candidate in research/findings/2026-11-03-tracked-completed-objective-layouts.md, "Journal bridge". One synthetic append
     // into an empty list; no assumption about the live delta or readiness gate.
     let actor = ActorId::new(42);
     let ids = [0x8123_4567_89ab_cdef, 0x9123_4567_89ab_cdef];

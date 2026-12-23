@@ -23,7 +23,7 @@
       "type": "guid16",
       "evidence": "measured",
       "note": "Measured 1a 95 4a bc 4b 31 85 bf be 37 c3 d8 59 26 18 e0, identical in both committed copies (seq 0x08 and seq 0x0f). This is the strongest cross-check in the inventory: the same 16 bytes are the local player's entity id in the state bundle and the pinned ACTOR_ID constant in the deleted azoth-wire crate, and the client's own 0x1098 SyncToClient carries the same value little-endian as local_actor_id_word0 (bf 85 31 4b bc 4a 95 1a), so the byte order this field uses is big-endian and the two records agree on the value.",
-      "provenance": "meanings.md 'The first typed exchange, measured' plus the 0x1098 card's local_actor_id_word0 note"
+      "provenance": "research/findings/2026-10-25-first-typed-exchange.md 'The first typed exchange, measured' plus the 0x1098 card's local_actor_id_word0 note"
     }
   ],
   "relations": [

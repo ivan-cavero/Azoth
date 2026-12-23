@@ -6,7 +6,7 @@ priority: normal
 state: open
 blocked_by:
 system:
-sources: [docs/plans/worldd-restructure.md:30, docs/plans/client-manager.md:232]
+sources: [user request 2026-12-22, docs/plans/worldd-restructure.md:30, docs/plans/client-manager.md:232]
 ---
 
 Finished when a client enters the world with no Python service running, failures included.

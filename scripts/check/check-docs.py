@@ -68,7 +68,7 @@ def main() -> None:
         ROOT / ".agents/skills/security/SKILL.md",
         ROOT / ".agents/skills/security/references/REFERENCE.md",
         ROOT / ".agents/skills/naming/SKILL.md",
-        ROOT / "research/atlas/meanings.md",
+        ROOT / "research/KNOWLEDGE.md",
         ROOT / "docs/PLAN.md",
         ROOT / "scripts/catalog.json",
         ROOT / "scripts/README.md",

@@ -56,7 +56,7 @@
       "type": "prefixed_bytes",
       "evidence": "measured",
       "note": "f3: a prefix-varint length (0x20 = 32) then 32 raw bytes. Fully redacted in the published dump, so the content is lost; the size is stated, so the shape is carried as prefixed_bytes. Could be one 32-byte id or two 16-byte ids.",
-      "provenance": "legacy status=candidate; meanings.md#the-first-typed-exchange-measured"
+      "provenance": "legacy status=candidate; research/findings/2026-10-25-first-typed-exchange.md"
     },
     {
       "name": "server_version",
@@ -130,7 +130,7 @@
     },
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md 'flow.world-entry.rung.registration.body': the server->client half is wire 0x3 RegistrationResponseMsg, an 88-byte record, layout measured to the byte (writer 0x1407cd050 and reader 0x1407cd1e0 agree): f1 u32 BE; f2 u64 BE; f3 prefix-varint length + 32 raw bytes; f4 prefix-varint length + the 35-byte server_version; f5 four bool bytes. f4 is named; f1/f2/f3/f5 are codec-identified but unnamed"
+      "ref": "research/UNNAMED.md 'flow.world-entry.rung.registration.body': the server->client half is wire 0x3 RegistrationResponseMsg, an 88-byte record, layout measured to the byte (writer 0x1407cd050 and reader 0x1407cd1e0 agree): f1 u32 BE; f2 u64 BE; f3 prefix-varint length + 32 raw bytes; f4 prefix-varint length + the 35-byte server_version; f5 four bool bytes. f4 is named; f1/f2/f3/f5 are codec-identified but unnamed"
     },
     {
       "type": "decompile",
@@ -170,7 +170,7 @@
     },
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md 'The first typed exchange, measured' and 'The complete map': the server->client half is wire 0x3 RegistrationResponseMsg, an 88-byte record, moving state 14 WaitingForREPConnection to 15 WaitingForActorGameConnection; the client speaks first with the 0x13 request"
+      "ref": "research/findings/2026-10-25-first-typed-exchange.md 'The first typed exchange, measured' and research/findings/2026-10-25-complete-rung-map.md 'The complete map': the server->client half is wire 0x3 RegistrationResponseMsg, an 88-byte record, moving state 14 WaitingForREPConnection to 15 WaitingForActorGameConnection; the client speaks first with the 0x13 request"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

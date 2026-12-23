@@ -65,7 +65,7 @@
     },
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md 'The six replayed fragments are resolved; type 3935 is authored (2026-11-04)' and 'Two more replayed fragments are authored (2026-11-04)'; research/atlas/client-functions.json social_replicated_state_codec_20261104"
+      "ref": "research/findings/2026-11-04-six-replayed-fragments-resolved.md 'The six replayed fragments are resolved; type 3935 is authored (2026-11-04)' and research/findings/2026-11-04-types-4176-4236-authored.md 'Two more replayed fragments are authored (2026-11-04)'; research/atlas/client-functions.json social_replicated_state_codec_20261104"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

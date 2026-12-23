@@ -7,16 +7,17 @@
 | Skill | When |
 | --- | --- |
 | `everfall-next` | Where the project is going |
-| `everfall-meaning` | A row in `research/atlas/meanings.md` |
+| `everfall-meaning` | A concept card or a finding: what a message means |
 | `everfall-decompile` | One client function |
 | `everfall-live` | One measured private-client session |
-| `everfall-server` | The day Rust gameplay code is allowed |
+| `everfall-server` | Server crates, the tick, DTLS, gameplay |
 
 ## Domain
 
 | Skill | When |
 | --- | --- |
 | `rust` | Any Rust |
+| `blood` | Any `.blood` file. Read `docs/blood.md` first |
 | `python` | Lab, `ef.py`, scripts |
 | `javascript` | `platform/web` |
 | `protocols` | Bytes, messages, DTLS, captures |

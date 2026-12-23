@@ -43,7 +43,7 @@
       "type": "u16be",
       "evidence": "measured",
       "note": "The top 16 bits of the heartbeat tick. Read together with tick_low as ONE 48-bit big-endian nanosecond counter; the closed codec vocabulary has no 48-bit integer, so the measured 6 bytes are expressed as their high 16 and low 32 bits and the two fields are never meaningful apart. Measured 6ef6 in the corpus record.",
-      "provenance": "meanings.md '0x15d body: the tick is a big-endian nanosecond counter'"
+      "provenance": "research/findings/2026-11-02-0x15d-nanosecond-tick.md '0x15d body: the tick is a big-endian nanosecond counter'"
     },
     {
       "name": "tick_low",
@@ -55,7 +55,7 @@
       "type": "u32be",
       "evidence": "measured",
       "note": "The low 32 bits of the same 48-bit counter. Measured af912d74 in the corpus record, and the nine distinct captured bodies differ only here plus tick_high: consecutive pings are 1000000000 apart, which is one second in nanoseconds. The client only echoes the value, so the server continues its own series rather than matching the client's clock.",
-      "provenance": "meanings.md '0x15d body: the tick is a big-endian nanosecond counter'"
+      "provenance": "research/findings/2026-11-02-0x15d-nanosecond-tick.md '0x15d body: the tick is a big-endian nanosecond counter'"
     }
   ],
   "relations": [
@@ -81,7 +81,7 @@
     },
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md 'The first typed exchange, measured': seq 0x02 is R 0x15d 12 bytes 'PingMsg', seq 0x03 is the client's W 0x15d 36 bytes, and both precede the 0x40a/0x1be/0x65c records"
+      "ref": "research/findings/2026-10-25-first-typed-exchange.md 'The first typed exchange, measured': seq 0x02 is R 0x15d 12 bytes 'PingMsg', seq 0x03 is the client's W 0x15d 36 bytes, and both precede the 0x40a/0x1be/0x65c records"
     },
     {
       "type": "doc",

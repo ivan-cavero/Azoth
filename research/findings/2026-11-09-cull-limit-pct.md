@@ -5,13 +5,15 @@ title: 0xf7f is the shared head plus one byte, read as a whole percentage
 status: corrected
 replaced_by:
 evidence: [decompile, capture]
-build: 30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033
+builds: [30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033]
 wires: [0xf7f]
-functions: [0x142746100, 0x1414dbca0, 0x140876e10, 0x146576500]
+functions: [0x140876e10, 0x1414dbca0, 0x142746100]
 cards: [msg.player-cull-limit-pct-change-request]
 runs: []
-source: research/atlas/meanings.md, "`0xf7f` is the head plus one byte, and the reader says so (2026-11-09)"
+source: research/atlas/meanings.md:3243-3256
 ---
+
+## `0xf7f` is the head plus one byte, and the reader says so (2026-11-09)
 
 `PlayerComponentServerFacet_OnCullLimitPctChangeRequest`, wire `0xf7f`, C2S. One record,
 45 bytes, body **17**: the shared head, then a single `0x64`. The vtable is `0x14851cdd8`

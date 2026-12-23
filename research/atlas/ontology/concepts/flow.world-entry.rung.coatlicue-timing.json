@@ -32,7 +32,7 @@
       "type": "u32be",
       "evidence": "measured",
       "note": "Measured 0x14786158 (bytes 58 61 78 14), a virtual address into the image's .rdata. The same 4 bytes sit at the head of 0x40a and at record offset 0x15 in 0x65c.",
-      "provenance": "meanings.md 'The 36-byte identity block and the 58 61 78 14 tag'"
+      "provenance": "research/findings/2026-10-25-identity-block-and-tag.md 'The 36-byte identity block and the 58 61 78 14 tag'"
     },
     {
       "name": "unresolved_block",
@@ -43,7 +43,7 @@
       "type": "bytes(32)",
       "evidence": "measured",
       "note": "Measured 32 bytes, 1c56024e9b798cf2b7aadfc1a567c5a6826dfb5c061e438d89a297fe582d944c. They differ from 0x40a's 32 bytes and name nothing, so they are carried as one fixed run: splitting them into narrower fields would state a structure nobody measured.",
-      "provenance": "meanings.md 'The 36-byte identity block and the 58 61 78 14 tag'"
+      "provenance": "research/findings/2026-10-25-identity-block-and-tag.md 'The 36-byte identity block and the 58 61 78 14 tag'"
     },
     {
       "name": "shared_block",
@@ -54,7 +54,7 @@
       "type": "bytes(36)",
       "evidence": "measured",
       "note": "Measured cbd4a18a4042c7eea46298c7499ba826ef5339aa2970e283fcf34b6f8f0786d68bf3ae45, the last 36 bytes of the record and byte-identical to 0x40a's tail and to the run 0x65c carries at record offset 0x39. It names a shared object that nobody has identified; a server that composes messages has to keep it consistent.",
-      "provenance": "meanings.md 'The 36-byte identity block and the 58 61 78 14 tag'"
+      "provenance": "research/findings/2026-10-25-identity-block-and-tag.md 'The 36-byte identity block and the 58 61 78 14 tag'"
     }
   ],
   "relations": [
@@ -72,15 +72,15 @@
     },
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md 'CoatlicueClientMessages, fully resolved': CoatlicueTimingConfigurationConnectedMsg is wire 0x1be, index 446. Two independent routes agree: the registration walk, and the contiguous .rdata GUID order, spot-checked by hand through the wrapper 0x1469a6050 -> 0x146437b30"
+      "ref": "research/findings/2026-10-25-coatlicue-client-messages.md 'CoatlicueClientMessages, fully resolved': CoatlicueTimingConfigurationConnectedMsg is wire 0x1be, index 446. Two independent routes agree: the registration walk, and the contiguous .rdata GUID order, spot-checked by hand through the wrapper 0x1469a6050 -> 0x146437b30"
     },
     {
       "type": "atlas",
-      "ref": "research/atlas/meanings.md 'The 36-byte identity block and the 58 61 78 14 tag': 0x1be differs from 0x40a only in its first 40 bytes; bytes 40..76 are byte-identical, so the two records share one unnamed object"
+      "ref": "research/findings/2026-10-25-identity-block-and-tag.md 'The 36-byte identity block and the 58 61 78 14 tag': 0x1be differs from 0x40a only in its first 40 bytes; bytes 40..76 are byte-identical, so the two records share one unnamed object"
     },
     {
       "type": "capture",
-      "ref": "research/atlas/meanings.md 'The first typed exchange, measured': the record is seq 0x05, direction R, 76 bytes, immediately after 0x40a (seq 0x04) and before the 0x65c self-identification record (seq 0x06)"
+      "ref": "research/findings/2026-10-25-first-typed-exchange.md 'The first typed exchange, measured': the record is seq 0x05, direction R, 76 bytes, immediately after 0x40a (seq 0x04) and before the 0x65c self-identification record (seq 0x06)"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

@@ -70,7 +70,7 @@ ACTIONLIST_DIR = "sharedassets/springboardentitites/playerdata/cage/"
 REPO = Path(__file__).resolve().parents[3]
 NAMES_FILE = REPO / "research" / "derived" / "wire-type-names.json"
 # The verified table: the name the client's own registration hook recorded. NAMES_FILE is
-# produced by the adjacency heuristic `scan-wire-names.py`, which `research/atlas/meanings.md`
+# produced by the adjacency heuristic `scan-wire-names.py`, which `research/findings/2026-10-28-wire-label-audit.md`
 # documents as disproven, so a verified name overrides it wherever the two disagree.
 VERIFIED_FILE = REPO / "research" / "derived" / "message-names.json"
 

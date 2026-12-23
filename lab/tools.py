@@ -12,9 +12,7 @@ from lab.paths import ROOT
 
 
 def cargo(_args: list[str]) -> int:
-    print("No Rust server in this checkout.")
-    print("Read research/atlas/meanings.md and docs/PLAN.md.")
-    print("A crate comes back only after that file names the fields it would send.")
+    print("Run cargo itself: from server/ for the server, from tools/ for the internal tools.")
     if _args:
         print("ignored:", " ".join(_args))
     return 2

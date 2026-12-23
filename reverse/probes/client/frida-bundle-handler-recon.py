@@ -3,7 +3,7 @@
 
 WHY THIS EXISTS
 ===============
-`research/atlas/meanings.md` ("Rung 17: the client accepts the record and waits")
+`research/findings/2026-10-26-rung-17-accepts-and-waits-superseded.md` ("Rung 17: the client accepts the record and waits")
 records that the 46,407-byte spawn record decodes with zero `Failed to unmarshal`
 and zero `ValidationError`, and that the state machine still expires. What is
 unmeasured is whether the client's 0x8 handler is ever CALLED for that record.

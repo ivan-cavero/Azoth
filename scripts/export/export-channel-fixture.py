@@ -60,7 +60,7 @@ def main() -> int:
     if not (root / "server" / "Cargo.toml").is_file():
         print("server/ is not in this checkout.")
         print("This helper used to write Rust fixtures. It does not recreate server/.")
-        print("See research/atlas/meanings.md.")
+        print("See research/KNOWLEDGE.md.")
         return 2
     worlds = json.loads((DATA / "worlds.json").read_text(encoding="utf-8"))
     base = json.loads((DATA / "channel-azoth.json").read_text(encoding="utf-8"))

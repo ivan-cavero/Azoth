@@ -1,15 +1,17 @@
 ---
 id: pending-players-see-each-other
-title: Make two clients see each other move
+title: Make two clients see each other move in real time
 area: replication
 priority: next
 state: blocked
 blocked_by: pending-remote-render-route and pending-remote-animation
 system:
-sources: [docs/ROADMAP.md:515]
+sources: [docs/ROADMAP.md:515, user request 2026-12-22]
 ---
 
-Finished when each client shows the other walking, without the shim.
+Finished when each client shows the other walking, running, jumping, turning and stopping as
+a normal player, smoothly and in the right place, without the shim. Record the measured delay
+and position error.
 
 ## Notes
 

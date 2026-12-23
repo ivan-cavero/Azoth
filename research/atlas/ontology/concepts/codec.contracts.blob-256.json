@@ -16,8 +16,8 @@
       "evidence": "partial",
       "max": 256,
       "count": "prefix_varint",
-      "note": "varint(n) + n x 1 raw byte, cap 256; over-cap behaviour is a silent length-0 write and a status-4 reader reject. meanings.md 'Contracts closed, 2026-10-29 - the two wires that were blocked on nested sub-codecs'.",
-      "provenance": "meanings.md#contracts-closed-2026-10-29"
+      "note": "varint(n) + n x 1 raw byte, cap 256; over-cap behaviour is a silent length-0 write and a status-4 reader reject. research/findings/2026-10-29-journal-contract-families.md 'Contracts closed, 2026-10-29 - the two wires that were blocked on nested sub-codecs'.",
+      "provenance": "research/findings/2026-10-29-journal-contract-families.md"
     }
   ],
   "confidence": "layout",
@@ -25,7 +25,7 @@
   "evidence": [
     {
       "type": "decompile",
-      "ref": "research/atlas/meanings.md Contracts sub-codec table row B: writer FUN_142db2750 / reader FUN_142db4910"
+      "ref": "research/findings/2026-10-29-journal-contract-families.md Contracts sub-codec table row B: writer FUN_142db2750 / reader FUN_142db4910"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

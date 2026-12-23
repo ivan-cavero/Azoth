@@ -212,8 +212,8 @@ def main() -> int:
         "(corpus:0x2a_T0x8_R.bin). local_player_uuid and actor_id name the two "
         "16-byte write spans. A fragment's second varint is a type-table index, "
         "which is why the wire-type naming tool resolves it. Regenerate with "
-        "python ef.py run export-spawn-fragments, or see meanings.md 'The 48 "
-        "spawn fragments, named'."
+        "python ef.py run export-spawn-fragments, or see "
+        "research/findings/2026-10-26-spawn-fragments-named.md."
     )
 
     out = Path(args.out)

@@ -501,7 +501,7 @@ fn answer(
 /// The world's `time_of_day` is `origin + elapsed`, where the origin is the one the
 /// measured capture implies and `elapsed` is this process's own monotonic time, so
 /// the value is authored here and not replayed. What the counter's unit is stays
-/// unmeasured (see `everfall_sim::WorldClock` and `research/atlas/meanings.md`).
+/// unmeasured (see `everfall_sim::WorldClock` and `research/findings/2026-12-03-time-messages-shared-host.md`).
 fn answer_time(
     sessions: &mut Sessions,
     server: &mut Server,

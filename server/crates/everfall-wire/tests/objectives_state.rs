@@ -209,7 +209,7 @@ fn a_group_whose_reader_is_not_recovered_is_refused_by_name() {
 
 // --- trackedObjectives and completedObjectives: NO LIVE RECORD EXISTS --------
 //
-// `research/atlas/meanings.md`, "The lab cannot drive server-authoritative
+// `research/findings/2026-11-01-lab-cannot-drive-server-state.md`, "The lab cannot drive server-authoritative
 // state", records that the world replays a fixed capture, so no session can
 // produce a body with either member's mask bit set. These tests therefore do
 // NOT compare against capture bytes. They assert the STRUCTURE of our own
