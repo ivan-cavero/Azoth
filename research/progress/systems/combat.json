@@ -1,0 +1,61 @@
+{
+  "id": "combat",
+  "title": "Combat",
+  "why": "Hits, blocks and dodges must be judged by the server so fights are fair.",
+  "capabilities": [
+    {
+      "id": "attack-input",
+      "title": "The server understands attack, block and dodge input",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "card:msg.action-list-receive-input-from-client",
+        "finding:finding-2026-11-09-0x635-delta-input-container",
+        "finding:finding-2026-12-19-channel-1-movement-read-only"
+      ],
+      "missing": "Decode the delta-encoded input frames; only the container and movement block are known."
+    },
+    {
+      "id": "action-state",
+      "title": "The player's current action is replicated",
+      "knowledge": "decoded",
+      "server": "partial",
+      "evidence": [
+        "card:codec.alc-replicated-state",
+        "server/crates/everfall-wire/tests/state_bundle.rs"
+      ],
+      "missing": "Member meanings and an action simulation; the values sent are captured."
+    },
+    {
+      "id": "hit-damage",
+      "title": "A hit lowers the target's health",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json",
+        "finding:finding-2026-10-29-vitals-aoi-appearance-entitlement-families"
+      ],
+      "missing": "Hit validation, DamageReceiver layout and Vitals state output."
+    },
+    {
+      "id": "damage-formula",
+      "title": "Damage follows the game's own tables",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "The formula that combines the tables, checked against live numbers."
+    },
+    {
+      "id": "self-damage-requests",
+      "title": "Client health and self-damage requests are handled safely",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-11-01-lab-cannot-drive-server-state"
+      ],
+      "missing": "Live records and Rust rules that refuse client-chosen health."
+    }
+  ]
+}

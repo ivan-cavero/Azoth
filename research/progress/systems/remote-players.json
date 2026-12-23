@@ -1,0 +1,85 @@
+{
+  "id": "remote-players",
+  "title": "Remote players and area of interest",
+  "why": "You should see nearby players appear, walk and leave, instead of an empty world.",
+  "capabilities": [
+    {
+      "id": "aoi-tracking",
+      "title": "The server tracks which players are near each other",
+      "knowledge": "decoded",
+      "server": "implemented",
+      "evidence": [
+        "server/crates/everfall-sim/src/world_state.rs",
+        "server/crates/everfall-worldd/src/sessions.rs"
+      ],
+      "missing": "The 50-unit radius is a trial value; the live run folder is not in this checkout."
+    },
+    {
+      "id": "enter-leave",
+      "title": "Nearby players are announced on arrival and removed on leaving",
+      "knowledge": "decoded",
+      "server": "implemented",
+      "evidence": [
+        "server/crates/everfall-world/src/remote.rs",
+        "server/crates/everfall-world/tests/post_registration.rs",
+        "card:msg.client-add-entry"
+      ],
+      "missing": "Live proof that the game client removes the entity; cited run folder is absent here."
+    },
+    {
+      "id": "remote-position",
+      "title": "Another player's accepted movement is sent to observers",
+      "knowledge": "decoded",
+      "server": "implemented",
+      "evidence": [
+        "server/crates/everfall-wire/tests/remote_actor.rs",
+        "server/crates/everfall-world/tests/post_registration.rs"
+      ],
+      "missing": "Proof that a rendered remote body moves; height and rotation."
+    },
+    {
+      "id": "remote-body-visible",
+      "title": "Another player's body is visible",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "card:flow.presence",
+        "reverse/probes/client/frida-remote-render-shim.py"
+      ],
+      "missing": "Needs a client memory shim today; find the real listener and metadata route."
+    },
+    {
+      "id": "remote-animation",
+      "title": "Other players animate instead of standing in T-pose",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "card:flow.presence"
+      ],
+      "missing": "Capture the runtime writer of the animation counter and the required replicated state."
+    },
+    {
+      "id": "nameplate",
+      "title": "Other players show a name above their head",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-25-presence-addactor-type-121",
+        "finding:finding-2026-10-26-spawn-fragments-named"
+      ],
+      "missing": "Layout of PlayerNameTagComponentReplicatedState (type 100) and its creation path."
+    },
+    {
+      "id": "remote-appearance",
+      "title": "Other players show their own gear and looks",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-26-fragment-payload-not-fixed-layout",
+        "finding:finding-2026-12-19-spawn-baseline-extents-and-remote-actor-partial",
+        "server/README.md"
+      ],
+      "missing": "Decode appearance and paperdoll fragments; the remote template is a mostly opaque capture."
+    }
+  ]
+}

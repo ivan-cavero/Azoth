@@ -1,0 +1,42 @@
+{
+  "id": "persistence",
+  "title": "Persistence",
+  "why": "Your character, items and progress must still be there when you log back in.",
+  "capabilities": [
+    {
+      "id": "save-character",
+      "title": "A character's data survives a server restart",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/BLUEPRINT.md",
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Database choice, schema and a storage crate."
+    },
+    {
+      "id": "save-position",
+      "title": "A player returns where they logged out",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "Store the accepted position and write it into the spawn."
+    },
+    {
+      "id": "save-objectives",
+      "title": "Pinned quests are kept between sessions",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "Storage; tracked objectives live only in memory."
+    },
+    {
+      "id": "backup-restore",
+      "title": "An operator can back up and restore the world",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "A database first, then a tested backup and restore procedure."
+    }
+  ]
+}

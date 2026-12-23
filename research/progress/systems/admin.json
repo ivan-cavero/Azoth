@@ -1,0 +1,60 @@
+{
+  "id": "admin",
+  "title": "Administration",
+  "why": "Operators need to help players, remove cheaters and watch the server's health.",
+  "capabilities": [
+    {
+      "id": "kick",
+      "title": "An operator kicks a player",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "card:cmd.kick",
+        "research/atlas/javelin-messages.json"
+      ],
+      "missing": "The card cites a deleted crate; needs KickClientMsg layout, roles and a command path."
+    },
+    {
+      "id": "ban",
+      "title": "An operator bans an account",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "An account store, login check and audit log; the existing card cites deleted code."
+    },
+    {
+      "id": "grant",
+      "title": "An operator grants items or coin",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "card:cmd.grant",
+        "research/docs/sim-blueprint/server-facet-methods.json"
+      ],
+      "missing": "Inventory and wallet systems, roles and an audit log."
+    },
+    {
+      "id": "teleport",
+      "title": "A game master teleports to a player",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/server-facet-methods.json",
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Message layouts, role checks and server teleport."
+    },
+    {
+      "id": "session-log",
+      "title": "An operator sees per-player connection and movement logs",
+      "knowledge": "understood",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-worldd/src/sessions.rs",
+        "run:run-20261220-two-client",
+        "server/README.md"
+      ],
+      "missing": "Metrics, a live view and log rotation."
+    }
+  ]
+}

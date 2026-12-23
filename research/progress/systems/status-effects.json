@@ -1,0 +1,37 @@
+{
+  "id": "status-effects",
+  "title": "Status effects",
+  "why": "Buffs, poisons and food bonuses should appear, work and run out on time.",
+  "capabilities": [
+    {
+      "id": "effects-state",
+      "title": "Active effects are sent to the player",
+      "knowledge": "decoded",
+      "server": "partial",
+      "evidence": [
+        "card:codec.status-effects-component-replicated-state",
+        "server/crates/everfall-wire/tests/state_bundle.rs"
+      ],
+      "missing": "Meaning of each entry's two fields; the values sent are captured."
+    },
+    {
+      "id": "effects-data",
+      "title": "Effects use the game's own definitions",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/DATASHEETS.md",
+        "research/docs/sim-blueprint/datasheet-samples.json"
+      ],
+      "missing": "Column meanings and a Rust loader."
+    },
+    {
+      "id": "effects-lifecycle",
+      "title": "An effect starts, ticks and expires on time",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "Timing rules and a live capture of an effect being added and removed."
+    }
+  ]
+}

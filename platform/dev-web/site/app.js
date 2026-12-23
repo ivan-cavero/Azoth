@@ -1,4 +1,4 @@
-// Everfall dev ledger. Reads site/data/*.json written by build.py and redraws
+// Everfall dev ledger. Reads site/data/*.json written by build.ts and redraws
 // itself when the manifest changes. No framework, no dependencies.
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -201,7 +201,7 @@ function linkTarget(href, base) {
   if (!plain) return null;
   const path = resolvePath(base, plain);
   if (path === null) return null;
-  if (path === "research/atlas/meanings.md") return "#/meanings";
+  if (path === "research/UNNAMED.md") return "#/meanings";
   if (path === "STATUS.md") return "#/roadmap";
   return rawHref(path);
 }
@@ -292,6 +292,7 @@ const UI_DEFAULTS = {
   wire: { query: "", only: "known" },
   decomp: { query: "", current: false },
   activity: { query: "", type: "all" },
+  progress: { query: "", knowledge: "all", server: "all" },
 };
 const ui = structuredClone(UI_DEFAULTS);
 const PAGE = { wire: 200, decomp: 120, activity: 100 };
@@ -418,11 +419,11 @@ async function viewLedger() {
         <a class="figure" href="#/atlas"><div class="label">Fields laid out</div><div class="value">${num(atlas.fields)}</div>
           <div class="detail">${num(fieldEvidence.measured)} measured, ${num(fieldEvidence.partial || 0)} partial, ${num(atlas.relations)} relations</div></a>
         <a class="figure" href="#/wire"><div class="label">Wire ids known</div><div class="value">${num(wire.wire_ids)}</div>
-          <div class="detail">${num(wire.with_cards)} carded, ${num(wire.in_meanings)} discussed in meanings, ${num(wire.inbound_seen)} seen inbound</div></a>
+          <div class="detail">${num(wire.with_cards)} carded, ${num(wire.in_meanings)} discussed in findings, ${num(wire.inbound_seen)} seen inbound</div></a>
         <a class="figure" href="#/wire"><div class="label">Type names recovered</div><div class="value">${num(wire.registry_names)}</div>
           <div class="detail">${num(wire.in_type_table)} sit in the wire type table, ${num(wire.javelin_named)} Javelin messages</div></a>
         <a class="figure" href="#/meanings"><div class="label">Open unnamed ids</div><div class="value">${num(meanings.unnamed)}</div>
-          <div class="detail">${num(meanings.sections)} sections, ${num(meanings.lines)} lines in meanings.md</div></a>
+          <div class="detail">${num(meanings.sections)} findings</div></a>
         <a class="figure" href="#/decomp"><div class="label">Client landmarks</div><div class="value">${num(decomp.landmarks)}</div>
           <div class="detail">${num(decomp.current_build)} on the installed build, ${num(decomp.historical)} historical; ${num(decomp.listings)} listings</div></a>
         <a class="figure" href="#/runs"><div class="label">Recorded runs</div><div class="value">${num(runs.total)}</div>
@@ -440,7 +441,7 @@ async function viewLedger() {
       <div class="grid-3">
         <div class="panel"><h3>Concept cards</h3><p class="small muted">Cumulative, by the commit that added each card.</p>${stepChart(overview.curves.cards, { label: "Concept cards over time" })}</div>
         <div class="panel"><h3>Client landmarks</h3><p class="small muted">Dated entries in client-functions.json.</p>${stepChart(overview.curves.landmarks, { label: "Landmarks over time" })}</div>
-        <div class="panel"><h3>meanings.md, lines</h3><p class="small muted">Net lines per committed revision.</p>${stepChart(overview.curves.meanings, { label: "meanings.md lines over time" })}</div>
+        <div class="panel"><h3>Findings</h3><p class="small muted">Total by the date of each discovery.</p>${stepChart(overview.curves.meanings, { label: "findings over time" })}</div>
       </div>
     </section>
     <section class="section grid-2">
@@ -603,7 +604,7 @@ function viewRun(data, id) {
         }
         ${run.thumbs ? `<section class="section"><h2>Screens</h2><div class="thumbs">${run.thumbs.map((src) => `<img src="${esc(src)}" alt="Screenshot from ${esc(run.id)}" loading="lazy" />`).join("")}</div>${(run.ocr || []).map((o) => `<p class="small muted">OCR of ${esc(o.file)}: <span class="mono">${esc(o.text.replace(/\s+/g, " "))}</span></p>`).join("")}</section>` : ""}
         ${run.probe ? `<section class="section"><h2>Probe</h2><p class="mono small">${esc(run.probe.last)}</p><p class="small muted">${num(run.probe.lines)} lines in probe.log</p></section>` : ""}
-        <section class="section"><h2>Files</h2><ul class="files">${files}</ul><p class="small faint">Links open through serve.py; logs over 2 MiB show their last 2 MiB.</p></section>
+        <section class="section"><h2>Files</h2><ul class="files">${files}</ul><p class="small faint">Links open through serve.ts; logs over 2 MiB show their last 2 MiB.</p></section>
       </div>
       <aside><div class="panel">
         <h3>Client</h3>
@@ -714,7 +715,7 @@ async function viewMeanings(arg) {
   const meanings = await load("meanings");
   const selected = Number.isFinite(Number(arg)) && arg !== "" ? Number(arg) : 0;
   return `<div class="page">
-    ${pageHead("iv. Dictionary", "meanings.md, read in place", `The prose inventory: ${num(meanings.lines)} lines, ${num(meanings.sections.length)} sections, last written ${ago(meanings.modified)}. Evidence words are counted per section; search runs over the full text.`)}
+    ${pageHead("iv. Findings", "What was discovered, and when", `${num(meanings.sections.length)} findings, newest first. Evidence words are counted per finding; search runs over the full text.`)}
     ${
       meanings.unnamed.length
         ? `<section class="section"><header><h2>Still unnamed, with ids</h2><p>Every byte we cannot name has an id. Naming a field removes it from this list.</p></header>
@@ -724,9 +725,9 @@ async function viewMeanings(arg) {
         : ""
     }
     <div class="filterbar"><div class="filters">${searchBox("meanings", "Search the full text: a wire id, a field, an address")}<span class="result-count" id="meanings-count" aria-live="polite"></span></div>
-      <label class="toc-select"><span class="small muted">Section</span><select id="meanings-select"></select></label></div>
+      <label class="toc-select"><span class="small muted">Finding</span><select id="meanings-select"></select></label></div>
     <div class="reader">
-      <nav class="toc" id="meanings-toc" aria-label="Sections of meanings.md"></nav>
+      <nav class="toc" id="meanings-toc" aria-label="Findings"></nav>
       <article id="meanings-body" data-selected="${selected}"></article>
     </div>
   </div>`;
@@ -770,7 +771,7 @@ function drawMeanings() {
       return `<a class="l${Math.max(2, section.level)}" href="#/meanings/${index}${query ? "?q=" + encodeURIComponent(ui.meanings.query) : ""}" aria-current="${index === selected}"><span>${esc(section.title)}</span>${query ? `<span class="hits">${hits}</span>` : evDots(section.words)}</a>`;
     })
     .join("");
-  $("#meanings-count").textContent = query ? `${shown} sections match` : `${meanings.sections.length} sections`;
+  $("#meanings-count").textContent = query ? `${shown} findings match` : `${meanings.sections.length} findings`;
   const select = $("#meanings-select");
   const search = location.hash.includes("?") ? "?" + location.hash.split("?")[1] : "";
   select.innerHTML = meanings.sections
@@ -780,11 +781,11 @@ function drawMeanings() {
     .join("");
   select.onchange = () => (location.hash = `#/meanings/${select.value}${search}`);
   const section = meanings.sections[selected] || meanings.sections[0];
-  let html = markdown(section.body, store.data.meanings.file);
+  let html = markdown(section.body, section.file);
   if (query.length > 1) {
     html = html.replace(/>([^<]+)</g, (_, text) => `>${highlight(unescapeHtml(text), query)}<`);
   }
-  body.innerHTML = `<div class="crumbs">meanings.md, line ${section.line} \u00b7 ${num(section.lines)} lines ${section.wires.length ? `\u00b7 wires ${section.wires.map((w) => `<a class="mono" href="#/wire?q=${esc(w)}&amp;only=all">${esc(w)}</a>`).join(" ")}` : ""}</div>
+  body.innerHTML = `<div class="crumbs"><a href="${rawHref(section.file)}">${esc(section.file)}</a> \u00b7 ${esc(section.status)} \u00b7 ${num(section.lines)} lines ${section.wires.length ? `\u00b7 wires ${section.wires.map((w) => `<a class="mono" href="#/wire?q=${esc(w)}&amp;only=all">${esc(w)}</a>`).join(" ")}` : ""}</div>
     <h2 class="reader-title">${inline(section.title)}</h2>
     <div class="prose">${html || `<p class="empty">This heading only groups the sections under it.</p>`}</div>`;
 }
@@ -793,11 +794,11 @@ async function viewWire() {
   const wire = await load("wire");
   const s = wire.stats;
   return `<div class="page">
-    ${pageHead("v. Wire", "Every wire id we can name", `Joined from the type registry (${num(s.registry_names)} names), the Javelin message table, concept cards, typed fixtures, the inbound corpus and the prose of meanings.md.`)}
+    ${pageHead("v. Wire", "Every wire id we can name", `Joined from the type registry (${num(s.registry_names)} names), the Javelin message table, concept cards, typed fixtures, the inbound corpus and the text of the findings.`)}
     <section class="section">
       <header><h2>Coverage</h2><p>One cell per wire id, coloured by the best knowledge we hold.</p></header>
       <div class="coverage" id="wire-coverage"></div>
-      <div class="legend"><span><i class="c-verdigris"></i>concept card</span><span><i class="c-brass"></i>discussed in meanings.md</span><span><i class="c-slate"></i>fixture or inbound capture</span><span><i class="c-faint"></i>in the type table only</span><span><i style="background:var(--rule)"></i>registry name only</span></div>
+      <div class="legend"><span><i class="c-verdigris"></i>concept card</span><span><i class="c-brass"></i>discussed in a finding</span><span><i class="c-slate"></i>fixture or inbound capture</span><span><i class="c-faint"></i>in the type table only</span><span><i style="background:var(--rule)"></i>registry name only</span></div>
     </section>
     <div class="filterbar">
       <div class="filters">${searchBox("wire", "0x65c, RegistrationResponse, Objectives")}<span class="result-count" id="wire-count" aria-live="polite"></span></div>
@@ -1230,13 +1231,189 @@ function drawActivity() {
     .join("");
 }
 
+// ------------------------------------------------------------------ progress
+
+const PROGRESS_KNOWLEDGE = ["none", "identified", "decoded", "understood"];
+const PROGRESS_SERVER = ["none", "partial", "implemented", "verified"];
+const PROGRESS_COLORS = {
+  knowledge: { none: "slate", identified: "brass", decoded: "verdigris", understood: "moss" },
+  server: { none: "faint", partial: "brass", implemented: "verdigris", verified: "moss" },
+};
+
+function progressPercent(part, whole) {
+  const perMille = whole ? Math.floor((part * 1000 + Math.floor(whole / 2)) / whole) : 0;
+  return `${Math.floor(perMille / 10)}.${perMille % 10}%`;
+}
+
+function progressParts(caps, field, states, colors) {
+  return states.map((state) => ({
+    label: state,
+    value: caps.filter((cap) => cap[field] === state).length,
+    color: colors[state],
+  }));
+}
+
+function progressState(label, state) {
+  return `<span class="ev ev-${esc(state)}"><i class="mark-dot"></i>${esc(label)} ${esc(state)}</span>`;
+}
+
+async function viewProgress() {
+  const data = await load("progress");
+  const t = data.totals;
+  const caps = data.systems.flatMap((system) => system.capabilities);
+  const knowledgeParts = progressParts(caps, "knowledge", PROGRESS_KNOWLEDGE, PROGRESS_COLORS.knowledge);
+  const serverParts = progressParts(caps, "server", PROGRESS_SERVER, PROGRESS_COLORS.server);
+  const percentageLine = (entries) =>
+    entries.map(({ state, count }) => `<span class="nowrap">${esc(state)} <span class="mono">${num(count)}</span> (${progressPercent(count, t.capabilities)})</span>`).join(" \u00b7 ");
+  const timeline = data.timeline
+    .map((item) => {
+      if (item.kind === "finding") {
+        return `<div class="cite">
+          <div class="small muted">${shortDate(item.date)} \u00b7 <span class="tag">finding</span> <span class="tag">${esc(item.status || "current")}</span></div>
+          <div><a href="${esc(item.target)}">${esc(item.title)}</a></div>
+        </div>`;
+      }
+      const photos = item.photos
+        .map((photo) =>
+          photo.exists
+            ? `<div><img class="progress-photo" src="${rawHref(photo.path)}" alt="${esc(photo.caption || photo.file)}" loading="lazy" /><div class="small muted">${esc(photo.caption)}</div></div>`
+            : `<div class="small muted">${esc(photo.caption || photo.file)} \u2014 photo not on this machine</div>`,
+        )
+        .join("");
+      return `<div class="cite">
+        <div class="small muted">${shortDate(item.date)} \u00b7 <span class="tag">run</span> <span class="ev ev-${esc(item.result)}"><i class="mark-dot"></i>${esc(item.result)}</span></div>
+        <div><a href="${esc(item.target)}">${esc(item.title)}</a> <span class="mono small faint">${esc(item.id)}</span></div>
+        ${photos ? `<div class="progress-photos">${photos}</div>` : ""}
+      </div>`;
+    })
+    .join("");
+  const list = (items, render) => items.length ? items.map(render).join("") : `<p class="empty">Nothing here.</p>`;
+  const historyBlock =
+    data.history.length === 0
+      ? `<p class="empty">No history recorded yet.</p>`
+      : data.history.length === 1
+        ? `<div class="panel"><h3>One snapshot so far</h3><p class="small muted">Only ${shortDate(data.history[0].date)} has been recorded, so no trend is drawn yet. A chart needs at least two days.</p>
+          <p class="small">${num(data.history[0].knowledge.understood || 0)} of ${num(data.history[0].capabilities)} capabilities understood, ${num(data.history[0].server.verified || 0)} verified, ${num(data.history[0].systems)} systems listed.</p></div>`
+        : `<div class="panel"><h3>Capabilities understood</h3><p class="small muted">From research/progress/history.jsonl.</p>${stepChart(data.history.map((h) => [h.date, h.knowledge.understood || 0]), { label: "Capabilities understood over time" })}</div>
+           <div class="panel"><h3>Capabilities verified on the server</h3>${stepChart(data.history.map((h) => [h.date, h.server.verified || 0]), { label: "Capabilities verified over time" })}</div>`;
+  return `<div class="page">
+    ${pageHead("xii. Progress", "How far the game is understood and served", `Counted from the progress records in <code>research/progress/</code>: ${num(t.systems)} systems, ${num(t.capabilities)} capabilities, ${num(t.findings)} findings and ${num(t.runs)} runs.`)}
+    <p class="small muted">Percentages cover what is listed, and the list keeps growing: adding capabilities lowers the percentage because the map gets bigger. ${num(t.reviewed)} of ${num(t.capabilities)} capabilities checked by a person; the rest are drafts. Python-only (lab) capabilities: ${num(t.lab_only)}, shown apart and never counted as the server.</p>
+    <section class="section grid-2">
+      <div class="panel">
+        <h3>What we understand</h3>
+        <p class="small muted">Can we name, read and explain it? Total: ${num(t.capabilities)} capabilities.</p>
+        ${stackedBar(knowledgeParts)}
+        <p class="small muted">${percentageLine(t.knowledge)}</p>
+      </div>
+      <div class="panel">
+        <h3>What the server does</h3>
+        <p class="small muted">What the Rust server really serves. Total: ${num(t.capabilities)} capabilities.</p>
+        ${stackedBar(serverParts)}
+        <p class="small muted">${percentageLine(t.server)}</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <header><h2>Systems</h2><p>Each system lists what the game does. Open a system to see its capabilities, what is missing, its evidence and its pending items.</p></header>
+      <div class="filterbar">
+        <div class="filters">${searchBox("progress", "Search systems, capabilities, missing, evidence")}<span class="result-count" id="progress-count" aria-live="polite"></span></div>
+        ${chipRow("knowledge", [["all", "Any knowledge", t.capabilities], ...t.knowledge.map((s) => [s.state, esc(s.state), s.count])], "Knowledge")}
+        ${chipRow("server", [["all", "Any server", t.capabilities], ...t.server.map((s) => [s.state, esc(s.state), s.count])], "Server")}
+      </div>
+      <div id="progress-systems"></div>
+    </section>
+
+    <section class="section">
+      <header><h2>To classify</h2><p>What still needs a place in the dictionary, from the same records.</p></header>
+      <div class="grid-2">
+        <div class="panel"><h3>Components without a system <span class="faint mono">${num(data.classify.components.length)}</span></h3>
+          ${list(data.classify.components, (name) => `<span class="tag" style="margin:2px 2px 2px 0">${esc(name)}</span>`)}</div>
+        <div class="panel"><h3>Systems without a component <span class="faint mono">${num(data.classify.systems.length)}</span></h3>
+          ${list(data.classify.systems, (id) => `<span class="tag" style="margin:2px 2px 2px 0">${esc(id)}</span>`)}</div>
+        <div class="panel"><h3>Cards no capability cites <span class="faint mono">${num(data.classify.cards.length)}</span></h3>
+          <details><summary>Show ${num(data.classify.cards.length)} cards</summary><div>${list(data.classify.cards, (uid) => `<a class="mono small" href="#/atlas/${encodeURIComponent(uid)}" style="margin-right:8px;display:inline-block">${esc(uid)}</a>`)}</div></details></div>
+        <div class="panel"><h3>Capabilities nobody has checked <span class="faint mono">${num(data.classify.drafts.length)}</span></h3>
+          <details><summary>Show ${num(data.classify.drafts.length)} drafts</summary><div>${list(data.classify.drafts, (name) => `<span class="mono small" style="margin-right:8px;display:inline-block">${esc(name)}</span>`)}</div></details></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <header><h2>Over time</h2><p>Progress snapshots from history.jsonl, then findings and runs by date, newest first.</p></header>
+      <div class="grid-2">${historyBlock}</div>
+      <h3 style="margin-top:24px">Timeline</h3>
+      <div class="progress-timeline">${timeline || `<p class="empty">No findings or runs yet.</p>`}</div>
+    </section>
+  </div>`;
+}
+
+function drawProgress() {
+  const data = store.data.progress;
+  const state = ui.progress;
+  const filtering = state.knowledge !== "all" || state.server !== "all";
+  let shownSystems = 0;
+  let shownCaps = 0;
+  const html = data.systems
+    .map((system) => {
+      const active = (cap) =>
+        (state.knowledge === "all" || cap.knowledge === state.knowledge) && (state.server === "all" || cap.server === state.server);
+      const caps = system.capabilities.filter(active);
+      if (filtering && !caps.length) return "";
+      const systemHit = matches(state.query, system.title, system.why, system.id);
+      const capHit = (cap) => matches(state.query, cap.title, cap.missing, cap.id, cap.evidence.map((e) => e.label).join(" "));
+      const visible = !state.query || systemHit ? caps : caps.filter(capHit);
+      if (!state.query && !caps.length && system.capabilities.length) return "";
+      if (state.query && !systemHit && !visible.length) return "";
+      shownSystems += 1;
+      shownCaps += visible.length;
+      const capHtml = visible
+        .map(
+          (cap) => `<div class="cite progress-cap">
+            <div><strong>${esc(cap.title)}</strong> ${cap.lab ? '<span class="tag">lab only</span>' : ""} ${cap.reviewed ? "" : '<span class="tag">draft</span>'}</div>
+            <div class="small">${progressState("knowledge", cap.knowledge)} ${progressState("server", cap.server)}</div>
+            <div class="small muted">Missing: ${esc(cap.missing || "\u2014")}</div>
+            <div class="small">Evidence: ${
+              cap.evidence.length
+                ? cap.evidence
+                    .map((e) => `<a href="${esc(e.target)}"${e.kind === "file" ? ' target="_blank" rel="noopener"' : ""}>${esc(e.kind)}: ${esc(e.label)}</a>`)
+                    .join(" \u00b7 ")
+                : '<span class="faint">none</span>'
+            }</div>
+          </div>`,
+        )
+        .join("");
+      const pendingHtml = system.pending.length
+        ? `<div class="small progress-pending"><strong>Pending items:</strong> ${system.pending
+            .map((item) => `<span class="ev ev-${esc(item.state)}"><i class="mark-dot"></i>${esc(item.state)}</span> <a href="${rawHref(item.file)}" target="_blank" rel="noopener">${esc(item.title)}</a> <span class="faint">(${esc(item.priority)})</span>`)
+            .join("<br/>")}</div>`
+        : "";
+      return `<article class="panel progress-system" id="system-${esc(system.id)}">
+        <h3>${esc(system.title)} <span class="mono small faint">${esc(system.id)}</span></h3>
+        <p class="small muted">${esc(system.why)}</p>
+        <div class="grid-2 progress-bars">
+          <div><div class="small muted">What we understand</div>${stackedBar(progressParts(system.capabilities, "knowledge", PROGRESS_KNOWLEDGE, PROGRESS_COLORS.knowledge))}</div>
+          <div><div class="small muted">What the server does</div>${stackedBar(progressParts(system.capabilities, "server", PROGRESS_SERVER, PROGRESS_COLORS.server))}</div>
+        </div>
+        <details${state.query || filtering ? " open" : ""}><summary>${num(system.capabilities.length)} capabilities${visible.length !== system.capabilities.length ? ` \u00b7 ${num(visible.length)} match` : ""}</summary>
+          ${capHtml || '<p class="empty">No capability matches these filters.</p>'}
+        </details>
+        ${pendingHtml}
+      </article>`;
+    })
+    .join("");
+  const target = $("#progress-count");
+  if (target) target.textContent = `${num(shownSystems)} of ${num(data.systems.length)} systems, ${num(shownCaps)} capabilities`;
+  const body = $("#progress-systems");
+  if (body) body.innerHTML = html || emptyState("No system matches these filters.", "progress");
+}
+
 // ------------------------------------------------------------------ routing
 
 const ROUTES = [
   { path: "", label: "Ledger", render: viewLedger, uses: ["overview"] },
   { path: "runs", label: "Runs", key: "runs", render: viewRuns, uses: ["runs"], after: (arg) => !arg && wire("runs", drawRunRows) },
   { path: "atlas", label: "Atlas", key: "atlas", render: viewAtlas, uses: ["atlas"], after: (arg) => !arg && wire("atlas", drawCards) },
-  { path: "meanings", label: "Dictionary", key: "meanings", render: viewMeanings, uses: ["meanings"], after: () => wire("meanings", drawMeanings) },
+  { path: "meanings", label: "Findings", key: "meanings", render: viewMeanings, uses: ["meanings"], after: () => wire("meanings", drawMeanings) },
   { path: "wire", label: "Wire", key: "wire", render: viewWire, uses: ["wire"], after: () => wire("wire", drawWire) },
   { path: "graph", label: "Graph", render: viewGraph, uses: ["atlas"], after: () => drawGraph() },
   { path: "decomp", label: "Decompilation", key: "decomp", render: viewDecomp, uses: ["decomp"], after: () => wire("decomp", drawDecomp) },
@@ -1244,8 +1421,9 @@ const ROUTES = [
   { path: "builds", label: "Builds", render: viewBuilds, uses: ["builds"] },
   { path: "roadmap", label: "Roadmap", render: viewRoadmap, uses: ["roadmap"] },
   { path: "activity", label: "Activity", key: "activity", render: viewActivity, uses: ["activity"], after: () => wire("activity", drawActivity) },
+  { path: "progress", label: "Progress", key: "progress", render: viewProgress, uses: ["progress"], after: () => wire("progress", drawProgress) },
 ];
-const NUMERALS = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi"];
+const NUMERALS = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii"];
 
 // Binds a view's search box and chip rows to its ui state, then draws.
 function wire(key, drawRows) {
@@ -1390,7 +1568,7 @@ async function buildPaletteEntries() {
     ...ROUTES.map((r, i) => ({ kind: "Section", label: r.label, hint: NUMERALS[i], href: `#/${r.path}` })),
     ...runs.runs.map((r) => ({ kind: "Run", label: r.id, hint: OUTCOME_LABEL[r.outcome] || r.outcome, href: `#/runs/${encodeURIComponent(r.id)}` })),
     ...atlas.cards.map((c) => ({ kind: "Card", label: c.name || c.uid, hint: `${c.uid} ${c.wire.id || ""}`, href: `#/atlas/${encodeURIComponent(c.uid)}` })),
-    ...meanings.sections.map((s, i) => ({ kind: "Meaning", label: s.title.replace(/`/g, ""), hint: `line ${s.line}`, href: `#/meanings/${i}` })),
+    ...meanings.sections.map((s, i) => ({ kind: "Finding", label: s.title.replace(/`/g, ""), hint: s.date, href: `#/meanings/${i}` })),
     ...wireData.rows.filter((w) => w.name || w.cards).map((w) => ({ kind: "Wire", label: `${hex(w.id)} ${w.name || ""}`, hint: w.family || "", href: `#/wire?q=${hex(w.id)}&only=all` })),
     ...decomp.landmarks.map((l) => ({ kind: "Landmark", label: l.symbol, hint: l.va || "", href: `#/decomp?q=${encodeURIComponent(l.symbol)}` })),
   ];

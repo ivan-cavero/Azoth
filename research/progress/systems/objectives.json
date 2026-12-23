@@ -1,0 +1,73 @@
+{
+  "id": "objectives",
+  "title": "Objectives and quests",
+  "why": "Quests give you goals, track your progress and pay rewards.",
+  "capabilities": [
+    {
+      "id": "tracked-objectives",
+      "title": "Pinned missions appear in the journal and HUD",
+      "knowledge": "decoded",
+      "server": "verified",
+      "evidence": [
+        "run:run-20261219-journal-F",
+        "server/crates/everfall-world/tests/objectives_loop.rs",
+        "card:msg.objectives-update-tracked-objectives"
+      ],
+      "missing": "Map each ID to its mission and repeat the trial independently."
+    },
+    {
+      "id": "untrack-objective",
+      "title": "Unpinning a mission removes it from the tracker",
+      "knowledge": "decoded",
+      "server": "verified",
+      "evidence": [
+        "run:run-20261219-journal-F",
+        "server/crates/everfall-world/tests/post_registration.rs"
+      ],
+      "missing": "Stock client, and saving the choice across sessions."
+    },
+    {
+      "id": "auto-pinning",
+      "title": "Automatic pinning preferences are accepted",
+      "knowledge": "decoded",
+      "server": "implemented",
+      "evidence": [
+        "card:msg.objectives-set-objective-auto-pinning",
+        "server/crates/everfall-sim/src/objectives.rs"
+      ],
+      "missing": "Meaning of each flag and a visible live effect."
+    },
+    {
+      "id": "active-objectives",
+      "title": "The journal shows active quests and task progress from the server",
+      "knowledge": "decoded",
+      "server": "partial",
+      "evidence": [
+        "card:codec.objectives-replicated-state",
+        "server/crates/everfall-wire/tests/objectives_state.rs"
+      ],
+      "missing": "Field meanings; active quests and task states are captured values, not simulated."
+    },
+    {
+      "id": "abandon-share",
+      "title": "A player abandons a quest or shares it with the group",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-journal-contract-families"
+      ],
+      "missing": "Live records and Rust handling for wires 0xefc and 0xeff."
+    },
+    {
+      "id": "accept-complete",
+      "title": "A player accepts a quest, completes it and is rewarded",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json",
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "Decode the conversation and completion requests; load quest tables; build progress rules."
+    }
+  ]
+}

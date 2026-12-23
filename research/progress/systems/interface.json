@@ -1,0 +1,17 @@
+{
+  "id": "interface",
+  "title": "HUD and map",
+  "why": "The player reads the world through the HUD and the map.",
+  "capabilities": [
+    {
+      "id": "world-map",
+      "title": "Show the map and its markers",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Only the names of its client components are known: GlobalMapData, GlobalMapDataManager, HUD. Split it into real capabilities."
+    }
+  ]
+}

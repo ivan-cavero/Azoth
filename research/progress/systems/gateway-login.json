@@ -1,0 +1,73 @@
+{
+  "id": "gateway-login",
+  "title": "Channel and login gateway",
+  "why": "Before you see any world, the game must find our servers, sign you in and hand you a ticket.",
+  "capabilities": [
+    {
+      "id": "channel-config",
+      "title": "The client reads our channel document and contacts our hosts",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-channel-document-inventory",
+        "finding:finding-2026-10-25-client-walks-three-programs",
+        "card:endpoint.channel-config",
+        "services/gateway/src/azoth_gateway/routes/channel.py"
+      ],
+      "missing": "Only the Python gateway serves it; no Rust implementation and values are still lab constants.",
+      "lab": true
+    },
+    {
+      "id": "identity-tokens",
+      "title": "The player signs in and receives tokens and credentials",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "card:endpoint.omni-tokens",
+        "card:endpoint.omni-credentials",
+        "services/gateway/src/azoth_gateway/routes/identity.py"
+      ],
+      "missing": "Rust gateway, real accounts, and captured bodies for link and unlink identity.",
+      "lab": true
+    },
+    {
+      "id": "world-list",
+      "title": "The region and world list shows our servers",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "card:endpoint.list-worlds",
+        "services/gateway/src/azoth_gateway/routes/worlds_list.py",
+        "finding:finding-2026-10-29-region-http-bodies-inventory",
+        "finding:finding-2026-10-25-client-walks-three-programs"
+      ],
+      "missing": "No official worlds/list body was captured; needs a Rust service with live population and status.",
+      "lab": true
+    },
+    {
+      "id": "queue-ticket",
+      "title": "Pressing Play issues a world ticket and server address",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "card:endpoint.queue-login",
+        "services/gateway/src/azoth_gateway/routes/queue.py"
+      ],
+      "missing": "Rust ticket issue and validation, plus a real queue when the world is full.",
+      "lab": true
+    },
+    {
+      "id": "motd-remote-config",
+      "title": "The announcement and remote configuration load at startup",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "card:endpoint.cms-motd",
+        "card:endpoint.remote-config",
+        "services/gateway/src/azoth_gateway/routes/cms.py"
+      ],
+      "missing": "Rust implementation and an operator way to change the content.",
+      "lab": true
+    }
+  ]
+}

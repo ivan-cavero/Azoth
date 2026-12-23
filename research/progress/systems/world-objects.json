@@ -1,0 +1,60 @@
+{
+  "id": "world-objects",
+  "title": "World objects and interaction",
+  "why": "Doors, chests, shrines and notes should respond when you press the interact key.",
+  "capabilities": [
+    {
+      "id": "interact",
+      "title": "Pressing interact triggers the object",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Interactor message layouts and a live capture of one interaction."
+    },
+    {
+      "id": "doors",
+      "title": "A door opens for everyone nearby",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Door state layout and object replication."
+    },
+    {
+      "id": "fast-travel",
+      "title": "A player fast travels home or to a settlement",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json",
+        "research/docs/sim-blueprint/server-facet-methods.json"
+      ],
+      "missing": "Request layouts, cost rules and server-driven teleport."
+    },
+    {
+      "id": "camps",
+      "title": "A player places and removes a camp",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/server-facet-methods.json",
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Build request, camp entity state and respawn binding."
+    },
+    {
+      "id": "open-screen",
+      "title": "The server records which menu a player opens",
+      "knowledge": "decoded",
+      "server": "implemented",
+      "evidence": [
+        "card:msg.objectives-notify-open-ui-screen",
+        "server/crates/everfall-world/tests/inbound_requests.rs"
+      ],
+      "missing": "Names for most screen IDs and a live Rust log of it."
+    }
+  ]
+}

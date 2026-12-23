@@ -1,0 +1,81 @@
+{
+  "id": "territory-war-pvp",
+  "title": "Territory, war and PvP modes",
+  "why": "Companies fight for land, and players join organised PvP battles.",
+  "capabilities": [
+    {
+      "id": "territory-unlock",
+      "title": "Entering a territory is reported and discovered",
+      "knowledge": "decoded",
+      "server": "partial",
+      "evidence": [
+        "card:msg.territory-detector-attempt-territory-unlock",
+        "server/crates/everfall-world/tests/inbound_requests.rs"
+      ],
+      "missing": "The server only notes the attempt; needs field meanings, borders and state output."
+    },
+    {
+      "id": "territory-ownership",
+      "title": "The map shows which company owns each territory",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/facet-map.json",
+        "research/docs/sim-blueprint/datasheet-samples.json"
+      ],
+      "missing": "Territory state layout and an ownership store."
+    },
+    {
+      "id": "taxes-projects",
+      "title": "Owners set taxes and start town projects",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-territory-families-enumeration"
+      ],
+      "missing": "Live records for 0x9d7 and 0x1c5, permission checks and governance state."
+    },
+    {
+      "id": "war-roster",
+      "title": "Players sign up for war and the roster is managed",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-territory-families-enumeration"
+      ],
+      "missing": "Live records, reply layouts and war scheduling."
+    },
+    {
+      "id": "war-battle",
+      "title": "A siege war runs from start to result",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/facet-map.json",
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Siege, capture and scoring layouts, plus working combat and instances."
+    },
+    {
+      "id": "pvp-modes",
+      "title": "Players queue for Outpost Rush, arenas and other modes",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/GAMEMODES.md",
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Queue layouts, matchmaking, instances and scoring."
+    },
+    {
+      "id": "pvp-flag",
+      "title": "A player flags for open-world PvP",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "The non-debug flag request and Faction state layout."
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "cutscenes",
+  "title": "Cutscenes",
+  "why": "Story moments take over the camera.",
+  "capabilities": [
+    {
+      "id": "play-cutscene",
+      "title": "Play a cutscene when the story asks for it",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Only the names of its client components are known: CutsceneEventListener, PlayerCutscene, Timeline, TimelineController, TriggerAreaPlayerCutscene, TriggerPlayerCutscene. Split it into real capabilities."
+    }
+  ]
+}

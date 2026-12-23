@@ -1,0 +1,17 @@
+{
+  "id": "achievements",
+  "title": "Achievements",
+  "why": "Players collect milestones across the whole game.",
+  "capabilities": [
+    {
+      "id": "track-achievements",
+      "title": "Count progress and unlock achievements",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Only the names of its client components are known: Achievement, MetaAchievement. Split it into real capabilities."
+    }
+  ]
+}

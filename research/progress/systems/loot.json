@@ -1,0 +1,47 @@
+{
+  "id": "loot",
+  "title": "Loot",
+  "why": "Defeating enemies and opening chests should give fair rewards decided by the server.",
+  "capabilities": [
+    {
+      "id": "loot-tables",
+      "title": "Drops are rolled from the game's own loot tables",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/DATASHEETS.md",
+        "research/docs/sim-blueprint/datasheet-samples.json"
+      ],
+      "missing": "Column meanings, roll rules and a Rust table loader."
+    },
+    {
+      "id": "loot-drop",
+      "title": "A defeated enemy leaves a loot bag",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Layout of LootDrop component state and how its entity is created."
+    },
+    {
+      "id": "loot-pickup",
+      "title": "A player picks up loot and it enters the bag",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "Capture the pickup interaction and container transfer messages."
+    },
+    {
+      "id": "loot-limits",
+      "title": "Repeat looting limits are enforced",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json",
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "LootTracker state layout, the limits table and persistence."
+    }
+  ]
+}

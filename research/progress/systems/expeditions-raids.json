@@ -1,0 +1,61 @@
+{
+  "id": "expeditions-raids",
+  "title": "Expeditions and raids",
+  "why": "Groups enter private dungeons and raids for hard fights and better rewards.",
+  "capabilities": [
+    {
+      "id": "mode-list",
+      "title": "The server knows every dungeon, trial and raid",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/GAMEMODES.md",
+        "research/docs/sim-blueprint/datasheet-samples.json"
+      ],
+      "missing": "Meaning of the needed columns and a Rust loader."
+    },
+    {
+      "id": "enter-instance",
+      "title": "A group enters its own copy of a dungeon",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Entrance layouts, level change flow and server instances."
+    },
+    {
+      "id": "encounters",
+      "title": "Dungeon encounters and bosses run and reset",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/expedition-bosses.json",
+        "research/docs/sim-blueprint/facet-map.json"
+      ],
+      "missing": "Encounter layouts, AI and combat."
+    },
+    {
+      "id": "mutations",
+      "title": "Mutated expeditions rotate and scale in difficulty",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/datasheet-samples.json",
+        "research/docs/sim-blueprint/facet-map.json"
+      ],
+      "missing": "Scheduler state layout and difficulty rules."
+    },
+    {
+      "id": "catacombs",
+      "title": "Procedural Catacombs runs are generated",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/datasheet-samples.json",
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "How the grammar table builds a level and how it reaches the client."
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "id": "mounts",
+  "title": "Mounts",
+  "why": "Mounts let you cross the large map quickly.",
+  "capabilities": [
+    {
+      "id": "summon-dismiss",
+      "title": "A player summons and dismisses a mount",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-28-mount-summonmount-0x1676-layout",
+        "finding:finding-2026-10-29-mount-paperdoll-entry-layouts"
+      ],
+      "missing": "Live records for 0x1676 and 0x1677, Mount state layout and the summon reply."
+    },
+    {
+      "id": "change-mount",
+      "title": "A player chooses which mount to ride",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-mount-paperdoll-entry-layouts",
+        "research/docs/sim-blueprint/datasheet-samples.json"
+      ],
+      "missing": "Mount ID mapping, ownership checks and Mount state."
+    },
+    {
+      "id": "mount-settings",
+      "title": "Dash and slow-walk settings are accepted",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "card:msg.mount-dash-toggle-changed",
+        "card:msg.mount-slow-walk-changed"
+      ],
+      "missing": "Dispatcher handling; only the codecs exist in Rust."
+    },
+    {
+      "id": "mounted-speed",
+      "title": "Mounted speed is allowed and validated",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "Speed limits per mount; the movement validator uses one limit."
+    }
+  ]
+}

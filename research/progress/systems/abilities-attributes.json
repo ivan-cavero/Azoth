@@ -1,0 +1,59 @@
+{
+  "id": "abilities-attributes",
+  "title": "Abilities, attributes and progression",
+  "why": "Levels, attribute points and weapon skills define your build and how strong you become.",
+  "capabilities": [
+    {
+      "id": "spend-attributes",
+      "title": "A player spends attribute points",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "card:msg.request-spend-attribute-points"
+      ],
+      "missing": "Attribute index names, dispatcher handling, point checks and Attribute state output."
+    },
+    {
+      "id": "refund-attributes",
+      "title": "A player resets attribute points",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-28-attribute-refund-0x969-layout",
+        "finding:finding-2026-10-28-0x5de-attribute-spend-layout"
+      ],
+      "missing": "Live record, cost rule and Rust handling for wire 0x969."
+    },
+    {
+      "id": "weapon-abilities",
+      "title": "A player learns and slots weapon abilities",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-ability-progression-entry-layouts"
+      ],
+      "missing": "Live records for 0xb29, 0xa8d and 0x458, Ability state layout and mastery data."
+    },
+    {
+      "id": "xp-levels",
+      "title": "Experience raises the character's level",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/DATASHEETS.md",
+        "finding:finding-2026-10-25-0x663-levelinfo-layout"
+      ],
+      "missing": "Progression state layout, XP sources and the table loader."
+    },
+    {
+      "id": "cooldowns",
+      "title": "Used abilities go on cooldown",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "CooldownTimers state layout and ability activation input."
+    }
+  ]
+}

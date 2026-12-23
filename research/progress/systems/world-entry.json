@@ -1,0 +1,64 @@
+{
+  "id": "world-entry",
+  "title": "World entry",
+  "why": "This is the loading sequence that takes you from the Play button to standing in Aeternum.",
+  "capabilities": [
+    {
+      "id": "registration",
+      "title": "The server accepts the client's registration",
+      "knowledge": "decoded",
+      "server": "verified",
+      "evidence": [
+        "card:flow.world-entry.rung.registration",
+        "server/crates/everfall-world/tests/rep_carrier.rs",
+        "run:run-20261219-worldd-gate"
+      ],
+      "missing": "Several response fields remain unnamed; the login ticket is not shown to be validated."
+    },
+    {
+      "id": "entry-ladder",
+      "title": "The client advances through every loading state to InGame",
+      "knowledge": "decoded",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-world/src/ladder.rs",
+        "server/crates/everfall-world/tests/ladder_order.rs",
+        "run:run-20261203-envelope-ahead"
+      ],
+      "missing": "Unnamed runs in calendar, timing, self-identification and level-info records."
+    },
+    {
+      "id": "spawn-player",
+      "title": "The player's character spawns and the world renders",
+      "knowledge": "decoded",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-wire/tests/spawn_baseline.rs",
+        "card:flow.world-entry.rung.spawn",
+        "run:run-20261219-worldd-gate"
+      ],
+      "missing": "Spawn is a captured baseline with replaced IDs; most fragments are not authored from server state."
+    },
+    {
+      "id": "spawn-location",
+      "title": "The server chooses where the player appears",
+      "knowledge": "decoded",
+      "server": "partial",
+      "evidence": [
+        "server/crates/everfall-world/src/ladder.rs",
+        "card:msg.receive-player-spawn-point"
+      ],
+      "missing": "Write a chosen or saved position into the spawn; today the captured one is used."
+    },
+    {
+      "id": "stock-client-entry",
+      "title": "An unmodified client can enter the world",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/AFTER-INGAME.md"
+      ],
+      "missing": "Remove dependence on the DTLS, timeout, predicate and spawn-gate patches."
+    }
+  ]
+}

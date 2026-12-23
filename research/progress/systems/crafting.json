@@ -1,0 +1,57 @@
+{
+  "id": "crafting",
+  "title": "Crafting and refining",
+  "why": "Players turn raw materials into gear, food and potions at town stations.",
+  "capabilities": [
+    {
+      "id": "craft-item",
+      "title": "A player crafts an item at a station",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-craft-inv-storage-social-families"
+      ],
+      "missing": "SetCraftingDetails (0xbb5) layout, recipe checks and item creation."
+    },
+    {
+      "id": "cancel-craft",
+      "title": "A player cancels a crafting job",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-craft-inv-storage-social-families"
+      ],
+      "missing": "Live record and Rust handling for 0xbb7."
+    },
+    {
+      "id": "salvage",
+      "title": "A player salvages an item for materials",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-craft-inv-storage-social-families"
+      ],
+      "missing": "Field meanings for 0x6c5, a live record and salvage loot rules."
+    },
+    {
+      "id": "recipes-refining",
+      "title": "Recipes and refining use the game's own tables",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "Column meanings and a Rust loader."
+    },
+    {
+      "id": "repair",
+      "title": "A player repairs damaged gear",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "ItemRepair layouts, durability state and costs."
+    }
+  ]
+}

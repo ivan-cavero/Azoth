@@ -1,0 +1,76 @@
+{
+  "id": "transport",
+  "title": "DTLS and carrier transport",
+  "why": "This is the encrypted connection between your game and the server; everything else travels over it.",
+  "capabilities": [
+    {
+      "id": "dtls-handshake",
+      "title": "The client opens an encrypted session with the Rust server",
+      "knowledge": "understood",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-net/tests/handshake.rs",
+        "run:run-20261219-worldd-gate",
+        "docs/adr/0004-dtls-crypto-stack.md"
+      ],
+      "missing": "Proven only with the private patched client, not the stock one."
+    },
+    {
+      "id": "carrier-records",
+      "title": "Carrier datagrams decode and re-encode exactly",
+      "knowledge": "decoded",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-wire/src/carrier.rs",
+        "server/crates/everfall-wire/tests/carrier_parity.rs",
+        "run:run-20261219-worldd-gate"
+      ],
+      "missing": "Compressed datagrams have a limited path in the parity test; confirm full coverage."
+    },
+    {
+      "id": "acks-resend",
+      "title": "Lost reliable records are resent and acknowledged ones are not",
+      "knowledge": "decoded",
+      "server": "implemented",
+      "evidence": [
+        "server/crates/everfall-world/tests/post_registration.rs",
+        "finding:finding-2026-10-25-carrier-flags-move-three-rungs",
+        "finding:finding-2026-10-25-complete-rung-map"
+      ],
+      "missing": "A live run with deliberate packet loss."
+    },
+    {
+      "id": "keepalive",
+      "title": "Ping and clock sync keep leaving once a second",
+      "knowledge": "decoded",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-world/tests/ladder_order.rs",
+        "card:flow.world-entry.rung.ping",
+        "run:run-20261219-f3d-authority"
+      ],
+      "missing": "Meaning of the two-byte ping prefix."
+    },
+    {
+      "id": "peer-isolation",
+      "title": "One player's connection failure does not affect others",
+      "knowledge": "decoded",
+      "server": "implemented",
+      "evidence": [
+        "server/crates/everfall-worldd/src/main.rs",
+        "server/crates/everfall-net/tests/handshake.rs"
+      ],
+      "missing": "Live failure trial with two game clients."
+    },
+    {
+      "id": "dead-peer-cleanup",
+      "title": "A crashed client's session is removed automatically",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "server/README.md"
+      ],
+      "missing": "Idle timeout; a killed client currently leaves a stale peer being resent data."
+    }
+  ]
+}

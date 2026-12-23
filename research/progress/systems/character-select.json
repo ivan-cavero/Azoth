@@ -1,0 +1,45 @@
+{
+  "id": "character-select",
+  "title": "Character select",
+  "why": "You need your own characters, with their names and looks, before choosing who enters the world.",
+  "capabilities": [
+    {
+      "id": "character-list",
+      "title": "The account's characters appear on the select screen",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "services/gateway/src/azoth_gateway/routes/characters.py"
+      ],
+      "missing": "No official characters body was captured; needs a Rust service backed by a database.",
+      "lab": true
+    },
+    {
+      "id": "distinct-character",
+      "title": "Two simultaneous players enter with different characters",
+      "knowledge": "identified",
+      "server": "partial",
+      "evidence": [
+        "server/crates/everfall-worldd/src/config.rs",
+        "run:run-20261220-two-actors-b"
+      ],
+      "missing": "Actor IDs come from an environment list; gateway character identity was shared in the measured run."
+    },
+    {
+      "id": "character-create",
+      "title": "A player creates a character with a name and appearance",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "Capture or decompile the create and name-check requests, then store the result."
+    },
+    {
+      "id": "character-delete",
+      "title": "A player deletes a character",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "Identify the request and its response; add storage."
+    }
+  ]
+}

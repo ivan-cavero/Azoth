@@ -82,7 +82,8 @@ function rebuild(sections: Set<Section | "rust">, reason: string) {
 function sectionsFor(path: string, kind: string): (Section | "rust")[] {
   if (path.startsWith(".azoth/logs/")) {
     const rest = path.slice(".azoth/logs/".length);
-    if (rest.startsWith("runs/") || rest === "ab-runs.jsonl") return ["runs"];
+    if (rest.startsWith("runs/")) return ["runs", "progress"];
+    if (rest === "ab-runs.jsonl") return ["runs"];
     // Loose logs grow all the time while a stack runs; the page lists them by name,
     // so only a file appearing or going counts.
     return !rest.includes("/") && kind === "rename" ? ["runs"] : [];
@@ -92,11 +93,15 @@ function sectionsFor(path: string, kind: string): (Section | "rust")[] {
   if (path.startsWith("server/")) return path.endsWith(".rs") && !path.split("/").includes("target") ? ["rust"] : [];
   if (path.startsWith("odd/tasks/") || path.startsWith("docs/plans/")) return path.endsWith(".md") ? ["roadmap", "runs"] : [];
   if (path.startsWith("docs/adr/")) return path.endsWith(".md") ? ["roadmap"] : [];
-  if (path.startsWith("research/atlas/ontology/concepts/")) return ["atlas"];
-  if (path === "research/atlas/meanings.md") return ["meanings", "wire", "runs"];
+  if (path.startsWith("research/atlas/ontology/concepts/")) return ["atlas", "progress"];
+  if (path.startsWith("research/findings/")) return path.endsWith(".md") ? ["meanings", "wire", "runs", "activity", "progress"] : [];
+  if (path.startsWith("research/runs/")) return path.endsWith(".md") ? ["runs", "progress"] : [];
+  if (path.startsWith("research/pending/")) return path.endsWith(".md") ? ["progress"] : [];
+  if (path.startsWith("research/progress/")) return /.(json|jsonl)$/.test(path) ? ["progress"] : [];
+  if (path === "research/UNNAMED.md") return ["meanings"];
   if (path === "research/atlas/builds.json") return ["builds", "decomp", "runs"];
   if (path === "research/atlas/client-functions.json" || path === "research/atlas/decomp-campaign.json") return ["decomp"];
-  if (path === "research/atlas/az-type-registry.json" || path === "research/atlas/javelin-messages.json") return ["wire"];
+  if (path === "research/atlas/az-type-registry.json" || path === "research/atlas/javelin-messages.json") return ["wire", "progress"];
   if (path.startsWith("research/derived/decomp/")) return ["decomp"];
   if (path === "research/derived/inbound-requests.json") return ["wire", "decomp"];
   if (/^research\/derived\/[^/]+\.json$/.test(path)) return ["decomp"];
@@ -152,6 +157,10 @@ watchTree(".azoth/logs", true);
 watchTree("research/atlas", true);
 watchTree("research/derived", true);
 watchTree("research/fixtures/wire", true);
+watchTree("research/findings", false);
+watchTree("research/runs", false);
+watchTree("research/pending", false);
+watchTree("research/progress", true);
 watchTree("research/docs", false);
 watchTree("odd/tasks", false);
 watchTree("docs/adr", false);
@@ -242,7 +251,7 @@ const server = Bun.serve({
     const url = new URL(request.url);
     const path = decodeURIComponent(url.pathname);
     if (request.method === "POST" && path === "/api/regenerate") {
-      rebuild(new Set(["runs", "atlas", "meanings", "wire", "decomp", "fixtures", "builds", "roadmap", "activity", "rust"]), "requested from the page");
+      rebuild(new Set(["runs", "atlas", "meanings", "wire", "decomp", "fixtures", "builds", "roadmap", "activity", "progress", "rust"]), "requested from the page");
       return Response.json({ generatedAt: ledger.manifest.generatedAt }, { headers: NO_STORE });
     }
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });

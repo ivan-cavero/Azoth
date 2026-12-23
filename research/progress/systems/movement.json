@@ -2,7 +2,6 @@
   "id": "movement",
   "title": "Movement",
   "why": "The player walks, and the server decides where they really are.",
-  "reviewed": false,
   "capabilities": [
     {
       "id": "input-position",

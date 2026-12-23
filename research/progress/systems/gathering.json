@@ -1,0 +1,50 @@
+{
+  "id": "gathering",
+  "title": "Gathering",
+  "why": "Chopping trees, mining ore and fishing supply the materials for everything players make.",
+  "capabilities": [
+    {
+      "id": "nodes",
+      "title": "Trees, ore and plants appear as gatherable",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json",
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "Gatherable state layout and node placement data."
+    },
+    {
+      "id": "harvest",
+      "title": "A player harvests a node and receives materials",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/facet-map.json",
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Harvest message flow, tool checks, yields and inventory output."
+    },
+    {
+      "id": "node-respawn",
+      "title": "A harvested node disappears and later returns for everyone",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/datasheet-samples.json"
+      ],
+      "missing": "Confirm respawn columns, the depleted state and shared replication."
+    },
+    {
+      "id": "fishing",
+      "title": "A player baits, casts and catches fish",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json",
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "Fishing message layouts and catch rules."
+    }
+  ]
+}

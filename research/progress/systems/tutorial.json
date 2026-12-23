@@ -1,0 +1,17 @@
+{
+  "id": "tutorial",
+  "title": "Tutorial",
+  "why": "New players learn the game on a first island.",
+  "capabilities": [
+    {
+      "id": "first-island",
+      "title": "Guide a new player through the first island",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Only the names of its client components are known: FtueDetectionVolume, FtueIsland, FtueIslandSpawner, FtueMetric, FtuePlayerHealthMonitor, PlayerQuickCourse, PlayerTutorials, ReactivateFtueEntity, ResetFtueSpawners, Tutorial, TutorialAI. Split it into real capabilities."
+    }
+  ]
+}

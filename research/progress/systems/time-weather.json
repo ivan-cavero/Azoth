@@ -1,0 +1,51 @@
+{
+  "id": "time-weather",
+  "title": "Time and weather",
+  "why": "Everyone should share the same day, night and weather.",
+  "capabilities": [
+    {
+      "id": "time-request",
+      "title": "The server answers the client's time request",
+      "knowledge": "decoded",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-world/tests/post_registration.rs",
+        "run:run-20261219-worldd-gate",
+        "card:msg.time-sync-time-change"
+      ],
+      "missing": "Epoch and unit of time_of_day are unproven; calendar values are captured."
+    },
+    {
+      "id": "server-clock",
+      "title": "World time advances from one server clock",
+      "knowledge": "decoded",
+      "server": "implemented",
+      "evidence": [
+        "server/crates/everfall-sim/src/clock.rs",
+        "server/crates/everfall-worldd/src/sessions.rs",
+        "finding:finding-2026-11-09-time-syncs-0x1096-0x1097",
+        "finding:finding-2026-12-03-time-messages-shared-host"
+      ],
+      "missing": "Live proof that the client's visible clock follows it."
+    },
+    {
+      "id": "day-phase",
+      "title": "Day changes to night for everyone",
+      "knowledge": "decoded",
+      "server": "partial",
+      "evidence": [
+        "card:msg.time-sync-day-phase",
+        "server/crates/everfall-world/src/rep.rs"
+      ],
+      "missing": "Only phase value 2 has been seen and is sent as a constant; name the others."
+    },
+    {
+      "id": "weather",
+      "title": "Weather changes and is shared by players",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "Find which component or level data carries weather."
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "id": "own-player-state",
+  "title": "Own-player state",
+  "why": "Your health, stamina, level and gear only look right if the server sends your character's real state.",
+  "capabilities": [
+    {
+      "id": "state-stream",
+      "title": "The server keeps refreshing the player's state several times a second",
+      "knowledge": "decoded",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-world/tests/post_registration.rs",
+        "run:run-20261219-f1e-variants",
+        "finding:finding-2026-10-25-18a6-update-phasing",
+        "finding:finding-2026-10-26-1a59-phasing-ack"
+      ],
+      "missing": "Values are mostly captured; replace them with simulation state."
+    },
+    {
+      "id": "actor-identity",
+      "title": "The client adopts the actor ID assigned by the server",
+      "knowledge": "understood",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-wire/tests/spawn_baseline.rs",
+        "run:run-20261220-actor-guid"
+      ],
+      "missing": "Find why one tested ID stalled the client while loading."
+    },
+    {
+      "id": "health-mana-stamina",
+      "title": "Health, mana and stamina show server-owned values",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-vitals-aoi-appearance-entitlement-families"
+      ],
+      "missing": "Layouts of the Vitals, Mana and Stamina replicated states, then server-owned values."
+    },
+    {
+      "id": "player-component",
+      "title": "Core player component state is typed",
+      "knowledge": "decoded",
+      "server": "partial",
+      "evidence": [
+        "card:codec.player-component-replicated-state",
+        "server/crates/everfall-wire/tests/state_bundle.rs"
+      ],
+      "missing": "Only a measured subset is known; field meanings and server-owned values are missing."
+    },
+    {
+      "id": "death-respawn",
+      "title": "A dead player can respawn",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Layout of RequestRespawn, the death state, and respawn point rules."
+    }
+  ]
+}

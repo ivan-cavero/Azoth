@@ -1,0 +1,58 @@
+{
+  "id": "factions-companies-groups",
+  "title": "Factions, companies and groups",
+  "why": "Playing together needs parties, companies and a faction to fight for.",
+  "capabilities": [
+    {
+      "id": "group-invite",
+      "title": "Players form a group and see each other's status",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json",
+        "finding:finding-2026-10-29-groups-entry-point-layouts"
+      ],
+      "missing": "Invite layouts and Groups replicated state."
+    },
+    {
+      "id": "group-pings",
+      "title": "Group members place map and target pings",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-28-da2-request-target-ping-layout"
+      ],
+      "missing": "Live records and the message that shows pings to others."
+    },
+    {
+      "id": "company-create",
+      "title": "A player creates a company and invites members",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/javelin-messages.json"
+      ],
+      "missing": "Guilds request layouts, Guilds state and storage."
+    },
+    {
+      "id": "company-treasury",
+      "title": "Company members use a shared treasury",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/javelin-messages.json"
+      ],
+      "missing": "Deposit and withdraw layouts, limits and a coin ledger."
+    },
+    {
+      "id": "faction-choice",
+      "title": "A player joins a faction and earns standing",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/datasheet-samples.json"
+      ],
+      "missing": "Join request, Faction state layout and standing rules."
+    }
+  ]
+}

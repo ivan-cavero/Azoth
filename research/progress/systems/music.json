@@ -1,0 +1,17 @@
+{
+  "id": "music",
+  "title": "Music",
+  "why": "Players perform songs together.",
+  "capabilities": [
+    {
+      "id": "perform-song",
+      "title": "Perform a song and score it",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Only the names of its client components are known: MusicalPerformance, MusicalPerformanceIndicator, MusicalPerformancePlayer, MusicalPerformanceZone. Split it into real capabilities."
+    }
+  ]
+}

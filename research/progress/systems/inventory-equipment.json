@@ -1,0 +1,85 @@
+{
+  "id": "inventory-equipment",
+  "title": "Inventory and equipment",
+  "why": "Your bags, weapons and armour must be real items the server knows you own.",
+  "capabilities": [
+    {
+      "id": "inventory-contents",
+      "title": "The bag shows the character's items",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "card:msg.inventories-on-query-inventories",
+        "services/world/src/azoth_world/inventory.py"
+      ],
+      "missing": "Nested service types inside OnQueryInventories and the Container state layout.",
+      "lab": true
+    },
+    {
+      "id": "equip-item",
+      "title": "A player equips an item",
+      "knowledge": "decoded",
+      "server": "partial",
+      "evidence": [
+        "card:msg.server-equip-item",
+        "server/crates/everfall-world/tests/inbound_requests.rs"
+      ],
+      "missing": "The server only notes the attempt; needs ownership checks and Paperdoll state output."
+    },
+    {
+      "id": "unequip-item",
+      "title": "A player removes equipped items",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-28-0x658-mismap-javelin-trait",
+        "finding:finding-2026-10-28-paperdoll-serverunequip-0xf38-layout"
+      ],
+      "missing": "Live record and Rust handling for wires 0xf38 and 0x4e5."
+    },
+    {
+      "id": "loadouts",
+      "title": "A player switches between saved gear sets",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-mount-paperdoll-entry-layouts"
+      ],
+      "missing": "Live record for 0x1542, loadout storage and Paperdoll state."
+    },
+    {
+      "id": "storage",
+      "title": "Settlement storage opens and can be searched",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "card:msg.set-replicate-storage",
+        "card:msg.global-storage-receive-storage-search-items",
+        "server/crates/everfall-wire/tests/round_trip.rs"
+      ],
+      "missing": "Only an empty search result is measured; needs item layout and handling beyond the codecs."
+    },
+    {
+      "id": "transmog",
+      "title": "A player changes the look of gear",
+      "knowledge": "decoded",
+      "server": "partial",
+      "evidence": [
+        "card:codec.transmog-replicated-state",
+        "server/crates/everfall-wire/tests/state_bundle.rs"
+      ],
+      "missing": "Appearance ID meanings, transmog requests and server-owned state."
+    },
+    {
+      "id": "encumbrance",
+      "title": "Carrying too much weight slows the player",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/DATASHEETS.md",
+        "research/docs/sim-blueprint/datasheet-samples.json"
+      ],
+      "missing": "Load the limits table, compute weight and find the state that carries it."
+    }
+  ]
+}

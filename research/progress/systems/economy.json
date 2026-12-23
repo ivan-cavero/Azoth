@@ -1,0 +1,59 @@
+{
+  "id": "economy",
+  "title": "Economy and trading",
+  "why": "Coin, the trading post and player trades need a server that never loses or duplicates items.",
+  "capabilities": [
+    {
+      "id": "wallet",
+      "title": "The player's coin balance is server-owned",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Currency state layout, a ledger and persistence."
+    },
+    {
+      "id": "lookup-contracts",
+      "title": "A player sees their trading post contracts",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "card:msg.contracts-lookup-contracts-by-participant",
+        "card:msg.contracts-on-lookup-contracts-by-participant",
+        "server/crates/everfall-wire/tests/round_trip.rs"
+      ],
+      "missing": "Only codecs exist; needs handling, a store and a non-empty reply layout."
+    },
+    {
+      "id": "search-market",
+      "title": "A player searches trading post listings",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "Live record for 0xb9f, filter meanings and the reply layout."
+    },
+    {
+      "id": "buy-sell",
+      "title": "A player lists an item and another buys it",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-28-trading-post-transaction-0x1b7-layout",
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Creation and completion layouts, fees, escrow and atomic transfer; only accepting a contract is decoded."
+    },
+    {
+      "id": "player-trade",
+      "title": "Two players trade items and coin directly",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-p2p-trade-entry-layouts",
+        "research/docs/sim-blueprint/server-facet-methods.json"
+      ],
+      "missing": "Item-offer layout and trade state; only coin, lock and confirm requests are decoded."
+    }
+  ]
+}

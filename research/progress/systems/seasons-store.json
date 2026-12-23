@@ -1,0 +1,72 @@
+{
+  "id": "seasons-store",
+  "title": "Seasons, entitlements and store",
+  "why": "Season tracks, owned skins and store items should show what you have earned.",
+  "capabilities": [
+    {
+      "id": "season-state",
+      "title": "Season track progress is sent to the player",
+      "knowledge": "decoded",
+      "server": "partial",
+      "evidence": [
+        "card:codec.seasons-rewards-replicated-state",
+        "server/crates/everfall-wire/tests/state_bundle.rs"
+      ],
+      "missing": "Field meanings and server-owned progress; values sent are captured."
+    },
+    {
+      "id": "season-claim",
+      "title": "A player claims a season reward",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-entitlement-store-entry-layouts",
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Layout of 0x15eb and its response, reward tables and item grants."
+    },
+    {
+      "id": "entitlements",
+      "title": "Owned skins and unlocks appear on the character",
+      "knowledge": "decoded",
+      "server": "partial",
+      "evidence": [
+        "card:codec.entitlement-replicated-state",
+        "server/crates/everfall-wire/tests/state_bundle.rs"
+      ],
+      "missing": "Meanings of entries and balances, plus an ownership store."
+    },
+    {
+      "id": "store-purchase",
+      "title": "Store purchase requests are handled",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-entitlement-store-entry-layouts"
+      ],
+      "missing": "Live records, reply layouts and a decision on what a private store offers."
+    },
+    {
+      "id": "notifications",
+      "title": "Event notifications reach the client",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "card:msg.event-notification-sync-notifications",
+        "server/crates/everfall-wire/tests/round_trip.rs"
+      ],
+      "missing": "Meaning of keys and values; the message is not sent."
+    },
+    {
+      "id": "leaderboards",
+      "title": "Leaderboards show ranked players",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json",
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "Request and reply layouts and stored statistics."
+    }
+  ]
+}

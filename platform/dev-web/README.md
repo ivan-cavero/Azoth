@@ -2,7 +2,7 @@
 
 A local, private web page that shows what the project knows about the 1.460
 client and how it knows it: runs against the client, concept cards, the
-`meanings.md` dictionary, wire ids, decompilation landmarks, fixtures, builds,
+findings, wire ids, decompilation landmarks, fixtures, builds,
 `STATUS.md` and the feature logs, and git activity.
 
 It is separate from `platform/web` on purpose. That site is public (GitHub
@@ -72,8 +72,8 @@ Raw file links (`/raw/...`), Regenerate and live updates need `serve.ts`.
 | Ledger | everything below, plus `STATUS.md` "Next" and git |
 | Runs | `.azoth/logs/runs/*/` (private-run/phase logs, netd.log, Game.log, probe.log, preflight files), `.azoth/logs/ab-runs.jsonl`, file names under `.azoth/logs/` |
 | Atlas, Graph | `research/atlas/ontology/concepts/*.json`; card add dates from git |
-| Dictionary | `research/atlas/meanings.md` |
-| Wire | `az-type-registry.json`, `javelin-messages.json`, cards, `wire-bodies.json`, `research/derived/inbound-requests.json`, wire ids quoted in `meanings.md` |
+| Findings | `research/findings/*.md`, `research/UNNAMED.md` |
+| Wire | `az-type-registry.json`, `javelin-messages.json`, cards, `wire-bodies.json`, `research/derived/inbound-requests.json`, wire ids quoted in the findings |
 | Decompilation | `client-functions.json`, `decomp-campaign.json`, `research/derived/decomp/`, `research/derived/*.json`, the decomp docs |
 | Fixtures | `research/fixtures/wire/` |
 | Builds | `research/atlas/builds.json` |

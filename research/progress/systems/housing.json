@@ -1,0 +1,49 @@
+{
+  "id": "housing",
+  "title": "Housing",
+  "why": "Players buy a home, decorate it, pay taxes and use it to travel.",
+  "capabilities": [
+    {
+      "id": "buy-house",
+      "title": "A player buys a house",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json",
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "The real purchase request, ownership state and storage."
+    },
+    {
+      "id": "decorate",
+      "title": "A player places furniture that others can see",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/facet-map.json"
+      ],
+      "missing": "Placement layouts, decoration state and persistence."
+    },
+    {
+      "id": "house-taxes",
+      "title": "House taxes fall due and can be paid",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json",
+        "research/docs/sim-blueprint/server-facet-methods.json"
+      ],
+      "missing": "Tax request and reply layouts and the schedule."
+    },
+    {
+      "id": "recall-home",
+      "title": "A player recalls to their house",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/server-facet-methods.json"
+      ],
+      "missing": "Request layout, cooldown state and server teleport."
+    }
+  ]
+}

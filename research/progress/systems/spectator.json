@@ -1,0 +1,17 @@
+{
+  "id": "spectator",
+  "title": "Spectator",
+  "why": "Players watch arena matches.",
+  "capabilities": [
+    {
+      "id": "watch-match",
+      "title": "Watch another player in a match",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Only the names of its client components are known: JavSpectatorCamera, PvPSpectatorCamController, SpectatedPlayer, SpectatorMode. Split it into real capabilities."
+    }
+  ]
+}

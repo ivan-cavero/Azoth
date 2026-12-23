@@ -1,0 +1,64 @@
+{
+  "id": "social-chat-voice",
+  "title": "Chat, voice, social and titles",
+  "why": "Players need to talk, add friends and show off titles.",
+  "capabilities": [
+    {
+      "id": "text-chat",
+      "title": "A message typed by one player reaches others",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-10-29-craft-inv-storage-social-families",
+        "finding:finding-2026-10-28-chat-addsubscription-0x55-layout",
+        "research/atlas/az-type-registry.json"
+      ],
+      "missing": "Path and layout of real chat messages; only subscription and settings are decoded."
+    },
+    {
+      "id": "chat-settings",
+      "title": "Chat subscriptions and the profanity filter are accepted",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "card:msg.chat-set-profanity-filter-enabled",
+        "finding:finding-2026-10-28-chat-addsubscription-0x55-layout",
+        "finding:finding-2026-11-09-eight-small-client-messages"
+      ],
+      "missing": "Dispatcher handling and stored per-player settings."
+    },
+    {
+      "id": "voice",
+      "title": "The client receives voice service credentials",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "card:msg.voice-chat-service-registered",
+        "server/crates/everfall-wire/tests/round_trip.rs"
+      ],
+      "missing": "A voice service we operate, issued tokens and sending the message."
+    },
+    {
+      "id": "friends",
+      "title": "A player sees friends and friend invites",
+      "knowledge": "decoded",
+      "server": "partial",
+      "evidence": [
+        "card:codec.social-replicated-state",
+        "server/crates/everfall-wire/tests/state_bundle.rs"
+      ],
+      "missing": "Friend requests, online status and server-owned lists; values sent are captured."
+    },
+    {
+      "id": "titles",
+      "title": "A player sees and picks available titles",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "card:msg.social-receive-available-titles",
+        "server/crates/everfall-wire/tests/round_trip.rs"
+      ],
+      "missing": "Meaning of the second list, the set-title request and server handling."
+    }
+  ]
+}

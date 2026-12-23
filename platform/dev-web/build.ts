@@ -23,11 +23,18 @@ const CONCEPTS = join(ATLAS, "ontology", "concepts");
 const DERIVED = join(ROOT, "research", "derived");
 const DECOMP_DIR = join(DERIVED, "decomp");
 const FIXTURES = join(ROOT, "research", "fixtures", "wire");
+const FINDINGS = join(ROOT, "research", "findings");
+const UNNAMED = join(ROOT, "research", "UNNAMED.md");
+const PROGRESS = join(ROOT, "research", "progress");
+const SYSTEMS_DIR = join(PROGRESS, "systems");
+const PENDING_DIR = join(ROOT, "research", "pending");
+const RUN_DOCS = join(ROOT, "research", "runs");
 
 // Files whose text is searched for citations of a run directory name.
 const CITATION_SOURCES = [
   "STATUS.md",
-  "research/atlas/meanings.md",
+  "research/findings/*.md",
+  "research/runs/*.md",
   "research/atlas/builds.json",
   "server/README.md",
   "odd/tasks/*.md",
@@ -38,7 +45,7 @@ const DECOMP_DOCS = ["DECOMPILATION.md", "DECOMP-PLAN.md", "INTERACTION-DECOMP-P
 const EVIDENCE_WORDS = ["measured", "partial", "candidate", "inferred", "unknown"];
 const NOTE_LIMIT = 600;
 
-export const SECTIONS = ["runs", "atlas", "meanings", "wire", "decomp", "fixtures", "builds", "roadmap", "activity"] as const;
+export const SECTIONS = ["runs", "atlas", "meanings", "wire", "decomp", "fixtures", "builds", "roadmap", "activity", "progress"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 type Json = any; // the inputs are free-form JSON documents written by other tools
@@ -546,30 +553,13 @@ function parseMarkdownTable(lines: string[]): string[][] {
 }
 
 function buildMeanings() {
-  const path = join(ATLAS, "meanings.md");
-  const lines = splitLines(readText(path));
-  type Raw = { level: number; title: string; line: number; body: string[] };
-  const sections: Raw[] = [];
-  let current: Raw = { level: 1, title: "Preamble", line: 1, body: [] };
-  let inCode = false;
-  lines.forEach((line, index) => {
-    if (line.startsWith("```")) inCode = !inCode;
-    const heading = inCode ? null : /^(#{1,4})\s+(.*)/.exec(line);
-    if (heading) {
-      sections.push(current);
-      current = { level: heading[1].length, title: heading[2].trim(), line: index + 1, body: [] };
-    } else {
-      current.body.push(line);
-    }
-  });
-  sections.push(current);
+  const sections = readFindings();
 
   const out: Json[] = [];
   const unnamed: Json[] = [];
   const totals = new Counter<string>();
   for (const section of sections) {
-    const body = section.body.join("\n").trim();
-    if (section.title === "Preamble" && !body) continue;
+    const body = section.body;
     const lower = body.toLowerCase();
     const words: Record<string, number> = {};
     for (const word of EVIDENCE_WORDS) {
@@ -578,21 +568,35 @@ function buildMeanings() {
     }
     out.push({
       title: section.title,
-      level: section.level,
-      line: section.line,
-      lines: section.body.length,
+      level: 2,
+      file: section.file,
+      date: section.date,
+      status: section.status,
+      lines: splitLines(body).length,
       words,
       wires: [...new Set([...body.matchAll(/`(0x[0-9a-f]{1,5})`/g)].map((m) => m[1]))].sort(),
       body,
     });
-    if (section.title.startsWith("Unnamed, with ids")) {
-      const table = section.body.filter((l) => l.trim().startsWith("|"));
-      for (const cells of parseMarkdownTable(table).slice(1)) {
-        if (cells.length >= 3) unnamed.push({ id: cells[0].replace(/^`+|`+$/g, ""), what: cells[1], evidence: cells[2] });
-      }
-    }
   }
-  return { file: rel(path), lines: lines.length, modified: isoMtime(path), sections: out, unnamed, evidence_totals: totals.toObject() };
+  const table = splitLines(readText(UNNAMED)).filter((l) => l.trim().startsWith("|"));
+  for (const cells of parseMarkdownTable(table).slice(1)) {
+    if (cells.length >= 3) unnamed.push({ id: cells[0].replace(/^`+|`+$/g, ""), what: cells[1], evidence: cells[2] });
+  }
+  return { file: rel(UNNAMED), sections: out, unnamed, evidence_totals: totals.toObject() };
+}
+
+type Finding = { file: string; title: string; date: string; status: string; body: string };
+
+/** Findings, newest first. The Rust tool in tools/ validates their front matter. */
+function readFindings(): Finding[] {
+  return [...new Bun.Glob("*.md").scanSync(FINDINGS)]
+    .map((name) => {
+      const path = join(FINDINGS, name);
+      const [, head = "", body = ""] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(readText(path)) || [];
+      const field = (key: string) => (new RegExp(`^${key}:[ \\t]*(.*)$`, "m").exec(head)?.[1] || "").trim();
+      return { file: rel(path), title: field("title") || name, date: field("date"), status: field("status"), body: body.trim() };
+    })
+    .sort((a, b) => b.file.localeCompare(a.file));
 }
 
 function buildWire(atlas: Json) {
@@ -648,7 +652,7 @@ function buildWire(atlas: Json) {
     row.direction = row.direction || "C2S";
     row.sources.push("inbound");
   }
-  for (const match of new Set([...readText(join(ATLAS, "meanings.md")).matchAll(/`0x([0-9a-f]{1,5})`/g)].map((m) => m[1]))) {
+  for (const match of new Set([...readFindings().map((f) => f.body).join("\n").matchAll(/`0x([0-9a-f]{1,5})`/g)].map((m) => m[1]))) {
     byWire.get(parseInt(match, 16))?.sources.push("meanings");
   }
   const rows = [...byWire.keys()].sort((a, b) => a - b).map((id) => {
@@ -965,17 +969,10 @@ function buildActivity() {
     });
   const growth: [string, number][] = [];
   let total = 0;
-  for (const block of git("log", "--format=@%cI", "--numstat", "--", "research/atlas/meanings.md").split("@").reverse()) {
-    const lines = splitLines(block.trim()).filter((l) => l.trim());
-    if (!lines.length) continue;
-    let added = 0;
-    let removed = 0;
-    for (const stat of lines.slice(1)) {
-      const cols = stat.split("\t");
-      if (cols.length === 3 && /^\d+$/.test(cols[0])) [added, removed] = [Number(cols[0]), Number(cols[1])];
-    }
-    total += added - removed;
-    growth.push([lines[0].slice(0, 10), total]);
+  for (const { date } of readFindings().reverse()) {
+    total += 1;
+    if (growth.at(-1)?.[0] === date) growth[growth.length - 1][1] = total;
+    else growth.push([date, total]);
   }
   const status = splitLines(git("status", "--porcelain")).filter((l) => l.trim());
   return {
@@ -984,6 +981,231 @@ function buildActivity() {
     dirty: { modified: status.filter((l) => !l.startsWith("??")).length, untracked: status.filter((l) => l.startsWith("??")).length },
     commits,
     meanings_growth: growth,
+  };
+}
+
+// ------------------------------------------------------------------ progress
+
+const KNOWLEDGE_STATES = ["none", "identified", "decoded", "understood"];
+const SERVER_STATES = ["none", "partial", "implemented", "verified"];
+const PENDING_STATES = ["open", "blocked", "done", "dropped"];
+
+type Markdown = { head: string; body: string; field: (key: string) => string };
+
+function readMarkdown(path: string): Markdown {
+  const text = readText(path);
+  const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
+  const head = match ? match[1] : "";
+  return {
+    head,
+    body: match ? match[2] : text,
+    field: (key) => (new RegExp(`^${key}:[ \\t]*(.*)$`, "m").exec(head)?.[1] || "").trim(),
+  };
+}
+
+function markdownSection(body: string, name: string): string[] {
+  const found: string[] = [];
+  let inside = false;
+  for (const line of splitLines(body)) {
+    if (line.startsWith("## ")) {
+      if (inside) break;
+      inside = line.trim() === `## ${name}`;
+      continue;
+    }
+    if (inside) found.push(line);
+  }
+  return found;
+}
+
+function registryComponents(): Set<string> {
+  const registry = readJson(join(ATLAS, "az-type-registry.json")) || {};
+  const names = new Set<string>();
+  for (const item of registry.types || []) {
+    const name = String(item?.name || "");
+    const cut = ["ComponentServerFacet", "ComponentClientFacet"]
+      .map((facet) => name.indexOf(facet))
+      .filter((index) => index >= 0)
+      .reduce((a, b) => Math.min(a, b), Infinity);
+    if (!Number.isFinite(cut)) continue;
+    // Same rule as tools/crates/everfall-knowledge/src/record.rs RegisteredType::component.
+    const component = name.slice(0, cut).split("::").pop() || "";
+    if (component) names.add(component);
+  }
+  return names;
+}
+
+function buildProgress() {
+  const classified: Record<string, string> = readJson(join(PROGRESS, "components.json")) || {};
+  const components = registryComponents();
+  const findings = readFindings();
+  const findingIndex = new Map<string, number>();
+  const findingTimeline: Json[] = [];
+  findings.forEach((finding, index) => {
+    const doc = readMarkdown(join(ROOT, finding.file));
+    const id = doc.field("id") || "finding-" + finding.file.split("/").pop()!.replace(/\.md$/, "");
+    findingIndex.set(id, index);
+    findingTimeline.push({
+      kind: "finding",
+      id,
+      date: finding.date,
+      title: finding.title,
+      status: finding.status,
+      file: finding.file,
+      target: `#/meanings/${index}`,
+    });
+  });
+
+  const runs: Json[] = list(RUN_DOCS, (name) => name.endsWith(".md")).map((path) => {
+    const doc = readMarkdown(path);
+    const stem = path.split(sep).pop()!.replace(/\.md$/, "");
+    const folder = doc.field("folder") || `.azoth/logs/runs/${stem}`;
+    const photos: Json[] = [];
+    for (const line of markdownSection(doc.body, "Photos")) {
+      const photo = /^\s*-\s+([^:]+?):\s*(.*)$/.exec(line);
+      if (!photo) continue;
+      const file = photo[1].trim();
+      const full = join(ROOT, folder, file);
+      const exists = isFile(full);
+      photos.push({
+        file,
+        caption: photo[2].trim(),
+        path: `${folder.replace(/\/+$/, "")}/${file}`,
+        exists,
+      });
+    }
+    const id = doc.field("id") || stem;
+    return {
+      kind: "run",
+      id,
+      date: doc.field("date"),
+      title: doc.field("title"),
+      result: doc.field("result"),
+      folder,
+      file: rel(path),
+      target: isDir(join(RUNS_DIR, id)) ? `#/runs/${encodeURIComponent(id)}` : `raw/research/runs/${encodeURIComponent(id)}.md`,
+      photos,
+    };
+  });
+
+  const pending: Json[] = list(PENDING_DIR, (name) => name.endsWith(".md")).map((path) => {
+    const doc = readMarkdown(path);
+    const stem = path.split(sep).pop()!.replace(/\.md$/, "");
+    return {
+      id: doc.field("id") || `pending-${stem}`,
+      title: doc.field("title"),
+      area: doc.field("area"),
+      priority: doc.field("priority"),
+      state: doc.field("state"),
+      system: doc.field("system") || null,
+      file: rel(path),
+    };
+  });
+
+  const evidence = (ref: string) => {
+    if (ref.startsWith("card:")) {
+      const uid = ref.slice("card:".length);
+      return { kind: "card", ref: uid, label: uid, target: `#/atlas/${encodeURIComponent(uid)}` };
+    }
+    if (ref.startsWith("finding:")) {
+      const id = ref.slice("finding:".length);
+      const index = findingIndex.get(id);
+      const stem = id.replace(/^finding-/, "");
+      return {
+        kind: "finding",
+        ref: id,
+        label: id,
+        target: index == null ? `raw/research/findings/${encodeURIComponent(stem)}.md` : `#/meanings/${index}`,
+      };
+    }
+    if (ref.startsWith("run:")) {
+      const id = ref.slice("run:".length);
+      const target = isDir(join(RUNS_DIR, id)) ? `#/runs/${encodeURIComponent(id)}` : `raw/research/runs/${encodeURIComponent(id)}.md`;
+      return { kind: "run", ref: id, label: id, target };
+    }
+    return { kind: "file", ref, label: ref, target: "raw/" + ref.split("/").map(encodeURIComponent).join("/") };
+  };
+
+  const systems: Json[] = list(SYSTEMS_DIR, (name) => name.endsWith(".json")).map((path) => {
+    const raw = readJson(path) || {};
+    const id = String(raw.id || path.split(sep).pop()!.replace(/\.json$/, ""));
+    const capabilities = (raw.capabilities || []).map((cap: Json) => ({
+      id: String(cap.id || ""),
+      title: String(cap.title || ""),
+      knowledge: String(cap.knowledge || "none"),
+      server: String(cap.server || "none"),
+      evidence: (cap.evidence || []).map(evidence),
+      missing: String(cap.missing || ""),
+      lab: Boolean(cap.lab),
+      reviewed: Boolean(cap.reviewed),
+    }));
+    return {
+      id,
+      title: String(raw.title || id),
+      why: String(raw.why || ""),
+      capabilities,
+      pending: pending.filter((item) => item.system === id),
+    };
+  });
+
+  const allCaps = systems.flatMap((system) => system.capabilities.map((cap: Json) => ({ ...cap, system: system.id })));
+  const knowledge = KNOWLEDGE_STATES.map((state) => ({ state, count: allCaps.filter((cap: Json) => cap.knowledge === state).length }));
+  const server = SERVER_STATES.map((state) => ({ state, count: allCaps.filter((cap: Json) => cap.server === state).length }));
+  const pendingByState: Record<string, number> = {};
+  for (const state of PENDING_STATES) pendingByState[state] = pending.filter((item) => item.state === state).length;
+
+  const systemsById = new Map(systems.map((system) => [system.id, system]));
+  const places = new Set(Object.values(classified));
+  const citedCards = new Set(allCaps.flatMap((cap: Json) => cap.evidence.filter((e: Json) => e.kind === "card").map((e: Json) => e.ref)));
+  const cards = list(CONCEPTS, (name) => name.endsWith(".json")).map((path) => path.split(sep).pop()!.replace(/\.json$/, ""));
+  const drafts: string[] = [];
+  for (const system of systems) {
+    for (const cap of system.capabilities) {
+      if (!cap.reviewed) drafts.push(`${system.id}/${cap.id}`);
+    }
+  }
+
+  const history: Json[] = [];
+  const historyFile = join(PROGRESS, "history.jsonl");
+  if (isFile(historyFile)) {
+    for (const line of splitLines(readText(historyFile))) {
+      if (!line.trim()) continue;
+      try {
+        history.push(JSON.parse(line));
+      } catch {
+        // A half-written line is skipped until the next build.
+      }
+    }
+  }
+
+  const timeline = [...findingTimeline, ...runs].sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    if (a.kind !== b.kind) return a.kind === "run" ? -1 : 1;
+    return String(a.id).localeCompare(String(b.id));
+  });
+
+  return {
+    totals: {
+      systems: systems.length,
+      capabilities: allCaps.length,
+      reviewed: allCaps.filter((cap: Json) => cap.reviewed).length,
+      components: components.size,
+      components_classified: Object.keys(classified).length,
+      lab_only: allCaps.filter((cap: Json) => cap.lab).length,
+      knowledge,
+      server,
+      findings: findings.length,
+      runs: runs.length,
+      pending: pendingByState,
+    },
+    systems: systems.map((system) => ({ ...system })),
+    classify: {
+      components: [...components].filter((name) => !(name in classified)).sort(),
+      systems: [...systemsById.keys()].filter((id) => !places.has(id)).sort(),
+      cards: cards.filter((uid) => !citedCards.has(uid)).sort(),
+      drafts,
+    },
+    history,
+    timeline,
   };
 }
 
@@ -1041,7 +1263,6 @@ function buildOverview(r: Record<Section, Json>, rustTests: Json) {
     },
     atlas: r.atlas.stats,
     meanings: {
-      lines: r.meanings.lines,
       sections: r.meanings.sections.length,
       unnamed: r.meanings.unnamed.length,
       evidence: r.meanings.evidence_totals,
@@ -1100,6 +1321,7 @@ export class Ledger {
       builds: buildBuilds,
       roadmap: buildRoadmap,
       activity: buildActivity,
+      progress: buildProgress,
     };
     for (const section of SECTIONS) {
       if (wanted.has(section) || !(section in this.results)) this.results[section] = builders[section]();

@@ -1,0 +1,60 @@
+{
+  "id": "npc-ai",
+  "title": "NPCs and AI",
+  "why": "The world needs townsfolk to talk to and enemies that notice and fight you.",
+  "capabilities": [
+    {
+      "id": "npc-presence",
+      "title": "NPCs stand in their places",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/atlas/az-type-registry.json",
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "NPC entity state, a placement-slice reader and server spawning."
+    },
+    {
+      "id": "npc-dialogue",
+      "title": "A player talks to an NPC",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "Conversation request layouts and conversation state data."
+    },
+    {
+      "id": "enemy-spawns",
+      "title": "Enemies spawn and respawn in their areas",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/facet-map.json",
+        "research/docs/sim-blueprint/DATASHEETS.md"
+      ],
+      "missing": "Spawner slice format, spawn timers and enemy replication."
+    },
+    {
+      "id": "enemy-behaviour",
+      "title": "Enemies chase and attack players",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/facet-map.json",
+        "research/docs/sim-blueprint/BLUEPRINT.md"
+      ],
+      "missing": "Behaviour tree data, navigation and server combat."
+    },
+    {
+      "id": "boss-phases",
+      "title": "Bosses change phase during a fight",
+      "knowledge": "identified",
+      "server": "none",
+      "evidence": [
+        "research/docs/sim-blueprint/facet-map.json"
+      ],
+      "missing": "BossPhase layout and encounter rules."
+    }
+  ]
+}

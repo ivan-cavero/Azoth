@@ -1,0 +1,55 @@
+{
+  "id": "scale-soak",
+  "title": "Scale and soak",
+  "why": "The server must stay smooth with many players and run for days without failing.",
+  "capabilities": [
+    {
+      "id": "fixed-tick",
+      "title": "The world runs on a fixed 20 ms tick",
+      "knowledge": "understood",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-worldd/src/tick.rs",
+        "run:run-20261219-worldd-gate",
+        "server/README.md"
+      ],
+      "missing": "Nearly every tick starts late on Windows; needs a finer timer and real gameplay load."
+    },
+    {
+      "id": "two-clients",
+      "title": "Two game clients play on one server at once",
+      "knowledge": "understood",
+      "server": "verified",
+      "evidence": [
+        "run:run-20261220-two-client",
+        "run:run-20261220-two-actors-b",
+        "server/crates/everfall-worldd/src/sessions.rs"
+      ],
+      "missing": "They do not see each other's bodies; test more than two."
+    },
+    {
+      "id": "many-clients",
+      "title": "The server holds a target number of players",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "A capacity target, a load generator and measured limits."
+    },
+    {
+      "id": "long-soak",
+      "title": "The server runs for many hours without errors",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "A Rust soak run; the recorded 26-minute session used the Python lab."
+    },
+    {
+      "id": "public-hosting",
+      "title": "Players can connect from another machine",
+      "knowledge": "none",
+      "server": "none",
+      "evidence": [],
+      "missing": "The server binds only to 127.0.0.1; needs configuration, trusted certificates and deployment."
+    }
+  ]
+}
