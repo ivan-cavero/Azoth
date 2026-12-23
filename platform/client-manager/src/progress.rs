@@ -15,6 +15,8 @@ pub enum Stage {
     Menu,
     Queue,
     EnteringWorld,
+    /// The character spawned, behind the loading screen.
+    LoadingWorld,
     InWorld,
     /// The game gave up on the server. Playing again from here was seen to fail every time.
     Disconnected,
@@ -28,6 +30,7 @@ impl Stage {
             Self::Menu => "At the menu",
             Self::Queue => "In the login queue",
             Self::EnteringWorld => "Entering the world",
+            Self::LoadingWorld => "Loading the world",
             Self::InWorld => "In the world",
             Self::Disconnected => "Lost the server",
             Self::Closing => "Closing",
@@ -44,7 +47,7 @@ fn stages(log: &str) -> Vec<(Stage, u64)> {
         let last = seen.last().map_or(Stage::Starting, |s| s.0);
         let next = if let Some((_, state)) = line.split_once("] Update state ") {
             match (state.rsplit(' ').next(), last) {
-                (Some("InGame"), _) => Stage::InWorld,
+                (Some("InGame"), _) => Stage::LoadingWorld,
                 (_, Stage::Disconnected) => continue,
                 (Some("QueryGameUpdateCheck"), _) => Stage::Queue,
                 (Some("QueryForRemoteConfigClass"), Stage::Queue) => Stage::EnteringWorld,
@@ -70,6 +73,10 @@ fn stages(log: &str) -> Vec<(Stage, u64)> {
             && line.contains("worlds.override.json")
         {
             Stage::Menu
+        } else if last == Stage::LoadingWorld && line.contains("worlds.override.json") {
+            // Written as the loading screen goes away: 9 to 15 s after the spawn in 13 launches,
+            // and the world was on screen within a second of it.
+            Stage::InWorld
         } else {
             continue;
         };
@@ -89,7 +96,7 @@ pub struct Progress {
     /// Time in the current stage.
     pub stage_seconds: u64,
     pub up_seconds: u64,
-    /// From launch until the character spawned.
+    /// From launch until the loading screen went away.
     pub seconds_to_world: Option<f64>,
     /// Known only while the world server logs input (`EVERFALL_INPUT_VERBOSE=1`).
     pub moving: Option<bool>,
@@ -248,13 +255,25 @@ fn stages_follow_the_game_log_and_quitting_is_not_a_menu() {
 <2026-12-22 21:24:57.437>: [Info] (AZCore): [GameConnection] Update state WaitingForQueuedLogin to new state QueryForRemoteConfigClass
 <2026-12-22 21:24:58.800>: [Info] (AZCore): [GameConnection] Update state WaitingForRemoteConfigClass to new state QueryForRemoteConfigClass
 <2026-12-22 21:25:03.876>: [Info] (AZCore): [GameConnection] Update state WaitingForPlayerSpawn to new state InGame
+<2026-12-22 21:25:15.700>: [Info] (AZCore): [CMS] Loading CMS File: a/worlds.override.json
 <2026-12-22 21:30:00.000>: [Info]: CSystem::Quit invoked from thread 1 (main is 1)
 <2026-12-22 21:30:01.000>: [Info] (AZCore): [GameConnection] Update state InGame to new state Disconnected
 ";
     let seen = stages(log);
     let names: Vec<_> = seen.iter().map(|s| s.0).collect();
     use Stage::*;
-    assert_eq!(names, [Title, Menu, Queue, EnteringWorld, InWorld, Closing]);
+    assert_eq!(
+        names,
+        [
+            Title,
+            Menu,
+            Queue,
+            EnteringWorld,
+            LoadingWorld,
+            InWorld,
+            Closing
+        ]
+    );
     assert_eq!(seen[4].1 - seen[3].1, 6439);
 }
 
@@ -269,7 +288,7 @@ fn leaving_the_world_leads_back_to_the_title() {
 ";
     let names: Vec<_> = stages(log).iter().map(|s| s.0).collect();
     use Stage::*;
-    assert_eq!(names, [InWorld, Menu, Title, Menu]);
+    assert_eq!(names, [LoadingWorld, Menu, Title, Menu]);
 }
 
 #[test]
@@ -284,7 +303,7 @@ fn a_lost_connection_stays_lost_until_the_game_is_in_a_world() {
     .to_owned();
     let names = |log: &str| stages(log).iter().map(|s| s.0).collect::<Vec<_>>();
     use Stage::*;
-    assert_eq!(names(&log), [InWorld, Disconnected]);
+    assert_eq!(names(&log), [LoadingWorld, Disconnected]);
     log += "<2026-12-22 22:26:00.000>: [Info] (AZCore): [GameConnection] Update state WaitingForPlayerSpawn to new state InGame\n";
-    assert_eq!(names(&log), [InWorld, Disconnected, InWorld]);
+    assert_eq!(names(&log), [LoadingWorld, Disconnected, LoadingWorld]);
 }

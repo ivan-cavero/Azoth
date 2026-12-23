@@ -239,9 +239,13 @@ fn patience(stage: Stage) -> Option<(u32, u64)> {
         // Play normally works at the first or second press. More could press something else.
         Stage::Menu => Some((5 * REACTION_FRAMES, 5)),
         Stage::Queue | Stage::EnteringWorld => Some((900, 45)),
+        // No frames are counted behind the loading screen, so only `NO_FRAMES` applies there.
+        Stage::LoadingWorld => None,
         Stage::Starting | Stage::InWorld | Stage::Disconnected | Stage::Closing => None,
     }
 }
+/// The loading bar finishes filling over the first 31 to 37 frames after loading.
+const WORLD_FRAMES: u32 = 60;
 /// Without frames to count, only the clock can tell that the game hangs.
 const NO_FRAMES: Duration = Duration::from_secs(300);
 
@@ -254,20 +258,31 @@ pub fn enter_world(slot: Slot) -> Result<String> {
     let mut changed = Instant::now();
     let mut first: Option<u32> = None;
     let mut pressed: Option<u32> = None;
+    let mut last: Option<u32> = None;
     crate::progress::clear_attention(slot)?;
     loop {
         let now = crate::progress::read(slot)?;
         if stage != Some(now.stage) {
-            (stage, changed, first, pressed) = (Some(now.stage), Instant::now(), None, None);
+            (stage, changed) = (Some(now.stage), Instant::now());
+            (first, pressed, last) = (None, None, None);
         }
         match now.stage {
             Stage::InWorld => {
-                fit(slot)?;
-                let seconds = now.seconds_to_world.unwrap_or_default();
-                let picture = crate::capture::capture(slot)?;
-                return Ok(format!(
-                    "In the world {seconds:.1} s after launch. A message may still be open, look at {picture}"
-                ));
+                // The log is up to a second ahead of the screen. The count stands still while
+                // loading, then catches up in one jump: only frames after that show the world.
+                let frame = crate::raw::frames(crate::client::pid(slot)?)?;
+                if last.is_none_or(|at| frame.wrapping_sub(at) >= REACTION_FRAMES) {
+                    first = Some(frame);
+                }
+                last = Some(frame);
+                if first.is_some_and(|at| frame.wrapping_sub(at) >= WORLD_FRAMES) {
+                    fit(slot)?;
+                    let seconds = now.seconds_to_world.unwrap_or_default();
+                    let picture = crate::capture::capture(slot)?;
+                    return Ok(format!(
+                        "In the world {seconds:.1} s after launch. A message may still be open, look at {picture}"
+                    ));
+                }
             }
             Stage::Disconnected => {
                 return Err(format!(
@@ -277,7 +292,11 @@ pub fn enter_world(slot: Slot) -> Result<String> {
             }
             Stage::Closing => return Err(format!("Client {slot} is closing").into()),
             Stage::Starting => {}
-            Stage::Title | Stage::Menu | Stage::Queue | Stage::EnteringWorld => {
+            Stage::Title
+            | Stage::Menu
+            | Stage::Queue
+            | Stage::EnteringWorld
+            | Stage::LoadingWorld => {
                 let frame = crate::raw::frames(crate::client::pid(slot)?)?;
                 // The game restarts its count once while loading.
                 if first.is_none_or(|at| frame < at) {
