@@ -9,5 +9,5 @@ Superseded drafts and handoffs. Do not treat as current authority.
 | `EXTRACTION-2026-10-22.md` | atlas / journal |
 | `HANDOFF.md` | `STATUS.md` + journal |
 
-Also archived: `docs/archive/odd-tasks/` (former `odd/tasks/`),
-`docs/archive/openspec/`.
+Also archived: `docs/archive/odd-tasks/` (former `odd/tasks/`).
+`docs/archive/openspec/` (one config file) was deleted on 2026-12-23.

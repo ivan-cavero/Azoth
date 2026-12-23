@@ -19,22 +19,15 @@ race, and ``Game.log`` says nothing about it — no ``Cleanup()``, no
 ``exiting to main menu``, no ``Disconnected from REP`` — which is exactly why such a
 death is easy to misread as client behaviour.
 
-Two ways out, both better than a bare ``detach()``:
+Measured 2026-12-23 (research/runs/run-20261223-frida-cost.md): the orderly end left
+the client healthy every time it was tried. One bare ``detach()`` with a live hook did
+too, so the race is not certain, but it is never worth the risk.
 
-``kill=True`` (default for hot-hook probes)
-    End the client deliberately with ``device.kill()``. No unload, no race, no crash
-    report, no ambiguity. This is usually the RIGHT choice for this project: every
-    world A/B already needs a fresh ``NewWorld.exe``, so the process is spent anyway.
+``kill=False`` is the orderly end: the script removes its hooks (``teardown``), then
+``script.unload()``, then ``session.detach()``. ``kill=True`` closes the client, for a run
+that has spent it anyway.
 
-``kill=False``
-    A best-effort orderly teardown, in the order that gives the race the least room:
-    ask the script to run ``Interceptor.detachAll()`` (so no thread can still be
-    routed into agent code through a hook), settle, ``script.unload()`` (Frida's own
-    teardown), settle, then ``session.detach()``. Use it only when the session must
-    survive.
-
-Probes that hook a hot function must export ``teardown``. A probe that does not
-export it still works with ``kill=True``; with ``kill=False`` the helper warns.
+A probe that installs hooks must export ``teardown``.
 """
 
 import os
@@ -44,9 +37,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 LOCAL_STATE = REPO_ROOT / ".azoth"
 sys.path.append(str(REPO_ROOT))
-from lab.paths import private_root  # noqa: E402
+from lab.paths import ROOT_OR_UNSET  # noqa: E402
 
-RUNTIME_EXE = private_root() / "runtime" / "Bin64" / "NewWorld.exe"
+RUNTIME_EXE = ROOT_OR_UNSET / "runtime" / "Bin64" / "NewWorld.exe"
+TYPEINDEX = ROOT_OR_UNSET / "runtime" / "typeindex.json"
 
 
 def choose_client(running: list[int], requested: int | None = None) -> int:
@@ -136,6 +130,54 @@ def probe_capture(name: str) -> Path:
     return path
 
 
+def eac_stopped() -> bool:
+    """False unless Windows says the Easy Anti-Cheat service is stopped or absent."""
+    import subprocess
+
+    answer = subprocess.run(["sc.exe", "query", "EasyAntiCheat_EOS"], capture_output=True, text=True, check=False)
+    return "STOPPED" in answer.stdout or "1060" in answer.stdout
+
+
+def attach(build_sha256: str, probe: str, pid: int | None = None):
+    """Check the build and Easy Anti-Cheat, choose the client, and attach.
+
+    Returns ``(device, session)``.
+    """
+    import frida
+
+    require_build(build_sha256, probe)
+    if not eac_stopped():
+        raise SystemExit(f"{probe}: Easy Anti-Cheat is not confirmed stopped. Refusing to attach.")
+    device = frida.get_local_device()
+    running = [p.pid for p in device.enumerate_processes() if p.name.lower() == "newworld.exe"]
+    return device, device.attach(choose_client(running, pid))
+
+
+def limited(call, *args, seconds: float = 10.0):
+    """Run one Frida call, or raise TimeoutError. Frida's own calls wait for ever.
+
+    Measured 2026-12-23: with one send() per call the agent answered nothing for 62 s.
+    """
+    import threading
+
+    box: dict = {}
+
+    def run() -> None:
+        try:
+            box["value"] = call(*args)
+        except Exception as exc:  # noqa: BLE001
+            box["error"] = exc
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        raise TimeoutError(f"no answer in {seconds:g} s")
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
+
+
 def safe_shutdown(
     session,
     script=None,
@@ -143,50 +185,32 @@ def safe_shutdown(
     kill: bool,
     device=None,
     settle_s: float = 1.5,
+    limit_s: float = 90.0,
     log=print,
 ) -> str:
     """End a probe's Frida session without the execute-after-unload race.
 
-    Returns the strategy actually used, so the caller can record it in the capture:
-    ``"kill"``, ``"teardown+unload+detach"`` or ``"detach"``.
-
-    ``kill=True`` needs a device. Frida 17's ``Session`` has no ``.device`` attribute,
-    so the caller must pass the device it attached through; without it this degrades to
-    the detach path rather than failing.
+    Returns the steps that worked, to record in the capture: ``"kill"``,
+    ``"teardown+unload+detach"`` or fewer. Without a device, ``kill=True`` falls back to
+    the orderly end: Frida's Session does not know its device. If the hooks could not be
+    removed, the client is not trustworthy any more: close it with ``efm close``.
     """
     import time
 
-    if kill:
-        if device is None:
-            log("[shutdown] kill requested but no device was passed; using detach")
-        else:
-            try:
-                pid = session.pid
-            except Exception as exc:  # noqa: BLE001
-                log(f"[shutdown] cannot read pid ({exc}); using detach")
-            else:
-                log(f"[shutdown] device.kill({pid}) - deliberate, no agent unload race")
-                device.kill(pid)
-                return "kill"
+    if kill and device is not None:
+        log(f"[shutdown] closing client {session.pid}")
+        device.kill(session.pid)
+        return "kill"
 
-    strategy = []
+    steps = [("detach", session.detach)]
     if script is not None:
+        steps = [("teardown", lambda: script.exports_sync.teardown()), ("unload", script.unload), *steps]
+    done = []
+    for name, call in steps:
         try:
-            script.exports_sync.teardown()  # Interceptor.detachAll() in the agent
-            strategy.append("teardown")
-            time.sleep(settle_s)
+            limited(call, seconds=limit_s)
+            done.append(name)
+            time.sleep(settle_s if name != "detach" else 0)
         except Exception as exc:  # noqa: BLE001
-            log(f"[shutdown] no/!failed teardown export ({exc}); "
-                "hooks stay installed until unload")
-        try:
-            script.unload()
-            strategy.append("unload")
-            time.sleep(settle_s)
-        except Exception as exc:  # noqa: BLE001
-            log(f"[shutdown] script.unload failed: {exc}")
-    try:
-        session.detach()
-        strategy.append("detach")
-    except Exception as exc:  # noqa: BLE001
-        log(f"[shutdown] detach failed: {exc}")
-    return "+".join(strategy) or "none"
+            log(f"[shutdown] {name} failed ({exc})" + ("; close this client" if name == "teardown" else ""))
+    return "+".join(done) or "none"

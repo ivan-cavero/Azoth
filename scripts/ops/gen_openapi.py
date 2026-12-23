@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Generate an OpenAPI 3.1 document from captured gateway traffic.
 
-Reads services/gateway/traffic.jsonl (written by routes/traffic.py) and writes
+Reads .azoth/gateway/traffic.jsonl (written by everfall-gateway) and updates
 research/atlas/openapi.json: one path entry per endpoint family, methods,
-observed request/response example schemas.
+observed request/response example schemas. The log rotates, so families that
+are already in the document and not in the log are kept.
 
 Usage:
   python scripts/ops/gen_openapi.py             # from traffic.jsonl
@@ -18,7 +19,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-TRAFFIC = REPO / "services" / "gateway" / "traffic.jsonl"
+TRAFFIC = REPO / ".azoth" / "gateway" / "traffic.jsonl"
 OUT = REPO / "research" / "atlas" / "openapi.json"
 
 
@@ -73,6 +74,7 @@ def main() -> int:
             if fam["example"] is None and (rec.get("req_body") or rec.get("resp_body")):
                 fam["example"] = rec
 
+    known = json.loads(OUT.read_text(encoding="utf-8"))["paths"] if OUT.is_file() else {}
     paths: OrderedDict[str, dict] = OrderedDict()
     for norm in sorted(families):
         fam = families[norm]
@@ -103,13 +105,14 @@ def main() -> int:
             item[method.lower()] = op
         paths[norm] = item
 
+    paths = OrderedDict(sorted({**known, **paths}.items()))
     doc = {
         "openapi": "3.1.0",
         "info": {
             "title": "Azoth — observed New World client traffic",
             "version": "0.1.0",
             "description": (
-                "Auto-generated from gateway captures (services/gateway/traffic.jsonl). "
+                "Auto-generated from gateway captures (.azoth/gateway/traffic.jsonl). "
                 "Paths are endpoint families: volatile ids collapsed to {id}. Curated "
                 "field-level notes live in endpoints.json / models.json."
             ),

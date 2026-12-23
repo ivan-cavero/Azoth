@@ -1,0 +1,389 @@
+namespace everfall_checks;
+
+pub struct Failure {
+    pub message: str
+}
+
+/// What one check found: either a pass line on stdout, or problem lines.
+pub struct Outcome {
+    pub passed: bool
+    pub stdout: Vec<str>
+    pub stderr: Vec<str>
+}
+
+pub fn outcome_ok(line: str) -> Outcome {
+    let out: Vec<str> = []
+    out.push(line.clone())
+    let err: Vec<str> = []
+    Outcome { passed: true, stdout: out, stderr: err }
+}
+
+pub fn outcome_err(line: str) -> Outcome {
+    let out: Vec<str> = []
+    let err: Vec<str> = []
+    err.push(line.clone())
+    Outcome { passed: false, stdout: out, stderr: err }
+}
+
+pub fn outcome_fail_out(move lines: Vec<str>) -> Outcome {
+    let err: Vec<str> = []
+    Outcome { passed: false, stdout: lines, stderr: err }
+}
+
+pub fn native_path_text(rel: str) -> str {
+    if std.os.windows() { rel.replace("/", "\\") } else { rel.clone() }
+}
+
+pub fn join_path(base: str, child: str) -> str {
+    std.path.join_in(std.path.host_flavor(), base, child)
+}
+
+pub fn path_of(root: str, rel: str) -> str {
+    let out: str = root.clone()
+    for part in rel.split("/") {
+        if part.len() > 0 {
+            out = join_path(out, part)
+        }
+    }
+    out
+}
+
+pub fn join_parts(base: str, parts: Vec<str>) -> str {
+    let out: str = base.clone()
+    for part in parts {
+        out = join_path(out, part)
+    }
+    out
+}
+
+pub fn is_file(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        let st: std.sys.Stat = std.sys.Fs.stat(path)?
+        st.kind is std.sys.FileKind.File
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+pub fn is_dir(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        let st: std.sys.Stat = std.sys.Fs.stat(path)?
+        st.kind is std.sys.FileKind.Dir
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+pub fn path_exists(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        let _ = std.sys.Fs.stat(path)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+pub fn read_text(path: str) -> str needs { std.sys.Fs } fails { Failure } {
+    try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot read ${path}" },
+        std.Malformed { .. } => fail Failure { message: "stream did not contain valid UTF-8" },
+    }
+}
+
+pub fn read_lossy(path: str) -> str needs { std.sys.Fs } fails { Failure } {
+    let bytes: Vec<u8> = try {
+        std.sys.Fs.read(path)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot read ${path}" },
+    }
+    std.text.from_utf8_lossy(bytes)
+}
+
+pub fn write_text(path: str, text: str) needs { std.sys.Fs } fails { Failure } {
+    try {
+        std.sys.Fs.write(path, std.bytes.of_str(text))?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot write ${path}" },
+    }
+}
+
+pub fn walk_files(base: str, suffix: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    walk_dir(base, "", suffix, mut out)
+    out
+}
+
+priv fn walk_dir(abs: str, rel: str, suffix: str, mut out: Vec<str>) needs { std.sys.Fs } {
+    let entries: Vec<std.sys.DirEntry> = try {
+        std.sys.Fs.list(abs)?
+    } catch {
+        std.sys.IoError { .. } => return,
+    }
+    for entry in entries {
+        let name: str = entry.name.clone()
+        let child_rel: str = if rel.len() == 0 { name.clone() } else { "${rel}/${name}" }
+        let child_abs: str = join_path(abs, name)
+        if entry.kind is std.sys.FileKind.Dir {
+            walk_dir(child_abs, child_rel, suffix, mut out)
+        } else if entry.kind is std.sys.FileKind.File && name.ends_with(suffix) {
+            out.push(child_rel.clone())
+        }
+    }
+}
+
+pub fn sorted_keys<V>(m: Map<str, V>) -> Vec<str> {
+    let keys: Vec<str> = []
+    for key in m.keys_view() {
+        keys.push(key.clone())
+    }
+    keys.sort()
+    keys
+}
+
+pub fn unique_sorted(values: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = values.clone()
+    out.sort()
+    out.dedup()
+    out
+}
+
+pub fn has_str(values: Vec<str>, value: str) -> bool {
+    for item in values {
+        if item == value { return true }
+    }
+    false
+}
+
+pub fn path_parts_cmp(a: str, b: str) -> Ordering {
+    let left: Vec<str> = a.split("/")
+    let right: Vec<str> = b.split("/")
+    let n: u64 = std.num.min<u64>(left.len(), right.len())
+    for i in 0..n {
+        let order: Ordering = std.text.cmp(left[i], right[i])
+        if order is .Equal { continue }
+        return order
+    }
+    left.len().cmp(right.len())
+}
+
+pub fn find_in(text: str, from: u64, needle: str) -> Option<u64> {
+    if from > text.len() { return .None }
+    std.text.find_sub_in(text, from, text.len(), needle)
+}
+
+pub fn matches_at(text: str, pos: u64, literal: str) -> bool {
+    if pos + literal.len() > text.len() { return false }
+    for i in 0..literal.len() {
+        if text.byte(pos + i) != literal.byte(i) { return false }
+    }
+    true
+}
+
+pub fn is_word_byte(c: u8) -> bool {
+    (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'
+}
+
+pub fn is_space_byte(c: u8) -> bool {
+    c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 0x0b || c == 0x0c
+}
+
+pub fn ascii_lower(c: u8) -> u8 {
+    if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+}
+
+pub fn matches_ci_at(text: str, pos: u64, literal: str) -> bool {
+    if pos + literal.len() > text.len() { return false }
+    for i in 0..literal.len() {
+        if ascii_lower(text.byte(pos + i)) != ascii_lower(literal.byte(i)) { return false }
+    }
+    true
+}
+
+pub fn parse_digits(text: str, start: u64) -> (u64, u64) {
+    let value: u64 = 0
+    let i: u64 = start
+    while i < text.len() && text.byte(i) >= '0' && text.byte(i) <= '9' {
+        value = value * 10 + (text.byte(i) - '0').to_u64()
+        i += 1
+    }
+    (value, i)
+}
+
+pub fn json_field(v: std.json.Value, key: str) -> Option<std.json.Value> {
+    try { .Some(v.get(key)?) } catch { NotFound {} => .None }
+}
+
+pub fn json_object_keys(v: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    match v {
+        .Object { keys, .. } => {
+            for i in 0..keys.len() {
+                out.push(keys.get(i).clone())
+            }
+        },
+        _ => {},
+    }
+    out
+}
+
+pub fn json_object_pairs(v: std.json.Value) -> Vec<(str, std.json.Value)> {
+    let out: Vec<(str, std.json.Value)> = []
+    match v {
+        .Object { keys, values } => {
+            let n: u64 = std.num.min<u64>(keys.len(), values.len())
+            for i in 0..n {
+                out.push((keys.get(i).clone(), values.get(i).clone()))
+            }
+        },
+        _ => {},
+    }
+    out
+}
+
+pub fn json_list_items(v: std.json.Value) -> Vec<std.json.Value> {
+    let out: Vec<std.json.Value> = []
+    match v {
+        .List { items } => {
+            for i in 0..items.len() {
+                out.push(items.get(i).clone())
+            }
+        },
+        _ => {},
+    }
+    out
+}
+
+pub fn json_string_list(v: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    for item in json_list_items(v) {
+        if item.is_str() {
+            out.push(item.as_str() ?? "")
+        }
+    }
+    out
+}
+
+/// A Python repr for the short strings these checks quote in messages.
+pub fn py_repr(s: str) -> str {
+    let use_double: bool = s.contains("'") && !s.contains("\"")
+    let quote: str = if use_double { "\"" } else { "'" }
+    let escape_quote: str = if use_double { "\"" } else { "'" }
+    let out: str = ""
+    out.push(quote)
+    for c in s.chars() {
+        if c == '\\' {
+            out.push("\\\\")
+        } else if c == '\'' && !use_double {
+            out.push("\\'")
+        } else if c == '"' && use_double {
+            out.push("\\\"")
+        } else if c == '\n' {
+            out.push("\\n")
+        } else if c == '\r' {
+            out.push("\\r")
+        } else if c == '\t' {
+            out.push("\\t")
+        } else {
+            out.push(std.text.from_scalar(c))
+        }
+    }
+    out.push(escape_quote)
+    out
+}
+
+pub fn py_repr_list(items: Vec<str>) -> str {
+    let out: str = "["
+    let first: bool = true
+    for item in items {
+        if !first { out.push(", ") }
+        first = false
+        out.push(py_repr(item))
+    }
+    out.push("]")
+    out
+}
+
+pub fn int_list_text(items: Vec<u64>) -> str {
+    let out: str = "["
+    let first: bool = true
+    for item in items {
+        if !first { out.push(", ") }
+        first = false
+        out.push_u64(item)
+    }
+    out.push("]")
+    out
+}
+
+pub fn json_quote(s: str) -> str {
+    let out: str = ""
+    out.push("\"")
+    for c in s.chars() {
+        if c == '"' {
+            out.push("\\\"")
+        } else if c == '\\' {
+            out.push("\\\\")
+        } else if c == 0x08 {
+            out.push("\\b")
+        } else if c == 0x09 {
+            out.push("\\t")
+        } else if c == 0x0a {
+            out.push("\\n")
+        } else if c == 0x0c {
+            out.push("\\f")
+        } else if c == 0x0d {
+            out.push("\\r")
+        } else if c < 0x20 {
+            let v: u32 = c
+            let hex: str = "0123456789abcdef"
+            out.push("\\u00")
+            out.push(hex[v / 16 .. v / 16 + 1])
+            out.push(hex[v % 16 .. v % 16 + 1])
+        } else {
+            out.push(std.text.from_scalar(c))
+        }
+    }
+    out.push("\"")
+    out
+}
+
+pub fn walk_files_skip(base: str, suffix: str, skip_names: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    walk_dir_skip(base, "", suffix, skip_names, mut out)
+    out
+}
+
+priv fn walk_dir_skip(abs: str, rel: str, suffix: str, skip_names: Vec<str>, mut out: Vec<str>) needs { std.sys.Fs } {
+    let entries: Vec<std.sys.DirEntry> = try {
+        std.sys.Fs.list(abs)?
+    } catch {
+        std.sys.IoError { .. } => return,
+    }
+    for entry in entries {
+        let name: str = entry.name.clone()
+        let child_rel: str = if rel.len() == 0 { name.clone() } else { "${rel}/${name}" }
+        let skipped: bool = false
+        for skip_name in skip_names {
+            if child_rel == skip_name || child_rel.starts_with("${skip_name}/") {
+                skipped = true
+            }
+        }
+        if skipped { continue }
+        let child_abs: str = join_path(abs, name)
+        if entry.kind is std.sys.FileKind.Dir {
+            walk_dir_skip(child_abs, child_rel, suffix, skip_names, mut out)
+        } else if entry.kind is std.sys.FileKind.File && name.ends_with(suffix) {
+            out.push(child_rel.clone())
+        }
+    }
+}
+
+pub fn base_name(rel: str) -> str {
+    let start: u64 = 0
+    for i in 0..rel.len() {
+        if rel.byte(i) == '/' { start = i + 1 }
+    }
+    rel[start..].clone()
+}

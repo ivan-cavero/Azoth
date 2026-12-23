@@ -1,0 +1,316 @@
+//! The periodic local-player state stream and remote-actor presence.
+
+use crate::ladder::{CHUNK_GAP_MS, PostV3Ladder, STATE_STREAM_PERIOD_MS, chunk_state_record};
+use crate::remote::{RemoteActorChange, client_add_entry_record, client_remove_entry_record};
+
+use super::RepSession;
+use super::exchange::RepError;
+
+/// When the state stream's first bundle is due, counted from the V3 answer.
+///
+/// The plan's last record is the state rung, so the stream waits for it and one
+/// message interval before repeating it: sending the same bundle twice in a row
+/// would be two copies the client must apply in order for no gain.
+pub(super) fn state_stream_start_ms(ladder: &PostV3Ladder) -> u32 {
+    ladder.records().last().map_or(0, |record| {
+        record
+            .offset_ms()
+            .saturating_add(crate::ladder::MESSAGE_INTERVAL_MS)
+    })
+}
+
+impl RepSession {
+    /// Queue a remote-actor presence change for this observer.
+    ///
+    /// Multiple moves of the same actor coalesce to the newest position; a
+    /// removal cancels any unsent present for the same actor. Order is kept
+    /// between different actors and across a remove followed by a reconnect.
+    pub fn queue_remote_change(&mut self, change: RemoteActorChange) {
+        match change {
+            RemoteActorChange::Present { actor, .. } => {
+                if let Some(slot) = self.pending_remote.iter_mut().find(|queued| {
+                    matches!(queued, RemoteActorChange::Present { actor: queued_actor, .. } if *queued_actor == actor)
+                }) {
+                    *slot = change;
+                } else {
+                    self.pending_remote.push(change);
+                }
+            }
+            RemoteActorChange::Absent { actor } => {
+                let Some(position) = self.pending_remote.iter().position(|queued| {
+                    matches!(
+                        queued,
+                        RemoteActorChange::Present { actor: queued_actor, .. }
+                            | RemoteActorChange::Absent { actor: queued_actor }
+                            if *queued_actor == actor
+                    )
+                }) else {
+                    self.pending_remote.push(change);
+                    return;
+                };
+                self.pending_remote[position] = change;
+                let mut seen = false;
+                self.pending_remote.retain(|queued| {
+                    let same = matches!(
+                        queued,
+                        RemoteActorChange::Present { actor: queued_actor, .. }
+                            | RemoteActorChange::Absent { actor: queued_actor }
+                            if *queued_actor == actor
+                    );
+                    if !same {
+                        return true;
+                    }
+                    let keep = !seen;
+                    seen = true;
+                    keep
+                });
+            }
+        }
+    }
+
+    /// Number of unsent remote-actor presence changes for this observer.
+    #[must_use]
+    pub fn pending_remote_len(&self) -> usize {
+        self.pending_remote.len()
+    }
+
+    /// Pause or resume the periodic local-player state stream (record 1).
+    ///
+    /// Pausing prevents a NEW burst from starting in `pump_state_stream`
+    /// (no `state_stream_chunks`, no `set_tracked_objectives`, no replication
+    /// sequence or variant consumed), while a burst already placed in
+    /// `state_burst` finishes chunk by chunk at `CHUNK_GAP_MS` spacing so the
+    /// client's chunk reassembler is never cut mid-message. Resuming when paused
+    /// makes the next burst due immediately (`next_state_at_ms = Some(clock_ms)`);
+    /// since the previous burst advanced the variant and counter at its start,
+    /// the resumed burst uses the next variant and a fresh counter. The one-shot
+    /// plan rungs, heartbeat, keepalive, resends, ACKs, time replies and journal
+    /// are unaffected.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "the single pause/resume setter is part of the F3c API; callers pass true/false once per peer"
+    )]
+    pub fn set_player_state_flowing(&mut self, flowing: bool, clock_ms: u32) {
+        if flowing {
+            if self.player_state_paused {
+                self.player_state_paused = false;
+                if self.ladder.is_some() {
+                    self.next_state_at_ms = Some(clock_ms);
+                } else {
+                    self.next_state_at_ms = None;
+                }
+            }
+        } else {
+            self.player_state_paused = true;
+        }
+    }
+
+    /// Whether the periodic local-player state stream is paused.
+    #[must_use]
+    pub const fn is_player_state_paused(&self) -> bool {
+        self.player_state_paused
+    }
+
+    /// Send the next datagram of the periodic local-player state stream.
+    ///
+    /// After the plan drains the server must not go quiet: the client simulates
+    /// the local player only while it receives the player's own replicated state
+    /// (record 1), and the stream is what keeps the connection's own liveness
+    /// counters busy. One chunk leaves per call, `CHUNK_GAP_MS` apart, and a
+    /// whole bundle every `STATE_STREAM_PERIOD_MS`; the chunks go through
+    /// `send_reliable` because the stream must pass the client's replication gate
+    /// (its counters are fresh, but the Carrier path is the reliable one the
+    /// reference uses for every state send).
+    pub(super) fn pump_state_stream(&mut self, clock_ms: u32) -> Result<Vec<Vec<u8>>, RepError> {
+        if let Some(due) = self.state_burst_at_ms
+            && clock_ms.wrapping_sub(due).cast_signed() < 0
+        {
+            return Ok(Vec::new());
+        }
+        if self.state_burst.is_empty() && self.remote_burst.is_empty() {
+            let local_due = !self.player_state_paused
+                && self
+                    .next_state_at_ms
+                    .is_some_and(|due| clock_ms.wrapping_sub(due).cast_signed() >= 0);
+            if local_due {
+                let Some(ladder) = self.ladder.as_mut() else {
+                    return Ok(Vec::new());
+                };
+                if let Some(journal) = &self.journal
+                    && let Some(selection) = journal.world.sim().tracked(journal.actor)
+                {
+                    ladder.set_tracked_objectives(
+                        selection.tracked().iter().map(|id| id.value()).collect(),
+                    )?;
+                }
+                self.state_burst = ladder.state_stream_chunks()?;
+                self.next_state_at_ms = Some(clock_ms.wrapping_add(STATE_STREAM_PERIOD_MS));
+            } else if !self.pending_remote.is_empty() {
+                if self.ladder.is_none() {
+                    return Ok(Vec::new());
+                }
+                let change = self.pending_remote.remove(0);
+                match change {
+                    RemoteActorChange::Present { actor, position } => {
+                        let register = !self.registered_remote.contains(&actor);
+                        let state_chunks = {
+                            let Some(ladder) = self.ladder.as_mut() else {
+                                return Ok(Vec::new());
+                            };
+                            ladder.remote_actor_chunks(actor, position)?
+                        };
+                        let mut chunks = Vec::new();
+                        if register {
+                            chunks.extend(chunk_state_record(client_add_entry_record(actor)?));
+                        }
+                        chunks.extend(state_chunks);
+                        if register {
+                            self.registered_remote.insert(actor);
+                        }
+                        self.remote_burst = chunks;
+                    }
+                    RemoteActorChange::Absent { actor } => {
+                        self.registered_remote.remove(&actor);
+                        let payload = client_remove_entry_record(actor)?;
+                        self.remote_burst = chunk_state_record(payload);
+                    }
+                }
+            } else {
+                return Ok(Vec::new());
+            }
+        }
+        let (payload, chunk) = if self.state_burst.is_empty() {
+            let Some(chunk) = self.remote_burst.first().cloned() else {
+                self.state_burst_at_ms = None;
+                return Ok(Vec::new());
+            };
+            self.remote_burst.remove(0);
+            chunk
+        } else {
+            let Some(chunk) = self.state_burst.first().cloned() else {
+                self.state_burst_at_ms = None;
+                return Ok(Vec::new());
+            };
+            self.state_burst.remove(0);
+            chunk
+        };
+        self.state_burst_at_ms = if self.state_burst.is_empty() && self.remote_burst.is_empty() {
+            None
+        } else {
+            Some(clock_ms.wrapping_add(CHUNK_GAP_MS))
+        };
+        let datagram = self.send_reliable(payload, chunk, clock_ms)?;
+        Ok(vec![datagram])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remote_queue_coalesces_moves_removes_and_reconnect_order() {
+        let mut session = RepSession::new();
+        let a = [0xAA; 16];
+        let b = [0xBB; 16];
+        let p1 = everfall_sim::PlanarPoint::new(1.0, 2.0);
+        let p2 = everfall_sim::PlanarPoint::new(3.0, 4.0);
+        let p3 = everfall_sim::PlanarPoint::new(5.0, 6.0);
+
+        session.queue_remote_change(RemoteActorChange::Present {
+            actor: a,
+            position: p1,
+        });
+        session.queue_remote_change(RemoteActorChange::Present {
+            actor: a,
+            position: p2,
+        });
+        assert_eq!(
+            session.pending_remote_len(),
+            1,
+            "moves of one actor coalesce"
+        );
+        assert_eq!(
+            session.pending_remote,
+            vec![RemoteActorChange::Present {
+                actor: a,
+                position: p2
+            }]
+        );
+
+        // Another actor keeps its own slot after the first one.
+        session.queue_remote_change(RemoteActorChange::Present {
+            actor: b,
+            position: p1,
+        });
+        assert_eq!(session.pending_remote_len(), 2);
+
+        // Present then absent before sending: the unsent present is dropped and
+        // one removal takes its slot, keeping B after A.
+        session.queue_remote_change(RemoteActorChange::Absent { actor: a });
+        assert_eq!(session.pending_remote_len(), 2);
+        assert_eq!(
+            session.pending_remote,
+            vec![
+                RemoteActorChange::Absent { actor: a },
+                RemoteActorChange::Present {
+                    actor: b,
+                    position: p1
+                },
+            ]
+        );
+        // A repeated removal does not duplicate.
+        session.queue_remote_change(RemoteActorChange::Absent { actor: a });
+        assert_eq!(session.pending_remote_len(), 2);
+
+        // Reconnect after a removal keeps the removal before the new presence.
+        session.queue_remote_change(RemoteActorChange::Present {
+            actor: a,
+            position: p3,
+        });
+        assert_eq!(session.pending_remote_len(), 3);
+        assert_eq!(
+            session.pending_remote,
+            vec![
+                RemoteActorChange::Absent { actor: a },
+                RemoteActorChange::Present {
+                    actor: b,
+                    position: p1
+                },
+                RemoteActorChange::Present {
+                    actor: a,
+                    position: p3
+                },
+            ]
+        );
+
+        // A move after the reconnect updates the queued presence in place.
+        session.queue_remote_change(RemoteActorChange::Present {
+            actor: a,
+            position: p2,
+        });
+        assert_eq!(session.pending_remote_len(), 3);
+        assert_eq!(
+            session.pending_remote[2],
+            RemoteActorChange::Present {
+                actor: a,
+                position: p2
+            }
+        );
+
+        // Leaving again cancels the queued reconnect presence, collapsing back
+        // to the single removal still owed to the observer in its first slot.
+        session.queue_remote_change(RemoteActorChange::Absent { actor: a });
+        assert_eq!(session.pending_remote_len(), 2);
+        assert_eq!(
+            session.pending_remote,
+            vec![
+                RemoteActorChange::Absent { actor: a },
+                RemoteActorChange::Present {
+                    actor: b,
+                    position: p1
+                },
+            ]
+        );
+    }
+}

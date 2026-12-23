@@ -9,7 +9,7 @@ system:
 sources: [research/docs/DECOMP-PLAN.md:30]
 ---
 
-Finished when the function inventory counts how many are named, and the number grows.
+Finished when `tools\blood.ps1 records report` prints how many of the client's functions are named, and a later report shows a higher number than the first.
 
 ## Notes
 

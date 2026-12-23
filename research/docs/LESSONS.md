@@ -117,7 +117,7 @@ services up) gets a status command, not a memory.
 
 ## 11. The game UI ignores PostMessage — only real SendInput lands
 
-**Incident (2026-09-19):** `scripts/post-input.py` (WM_KEYDOWN/WM_CHAR/
+**Incident (2026-09-19):** `scripts/gui/post-input.py` (WM_KEYDOWN/WM_CHAR/
 WM_MOUSEMOVE+WM_LBUTTONDOWN posted to the window) did nothing: the OK
 modal never closed. The engine reads Raw Input; window-message input is
 not consumed anywhere.
@@ -140,7 +140,7 @@ Windows still trusted the old root. Nothing logged an error on the client side.
 **Rule:** TLS trust is a first-class environment layer. Verify it end-to-end
 with a client that uses the same store as the game (Schannel:
 `Invoke-WebRequest`), not with a tool that carries its own CA bundle (Git Bash
-`curl` gives a false negative). `python scripts/trust-caddy-ca.py --check`
+`curl` gives a false negative). `python scripts/ops/trust-caddy-ca.py --check`
 makes the state verifiable, like `switch-mode.ps1 status` does for hosts.
 
 ## 13. Prefer a disk byte-patch over Frida when the address is fixed
@@ -185,7 +185,7 @@ measured key, the measured duration and the focus guard. Guessing costs a
 
 1. `switch-mode.ps1 status` → in-sync?
 2. One gateway, one world, one caddy? (by command line, not memory)
-3. `python scripts/trust-caddy-ca.py --check` → caddy CA trusted?
+3. `python scripts/ops/trust-caddy-ca.py --check` → caddy CA trusted?
 4. Tests green? (`ef.py gateway test`, `ef.py world test`)
 5. Is the shape I'm about to guess already decompiled — or decompilable
    in one sitting? If yes: decompile, don't guess.

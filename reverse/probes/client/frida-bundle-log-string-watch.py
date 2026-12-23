@@ -48,10 +48,11 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import probe_capture, require_build, safe_shutdown  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "corpus"))
+from _paths import RUNTIME_EXE, attach, limited, probe_capture, safe_shutdown  # noqa: E402
+from catalog import PE  # noqa: E402
 
-import frida  # noqa: E402
-
+PROBE = "bundle-log-string-watch"
 PROBE_BUILD_SHA256 = "97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c"
 
 # Pages holding the GameMessagePort / GameConnection log-string cluster, read live
@@ -117,6 +118,7 @@ const STRING_MAP = __STRING_MAP__;
 const CONTROL_HOOKS = __CONTROL_HOOKS__;
 const PLAYER_MGR_VTABLE_FNS = __PLAYER_MGR_VTABLE_FNS__;
 const MAX_ACCESS = __MAX_ACCESS__;
+const EXPECTED = __EXPECTED__;
 
 const mod = Process.findModuleByName('NewWorld.exe');
 const base = mod.base;
@@ -132,6 +134,20 @@ function hex(p, n) {
     return Array.from(b).map((x) => x.toString(16).padStart(2, '0')).join(' ');
   } catch (e) { return null; }
 }
+
+function checked(va) {
+  const target = at(va);
+  const expected = EXPECTED['0x' + va.toString(16)];
+  if (!expected) throw new Error('0x' + va.toString(16) + ': no file bytes');
+  const live = hex(target, expected.length / 2).replace(/ /g, '');
+  if (live !== expected) {
+    throw new Error('0x' + va.toString(16) + ': live bytes ' + live + ', file has ' + expected);
+  }
+  return target;
+}
+
+rpc.exports = { teardown() { Interceptor.detachAll(); Interceptor.flush(); } };
+for (const va of Object.values(CONTROL_HOOKS).concat(PLAYER_MGR_VTABLE_FNS)) checked(va);
 
 function nameString(va) {
   // Nearest string start at or below the accessed address.
@@ -216,30 +232,36 @@ rpc.exports = {
   teardown() {
     try { MemoryAccessMonitor.disable(); } catch (e) {}
     Interceptor.detachAll();
+    Interceptor.flush();
   },
   counters() { return { accesses, controlCounts, mgrCounts }; },
 };
 """
 
 
-def build_js(max_access: int) -> str:
+def build_js(max_access: int, expected: dict[str, str]) -> str:
     js = JS
     js = js.replace("__WATCH_RANGES__", json.dumps(WATCH_RANGES))
     js = js.replace("__STRING_MAP__", json.dumps(STRING_MAP))
     js = js.replace("__CONTROL_HOOKS__", json.dumps(CONTROL_HOOKS))
     js = js.replace("__PLAYER_MGR_VTABLE_FNS__", json.dumps(PLAYER_MGR_VTABLE_FNS))
     js = js.replace("__MAX_ACCESS__", str(max_access))
+    js = js.replace("__EXPECTED__", json.dumps(expected))
     return js
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--pid", type=int, help="client process, from `efm status`")
     ap.add_argument("--seconds", type=int, default=175)
     ap.add_argument("--max-access", type=int, default=400)
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
-    require_build(PROBE_BUILD_SHA256, "bundle-log-string-watch")
+    device, session = attach(PROBE_BUILD_SHA256, PROBE, args.pid)
+    exe = PE(RUNTIME_EXE)
+    hooked = list(CONTROL_HOOKS.values()) + PLAYER_MGR_VTABLE_FNS
+    expected = {hex(va): exe.read_va(va, 8).hex() for va in hooked}
 
     out = Path(args.out) if args.out else probe_capture("bundle-log-string-watch.jsonl")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -267,39 +289,44 @@ def main() -> int:
         else:
             print(f"[probe:{msg.get('type')}] {msg.get('description') or msg}", flush=True)
 
-    device = frida.get_local_device()
-    session = device.attach("NewWorld.exe")
-    script = session.create_script(build_js(args.max_access))
-    script.on("message", on_msg)
-    script.load()
-
-    started = time.time()
-    deadline = started + args.seconds
-    last = 0.0
-    while time.time() < deadline:
-        time.sleep(1)
-        now = time.time()
-        if now - last >= 15:
-            last = now
-            try:
-                c = script.exports_sync.counters()
-                fired = {k: v for k, v in c["controlCounts"].items() if v}
-                mgrf = {k: v for k, v in c["mgrCounts"].items() if v}
-                print(f"[probe] t+{int(now - started)}s accesses={c['accesses']} "
-                      f"controls_fired={fired} mgr_fired={mgrf}", flush=True)
-            except Exception as exc:  # noqa: BLE001
-                print(f"[probe] counters unavailable: {exc}", flush=True)
-
+    script = None
+    api = None
     try:
-        final = script.exports_sync.counters()
-    except Exception as exc:  # noqa: BLE001
-        final = {"error": str(exc)}
-    flush_row({"ev": "final", **final})
-    print(f"[probe] final {json.dumps(final)[:2000]}", flush=True)
-    print(f"[probe] -> {out}", flush=True)
+        script = session.create_script(build_js(args.max_access, expected))
+        script.on("message", on_msg)
+        limited(script.load)
+        api = script.exports_sync
 
-    strategy = safe_shutdown(session, script, kill=True, device=device)
-    print(f"[probe] shutdown: {strategy}", flush=True)
+        started = time.time()
+        deadline = started + args.seconds
+        last = 0.0
+        try:
+            while time.time() < deadline:
+                time.sleep(1)
+                now = time.time()
+                if now - last >= 15:
+                    last = now
+                    try:
+                        c = limited(api.counters)
+                        fired = {k: v for k, v in c["controlCounts"].items() if v}
+                        mgrf = {k: v for k, v in c["mgrCounts"].items() if v}
+                        print(f"[probe] t+{int(now - started)}s accesses={c['accesses']} "
+                              f"controls_fired={fired} mgr_fired={mgrf}", flush=True)
+                    except Exception as exc:  # noqa: BLE001
+                        print(f"[probe] counters unavailable: {exc}", flush=True)
+        except KeyboardInterrupt:
+            pass
+
+        try:
+            final = limited(api.counters)
+        except Exception as exc:  # noqa: BLE001
+            final = {"error": str(exc)}
+        flush_row({"ev": "final", **final})
+        print(f"[probe] final {json.dumps(final)[:2000]}", flush=True)
+        print(f"[probe] -> {out}", flush=True)
+    finally:
+        strategy = safe_shutdown(session, script, kill=True, device=device)
+        print(f"[probe] shutdown: {strategy}", flush=True)
     return 0 if state["accesses"] else 1
 
 

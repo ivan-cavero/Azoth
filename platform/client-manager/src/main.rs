@@ -1,3 +1,4 @@
+//! `efm`: runs up to four private New World clients for agents and people.
 mod bar;
 mod capture;
 mod client;
@@ -5,6 +6,7 @@ mod control;
 mod input;
 mod logo;
 mod metrics;
+mod probe;
 mod profile;
 mod progress;
 mod raw;
@@ -190,9 +192,13 @@ fn perform(action: Action) -> client::Result<String> {
                     .to_owned()
                     .into());
             }
-            Ok(match control::owner(slot) {
+            let left = match control::owner(slot) {
                 Owner::Ai => format!("You left client {slot}. Agents can use it again"),
                 _ => format!("Client {slot} is still yours. Release it when agents may continue"),
+            };
+            Ok(match control::probe(slot) {
+                Some(probe) => format!("{left}. Probe {} is still attached", probe.label),
+                None => left,
             })
         }
         Action::Release(slot) => {
@@ -244,7 +250,7 @@ fn dispatch(s: &mut State, action: Action) {
         Action::Restart(slot) => format!("Relaunching client {slot}"),
         _ => "Working".into(),
     });
-    let (tx, wake) = (s.sender.clone(), s.wake.clone());
+    let (tx, wake) = (s.sender.clone(), Arc::clone(&s.wake));
     thread::spawn(move || {
         let _ = tx.send(Update::Done(
             slot,
@@ -319,15 +325,22 @@ fn pixels(f: capture::Frame) -> Pixels {
 const TITLE: &str = "Everfall Client Manager";
 
 /// Whether this program's own window is minimized. Another manager has the same title.
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 fn minimized() -> bool {
-    use windows::{Win32::UI::WindowsAndMessaging::*, core::HSTRING};
+    use windows::{
+        Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId, IsIconic},
+        core::HSTRING,
+    };
     let title = HSTRING::from(TITLE);
     let mut last = None;
     // SAFETY: walks the top-level windows with this title and only reads their owner and state.
     unsafe {
         while let Ok(window) = FindWindowExW(None, last, None, &title) {
             let mut owner = 0;
-            GetWindowThreadProcessId(window, Some(&mut owner));
+            GetWindowThreadProcessId(window, Some(&raw mut owner));
             if owner == std::process::id() {
                 return IsIconic(window).as_bool();
             }
@@ -336,9 +349,13 @@ fn minimized() -> bool {
     }
     false
 }
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Rune's `setup` signature takes the waker by value"
+)]
 fn setup(s: &mut State, wake: rune::Waker) {
-    s.wake = wake.clone();
-    let (tx, notify) = (s.sender.clone(), wake.clone());
+    s.wake = Arc::clone(&wake);
+    let (tx, notify) = (s.sender.clone(), Arc::clone(&wake));
     thread::spawn(move || {
         let mut world = server::Follower::default();
         let send = |sample, world: &server::Follower| {
@@ -369,8 +386,12 @@ fn setup(s: &mut State, wake: rune::Waker) {
         }
     });
     for (at, slot) in SLOTS.into_iter().enumerate() {
-        let (every, picture, shown) = (s.interval.clone(), s.frames[at].clone(), s.shown.clone());
-        let (tx, wake) = (s.sender.clone(), wake.clone());
+        let (every, picture, shown) = (
+            Arc::clone(&s.interval),
+            s.frames[at].clone(),
+            Arc::clone(&s.shown),
+        );
+        let (tx, wake) = (s.sender.clone(), Arc::clone(&wake));
         thread::spawn(move || {
             loop {
                 // Nobody is looking: a minimized window costs nothing.
@@ -407,7 +428,7 @@ fn init() -> State {
         events: control::recent(400).unwrap_or_default(),
         logs: Default::default(),
         frames: Default::default(),
-        shown: Default::default(),
+        shown: Arc::default(),
         logo: logo::load()
             .ok()
             .map(|(size, rgba)| Pixels::from_rgba(size, size, rgba)),
@@ -514,6 +535,10 @@ fn snapshot(s: &mut State) {
 }
 
 /// Fixed clients in every kind of state, for tests that press the buttons.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "counts and times shown to a person; far below 2^23"
+)]
 fn demo(s: &mut State) {
     use progress::{Line, Progress, Stage};
     s.demo = true;
@@ -522,6 +547,7 @@ fn demo(s: &mut State) {
         doing: Some("Walk forward for 1.5 s".into()),
         since_ms: 0,
         until_ms: u64::MAX,
+        probe: None,
     };
     let holders = [Holder::Agent(lease), Holder::Human, Holder::Free];
     let stages = [Stage::InWorld, Stage::InWorld, Stage::Disconnected];
@@ -540,6 +566,11 @@ fn demo(s: &mut State) {
                 slot: SLOTS[i],
                 pid: 1000 + i as u32,
                 holder: holders[i].clone(),
+                probe: (i == 0).then(|| control::Probe {
+                    pid: 2000,
+                    created: 0,
+                    label: "watch.py".into(),
+                }),
                 fps: Some(20. + wave),
                 progress: Some(Progress {
                     stage: stages[i],
@@ -599,21 +630,29 @@ const USAGE: &str = "Usage: efm COMMAND
   key CLIENT NAME MS | button CLIENT left|right|middle MS | look CLIENT DX DY | wheel CLIENT STEPS
   click|rclick|move CLIENT X Y     pixels of the `capture` picture
   restart CLIENT                   closes it, launches it again and enters the world
+  probe CLIENT -- PROGRAM ARGS...  runs a measuring program with EVERFALL_CLIENT_PID set; the client
+                                   stays reserved until it ends, and `efm` returns its exit code
   lock CLIENT SECONDS | unlock CLIENT   (commands reserve the client for 2 minutes by themselves)
   takeover CLIENT [SECONDS] | release CLIENT | home   (for people, not for agents)
 Set EFM_AGENT to the name other agents and people should see.
 Errors start with `busy:` (another agent has it) or `human_control:` (a person has it) or
 `needs_you:` (`enter` met something unexpected: look at its picture, answer it, run `enter` again) or
-`disconnected:` (run `restart`).";
+`disconnected:` (run `restart`) or
+`probe_running:` (a probe is attached: no unlock, close or restart until it ends).";
 
 fn status(slot: Slot) -> client::Result<serde_json::Value> {
-    let Ok(pid) = client::pid(slot) else {
-        return Ok(serde_json::json!({"client": slot, "running": false}));
+    let mut status = match client::pid(slot) {
+        Ok(pid) => serde_json::json!({
+            "client": slot, "running": true, "pid": pid, "holder": control::holder(slot),
+            "progress": progress::read(slot)?,
+        }),
+        Err(_) => serde_json::json!({"client": slot, "running": false}),
     };
-    Ok(serde_json::json!({
-        "client": slot, "running": true, "pid": pid, "holder": control::holder(slot),
-        "progress": progress::read(slot)?,
-    }))
+    // A probe can outlive its game, and it keeps the client reserved.
+    if let Some(probe) = control::probe(slot) {
+        status["probe"] = serde_json::json!(probe);
+    }
+    Ok(status)
 }
 
 fn server_lines(count: usize) -> client::Result<Vec<server::Line>> {
@@ -663,6 +702,12 @@ fn cli(args: &[String]) -> client::Result<()> {
                 print(json!({"result": result}));
             }
         }
+        ["probe", slot, "--", program, ref rest @ ..] => {
+            let code = probe::run(slot.parse()?, program, rest)?;
+            if code != 0 {
+                std::process::exit(code);
+            }
+        }
         [command, slot, ref rest @ ..] => {
             let slot: Slot = slot.parse()?;
             match (command, rest) {
@@ -701,7 +746,7 @@ fn cli(args: &[String]) -> client::Result<()> {
                 ("changes", []) => print(to_value(profile::compare(slot)?)?),
                 ("takeover", []) => client::take_over(slot, None)?,
                 ("takeover", [seconds]) => {
-                    client::take_over(slot, Some(Duration::from_secs(seconds.parse()?)))?
+                    client::take_over(slot, Some(Duration::from_secs(seconds.parse()?)))?;
                 }
                 ("release", []) => control::set(slot, Owner::Ai)?,
                 ("key" | "button" | "look" | "wheel" | "click" | "rclick" | "move", _) => {
@@ -722,8 +767,8 @@ fn main() {
         rune::App::new(AppSpec {
             scenes: &[("monitor", snapshot), ("demo", demo)],
             fonts: &[
-                include_bytes!("../../launcher/assets/fonts/Inter-VF.ttf"),
-                include_bytes!("../../launcher/assets/fonts/Newsreader-VF.ttf"),
+                include_bytes!("../assets/fonts/Inter-VF.ttf"),
+                include_bytes!("../assets/fonts/Newsreader-VF.ttf"),
             ],
             families: ("Inter", "ui-monospace"),
             min_size: Some((1120., 720.)),

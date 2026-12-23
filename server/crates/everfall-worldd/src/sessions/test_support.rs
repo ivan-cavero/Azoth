@@ -1,0 +1,81 @@
+//! Fixtures shared by the `sessions` unit tests.
+
+use std::net::SocketAddr;
+
+use everfall_world::{PostV3Ladder, ReceivedRecord};
+
+use super::{Outgoing, Sessions, TrialConfig};
+
+pub(super) fn hex_bytes(value: &str) -> Vec<u8> {
+    crate::corpus::hex_bytes(value).expect("valid hex fixture")
+}
+
+/// Real `SM_CONNECT_REQUEST` datagram, envelope sequence 2.
+pub(super) const CONNECT_REQUEST: &str =
+    "80010002a00005030000ffff0000000501880006ffff000000050101880002ffff2006";
+
+/// Real V3 registration request datagram, envelope sequence 5.
+pub(super) const V3_REGISTRATION: &str = "81010005f00205045b000300000000890bd9290000099d0c00090200f00e0113970c0a5d06000000040436303331000000030334303000000002010e00f00501074a6176656c696e00000005073630303431351800f23700085b52455441494c5d00287369673a31373134383230302d616238662d343032302d393934322d3666636338376362663966340e3132372e302e302e313a393030302430300200102d0700702d343030302d380500000f00030200333124310100102d08000b0500040200ff473d616d7a6e312e646576656c6f706572506572736f6e6149642e66633930366330372d343261322d326464312d663539662d39633536636634663231326300103b321137363536313139373936303238373933300024d300116000006ace96fe0400045701520a000001010d002f01015b0003af8620737465616d7c61350200ffffad506135613561";
+
+pub(super) const CLOCK_MS: u32 = 0x9947_9CB9;
+
+pub(super) fn peer(port: u16) -> SocketAddr {
+    SocketAddr::from(([127, 0, 0, 1], port))
+}
+
+pub(super) fn answered_replies(outgoing: Outgoing) -> Vec<Vec<u8>> {
+    assert!(matches!(outgoing, Outgoing::Answered { .. }));
+    let Outgoing::Answered { answer, .. } = outgoing else {
+        return Vec::new();
+    };
+    answer.replies
+}
+
+pub(super) fn sessions_with_single_ladder(
+    trial: TrialConfig,
+    ladder: Option<PostV3Ladder>,
+) -> Sessions {
+    let ladders = match ladder {
+        Some(ladder) => vec![(ladder.actor_guid(), Some(ladder))],
+        None => Vec::new(),
+    };
+    Sessions::new(trial, ladders)
+}
+
+pub(super) fn movement_observation(x: f32, y: f32) -> everfall_world::InputObservation {
+    everfall_world::InputObservation::Movement {
+        target: [0xab; 16],
+        body_len: 283,
+        marker_offset: 101,
+        yaw: -2.6885,
+        pitch: -0.0,
+        x,
+        y,
+        samples: 5,
+    }
+}
+
+pub(super) fn movement_record(x: f32, y: f32) -> ReceivedRecord {
+    ReceivedRecord {
+        index: 0,
+        channel: 1,
+        flags: 0x20,
+        system_message_id: None,
+        payload_len: 311,
+        head: Vec::new(),
+        verdict: everfall_world::ReceivedVerdict::NoAnswerNeeded,
+        input: Some(movement_observation(x, y)),
+        input_payload: None,
+    }
+}
+
+pub(super) fn a1_claim(index: u32) -> (f32, f32) {
+    const START_X: f32 = 9341.434;
+    const START_Y: f32 = 2790.1025;
+    const END_X: f32 = 9351.501;
+    const END_Y: f32 = 2769.4297;
+    let fraction = f64::from(index) / 90.0;
+    let x = (f64::from(START_X) + (f64::from(END_X) - f64::from(START_X)) * fraction) as f32;
+    let y = (f64::from(START_Y) + (f64::from(END_Y) - f64::from(START_Y)) * fraction) as f32;
+    (x, y)
+}

@@ -25,9 +25,14 @@ for _kind in sorted(TOOLS.iterdir()):
 
 # `lab.paths` owns where the private client lives; it may be on another drive.
 sys.path.append(str(REPO))
-from lab.paths import private_install_config, private_root  # noqa: E402
+from lab.paths import (  # noqa: E402
+    LOCATION_HELP,
+    ROOT_OR_UNSET,
+    configured_private_root,
+    private_install_config,
+)
 
-TYPEINDEX = private_root() / "runtime" / "typeindex.json"
+TYPEINDEX = ROOT_OR_UNSET / "runtime" / "typeindex.json"
 
 STEAM_APP_ID = "1063730"
 CHANNEL_CONFIG_URL = (
@@ -100,17 +105,22 @@ def redact(text: str) -> str:
     return text
 
 
+class _Paths(dict):
+    """Keys that need the private client are absent until its location is set."""
+
+    def __missing__(self, key: str) -> Path:
+        raise SystemExit(f"{key}: {LOCATION_HELP}")
+
+
 def default_paths() -> dict[str, Path]:
     pf86 = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
     repo = Path(__file__).resolve().parents[2]
-    private = private_root()
-    local = private / "profile" / "Local"
-    roaming = private / "profile" / "Roaming"
+    private = configured_private_root()
     configured_install = os.environ.get("AZOTH_GAME_INSTALL")
     configured_install = configured_install or private_install_config().get("source")
     install = Path(configured_install) if configured_install else None
-    manifest = private / "state" / "client-source.json"
-    if install is None:
+    if install is None and private is not None:
+        manifest = private / "state" / "client-source.json"
         try:
             candidate = Path(json.loads(manifest.read_text(encoding="utf-8"))["install"])
             if (candidate / "Bin64" / "NewWorld.exe").is_file():
@@ -119,11 +129,7 @@ def default_paths() -> dict[str, Path]:
             pass
     if install is None:
         install = pf86 / "Steam" / "steamapps" / "common" / "New World"
-    return {
-        "game_log": local / "AGS" / "New World" / "Game.log",
-        "ags_local": local / "AGS" / "New World",
-        "ags_roaming": roaming / "AGS" / "New World",
-        "eac_roaming": roaming / "EasyAntiCheat",
+    paths = _Paths({
         "install": install,
         "exe": install / "Bin64" / "NewWorld.exe",
         "launcher": install / "NewWorldLauncher.exe",
@@ -131,9 +137,19 @@ def default_paths() -> dict[str, Path]:
         "steam_logs": pf86 / "Steam" / "logs",
         "repo": repo,
         "research": repo / "research",
-        "private_client": private,
         "state": repo / ".azoth",
-    }
+    })
+    if private is not None:
+        local = private / "profile" / "Local"
+        roaming = private / "profile" / "Roaming"
+        paths |= {
+            "game_log": local / "AGS" / "New World" / "Game.log",
+            "ags_local": local / "AGS" / "New World",
+            "ags_roaming": roaming / "AGS" / "New World",
+            "eac_roaming": roaming / "EasyAntiCheat",
+            "private_client": private,
+        }
+    return paths
 
 
 def decomp_work(exe: Path | None = None) -> Path:

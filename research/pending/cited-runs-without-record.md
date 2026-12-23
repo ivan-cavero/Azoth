@@ -1,6 +1,6 @@
 ---
 id: pending-cited-runs-without-record
-title: Write a run record for the 30 runs that findings cite and nobody summarised
+title: Write a run record for the 29 runs that findings cite and nobody summarised
 area: docs
 priority: normal
 state: open
@@ -42,4 +42,3 @@ Finished when each run below has a record in `research/runs/`, or a note saying 
 - `run-20261203-python-raw`: `finding-2026-12-19-channel-1-movement-read-only`, `finding-2026-12-03-time-messages-shared-host`
 - `run-20261219-journal`: `finding-2026-12-19-channel-1-movement-read-only`, `finding-2026-11-03-tracked-completed-objective-layouts`
 - `run-20261219-f1b-movement`: `finding-2026-12-19-channel-1-movement-read-only`
-- `run-20261219-f1e-variants`: `finding-2026-12-19-channel-1-movement-read-only`

@@ -68,32 +68,6 @@ class BuildGuardTest(unittest.TestCase):
             _paths.require_build("", "test-probe")
         self.assertIn("NO build claim", str(caught.exception))
 
-    def test_the_fragment_probe_states_no_build_it_cannot_verify(self):
-        """frida-fragment-grammar's VAs are 1.400 and no 1.400 hash was ever recorded.
-
-        The honest state for it is an empty claim, which the guard refuses. If
-        someone later re-derives the VAs and fills the constant in, this test is
-        the reminder to replace it with a real build assertion rather than deleting
-        it.
-        """
-        # Module body imports frida, so this test needs it even though it never attaches.
-        if not _client_env.has_frida():
-            self.skipTest(_client_env.NO_FRIDA)
-        import importlib.util
-
-        path = PROBES / "frida-fragment-grammar.py"
-        source = path.read_text(encoding="utf-8")
-        self.assertIn("PROBE_BUILD_SHA256 = \"\"", source)
-        # And it must actually use the guard, not merely declare the constant.
-        self.assertIn("require_build(PROBE_BUILD_SHA256", source)
-        spec = importlib.util.spec_from_file_location("_frag_grammar", path)
-        module = importlib.util.module_from_spec(spec)
-        try:
-            spec.loader.exec_module(module)
-        except SystemExit:
-            pass  # a probe that refuses at import is still a probe that refuses
-        self.assertEqual(module.PROBE_BUILD_SHA256, "")
-
 
 class ChooseClientTest(unittest.TestCase):
     """Several clients can run at once; measuring the wrong one looks like success."""

@@ -8,19 +8,19 @@ from datetime import datetime
 
 from lab.env import WINDOWS_HIDDEN, launcher_shell, local_env
 from lab.host import mode
-from lab.paths import PRIVATE, PRIVATE_LOGS, ROOT
+from lab.paths import ROOT, ROOT_OR_UNSET, private_root
 from lab.procs import process_command, read_record, running, start, stop
 
 
 def game_process_pid() -> int | None:
     try:
-        return int((PRIVATE / "state" / "game.pid").read_text(encoding="ascii").strip())
+        return int((ROOT_OR_UNSET / "state" / "game.pid").read_text(encoding="ascii").strip())
     except (OSError, ValueError):
         return None
 
 
 def _stop_sidecar(filename: str, marker: str) -> None:
-    pid_file = PRIVATE / "state" / filename
+    pid_file = ROOT_OR_UNSET / "state" / filename
     try:
         pid = int(pid_file.read_text(encoding="ascii").strip())
     except (OSError, ValueError):
@@ -41,7 +41,7 @@ def private_client_running() -> bool:
     if pid is None:
         return False
     command = process_command(pid)
-    exe = str((PRIVATE / "runtime" / "Bin64" / "NewWorld.exe")).casefold()
+    exe = str(ROOT_OR_UNSET / "runtime" / "Bin64" / "NewWorld.exe").casefold()
     return bool(command and exe in command.casefold())
 
 
@@ -67,7 +67,7 @@ def game_action(action: str, args: list[str]) -> int:
                 creationflags=WINDOWS_HIDDEN,
             )
             print(f"[ef] private client stopped (pid {pid})")
-        (PRIVATE / "state" / "game.pid").unlink(missing_ok=True)
+        (ROOT_OR_UNSET / "state" / "game.pid").unlink(missing_ok=True)
         return 0
     if action == "restart":
         game_action("stop", [])
@@ -96,12 +96,14 @@ def game_action(action: str, args: list[str]) -> int:
             return 2
         command.extend(["-InstallRoot", args[1]])
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    PRIVATE_LOGS.mkdir(parents=True, exist_ok=True)
+    private = private_root()
+    logs = private / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
     return start(
         "game", command, ROOT,
         "Start-NwPrivate.ps1",
-        PRIVATE_LOGS / f"game-{stamp}.log",
-        local_env({"AZOTH_PRIVATE_ROOT": str(PRIVATE)}),
+        logs / f"game-{stamp}.log",
+        local_env({"AZOTH_PRIVATE_ROOT": str(private)}),
     )
 
 

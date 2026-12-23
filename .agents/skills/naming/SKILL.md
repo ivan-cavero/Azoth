@@ -13,7 +13,7 @@ One word for one thing. The project is Everfall. Azoth is the in-game resource a
 
 | Kind | Form | Example |
 | --- | --- | --- |
-| Python module, script | kebab-case or snake_case to match the folder | `check-docs.py` |
+| Python module, script | kebab-case or snake_case to match the folder | `build-audit.py` |
 | Python function | snake_case, verb | `load_registry` |
 | Rust function | snake_case, verb | `apply_move` |
 | Rust type | PascalCase | `TerritoryId` |

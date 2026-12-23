@@ -9,7 +9,7 @@
       "knowledge": "identified",
       "server": "none",
       "evidence": [
-        "services/gateway/src/azoth_gateway/routes/characters.py"
+        "server/crates/everfall-gateway/src/routes/characters.rs"
       ],
       "missing": "No official characters body was captured; needs a Rust service backed by a database.",
       "lab": true

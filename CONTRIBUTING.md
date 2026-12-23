@@ -46,8 +46,8 @@ Follow [`docs/runbooks/contributor-loop.md`](docs/runbooks/contributor-loop.md).
 
 ## License & DCO
 
-Public open-source license and Developer Certificate of Origin (or CLA) land
-when the GitHub-open gate (master plan P22) is met. Until then, by submitting
+Public open-source license and Developer Certificate of Origin (or CLA) are not
+chosen yet. Until then, by submitting
 a contribution you confirm you have the right to submit it and that the
 project may distribute it under the eventual project license.
 

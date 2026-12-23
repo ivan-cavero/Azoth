@@ -60,19 +60,9 @@ if ($Instance -le 0) {
 }
 if ($Instance -lt 1) { throw "Instance must be 1 or greater (got $Instance)." }
 if (-not $RuntimeRoot) {
-    $portableRoot = $env:AZOTH_PRIVATE_ROOT
-    if (-not $portableRoot) {
-        $pointer = Join-Path $repo '.azoth\private-install.json'
-        if (Test-Path -LiteralPath $pointer) {
-            try {
-                $pointerData = Get-Content -LiteralPath $pointer -Raw | ConvertFrom-Json
-                if ($pointerData.root) { $portableRoot = [string]$pointerData.root }
-            } catch {
-                $portableRoot = $null
-            }
-        }
-    }
-    if (-not $portableRoot) { $portableRoot = Join-Path $repo 'private-client' }
+    . (Join-Path $PSScriptRoot 'Get-NwPrivateRoot.ps1')
+    $portableRoot = Get-NwPrivateRoot
+    if (-not $portableRoot) { throw $NwPrivateRootHelp }
     $RuntimeRoot = Join-Path $portableRoot 'runtime'
 }
 $repoLauncher = Split-Path -Parent $PSScriptRoot
@@ -84,10 +74,7 @@ $profileRoaming = Join-Path $privateRoot 'profile\Roaming'
 $configRoot = Join-Path $privateRoot 'config'
 $cacheRoot = Join-Path $privateRoot 'cache'
 $logsRoot = Join-Path $privateRoot 'logs'
-# Per-instance state: instance 1 keeps `private-client\state` (ef.py reads
-# `state\game.pid` there), instance N>1 gets `state\instance-N` so the two
-# clients cannot overwrite each other's pid file or source-hash record.
-# Per-instance state: instance 1 keeps `private-client\state` (ef.py reads
+# Per-instance state: instance 1 keeps `<private root>\state` (ef.py reads
 # `state\game.pid` there), instance N>1 gets `state\instance-N` so the two
 # clients cannot overwrite each other's pid file or source-hash record.
 #

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Per-session ACK coverage for the replay burst.
 
-`ack-coverage.py` answers "did the client ack our stream at all". This one
+Beyond "did the client ack our stream at all", this one
 answers the question that matters for `connection_ingame_timeout`: for the
 datagrams we actually sent during the last replay, which ones did the
 client's CT_ACKS cover, and did the 46 KB world bundles (the ones the

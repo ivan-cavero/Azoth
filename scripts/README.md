@@ -19,9 +19,7 @@ paths in docs and agents.
 | Folder | Owns |
 | --- | --- |
 | `toolchain/` | `bootstrap`, `doctor`, `zword` (clone-anywhere) |
-| `check/` | Doc/path CI gates |
-| `test/` | Offline e2e stubs |
-| `export/` | Capture → fixture exporters for Rust |
+| `export/` | Capture → fixture exporters for `research/fixtures/` |
 | `measure/` | Logs, ACK, walk, inventory grammar, parity checks |
 | `patch/` | Disk patches for private client copies |
 | `gui/` | Screenshots, keys, OCR, window focus |
@@ -30,19 +28,11 @@ paths in docs and agents.
 | `re/` | Descriptor/codec helpers (heavy RE stays in `reverse/tools/`) |
 | `ops/` | Caddy CA trust, OpenAPI gen |
 
-## Adding a script
+## No new scripts here
 
-1. Choose a kind folder (or propose a new one in an ADR if none fits).
-2. Add `scripts/<kind>/<name>.py` with a module docstring (first line = summary).
-3. Register in `catalog.json` under `scripts.<stem>`.
-4. Prefer a caller via `ef.py` / skill / runbook — no orphan experiments.
-5. `python ef.py run list` should show it.
-
-Regenerate catalog from disk after bulk moves:
-
-```text
-python scripts/toolchain/_reorg_layout.py   # layout map + catalog rewrite
-```
+Python is being retired ([ADR 0012](../docs/adr/0012-rust-only.md)). The repository
+checks are Blood, in `tools/everfall-checks/`: `tools\blood.ps1 checks all`. When a
+script is deleted, remove it from `catalog.json` too.
 
 ## Retention
 

@@ -33,9 +33,9 @@ The checkout selects this tree through the ignored pointer
 }
 ```
 
-`AZOTH_PRIVATE_ROOT` overrides the pointer for one process. The tracked
-fallback remains `private-client` so a fresh checkout still works. Resolution
-lives in `lab/paths.py` and `services/launcher/runtime-tools/private_paths.py`;
+`AZOTH_PRIVATE_ROOT` overrides the pointer for one process. There is no
+fallback: without either, commands that need the client stop and say how to set
+it. Resolution lives in `lab/paths.py` and `services/launcher/runtime-tools/private_paths.py`;
 `Start-NwPrivate.ps1`, `Test-NwInstall.ps1`, `patch-dtls-disk.py`,
 `private-run.py`, `run-second-client.py`, `capture-world-run.py`,
 `build-audit.py` and the runtime patch tools use it. Game launch logs and

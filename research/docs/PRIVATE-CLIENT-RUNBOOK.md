@@ -42,7 +42,7 @@ Python world that signs with RSA 2048.
 ## Preconditions
 
 - The client's REP address is `127.0.0.1:9000`; it comes from
-  `services/gateway/src/azoth_gateway/data/worlds.json`. No edit is needed to aim
+  `server/crates/everfall-gateway/data/worlds.json`. No edit is needed to aim
   the client at the spike server — free that port instead.
 - `services/world` (the Python REP server) also binds `127.0.0.1:9000`, so the
   world must **not** be running.

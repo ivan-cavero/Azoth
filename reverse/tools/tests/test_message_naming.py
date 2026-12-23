@@ -26,8 +26,12 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _client_env  # noqa: E402
 
 TOOLS = Path(__file__).resolve().parents[1]
 REPO = TOOLS.parents[1]
@@ -58,6 +62,7 @@ def exe_available() -> bool:
 
 
 @unittest.skipUnless(exe_available(), "New World install not present on this machine")
+@unittest.skipUnless(_client_env.has_private_client(), _client_env.NO_PRIVATE_CLIENT)
 class TieBreakerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

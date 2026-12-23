@@ -8,7 +8,11 @@ What we know about [Blood](https://blood-lang.org/), measured on this machine on
 
 In `tools/everfall-knowledge/`, the tool that checks and counts the knowledge records. It was
 ported from the Rust crate `tools/crates/everfall-knowledge/`, which is now only in git
-history (last in commit `b2f2bf28`). The server and the client manager stay in Rust for now.
+history (last in commit `b2f2bf28`).
+
+And in `tools/everfall-checks/`, the seven repository checks that were Python in
+`scripts/check/` until 2026-12-23 (docs, paths, script catalog, cards, launcher paths, Rust
+boundaries, card indexes). All of them take about 0.45 s, against 2.1 s in Python. The server and the client manager stay in Rust for now.
 
 ## How to run it
 
@@ -21,6 +25,7 @@ into LLVM files and Clang for Windows compiles them. It needs LLVM installed in 
 
 ```powershell
 tools\blood.ps1 records check      # also: report, pending, gaps, json, record <date>, search <text>
+tools\blood.ps1 checks all         # or one: checks check-docs; checks index-atlas rewrites the indexes
 tools\blood.ps1 check              # types and ownership of the tool's code
 tools\blood.ps1 test
 tools\blood.ps1 lint

@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts" / "gui"))
 from winwindow import find_game_window  # noqa: E402
 
 OUT_DIR = ROOT / ".azoth" / "captures" / "icon"

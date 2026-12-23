@@ -50,7 +50,7 @@
       "knowledge": "understood",
       "server": "verified",
       "evidence": [
-        "server/crates/everfall-worldd/src/sessions.rs",
+        "server/crates/everfall-worldd/src/inbound.rs",
         "run:run-20261220-two-client",
         "server/README.md"
       ],

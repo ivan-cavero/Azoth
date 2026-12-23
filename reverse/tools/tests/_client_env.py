@@ -9,7 +9,7 @@ it ran 285 tests and 8 failed for three unrelated reasons -
 
 * `ctypes.windll` does not exist off Windows,
 * the `frida` package is not installed on the runner,
-* `private-client/` and its exe are not in the repo (they are the licensed,
+* the private client and its exe are not in the repo (they are the licensed,
   untracked client).
 
 None of those is a defect in the code under test, and none of them can be fixed
@@ -27,11 +27,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.append(str(REPO))
-from lab.paths import private_root  # noqa: E402
+from lab.paths import ROOT_OR_UNSET  # noqa: E402
 
-PRIVATE = private_root()
-RUNTIME_EXE = PRIVATE / "runtime" / "Bin64" / "NewWorld.exe"
-TYPEINDEX = PRIVATE / "runtime" / "typeindex.json"
+RUNTIME_EXE = ROOT_OR_UNSET / "runtime" / "Bin64" / "NewWorld.exe"
+TYPEINDEX = ROOT_OR_UNSET / "runtime" / "typeindex.json"
 
 NO_PRIVATE_CLIENT = (
     "the private client is not installed (NewWorld.exe is licensed and untracked); "

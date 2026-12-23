@@ -2,12 +2,12 @@
 
 This is the procedure for answering a concrete client-code question. The
 [program and remaining work](DECOMP-PLAN.md) describe coverage and priorities;
-the [backlog](DECOMP-BACKLOG.md) holds measured data-format work. Azoth-specific
+the [backlog](../../docs/archive/1.400/DECOMP-BACKLOG.md) holds measured data-format work. Azoth-specific
 evidence rules are in [the decompile skill reference](../../.agents/skills/everfall-decompile/references/REFERENCE.md).
 
 ## What is already available
 
-- `reverse/tools/decomp.py` resolves the local Ghidra/JDK install,
+- `reverse/tools/corpus/decomp.py` resolves the local Ghidra/JDK install,
   decompiles requested function ranges, and reuses a project under the full
   executable SHA-256 workspace.
 - This workflow is build-independent procedure. The local corpus named here is
@@ -15,7 +15,8 @@ evidence rules are in [the decompile skill reference](../../.agents/skills/everf
   423,579 `.pdata` functions, rebuilt fresh on 2026-10-06 under
   `reverse/builds/8654f01d…c8e/corpus/`: **423,579 `ok`, 0
   `fail`** (full coverage after retry passes; see DECOMP-BACKLOG §0/§1.1 and
-  §9 for the payload-ladder and fragment-parent techniques). Do not
+  §9 for the payload-ladder and fragment-parent techniques). Since
+   2026-12-23 it is a compressed backup in `.azoth/archive/builds-1.400/`. Do not
   resume the old per-user workspace under ignored
   `.azoth/archive/legacy-appdata/decomp/`; it is historical evidence only.
 - `xrefmap.py` builds the expensive xref map once and stores it in the local
@@ -98,7 +99,7 @@ skipped ranges stay visible in `campaign status` for retry.
 ## When the pseudocode does not answer the question
 
 Ghidra output for this build has no game RTTI (`/GR-`, measured — see
-`reverse/tools/rtti.py`), so unknown structs appear as `undefined4` fields and
+`reverse/tools/type/rtti.py`), so unknown structs appear as `undefined4` fields and
 Ghidra will never recover them. That is expected, not a dead end. When a
 decompiled field or offset is the open question:
 
@@ -110,7 +111,7 @@ decompiled field or offset is the open question:
    hook the identified function to capture the object instance, then
    `MemoryAccessMonitor` the field range to find the writer
    (`frida-activity-timer.py` did exactly this for `+0xAA8`), or a hardware
-   watchpoint on a pointer slot (`frida-mgr-watch.py`). List probes with
+   watchpoint on a pointer slot (`frida-mgr-watch.py`; both retired: see `docs/archive/1.400/PROBES.md`). List probes with
    `python ef.py probe list`.
 3. Record the confirmed type and writer back into
    `research/atlas/client-functions.json` with the probe and run as evidence.

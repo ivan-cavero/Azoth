@@ -1,0 +1,6 @@
+Package {
+    name: "everfall_checks"
+    src: "."
+    entry: "everfall_checks.main"
+    toolchain: "0.0.20"
+}

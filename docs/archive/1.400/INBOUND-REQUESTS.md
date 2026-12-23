@@ -242,8 +242,8 @@ unnamed, and the server's own name table marks it `(name unverified)`.
   (`python ef.py probe frida-game-time`), which runs the client's own `lc_getTime` command and
   reads its printed values.
 * The negative result and the four-condition table:
-  `research/sessions/session-20261014T1354Z-authoritative-effect-negative/` (`REPORT.md`,
-  `clock-samples.jsonl`).
+  `research/sessions/session-20261014T1354Z-authoritative-effect-negative/` (`clock-samples.jsonl`) and
+  `research/runs/session-20261014T1354Z-authoritative-effect-negative.md`.
 * Capture ordering: `services/world/replay/messages-redacted.txt` via
   `azoth_world.javelin.replay_store.ReplayStore`.
 * Names: `research/derived/message-names.json` (the verified table) first,

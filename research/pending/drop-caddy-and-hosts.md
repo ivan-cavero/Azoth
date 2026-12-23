@@ -4,7 +4,7 @@ title: Remove Caddy and the hosts file changes
 area: gateway
 priority: normal
 state: blocked
-blocked_by: pending-client-domain-control and pending-gateway-to-rust
+blocked_by: pending-client-domain-control
 system:
 sources: [user request 2026-12-22]
 ---

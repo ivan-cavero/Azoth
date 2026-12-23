@@ -1,7 +1,7 @@
 # steam_api64 stub v2 (minimal)
 
 Valve's `steam_api64.dll` talks to `steam.exe`. Azoth replaces it only in the
-ignored `private-client/runtime/Bin64/` tree, never in the Steam install.
+private client's `runtime/Bin64/` tree, never in the Steam install.
 
 ```
 powershell -File steam_stub\build.ps1

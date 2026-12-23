@@ -23,24 +23,31 @@ mistake), not a negative result. The probe refuses to report a conclusion withou
 
 Read-only: no hooks, no writes, no patch. It only reads memory.
 
-NO UNLOAD AT THE END, ON PURPOSE. `frida-agent.dll_unloaded` execute-after-unload is a measured
-crash source in this project (offset 0x9c7e0, reproduced again on 2026-10-20 twice from the
-launcher's own DTLS patch). A read-only scan installs no hooks, but the agent still has to be
-unloaded, so this probe leaves the session attached and the process is ended deliberately
-(`python ef.py stop`) once the numbers are in.
+SHUTDOWN. A read-only scan installs no hooks, so this probe ends through
+`_paths.safe_shutdown(kill=False)`: teardown, unload, detach. `frida-agent.dll_unloaded`
+execute-after-unload is a measured crash source in this project (offset 0x9c7e0,
+reproduced again on 2026-10-20 twice from the launcher's own DTLS patch), which is why
+the orderly end is used and never a bare detach.
 
 Usage:
   python ef.py probe frida-actor-transform            # all 13 captured ids + the player
-  python ef.py probe frida-actor-transform --window 1024 --timeout 300
+  python ef.py probe frida-actor-transform --window 1024 --timeout 300 [--pid PID]
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
+from pathlib import Path
 
-import frida
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _paths import attach, limited, safe_shutdown  # noqa: E402
+
+PROBE = "frida-actor-transform"
+# No hard-coded VAs; attach still requires the private 1.460 copy.
+BUILD_SHA256 = "97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c"
 
 # MEASURED from the committed replay with `decode_bundle`: every `<remoteplayer.dynamicslice GUID>
 # <00 00 00 02> <16-byte actor id>` instance in the type-0x08 bundles, and the record id it belongs
@@ -138,12 +145,14 @@ function nextRange() {
   }
   nextPattern();
 }
+rpc.exports = { teardown() { Interceptor.detachAll(); Interceptor.flush(); } };
 nextRange();
 """
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--pid", type=int, help="client process, from `efm status`")
     ap.add_argument("--window", type=int, default=768, help="bytes read around a hit")
     ap.add_argument("--timeout", type=int, default=300)
     ap.add_argument("--only", default=None,
@@ -176,15 +185,8 @@ def main() -> int:
                .replace("%WINDOW%", str(args.window))
                .replace("%BUDGET%", str(args.budget_mb * 1024 * 1024)))
 
-    device = frida.get_local_device()
-    pid = next((p.pid for p in device.enumerate_processes()
-                if p.name.lower() == "newworld.exe"), None)
-    if pid is None:
-        print("[census] no NewWorld.exe running")
-        return 1
-
-    session = device.attach(pid)
-    script = session.create_script(source)
+    device, session = attach(BUILD_SHA256, PROBE, args.pid)
+    script = None
     done: dict = {}
 
     def on_message(message, _data):
@@ -197,13 +199,18 @@ def main() -> int:
         elif payload.get("ev") == "done":
             done.update(payload["summary"])
 
-    script.on("message", on_message)
-    script.load()
-    print(f"[census] attached pid={pid}; window={args.window}", flush=True)
+    try:
+        script = session.create_script(source)
+        script.on("message", on_message)
+        limited(script.load)
+        print(f"[census] attached pid={session.pid}; window={args.window}", flush=True)
 
-    end = time.time() + args.timeout
-    while not done and time.time() < end:
-        time.sleep(2)
+        end = time.time() + args.timeout
+        while not done and time.time() < end:
+            time.sleep(2)
+    finally:
+        strategy = safe_shutdown(session, script, kill=False, device=device)
+        print(f"[census] shutdown: {strategy}", flush=True)
 
     if not done:
         print("[census] TIMED OUT - no summary; treat as no result, not as a negative")

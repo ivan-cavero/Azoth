@@ -1,0 +1,209 @@
+namespace everfall_checks;
+
+priv fn atlas_fixture(root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    put(root, "research/atlas/ontology/schema.json", "{\"required\":[\"uid\",\"kind\",\"name\",\"evidence\"],\"properties\":{\"uid\":{},\"kind\":{},\"name\":{},\"evidence\":{},\"wire\":{}}}")?
+    put(root, "research/atlas/ontology/concepts/a.json", "{\"uid\":\"msg.a\",\"kind\":\"message\",\"name\":\"A\",\"evidence\":[{\"type\":\"doc\",\"ref\":\"x\"}]}")?
+    put(root, "research/atlas/ontology/indexes/by-uid.json", "{\"uids\":[\"msg.a\"]}")?
+    put(root, "research/atlas/ontology/indexes/by-kind.json", "{\"kinds\":{\"message\":[\"msg.a\"]}}")?
+    put(root, "research/atlas/ontology/indexes/by-wire.json", "{\"wires\":{}}")?
+}
+
+test "check-atlas passes a valid concept and matching indexes" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        atlas_fixture(root)?
+        let outcome: Outcome = check_atlas(root)
+        assert outcome.passed
+        assert outcome.stdout.len() == 1 && outcome.stdout[0] == "check-atlas: ok (1 concepts, 4 required keys)"
+    }
+}
+
+test "check-atlas rejects missing required key" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        atlas_fixture(root)?
+        put(root, "research/atlas/ontology/concepts/a.json", "{\"uid\":\"msg.a\",\"kind\":\"message\",\"name\":\"A\"}")?
+        let outcome: Outcome = check_atlas(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() >= 1
+        assert outcome.stderr[0] == "check-atlas: FAIL: research/atlas/ontology/concepts/a.json: missing required key 'evidence'"
+    }
+}
+
+test "check-atlas rejects forbidden key" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        atlas_fixture(root)?
+        put(root, "research/atlas/ontology/concepts/a.json", "{\"uid\":\"msg.a\",\"kind\":\"message\",\"name\":\"A\",\"evidence\":[{\"type\":\"doc\",\"ref\":\"x\"}],\"extra\":1}")?
+        let outcome: Outcome = check_atlas(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() >= 1
+        assert outcome.stderr[0] == "check-atlas: FAIL: research/atlas/ontology/concepts/a.json: key 'extra' is not allowed by schema.json"
+    }
+}
+
+test "check-atlas rejects not an object" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        atlas_fixture(root)?
+        put(root, "research/atlas/ontology/concepts/a.json", "[]")?
+        let outcome: Outcome = check_atlas(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() >= 1
+        assert outcome.stderr[0] == "check-atlas: FAIL: research/atlas/ontology/concepts/a.json: not a JSON object"
+    }
+}
+
+test "check-atlas rejects evidence not an object" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        atlas_fixture(root)?
+        put(root, "research/atlas/ontology/concepts/a.json", "{\"uid\":\"msg.a\",\"kind\":\"message\",\"name\":\"A\",\"evidence\":[1]}")?
+        let outcome: Outcome = check_atlas(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() >= 1
+        assert outcome.stderr[0] == "check-atlas: FAIL: research/atlas/ontology/concepts/a.json: evidence[0] is not an object"
+    }
+}
+
+test "check-atlas rejects evidence outside type/ref" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        atlas_fixture(root)?
+        put(root, "research/atlas/ontology/concepts/a.json", "{\"uid\":\"msg.a\",\"kind\":\"message\",\"name\":\"A\",\"evidence\":[{\"type\":\"doc\",\"ref\":\"x\",\"zzz\":1,\"aaa\":2}]}")?
+        let outcome: Outcome = check_atlas(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() >= 1
+        assert outcome.stderr[0] == "check-atlas: FAIL: research/atlas/ontology/concepts/a.json: evidence[0] has keys outside type/ref: ['aaa', 'zzz']"
+    }
+}
+
+test "check-atlas rejects evidence missing type and ref" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        atlas_fixture(root)?
+        put(root, "research/atlas/ontology/concepts/a.json", "{\"uid\":\"msg.a\",\"kind\":\"message\",\"name\":\"A\",\"evidence\":[{}]}")?
+        let outcome: Outcome = check_atlas(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() >= 1
+        assert outcome.stderr[0] == "check-atlas: FAIL: research/atlas/ontology/concepts/a.json: evidence[0] is missing 'type'"
+    }
+}
+
+test "check-atlas rejects a duplicate uid" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        atlas_fixture(root)?
+        put(root, "research/atlas/ontology/concepts/b.json", "{\"uid\":\"msg.a\",\"kind\":\"message\",\"name\":\"A\",\"evidence\":[{\"type\":\"doc\",\"ref\":\"x\"}]}")?
+        let outcome: Outcome = check_atlas(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 1
+        assert outcome.stderr[0] == "check-atlas: FAIL: research/atlas/ontology/concepts/b.json: uid 'msg.a' already used by research/atlas/ontology/concepts/a.json"
+    }
+}
+
+test "check-atlas rejects index drift in all three indexes" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        atlas_fixture(root)?
+        put(root, "research/atlas/ontology/indexes/by-uid.json", "{\"uids\":[]}")?
+        put(root, "research/atlas/ontology/indexes/by-kind.json", "{\"kinds\":{\"message\":[\"msg.zz\"]}}")?
+        put(root, "research/atlas/ontology/indexes/by-wire.json", "{\"wires\":{\"0x1\":\"msg.old\"}}")?
+        let outcome: Outcome = check_atlas(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 4
+        assert outcome.stderr[0] == "check-atlas: FAIL: indexes/by-uid.json is missing 'msg.a'"
+        assert outcome.stderr[1] == "check-atlas: FAIL: indexes/by-kind.json puts 'msg.zz' under 'message' but no concept file has it"
+        assert outcome.stderr[2] == "check-atlas: FAIL: indexes/by-kind.json does not place 'msg.a' under any kind"
+        assert outcome.stderr[3] == "check-atlas: FAIL: indexes/by-wire.json maps wire '0x1' to 'msg.old' but no concept file has it"
+    }
+}
+
+test "check-atlas rejects dangling by-uid entries and missing by-kind fields" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        atlas_fixture(root)?
+        put(root, "research/atlas/ontology/indexes/by-uid.json", "{\"uids\":[\"msg.a\",\"msg.old\"]}")?
+        let outcome: Outcome = check_atlas(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 1
+        assert outcome.stderr[0] == "check-atlas: FAIL: indexes/by-uid.json lists 'msg.old' but no concept file has it"
+    }
+}
+
+test "check-atlas rejects a missing schema and a missing concepts directory" {
+    provide { std.sys.Host } {
+        let t1 = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t1)
+        let root1: str = std.test.TempDir.path(t1)
+        atlas_fixture(root1)?
+        std.sys.Fs.remove(path_of(root1, "research/atlas/ontology/schema.json"))?
+        let first: Outcome = check_atlas(root1)
+        assert !first.passed
+        assert first.stderr[0] == "check-atlas: FAIL: research/atlas/ontology/schema.json is missing"
+
+        let t2 = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t2)
+        let root2: str = std.test.TempDir.path(t2)
+        put(root2, "research/atlas/ontology/schema.json", "{\"required\":[\"uid\",\"kind\",\"name\",\"evidence\"],\"properties\":{\"uid\":{},\"kind\":{},\"name\":{},\"evidence\":{},\"wire\":{}}}")?
+        let second: Outcome = check_atlas(root2)
+        assert !second.passed
+        assert second.stderr[0] == "check-atlas: FAIL: research/atlas/ontology/concepts/ is missing"
+    }
+}
+
+test "check-atlas rejects an empty concepts directory and an empty schema" {
+    provide { std.sys.Host } {
+        let t1 = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t1)
+        let root1: str = std.test.TempDir.path(t1)
+        put(root1, "research/atlas/ontology/schema.json", "{\"required\":[\"uid\",\"kind\",\"name\",\"evidence\"],\"properties\":{\"uid\":{},\"kind\":{},\"name\":{},\"evidence\":{},\"wire\":{}}}")?
+        std.sys.Fs.make_dir_all(path_of(root1, "research/atlas/ontology/concepts"))?
+        let first: Outcome = check_atlas(root1)
+        assert !first.passed
+        assert first.stderr[0] == "check-atlas: FAIL: no concept files found"
+
+        let t2 = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t2)
+        let root2: str = std.test.TempDir.path(t2)
+        put(root2, "research/atlas/ontology/schema.json", "{\"required\":[],\"properties\":{}}")?
+        put(root2, "research/atlas/ontology/concepts/a.json", "{\"uid\":\"msg.a\",\"kind\":\"message\",\"name\":\"A\",\"evidence\":[{\"type\":\"doc\",\"ref\":\"x\"}]}")?
+        let second: Outcome = check_atlas(root2)
+        assert !second.passed
+        assert second.stderr[0] == "check-atlas: FAIL: schema.json declares no required keys or no properties"
+    }
+}
+
+test "check-atlas reports malformed concept JSON" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-atlas")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        atlas_fixture(root)?
+        put(root, "research/atlas/ontology/concepts/zz-bad.json", "{")?
+        let outcome: Outcome = check_atlas(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 1
+        assert outcome.stderr[0].contains("check-atlas: FAIL: research/atlas/ontology/concepts/zz-bad.json:")
+    }
+}

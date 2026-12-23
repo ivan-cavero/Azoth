@@ -9,7 +9,7 @@ Indexes under `indexes/` are generated or hand-maintained stubs until
 | Level | Meaning | May drive production sim? |
 | --- | --- | --- |
 | `bytes` | Client accepts or sends these bytes | Fixtures / ladders only |
-| `layout` | Field offsets/types measured | Codecs in `azoth-wire` |
+| `layout` | Field offsets/types measured | Codecs in `server/crates/everfall-wire` |
 | `semantics` | Know what state changes / why | Handlers allowed |
 | `authoritative` | Server originates the value | Sole production path |
 
@@ -36,7 +36,7 @@ indexes/              # by-uid, by-wire, by-kind (stubs OK)
 - Raw captures stay in ignored `research/sessions/`.
 - `schema.json` sets `additionalProperties: false`, so a key it does not declare is
   a defect even though the file is still valid JSON. Run
-  `python scripts/check/check-atlas.py`; it enforces the schema's `required` list
+  `tools\blood.ps1 checks check-atlas`; it enforces the schema's `required` list
   and its `properties` allowlist over every concept file, and CI runs it with the
   other gates. It reads the rules from the schema, so widening the schema widens
   the check. There is no `layout_notes` key: decompilation notes belong in
@@ -45,12 +45,12 @@ indexes/              # by-uid, by-wire, by-kind (stubs OK)
   schema has no key for is a signal that `evidence` was under-used, not that the
   schema needs widening.
 - The three indexes under `indexes/` are DERIVED, not hand-written: run
-  `python scripts/check/index-atlas.py` after adding or removing a card, and
+  `tools\blood.ps1 checks index-atlas` after adding or removing a card, and
   `--check` reports drift without writing. They are derived because hand-editing
   three JSON maps on every promotion is a step that gets skipped. MEASURED
   2026-11-10: 21 of 103 uids were missing from `by-uid`, `by-kind` had 20
   messages against 40 on disk, and 23 wire ids were absent from `by-wire` —
-  and `check-atlas.py` reported none of it, because `by-wire` was only checked
+  and `check-atlas` reported none of it, because `by-wire` was only checked
   for dangling entries. CI had been red since 2026-10-25, so 51 runs never
   surfaced it either.
 - The codec vocabulary in `$defs.codec` is closed. `prefixed_bytes` and

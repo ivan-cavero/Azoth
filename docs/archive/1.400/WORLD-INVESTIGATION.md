@@ -9,7 +9,7 @@ This is the detailed evidence snapshot extracted from the project dashboard.
 For the current short frontier see [`../../STATUS.md`](../../STATUS.md); for the
 repeatable attempt checklist see [`WORLD-DEBUGGING.md`](WORLD-DEBUGGING.md).
 
-> Full historical sessions: `docs/sessions/` (start at `2026-09-13_pre-monorepo-STATUS.md`, Spanish archive).
+> Full historical sessions: `docs/archive/2026-09-13_pre-monorepo-STATUS.md` (Spanish archive).
 > RE findings: `research/atlas/` (endpoints, models, errors, levers, observed traffic + OpenAPI).
 > A new finding goes to the atlas, not here.
 

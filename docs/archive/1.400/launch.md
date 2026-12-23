@@ -2,7 +2,8 @@
 
 Build analyzed: 8654f01d324636d9f74f1c793b0cc4a417c3c5fa9847d9913c358ca29e0fdc8e ·
 Status: current as of 2026-10-06 (campaign launch phase, 12 functions decompiled
-under `reverse/builds/8654f01d…c8e/campaign/launch/`).
+under `reverse/builds/8654f01d…c8e/campaign/launch/`, now in the compressed backup
+`.azoth/archive/builds-1.400/`).
 
 ## Overview
 

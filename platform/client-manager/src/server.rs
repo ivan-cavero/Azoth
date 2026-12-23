@@ -35,13 +35,13 @@ const CHATTER: [&str; 14] = [
 ];
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Line {
+pub(crate) struct Line {
     pub at_ms: u64,
     pub client: Option<Slot>,
     pub text: String,
 }
 
-pub fn path() -> PathBuf {
+pub(crate) fn path() -> PathBuf {
     // A server started by hand can name its log here; `ef.py dev` uses the default.
     fs::read_to_string(client::sessions().join("world-log")).map_or_else(
         |_| client::sessions().join("../logs/world.log"),
@@ -50,7 +50,7 @@ pub fn path() -> PathBuf {
 }
 
 /// Local game ports of the running clients: how the server names them.
-pub fn ports() -> HashMap<u16, Slot> {
+pub(crate) fn ports() -> HashMap<u16, Slot> {
     SLOTS
         .into_iter()
         .filter_map(|slot| Some((input::port(client::pid(slot).ok()?).ok()??, slot)))
@@ -58,7 +58,7 @@ pub fn ports() -> HashMap<u16, Slot> {
 }
 
 /// Walking state and position from the server's newest line about this port.
-pub fn position(port: u16, now: u64) -> Option<(bool, [f32; 2])> {
+pub(crate) fn position(port: u16, now: u64) -> Option<(bool, [f32; 2])> {
     newest(&tail(&path(), 128 * 1024).ok()?, port, now)
 }
 
@@ -80,7 +80,7 @@ fn walking(line: &str) -> Option<(bool, [f32; 2])> {
 
 /// Follows the log, reading only what was added since the last call.
 #[derive(Default)]
-pub struct Follower {
+pub(crate) struct Follower {
     path: PathBuf,
     offset: u64,
     moving: HashMap<u16, bool>,
@@ -88,7 +88,7 @@ pub struct Follower {
 }
 
 impl Follower {
-    pub fn read(&mut self) -> Result<()> {
+    pub(crate) fn read(&mut self) -> Result<()> {
         let path = path();
         let mut file = fs::File::open(&path)?;
         let size = file.metadata()?.len();

@@ -1,5 +1,5 @@
 {
- "generated": "derived-by scripts/check/index-atlas.py",
+ "generated": "derived-by tools/blood.ps1 checks index-atlas",
  "uids": [
   "cmd.ban",
   "cmd.grant",

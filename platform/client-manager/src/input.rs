@@ -9,12 +9,26 @@ use std::{
     time::{Duration, Instant},
 };
 use windows::Win32::{
-    Foundation::*,
+    Foundation::{ERROR_DEVICE_NOT_CONNECTED, ERROR_SUCCESS, POINT, RECT, WIN32_ERROR},
     Graphics::Gdi::ClientToScreen,
-    UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+    UI::{
+        Input::KeyboardAndMouse::{
+            MAPVK_VK_TO_VSC, MapVirtualKeyW, VIRTUAL_KEY, VK_DOWN, VK_ESCAPE, VK_LCONTROL, VK_LEFT,
+            VK_LMENU, VK_LSHIFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB, VK_UP,
+        },
+        WindowsAndMessaging::{
+            AdjustWindowRectEx, GUITHREADINFO, GWL_EXSTYLE, GWL_STYLE, GetClientRect,
+            GetGUIThreadInfo, GetWindowLongW, GetWindowThreadProcessId, SWP_ASYNCWINDOWPOS,
+            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos, WINDOW_EX_STYLE, WINDOW_STYLE,
+        },
+    },
 };
 
-pub fn focus(slot: Slot) -> Result<serde_json::Value> {
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
+pub(crate) fn focus(slot: Slot) -> Result<serde_json::Value> {
     window(slot, |hwnd, _, pid| {
         let mut owner = 0;
         let mut info = GUITHREADINFO {
@@ -23,11 +37,11 @@ pub fn focus(slot: Slot) -> Result<serde_json::Value> {
         };
         // SAFETY: query only the managed window's thread with an initialized output buffer.
         unsafe {
-            let tid = GetWindowThreadProcessId(hwnd, Some(&mut owner));
+            let tid = GetWindowThreadProcessId(hwnd, Some(&raw mut owner));
             if tid == 0 || owner != pid {
                 return Err("Client window expired".into());
             }
-            GetGUIThreadInfo(tid, &mut info)?;
+            GetGUIThreadInfo(tid, &raw mut info)?;
             Ok(
                 serde_json::json!({"pid":pid,"thread":tid,"active":info.hwndActive==hwnd,
                 "focus":if info.hwndFocus==hwnd {"client"}else if info.hwndFocus.0.is_null() {"none"}else{"other"},
@@ -78,7 +92,7 @@ fn hold(slot: Slot, ms: u64) -> Result<()> {
 }
 
 /// AI input. Everything here is refused while a person holds the client.
-pub fn post(command: &str, slot: Slot, args: &[String]) -> Result<()> {
+pub(crate) fn post(command: &str, slot: Slot, args: &[String]) -> Result<()> {
     require_ai(slot)?;
     window(slot, |hwnd, _, pid| {
         let channel = Channel::open(hwnd, pid)?;
@@ -98,10 +112,10 @@ pub fn post(command: &str, slot: Slot, args: &[String]) -> Result<()> {
         let aim = |x: &str, y: &str| -> Result<()> {
             let mut rect = RECT::default();
             // SAFETY: window verified ownership and rect is writable.
-            unsafe { GetClientRect(hwnd, &mut rect)? }
+            unsafe { GetClientRect(hwnd, &raw mut rect)? }
             let mut at = point(x.parse()?, y.parse()?, rect)?;
             // SAFETY: same verified window; at is writable.
-            if !unsafe { ClientToScreen(hwnd, &mut at) }.as_bool() {
+            if !unsafe { ClientToScreen(hwnd, &raw mut at) }.as_bool() {
                 return Err("Client window expired".into());
             }
             channel.cursor(at)?;
@@ -157,14 +171,21 @@ fn duration(ms: &str) -> Result<u64> {
 
 /// The client opens its game socket (local port 27000 and up) when it starts entering a world.
 /// The world server sees the same port, which is how its log lines are matched to a client.
-pub fn port(pid: u32) -> Result<Option<u16>> {
-    use windows::Win32::{NetworkManagement::IpHelper::*, Networking::WinSock::AF_INET};
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
+pub(crate) fn port(pid: u32) -> Result<Option<u16>> {
+    use windows::Win32::{
+        NetworkManagement::IpHelper::{GetExtendedUdpTable, UDP_TABLE_OWNER_PID},
+        Networking::WinSock::AF_INET,
+    };
     let mut size = 0;
     // SAFETY: first call only reports the size; the second fills an aligned buffer of that size.
     unsafe {
         GetExtendedUdpTable(
             None,
-            &mut size,
+            &raw mut size,
             false,
             AF_INET.0.into(),
             UDP_TABLE_OWNER_PID,
@@ -174,7 +195,7 @@ pub fn port(pid: u32) -> Result<Option<u16>> {
         size = words.len() as u32 * 4;
         let status = GetExtendedUdpTable(
             Some(words.as_mut_ptr().cast()),
-            &mut size,
+            &raw mut size,
             false,
             AF_INET.0.into(),
             UDP_TABLE_OWNER_PID,
@@ -198,7 +219,11 @@ pub fn port(pid: u32) -> Result<Option<u16>> {
 
 /// Shrinks a bot's window. Its saved resolution is shared with the user's own settings,
 /// so the size is set on the window and not in the game.
-pub fn fit(slot: Slot) -> Result<()> {
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
+pub(crate) fn fit(slot: Slot) -> Result<()> {
     window(slot, |hwnd, _, _| {
         let mut rect = RECT {
             left: 0,
@@ -210,7 +235,7 @@ pub fn fit(slot: Slot) -> Result<()> {
         unsafe {
             let style = WINDOW_STYLE(GetWindowLongW(hwnd, GWL_STYLE) as u32);
             let ex = WINDOW_EX_STYLE(GetWindowLongW(hwnd, GWL_EXSTYLE) as u32);
-            AdjustWindowRectEx(&mut rect, style, false, ex)?;
+            AdjustWindowRectEx(&raw mut rect, style, false, ex)?;
             let flags = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
             Ok(SetWindowPos(
                 hwnd,
@@ -232,6 +257,10 @@ const REACTION_FRAMES: u32 = 20;
 /// How long a stage may last before a person or an agent has to look at it: this many frames
 /// and also this many seconds. Frames give a slow client more time; seconds cover loading
 /// screens, which draw without a limit. `None` while the game may not draw at all.
+#[expect(
+    clippy::match_same_arms,
+    reason = "each stage keeps its own measured note"
+)]
 fn patience(stage: Stage) -> Option<(u32, u64)> {
     match stage {
         // Loading bar, logos and then the title itself: 15 s when nothing is wrong.
@@ -253,7 +282,7 @@ const NO_FRAMES: Duration = Duration::from_secs(300);
 /// Play is pressed only at the menu: pressing it again in the queue asks to leave it.
 /// When the game does not follow (a welcome message, first-time setup, an error), it stops
 /// pressing and hands over with a picture. Calling it again continues from wherever it is.
-pub fn enter_world(slot: Slot) -> Result<String> {
+pub(crate) fn enter_world(slot: Slot) -> Result<String> {
     let mut stage = None;
     let mut changed = Instant::now();
     let mut first: Option<u32> = None;
@@ -339,7 +368,7 @@ fn press_play(slot: Slot) -> Result<()> {
     let play = window(slot, |hwnd, _, _| {
         let mut rect = RECT::default();
         // SAFETY: verified window and writable rect.
-        unsafe { GetClientRect(hwnd, &mut rect)? }
+        unsafe { GetClientRect(hwnd, &raw mut rect)? }
         // Button position measured at 1440x900.
         Ok([rect.right * 868 / 1000, rect.bottom * 829 / 1000].map(|v| v.to_string()))
     })?;
@@ -355,7 +384,7 @@ fn verb(command: &str) -> &'static str {
 }
 
 /// What a command does in the game, for the log.
-pub fn describe(command: &str, args: &[String]) -> String {
+pub(crate) fn describe(command: &str, args: &[String]) -> String {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let seconds = |ms: &str| ms.parse::<f64>().map_or(0., |ms| ms / 1000.);
     match (command, &words[..]) {
@@ -396,7 +425,10 @@ fn commands_read_as_actions() {
     let say = |command: &str, args: &[&str]| {
         describe(
             command,
-            &args.iter().map(|a| a.to_string()).collect::<Vec<_>>(),
+            &args
+                .iter()
+                .map(std::string::ToString::to_string)
+                .collect::<Vec<_>>(),
         )
     };
     assert_eq!(say("key", &["w", "1500"]), "Walk forward for 1.5 s");
@@ -412,7 +444,7 @@ fn bounds_exclude_edges() {
     };
     assert_eq!(point(1439, 899, rect).unwrap(), POINT { x: 1439, y: 899 });
     for (x, y) in [(-1, 0), (0, -1), (1440, 0), (0, 900)] {
-        assert!(point(x, y, rect).is_err())
+        assert!(point(x, y, rect).is_err());
     }
 }
 
@@ -428,7 +460,7 @@ fn connected_slots(statuses: impl IntoIterator<Item = u32>) -> Result<Vec<usize>
     Ok(slots)
 }
 
-pub fn controllers(seconds: u32) -> Result<()> {
+pub(crate) fn controllers(seconds: u32) -> Result<()> {
     use windows::Win32::UI::Input::XboxController::{
         XINPUT_CAPABILITIES, XINPUT_FLAG, XInputGetCapabilities, XUSER_MAX_COUNT,
     };
@@ -442,7 +474,7 @@ pub fn controllers(seconds: u32) -> Result<()> {
         let slots = connected_slots((0..XUSER_MAX_COUNT).map(|index| {
             let mut caps = XINPUT_CAPABILITIES::default();
             // SAFETY: index is within XInput's range and caps is a writable output buffer.
-            unsafe { XInputGetCapabilities(index, XINPUT_FLAG(0), &mut caps) }
+            unsafe { XInputGetCapabilities(index, XINPUT_FLAG(0), &raw mut caps) }
         }))?;
         if previous.as_ref() != Some(&slots) {
             println!(
@@ -456,7 +488,9 @@ pub fn controllers(seconds: u32) -> Result<()> {
 }
 
 #[test]
+#[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
 fn disconnected_slots_do_not_shift_indices() -> Result<()> {
+    use windows::Win32::Foundation::ERROR_ACCESS_DENIED;
     let absent = ERROR_DEVICE_NOT_CONNECTED.0;
     assert_eq!(connected_slots([absent, 0, absent, 0])?, [1, 3]);
     assert!(connected_slots([absent; 4])?.is_empty());

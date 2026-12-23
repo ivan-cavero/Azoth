@@ -1,4 +1,8 @@
 //! The strip shown on top of a client's desktop, so a person always sees the way back.
+#![expect(
+    clippy::unreadable_literal,
+    reason = "0xRRGGBB colours read as design tools write them"
+)]
 use crate::client::Result;
 use std::{
     sync::{
@@ -9,20 +13,41 @@ use std::{
 };
 use windows::{
     Win32::{
-        Foundation::*,
-        Graphics::Gdi::*,
-        System::{LibraryLoader::GetModuleHandleW, StationsAndDesktops::*},
-        UI::{HiDpi::*, WindowsAndMessaging::*},
+        Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM},
+        Graphics::Gdi::{
+            BeginPaint, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreateSolidBrush,
+            DEFAULT_CHARSET, DRAW_TEXT_FORMAT, DT_CENTER, DT_LEFT, DT_SINGLELINE, DT_VCENTER,
+            DeleteObject, DrawTextW, EndPaint, FillRect, OUT_DEFAULT_PRECIS, PAINTSTRUCT,
+            SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+        },
+        System::{
+            LibraryLoader::GetModuleHandleW,
+            StationsAndDesktops::{HDESK, SetThreadDesktop},
+        },
+        UI::{
+            HiDpi::{
+                DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem,
+                SetThreadDpiAwarenessContext,
+            },
+            WindowsAndMessaging::{
+                CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GWLP_USERDATA,
+                GetSystemMetrics, GetWindowLongPtrW, HWND_TOPMOST, IDC_ARROW, LoadCursorW, MSG,
+                MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, RegisterClassW,
+                SM_CXSCREEN, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+                SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_LBUTTONUP, WM_PAINT, WNDCLASSW,
+                WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+            },
+        },
     },
     core::w,
 };
 
 /// What the person chose. Stored in the shared `AtomicU8`.
-pub const WAITING: u8 = 0;
-pub const LEAVE: u8 = 1;
-pub const KEEP: u8 = 2;
+pub(crate) const WAITING: u8 = 0;
+pub(crate) const LEAVE: u8 = 1;
+pub(crate) const KEEP: u8 = 2;
 /// Set by the owner of the bar to take it down.
-pub const CLOSE: u8 = 3;
+pub(crate) const CLOSE: u8 = 3;
 
 const SIZE: (i32, i32) = (780, 46);
 const BUTTONS: [(u8, RECT, &str); 2] = [
@@ -55,23 +80,27 @@ struct Shared {
 }
 
 /// Runs the strip on its own thread, bound to `desk`. The caller keeps `desk` open until it joins.
-pub fn show(desk: HDESK, title: String, choice: Arc<AtomicU8>) -> JoinHandle<()> {
+pub(crate) fn show(desk: HDESK, title: String, choice: Arc<AtomicU8>) -> JoinHandle<()> {
     let desk = desk.0 as usize;
     thread::spawn(move || {
-        if let Err(e) = run(HDESK(desk as _), title, choice) {
+        if let Err(e) = run(HDESK(desk as _), title, &choice) {
             eprintln!("return bar unavailable: {e}");
         }
     })
 }
 
-fn run(desk: HDESK, title: String, choice: Arc<AtomicU8>) -> Result<()> {
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
+fn run(desk: HDESK, title: String, choice: &Arc<AtomicU8>) -> Result<()> {
     // SAFETY: this thread owns the window and pumps its messages; `shared` outlives the window.
     unsafe {
         SetThreadDesktop(desk)?;
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let dpi = GetDpiForSystem() as i32;
+        let dpi = GetDpiForSystem().cast_signed();
         let shared = Shared {
-            choice: choice.clone(),
+            choice: Arc::clone(choice),
             title,
             dpi,
         };
@@ -82,7 +111,7 @@ fn run(desk: HDESK, title: String, choice: Arc<AtomicU8>) -> Result<()> {
             lpszClassName: w!("EverfallReturnBar"),
             ..Default::default()
         };
-        RegisterClassW(&class);
+        RegisterClassW(&raw const class);
         let (width, height) = (SIZE.0 * dpi / 96, SIZE.1 * dpi / 96);
         let hwnd = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
@@ -102,8 +131,8 @@ fn run(desk: HDESK, title: String, choice: Arc<AtomicU8>) -> Result<()> {
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         while choice.load(Relaxed) == WAITING {
             let mut msg = MSG::default();
-            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
-                DispatchMessageW(&msg);
+            while PeekMessageW(&raw mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&raw const msg);
             }
             // The game may raise itself above the strip.
             let _ = SetWindowPos(
@@ -122,6 +151,10 @@ fn run(desk: HDESK, title: String, choice: Arc<AtomicU8>) -> Result<()> {
     Ok(())
 }
 
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 extern "system" fn message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // SAFETY: user data is null or the `Shared` that outlives this window on the same thread.
     unsafe {
@@ -156,7 +189,11 @@ fn color(rgb: u32) -> COLORREF {
     COLORREF(rgb.swap_bytes() >> 8)
 }
 
-/// SAFETY: called from `message` for WM_PAINT with the window's own thread.
+/// SAFETY: called from `message` for `WM_PAINT` with the window's own thread.
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 unsafe fn paint(hwnd: HWND, shared: &Shared) {
     let px = |v: i32| v * shared.dpi / 96;
     let scale = |r: RECT| RECT {
@@ -168,10 +205,10 @@ unsafe fn paint(hwnd: HWND, shared: &Shared) {
     // SAFETY: the paint DC and every GDI object live until the end of this block.
     unsafe {
         let mut ps = PAINTSTRUCT::default();
-        let dc = BeginPaint(hwnd, &mut ps);
+        let dc = BeginPaint(hwnd, &raw mut ps);
         let fill = |rect: RECT, rgb: u32| {
             let brush = CreateSolidBrush(color(rgb));
-            FillRect(dc, &rect, brush);
+            FillRect(dc, &raw const rect, brush);
             let _ = DeleteObject(brush.into());
         };
         let font = CreateFontW(
@@ -195,7 +232,12 @@ unsafe fn paint(hwnd: HWND, shared: &Shared) {
         let write = |text: &str, mut rect: RECT, rgb: u32, align: DRAW_TEXT_FORMAT| {
             let mut wide: Vec<u16> = text.encode_utf16().collect();
             SetTextColor(dc, color(rgb));
-            DrawTextW(dc, &mut wide, &mut rect, align | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(
+                dc,
+                &mut wide,
+                &raw mut rect,
+                align | DT_VCENTER | DT_SINGLELINE,
+            );
         };
         fill(
             scale(RECT {
@@ -237,13 +279,20 @@ unsafe fn paint(hwnd: HWND, shared: &Shared) {
         }
         SelectObject(dc, old);
         let _ = DeleteObject(font.into());
-        let _ = EndPaint(hwnd, &ps);
+        let _ = EndPaint(hwnd, &raw const ps);
     }
 }
 
 /// The strip window on `desk`, for tests.
 #[cfg(test)]
-pub fn find(desk: HDESK) -> Option<HWND> {
+pub(crate) fn find(desk: HDESK) -> Option<HWND> {
+    use windows::Win32::{
+        System::StationsAndDesktops::EnumDesktopWindows, UI::WindowsAndMessaging::GetClassNameW,
+    };
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "one Win32 call sequence under one SAFETY argument"
+    )]
     extern "system" fn each(hwnd: HWND, out: LPARAM) -> windows::core::BOOL {
         let mut name = [0; 32];
         // SAFETY: `out` is the caller's Option, alive during the enumeration.

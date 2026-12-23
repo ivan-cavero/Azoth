@@ -1,6 +1,6 @@
-# Azoth development loop
+# Everfall development loop
 
-Azoth will keep growing after the first world loads. Multiplayer, movement,
+Everfall will keep growing after the first world loads. Multiplayer, movement,
 combat, mobs, NPCs, quests, persistence, and UI flows can each fail at a
 different boundary. This workflow makes each failure quick to reproduce,
 diagnose, fix, and keep fixed.
@@ -30,10 +30,10 @@ Every issue follows this chain:
    unit test can settle.
 7. **Fix the narrowest layer that owns the failure.** Add the smallest
    regression check that would have failed before the fix.
-8. **Record the result where future work starts.** Update the source of truth
-   below, summarize the current frontier in STATUS.md, and add a dated case
-   entry. Keep dead hypotheses marked closed with evidence so they are not
-   repeated.
+8. **Record the result where future work starts.** Write a finding and a run
+   (`research/KNOWLEDGE.md`), update the source of truth below, and change
+   STATUS.md only when the state or the next step changes. A failed hypothesis is a
+   finding too, so it is not repeated.
 
 ## Close the experiment before adding more code
 
@@ -74,10 +74,12 @@ that proves the experiment actually ran.
 | Protocol/schema fact | ../atlas/ | Endpoints, exact models, errors, levers, observed traffic. This is the source of truth for RE facts. |
 | Function/address fact | ../atlas/client-functions.json | Confirmed symbol, VA, meaning, method. Generated pseudocode stays in ignored derived/. |
 | Minimal input/output fixture | ../fixtures/ | Stable bytes or JSON used for repeatable parser/contract tests. Keep provenance and redaction notes beside it. |
-| Automated regression | services/<service>/tests/ | Fast offline checks for wire parsing, dispatch, and service behavior. Use stdlib unittest per repo rules. |
+| Automated regression | server/crates/*/tests/ and services/<service>/tests/ | Fast offline checks for wire parsing, dispatch, and service behavior. Server tests use `cargo test`; lab tests use stdlib unittest. |
 | Live run raw material | ../sessions/ | Gitignored captures and logs. Keep only necessary excerpts or derived evidence tracked. |
+| Discoveries and tests | ../findings/, ../runs/ | One file each, with evidence and limits. |
+| What is left | ../pending/ | One file per item. |
 | Investigation narrative | research/docs/ | Dated hypotheses, measurements, and next frontier by subsystem. |
-| User-facing project history | docs/sessions/ | Historical sessions only; leave Spanish archives unchanged. |
+| Old project history | ../../docs/archive/, ../../docs/journal/ | History only; leave Spanish archives unchanged. |
 | Tool usage | scripts/README.md, tool README files | Discoverable index; do not relocate invoked scripts without updating every caller. |
 
 Traffic and binary captures can contain identities or machine-specific paths.
@@ -164,9 +166,8 @@ Atlas/symbols/docs updated:
 Next frontier:
 ```
 
-## First current case
+## First case (closed)
 
-The black-screen case and its current measurable frontier are in
-WORLD-DEBUGGING.md. Treat it as the first case on this workflow: the transport
-and initial state drain are proven, but the application dispatch has missing facet targets
-and the local-player holder remains null. Carrier ACKs do not prove bundle application or possession.
+The black-screen case was the first one on this workflow; the client now enters the world
+(see `STATUS.md`). Its lesson holds: Carrier ACKs do not prove bundle application or
+possession.

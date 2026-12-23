@@ -1,5 +1,5 @@
 """Regenerate research/derived/wire-type-names.json: a NAME for every wire type in
-private-client/runtime/typeindex.json.
+<private root>/runtime/typeindex.json.
 
 WHY THIS EXISTS
 ===============

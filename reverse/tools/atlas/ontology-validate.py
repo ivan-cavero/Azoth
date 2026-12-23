@@ -5,12 +5,12 @@ WHY THIS EXISTS
 ===============
 `research/atlas/ontology/schema.json` used to declare its `fields` items as a
 bare `{"type": "object"}`, so every card validated and nothing constrained the
-codec a field claims. MEASURED 2026-10-25: that hole is why `scripts/check/
-check-atlas.py` could only check card-level keys. The `$defs.field` /
+codec a field claims. MEASURED 2026-10-25: that hole is why the
+`check-atlas` check could only check card-level keys. The `$defs.field` /
 `$defs.codec` blocks now close it, and this validator is the thing that reads
 them back.
 
-`scripts/check/check-atlas.py` deliberately implements only `required` and the
+`check-atlas` (in `tools/everfall-checks/`) deliberately implements only `required` and the
 `properties` allowlist and says deeper validation "would need a dependency the
 lab does not pin". This validator is standard-library only and walks the schema
 itself, so it adds no dependency: it interprets the exact JSON Schema keywords

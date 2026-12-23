@@ -1,7 +1,9 @@
 # Everfall Client Manager · Plan de desarrollo
 
 Propuesta del 22 de diciembre de 2026 · Windows 11 · Herramienta interna de desarrollo.
-Los comandos, pantallas y objetivos de rendimiento de este documento son propuestas pendientes de implementación y medición.
+Los comandos, pantallas y objetivos de rendimiento de este documento eran propuestas al escribirlo.
+
+**Estado:** una parte ya existe en `platform/client-manager/` (`efm`). Lo que funciona hoy lo dice su README; este plan no se actualiza por cada entrega. Lo pendiente está en `research/pending/`.
 
 **Primera entrega útil:** abrir el manager, pulsar **Abrir trío** y ver cómo arrancan A, B y C. Ver el consumo del equipo, de Everfall y de cada cliente. Capturar B sin cambiar de ventana. Dejar que la IA observe la prueba, abrir el código mientras corre y recibir al terminar un resumen con enlaces a las evidencias. Si C falla, conservar A y B y poder reintentar solo C.
 
@@ -32,7 +34,7 @@ Cliente privado observado: `1.460.6033.6024067`, SHA-256 `97F17DF315AEF97BED1303
 | [Launcher privado](../../services/launcher/src/Start-NwPrivate.ps1): PID y temporales por instancia, primera instancia con reglas especiales, archivos del runtime compartidos. | Sustituir la numeración especial por perfiles reservados antes de arrancar. Preparar archivos comunes una vez, sin escrituras concurrentes. |
 | [Automatización actual](../../scripts/session/private-run.py): algunas operaciones por PID y otras dependientes del foco. El log compartido ya confundió el momento de pulsar Jugar. | Asociar toda acción y evidencia a una instancia verificada. Prohibir seleccionar la primera ventana por título. |
 | El juego resuelve carpetas conocidas de Windows. Cambiar APPDATA y LOCALAPPDATA en el entorno ya falló. | Probar aislamiento real antes de declarar independientes dos perfiles. |
-| [Launcher público](../../platform/launcher/Cargo.toml): prototipo visual Rust/Rune con estado simulado. | Reutilizar estilo y componentes que funcionen. Mantener aplicaciones y ciclos de publicación separados. |
+| Launcher público: había un prototipo visual Rust/Rune con estado simulado (`platform/launcher`, retirado; último presente en el commit `f52f29d1`). | Reutilizar estilo y componentes que funcionen. Mantener aplicaciones y ciclos de publicación separados. |
 | [ADR 0010](../adr/0010-rust-authoritative-python-oracle.md): laboratorio de referencia congelado. | Todo desarrollo nuevo en Rust. Conservar temporalmente los servicios existentes necesarios para comparar resultados. |
 
 ## 3. Pantalla de trabajo
@@ -110,7 +112,7 @@ La UI y la IA comparten el estado real. Cerrar la ventana deja las pruebas activ
 
 Separar **perfil** persistente, **instancia** de proceso, **ejecución** de prueba y **mundo**. Una ejecución puede reutilizar clientes ya abiertos con permiso. Un reinicio cambia el identificador de instancia y anula órdenes pendientes dirigidas al proceso anterior.
 
-1. Resolver runtime por ruta explícita, `AZOTH_PRIVATE_ROOT`, `.azoth/private-install.json` y finalmente `private-client/runtime/`. Hoy se usa `D:\Games\New World Private\runtime`. Detectar desconexión del M2 y cambios de build; detener el arranque si la ruta elegida desaparece. Steam siempre de solo lectura.
+1. Resolver runtime por ruta explícita, `AZOTH_PRIVATE_ROOT` y `.azoth/private-install.json`; sin ninguna de las tres, parar con un error claro. Hoy se usa `D:\Games\New World Private\runtime`. Detectar desconexión del M2 y cambios de build; detener el arranque si la ruta elegida desaparece. Steam siempre de solo lectura.
 2. Comprobar cliente privado autorizado, estado de Easy Anti-Cheat, espacio, RAM, puertos y servicios. Si EAC es incierto, bloquear instrumentación y automatización. Evitar leer los 79 PAK de nuevo en cada arranque. Compartir los recursos inmutables verificados, unos 73,7 GB, y aislar las escrituras.
 3. Reservar perfiles de forma exclusiva y preparar configuración, temporales y estado por instancia. Reproducir el directorio de trabajo `Bin64` y argumentos conocidos como `+lc_listWorlds`. Validar antes de crear cualquier proceso.
 4. Lanzar A/B/C como lote con concurrencia limitada por mediciones. Comparar simultáneo con escalonado. Una vez segura la preparación, evitar esperar al menú de A para iniciar B. Deduplicar doble clic y reintentos de la IA.
@@ -228,7 +230,7 @@ Clientes A/B/C ─ HTTPS :443 ─ Caddy local ─ gateway 127.0.0.1:8080
 1. **P0:** conectar al stack existente y mostrar salud real. Verificar resolución local de los 34 nombres actuales, escucha IPv4/IPv6, confianza TLS desde el perfil, respuesta del gateway y disponibilidad del mundo seleccionado. Distinguir servicio externo de servicio iniciado por el manager. Detectar si el mundo de referencia ya ocupa 9000.
 2. **P0:** ofrecer preset local para iniciar servicios faltantes en orden de dependencias, comprobar disponibilidad antes del juego y registrar fallos de arranque. Cerrar solo recursos propios sin usuarios activos. No cambiar `hosts`, instalar certificados ni rotar claves en silencio.
 3. **P1:** iniciar varios `everfall-worldd` de loopback, cada uno con puerto, directorio de trabajo, datos y logs propios. El puerto se elige por argumento, `EVERFALL_NET_PORT` o 9000. Caddy termina HTTPS; DTLS del mundo se valida por separado.
-4. **P1:** los cinco mundos de `services/gateway/src/azoth_gateway/data/worlds.json` apuntan hoy a 9000. La cola selecciona por región y `AZOTH_REP_ADDRESS` es global. Diseñar asignación explícita por sesión antes de responder a la cola. Verificar persona, personaje, destino y actor tras reconexión. No depender del orden de llegada ni asumir que el cliente envía `X-Azoth-Instance`.
+4. **P1:** los cinco mundos de `server/crates/everfall-gateway/data/worlds.json` apuntan hoy a 9000. La cola selecciona por región y `AZOTH_REP_ADDRESS` es global. Diseñar asignación explícita por sesión antes de responder a la cola. Verificar persona, personaje, destino y actor tras reconexión. No depender del orden de llegada ni asumir que el cliente envía `X-Azoth-Instance`.
 5. **Migración:** documentar contratos en [fichas](../../research/atlas/ontology/concepts/) antes de codificarlos. Migrar a Rust descubrimiento, identidad, selección y cola por etapas con comparación contra la referencia. Retirar dependencias antiguas solo al demostrar equivalencia, incluidas rutas de fallo. Mantener el cliente original como prueba de aceptación independiente.
 
 Validar que A y B se observan en alfa, C queda aislado en beta y reiniciar beta deja alfa operativo. Rechazar identidad duplicada o asignación ambigua antes de automatizar acciones.

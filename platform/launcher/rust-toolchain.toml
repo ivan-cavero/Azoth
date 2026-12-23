@@ -1,6 +1,0 @@
-# Rune (the UI framework) builds with 1.99.1 at the pinned rev; 1.100.1 is the
-# newest stable already installed on the workstation, so nothing is downloaded.
-[toolchain]
-channel = "1.100.1"
-components = ["rustfmt", "clippy"]
-profile = "minimal"

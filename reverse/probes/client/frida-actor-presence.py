@@ -25,9 +25,16 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import sys
 import time
+from pathlib import Path
 
-import frida
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _paths import attach, limited, safe_shutdown  # noqa: E402
+
+PROBE = "frida-actor-presence"
+# No hard-coded VAs; attach still requires the private 1.460 copy.
+BUILD_SHA256 = "97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c"
 
 JS = r"""
 const base = Process.findModuleByName('NewWorld.exe').base;
@@ -76,6 +83,7 @@ function scanNext() {
   }
   nextPattern();
 }
+rpc.exports = { teardown() { Interceptor.detachAll(); Interceptor.flush(); } };
 scanNext();
 """
 
@@ -87,6 +95,7 @@ def hex_pattern(actor_hex: str) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--pid", type=int, help="client process, from `efm status`")
     ap.add_argument("--actor", required=True, help="the registered actor id, hex")
     ap.add_argument("--captured", default="3c757da5b2549230fdd559012f5bb05e",
                     help="the captured record-29 actor id (control)")
@@ -103,15 +112,8 @@ def main() -> int:
     import json as _json
     source = JS.replace("%PATTERNS%", _json.dumps(patterns))
 
-    device = frida.get_local_device()
-    pid = next((p.pid for p in device.enumerate_processes()
-                if p.name.lower() == "newworld.exe"), None)
-    if pid is None:
-        print("[actor] no NewWorld.exe")
-        return 1
-
-    session = device.attach(pid)
-    script = session.create_script(source)
+    device, session = attach(BUILD_SHA256, PROBE, args.pid)
+    script = None
     done = {}
 
     def on_message(m, _d):
@@ -125,18 +127,18 @@ def main() -> int:
             done.update(p["counts"])
             print(f"[actor] RESULT {p['counts']}", flush=True)
 
-    script.on("message", on_message)
-    script.load()
-    print(f"[actor] attached pid={pid}", flush=True)
-
-    end = time.time() + args.timeout
-    while not done and time.time() < end:
-        time.sleep(2)
-
     try:
-        script.unload()
-    except Exception:
-        pass
+        script = session.create_script(source)
+        script.on("message", on_message)
+        limited(script.load)
+        print(f"[actor] attached pid={session.pid}", flush=True)
+
+        end = time.time() + args.timeout
+        while not done and time.time() < end:
+            time.sleep(2)
+    finally:
+        strategy = safe_shutdown(session, script, kill=False, device=device)
+        print(f"[actor] shutdown: {strategy}", flush=True)
 
     if not done:
         print("[actor] scan did not finish in budget", flush=True)

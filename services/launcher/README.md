@@ -2,8 +2,8 @@
 
 The current private launcher is
 [`src/Start-NwPrivate.ps1`](src/Start-NwPrivate.ps1). It uses the private root
-selected by `AZOTH_PRIVATE_ROOT` or `.azoth/private-install.json` (falling
-back to ignored `private-client/runtime/`). On this checkout that is
+named by `AZOTH_PRIVATE_ROOT` or `.azoth/private-install.json` and stops when
+neither is set. On this PC that is
 `D:\Games\New World Private\runtime\`; it copies the executable and
 writable configuration files from the operator's install and requires a
 separate copy of the installation's entire `assets` directory under the
@@ -26,16 +26,16 @@ private root's `logs/` directory.
 Two environment facts measured 2026-10-07, both in
 [`PRIVATE-CLIENT-RUNBOOK.md`](../../docs/archive/1.400/PRIVATE-CLIENT-RUNBOOK.md):
 
-- The launcher sets `$env:LOCALAPPDATA` to `private-client/profile/Local`, but
+- The launcher sets `$env:LOCALAPPDATA` to `<private root>/profile/Local`, but
   **the game ignores it** and resolves its profile through the Windows
   known-folder API. `Game.log` and `savedata` land under the real
   `%LOCALAPPDATA%\AGS\New World` and `%APPDATA%\AGS\New World\savedata`.
 - The client validates gateway TLS through Schannel, so Windows must trust
   Caddy's current local CA before a private run. Run
-  `python scripts/trust-caddy-ca.py` once after Caddy has created its PKI.
+  `python ef.py run trust-caddy-ca` once after Caddy has created its PKI.
 
 `python ef.py migrate` moves the previous per-user runtime/profile into those
-project-local paths. Run it once after closing the game and any Ghidra process
+private root. Run it once after closing the game and any Ghidra process
 using the old analysis workspace. Existing private executables are preserved;
 pass `-RefreshExe` to the PowerShell launcher only when you want a fresh copy
 from Steam.

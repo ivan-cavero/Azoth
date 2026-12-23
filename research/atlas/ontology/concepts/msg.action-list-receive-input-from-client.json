@@ -154,7 +154,7 @@
     },
     {
       "type": "atlas",
-      "ref": "server/crates/everfall-wire/src/action_list_input.rs parse_action_list_input + server/crates/everfall-world/src/rep.rs InputObservation: read-only fail-closed container/movement parser and observation-only reporting; emits nothing, ACKs/replies unchanged"
+      "ref": "server/crates/everfall-wire/src/action_list_input.rs parse_action_list_input + server/crates/everfall-world/src/rep/report.rs InputObservation: read-only fail-closed container/movement parser and observation-only reporting; emits nothing, ACKs/replies unchanged"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

@@ -65,7 +65,7 @@ exact. Before capturing pixels, check whether the answer already exists:
 
 - `Game.log` (client state machine, RMIs, warnings) — ingest with
   `python ef.py re ingest-log`.
-- `services/gateway/traffic.jsonl` / world `rep_traffic.jsonl` (what the
+- `.azoth/gateway/traffic.jsonl` / world `rep_traffic.jsonl` (what the
   client actually sent/received).
 - Probe counters (`python ef.py probe list`) for component/function facts.
 

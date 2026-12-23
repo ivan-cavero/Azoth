@@ -8,17 +8,18 @@ import subprocess
 from pathlib import Path
 
 from lab.env import PS, WINDOWS_HIDDEN, local_env
-from lab.paths import LOGS, PRIVATE, ROOT
+from lab.paths import LOGS, ROOT, private_root
 
 
 def _plan() -> list[tuple[Path, Path]]:
     local = Path(os.environ.get("LOCALAPPDATA", ""))
     roaming = Path(os.environ.get("APPDATA", ""))
     archive = ROOT / ".azoth" / "archive" / "legacy-appdata"
+    private = private_root()
     return [
-        (local / "AGS" / "New World", PRIVATE / "profile" / "Local" / "AGS" / "New World"),
-        (roaming / "AGS" / "New World", PRIVATE / "profile" / "Roaming" / "AGS" / "New World"),
-        (local / "Azoth" / "game", PRIVATE / "runtime"),
+        (local / "AGS" / "New World", private / "profile" / "Local" / "AGS" / "New World"),
+        (roaming / "AGS" / "New World", private / "profile" / "Roaming" / "AGS" / "New World"),
+        (local / "Azoth" / "game", private / "runtime"),
         (local / "Azoth" / "pakindex", ROOT / ".azoth" / "cache" / "pak-index"),
         (local / "Azoth" / "decomp", archive / "decomp"),
         (local / "Azoth" / "tools", archive / "tools"),

@@ -1,0 +1,218 @@
+namespace everfall_checks;
+
+const SCHEMA_REL: str = "research/atlas/ontology/schema.json"
+const CONCEPTS_REL: str = "research/atlas/ontology/concepts"
+const INDEXES_REL: str = "research/atlas/ontology/indexes"
+
+priv fn load_json(root: str, rel: str) -> std.json.Value needs { std.sys.Fs } fails { Failure } {
+    let path: str = path_of(root, rel)
+    let text: str = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "${native_path_text(rel)}: cannot read file" },
+        std.Malformed { .. } => fail Failure { message: "${native_path_text(rel)}: stream did not contain valid UTF-8" },
+    }
+    try {
+        std.json.Value.parse(text)?
+    } catch {
+        e => fail Failure { message: "${native_path_text(rel)}: ${e.format()}" },
+    }
+}
+
+pub fn check_atlas(root: str) -> Outcome needs { std.sys.Fs } {
+    try {
+        check_atlas_inner(root)?
+    } catch {
+        Failure { message } => outcome_err("check-atlas: FAIL: ${message}"),
+    }
+}
+
+priv fn check_atlas_inner(root: str) -> Outcome needs { std.sys.Fs } fails { Failure } {
+    if !is_file(path_of(root, SCHEMA_REL)) {
+        fail Failure { message: "research/atlas/ontology/schema.json is missing" }
+    }
+    if !is_dir(path_of(root, CONCEPTS_REL)) {
+        fail Failure { message: "research/atlas/ontology/concepts/ is missing" }
+    }
+
+    let schema: std.json.Value = load_json(root, SCHEMA_REL)?
+    let required: Vec<str> = match json_field(schema, "required") {
+        .Some(value) => json_string_list(value),
+        .None => [],
+    }
+    let allowed: Vec<str> = match json_field(schema, "properties") {
+        .Some(value) => unique_sorted(json_object_keys(value)),
+        .None => [],
+    }
+    if required.len() == 0 || allowed.len() == 0 {
+        fail Failure { message: "schema.json declares no required keys or no properties" }
+    }
+
+    let files: Vec<str> = []
+    let concepts_abs: str = path_of(root, CONCEPTS_REL)
+    let entries: Vec<std.sys.DirEntry> = try {
+        std.sys.Fs.list(concepts_abs)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot list concepts" },
+    }
+    for entry in entries {
+        let name: str = entry.name.clone()
+        if name.ends_with(".json") {
+            files.push(name)
+        }
+    }
+    files.sort()
+    if files.len() == 0 {
+        fail Failure { message: "no concept files found" }
+    }
+
+    let problems: Vec<str> = []
+    let seen: Map<str, str> = Map.new<str, str>()
+    for name in files {
+        let rel: str = "${CONCEPTS_REL}/${name}"
+        let concept: std.json.Value = load_json(root, rel)?
+        if !concept.is_object() {
+            problems.push("${rel}: not a JSON object")
+            continue
+        }
+        let keys: Vec<str> = unique_sorted(json_object_keys(concept))
+        for key in required {
+            if !has_str(keys, key) {
+                problems.push("${rel}: missing required key ${py_repr(key)}")
+            }
+        }
+        for key in keys {
+            if !has_str(allowed, key) {
+                problems.push("${rel}: key ${py_repr(key)} is not allowed by schema.json")
+            }
+        }
+        match json_field(concept, "uid") {
+            .Some(uid_value) => {
+                if uid_value.is_str() {
+                    let uid: str = uid_value.as_str() ?? ""
+                    if seen.contains(uid.clone()) {
+                        let previous: str = seen.get_cloned(uid.clone()) ?? ""
+                        problems.push("${rel}: uid ${py_repr(uid)} already used by ${previous}")
+                    } else {
+                        seen.insert(uid.clone(), rel.clone())
+                    }
+                }
+            },
+            .None => {},
+        }
+        match json_field(concept, "evidence") {
+            .Some(evidence_value) => {
+                let items: Vec<std.json.Value> = json_list_items(evidence_value)
+                for i in 0..items.len() {
+                    let item: std.json.Value = items[i].clone()
+                    if !item.is_object() {
+                        problems.push("${rel}: evidence[${i}] is not an object")
+                        continue
+                    }
+                    let item_keys: Vec<str> = unique_sorted(json_object_keys(item))
+                    let extra: Vec<str> = []
+                    for key in item_keys.clone() {
+                        if key != "type" && key != "ref" {
+                            extra.push(key.clone())
+                        }
+                    }
+                    if extra.len() > 0 {
+                        problems.push("${rel}: evidence[${i}] has keys outside type/ref: ${py_repr_list(extra)}")
+                    }
+                    if !has_str(item_keys, "type") {
+                        problems.push("${rel}: evidence[${i}] is missing 'type'")
+                    }
+                    if !has_str(item_keys, "ref") {
+                        problems.push("${rel}: evidence[${i}] is missing 'ref'")
+                    }
+                }
+            },
+            .None => {},
+        }
+    }
+
+    for problem in index_problems(root, seen)? {
+        problems.push(problem.clone())
+    }
+
+    if problems.len() > 0 {
+        let lines: Vec<str> = []
+        for problem in problems {
+            lines.push("check-atlas: FAIL: ${problem}")
+        }
+        return Outcome { passed: false, stdout: [], stderr: lines }
+    }
+    outcome_ok("check-atlas: ok (${files.len()} concepts, ${required.len()} required keys)")
+}
+
+priv fn index_problems(root: str, seen: Map<str, str>) -> Vec<str> needs { std.sys.Fs } fails { Failure } {
+    let problems: Vec<str> = []
+    let by_file: Vec<str> = sorted_keys(seen)
+
+    let by_uid_rel: str = "${INDEXES_REL}/by-uid.json"
+    if is_file(path_of(root, by_uid_rel)) {
+        let document: std.json.Value = load_json(root, by_uid_rel)?
+        let listed: Vec<str> = match json_field(document, "uids") {
+            .Some(value) => unique_sorted(json_string_list(value)),
+            .None => [],
+        }
+        for i in 0..by_file.len() {
+            let uid: str = by_file[i].clone()
+            if !has_str(listed, uid) {
+                problems.push("indexes/by-uid.json is missing ${py_repr(uid)}")
+            }
+        }
+        for i in 0..listed.len() {
+            let uid: str = listed[i].clone()
+            if !has_str(by_file, uid) {
+                problems.push("indexes/by-uid.json lists ${py_repr(uid)} but no concept file has it")
+            }
+        }
+    }
+
+    let by_kind_rel: str = "${INDEXES_REL}/by-kind.json"
+    if is_file(path_of(root, by_kind_rel)) {
+        let document: std.json.Value = load_json(root, by_kind_rel)?
+        let pairs: Vec<(str, std.json.Value)> = match json_field(document, "kinds") {
+            .Some(value) => json_object_pairs(value),
+            .None => [],
+        }
+        let placed: Vec<str> = []
+        for i in 0..pairs.len() {
+            let kind: str = pairs[i].0.clone()
+            let uids: Vec<str> = json_string_list(pairs[i].1.clone())
+            for j in 0..uids.len() {
+                let uid: str = uids[j].clone()
+                if !has_str(by_file, uid) {
+                    problems.push("indexes/by-kind.json puts ${py_repr(uid)} under ${py_repr(kind)} but no concept file has it")
+                }
+                placed.push(uid.clone())
+            }
+        }
+        let placed_unique: Vec<str> = unique_sorted(placed)
+        for i in 0..by_file.len() {
+            let uid: str = by_file[i].clone()
+            if !has_str(placed_unique, uid) {
+                problems.push("indexes/by-kind.json does not place ${py_repr(uid)} under any kind")
+            }
+        }
+    }
+
+    let by_wire_rel: str = "${INDEXES_REL}/by-wire.json"
+    if is_file(path_of(root, by_wire_rel)) {
+        let document: std.json.Value = load_json(root, by_wire_rel)?
+        let pairs: Vec<(str, std.json.Value)> = match json_field(document, "wires") {
+            .Some(value) => json_object_pairs(value),
+            .None => [],
+        }
+        for i in 0..pairs.len() {
+            let wire: str = pairs[i].0.clone()
+            let uid_value: std.json.Value = pairs[i].1.clone()
+            let uid: str = if uid_value.is_str() { uid_value.as_str() ?? "" } else { "" }
+            if !has_str(by_file, uid) {
+                problems.push("indexes/by-wire.json maps wire ${py_repr(wire)} to ${py_repr(uid)} but no concept file has it")
+            }
+        }
+    }
+    problems
+}

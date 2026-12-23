@@ -1,43 +1,19 @@
 """Resolve the selected private runtime and its read-only install source.
 
-The machine-local pointer is .azoth/private-install.json; AZOTH_PRIVATE_ROOT
-overrides it when a caller needs an explicit tree. The tracked fallback remains
-the repo-local private-client path.
+lab/paths.py owns where the private client is; this adds the exe and the
+Steam install it was copied from.
 """
 
 from __future__ import annotations
 
-import json
 import os
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-POINTER = REPO / ".azoth" / "private-install.json"
-
-
-def install_config() -> dict:
-    try:
-        data = json.loads(POINTER.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def _absolute(value: object, base: Path) -> Path | None:
-    if not isinstance(value, str) or not value.strip():
-        return None
-    path = Path(value).expanduser()
-    return path if path.is_absolute() else base / path
-
-
-def private_root() -> Path:
-    override = os.environ.get("AZOTH_PRIVATE_ROOT")
-    if override and override.strip():
-        path = Path(override).expanduser()
-        return path if path.is_absolute() else REPO / path
-    configured = _absolute(install_config().get("root"), REPO)
-    return configured if configured is not None else REPO / "private-client"
+sys.path.append(str(REPO))
+from lab.paths import private_install_config, private_root  # noqa: E402
 
 
 def private_exe() -> Path:
@@ -48,9 +24,9 @@ def source_root() -> Path:
     override = os.environ.get("AZOTH_GAME_INSTALL")
     if override and override.strip():
         return Path(override).expanduser()
-    configured = _absolute(install_config().get("source"), REPO)
-    if configured is not None:
-        return configured
+    configured = private_install_config().get("source")
+    if configured:
+        return REPO / Path(configured).expanduser()
     return Path(r"C:\Program Files (x86)\Steam\steamapps\common\New World")
 
 

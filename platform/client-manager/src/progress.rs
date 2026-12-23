@@ -9,7 +9,7 @@ use std::{fs, path::PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Stage {
+pub(crate) enum Stage {
     Starting,
     Title,
     Menu,
@@ -23,7 +23,7 @@ pub enum Stage {
     Closing,
 }
 impl Stage {
-    pub fn text(self) -> &'static str {
+    pub(crate) fn text(self) -> &'static str {
         match self {
             Self::Starting => "Starting",
             Self::Title => "Intro and title screen",
@@ -91,7 +91,7 @@ fn stages(log: &str) -> Vec<(Stage, u64)> {
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub struct Progress {
+pub(crate) struct Progress {
     pub stage: Stage,
     /// Time in the current stage.
     pub stage_seconds: u64,
@@ -105,7 +105,11 @@ pub struct Progress {
     pub position: Option<[f32; 2]>,
 }
 
-pub fn read(slot: Slot) -> Result<Progress> {
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "counts and times shown to a person; far below 2^23"
+)]
+pub(crate) fn read(slot: Slot) -> Result<Progress> {
     let (pid, created, run) = client::running(slot)?;
     let now = control::now_ms();
     let log = game_log(slot, created).and_then(|p| fs::read(p).ok());
@@ -142,13 +146,13 @@ pub fn read(slot: Slot) -> Result<Progress> {
     })
 }
 /// Marks the client as waiting for someone to decide, until the game moves on by itself.
-pub fn set_attention(slot: Slot, why: &str) -> Result<()> {
+pub(crate) fn set_attention(slot: Slot, why: &str) -> Result<()> {
     let (_, created, run) = client::running(slot)?;
     let text = format!("{}\n{why}", stage_count(slot, created));
     Ok(fs::write(run.join("attention"), text)?)
 }
 
-pub fn clear_attention(slot: Slot) -> Result<()> {
+pub(crate) fn clear_attention(slot: Slot) -> Result<()> {
     let (_, _, run) = client::running(slot)?;
     match fs::remove_file(run.join("attention")) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
@@ -176,7 +180,7 @@ fn attention_ends_when_the_game_moves_on() {
     assert_eq!(attention("2\nAt the menu", 3), None);
 }
 /// Log times are UTC: `2026-12-22 20:45:07.848` or `2026-12-22T20:45:07.84Z`.
-pub fn parse_time(text: &str) -> Option<u64> {
+pub(crate) fn parse_time(text: &str) -> Option<u64> {
     let number = |range: std::ops::Range<usize>| text.get(range)?.parse::<i64>().ok();
     let (y, m, d) = (number(0..4)?, number(5..7)?, number(8..10)?);
     let seconds = number(11..13)? * 3600 + number(14..16)? * 60 + number(17..19)?;
@@ -196,7 +200,7 @@ fn game_log(slot: Slot, created: u64) -> Option<PathBuf> {
 }
 
 #[derive(Clone, Serialize)]
-pub struct Line {
+pub(crate) struct Line {
     pub at_ms: u64,
     pub level: String,
     pub text: String,
@@ -215,7 +219,7 @@ fn parse_line(line: &str) -> Option<Line> {
 }
 
 /// The newest lines of the client's own game log.
-pub fn game_lines(slot: Slot, count: usize) -> Result<Vec<Line>> {
+pub(crate) fn game_lines(slot: Slot, count: usize) -> Result<Vec<Line>> {
     let (_, created, _) = client::running(slot)?;
     let path = game_log(slot, created).ok_or("This client has no game log yet")?;
     let mut lines: Vec<_> = tail(&path, 48 * 1024)?

@@ -12,6 +12,7 @@ compiler-generated function.
   423,579 `.pdata` functions. The 2026-10-06 rebuild under
   `reverse/builds/<full-sha256>/corpus/` reports **423,579 `ok` / 0 `fail`**
   (full coverage after retry passes; techniques in DECOMP-BACKLOG §9).
+   Since 2026-12-23 it is a compressed backup in `.azoth/archive/builds-1.400/`.
 - A cached xref map, Ghidra runner, candidate namer, PAK reader, and readers for
   localization/DataSheet data are already in the repository.
 - Confirmed function behavior lives in
@@ -19,7 +20,7 @@ compiler-generated function.
   projects and pseudocode remain in the ignored local decompilation directory.
 
 See the [tool workflow](DECOMPILATION.md) for commands and the
-[backlog](DECOMP-BACKLOG.md) for measurements and remaining work.
+[backlog](../../docs/archive/1.400/DECOMP-BACKLOG.md) for measurements and remaining work.
 
 ## Work order
 
@@ -48,7 +49,7 @@ requests with the atlas. Order:
 3. **Server select** — server list request/response, selection commit.
 4. **Character select and creation** — list, create, delete, appearance data.
 5. **World entry** — REP connection, V3 registration, spawn ladder
-   (see [REP-PROTOCOL.md](REP-PROTOCOL.md)).
+   (see [REP-PROTOCOL.md](../../docs/archive/1.400/REP-PROTOCOL.md)).
 6. **In-world** — movement/physics authority, interaction, menus, zoning.
 
 Connection-wrapper expectations (`GameConnectionWrapper` and similar state

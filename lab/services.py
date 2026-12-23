@@ -13,13 +13,15 @@ from lab.procs import read_record, running, start, stop
 def service_command(name: str) -> tuple[list[str], object, str, object, dict[str, str] | None]:
     python = app_python()
     if name == "gateway":
-        src = ROOT / "services" / "gateway" / "src"
+        exe = ROOT / "server" / "target" / "release" / "everfall-gateway.exe"
+        if not exe.is_file():
+            raise FileNotFoundError("build the gateway first: cargo build --release -p everfall-gateway, in server/")
         return (
-            [python, "-u", "-m", "azoth_gateway", "--port", "8080"],
+            [str(exe), "--port", "8080"],
             ROOT,
-            "azoth_gateway",
+            "everfall-gateway",
             LOGS / "gateway.log",
-            local_env({"PYTHONPATH": str(src)}),
+            local_env(),
         )
     if name == "world":
         src = ROOT / "services" / "world" / "src"
@@ -74,6 +76,8 @@ def service_action(name: str, action: str) -> int:
 
 
 def run_tests(service: str) -> int:
+    if service == "gateway":
+        return subprocess.call(["cargo", "test", "-p", "everfall-gateway"], cwd=ROOT / "server")
     tests = ROOT / "services" / service / "tests"
     if not tests.is_dir():
         return 2

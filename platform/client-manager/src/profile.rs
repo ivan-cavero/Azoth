@@ -10,13 +10,17 @@ use windows::Win32::{
 };
 
 #[derive(Serialize, Deserialize)]
-pub struct FileStamp {
+pub(crate) struct FileStamp {
     name: String,
     bytes: u64,
     modified_ms: u128,
 }
 
-pub fn inspect() -> Result<Vec<FileStamp>> {
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
+pub(crate) fn inspect() -> Result<Vec<FileStamp>> {
     let mut files = Vec::new();
     for (var, id) in [
         ("LOCALAPPDATA", FOLDERID_LocalAppData),
@@ -24,7 +28,7 @@ pub fn inspect() -> Result<Vec<FileStamp>> {
     ] {
         // SAFETY: the shell returns a terminated string owned by the caller; copy before freeing.
         let root = unsafe {
-            let ptr = SHGetKnownFolderPath(&id, KF_FLAG_DONT_VERIFY, None)?;
+            let ptr = SHGetKnownFolderPath(&raw const id, KF_FLAG_DONT_VERIFY, None)?;
             let path = std::ffi::OsString::from_wide(ptr.as_wide());
             CoTaskMemFree(Some(ptr.0.cast()));
             path
@@ -76,7 +80,12 @@ fn label(name: &str) -> Option<&str> {
         _ if name.starts_with("usersettings_") && name.ends_with(".javsave") => {
             Some("usersettings_*.javsave")
         }
-        _ if name.ends_with(".log") => Some("*.log"),
+        _ if Path::new(name)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("log")) =>
+        {
+            Some("*.log")
+        }
         _ => None,
     }
 }
@@ -92,7 +101,7 @@ fn profile_report_hides_identifiers() {
 }
 
 #[derive(Serialize)]
-pub struct Change {
+pub(crate) struct Change {
     name: String,
     before: Vec<(u64, u128)>,
     now: Vec<(u64, u128)>,
@@ -127,7 +136,7 @@ fn changes(before: Vec<FileStamp>, now: Vec<FileStamp>) -> Vec<Change> {
         .collect()
 }
 
-pub fn compare(slot: crate::client::Slot) -> Result<Vec<Change>> {
+pub(crate) fn compare(slot: crate::client::Slot) -> Result<Vec<Change>> {
     let run = crate::client::last_run(slot)?;
     let path = run.join("profile-before.json");
     let before = serde_json::from_slice(&fs::read(path).map_err(|e| {

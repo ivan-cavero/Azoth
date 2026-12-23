@@ -24,7 +24,7 @@ Working directory: the repository root. Branch `main`.
   `python az.py gateway test`). Do not add a test framework.
 - Keep raw captures, client files, generated decompilation and secrets in the
   ignored locations. Durable facts go in `research/atlas/`, never only in chat.
-- Docs and code are in English. `docs/sessions/` history stays in Spanish.
+- Docs and code are in English. `docs/sessions/` (now `docs/archive/`) history stays in Spanish.
 
 ## Repository state at this handoff (verified)
 

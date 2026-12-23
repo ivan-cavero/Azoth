@@ -1,0 +1,144 @@
+namespace everfall_checks;
+
+priv fn valid_manifest(name: str, extra: str) -> str {
+    "[package]\nname = \"${name}\"\nversion = \"0.1.0\"\n\n[lints]\nworkspace = true\n\n${extra}"
+}
+
+priv fn crate_with(root: str, name: str, manifest: str, lib_source: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    put(root, "server/crates/${name}/Cargo.toml", manifest)?
+    put(root, "server/crates/${name}/src/lib.rs", lib_source)?
+}
+
+test "check-rust-boundaries passes allowed dependencies, config env and six opaque sites" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-rust")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        crate_with(root, "everfall-sim", valid_manifest("everfall-sim", "[dependencies]\n"), "fn f() {\n    let a = Opaque::new(0);\n    let b = Opaque::new(1);\n    let c = Opaque::new(2);\n    let d = Opaque::new(3);\n    let e = Opaque::new(4);\n    let g = Opaque::new(5);\n}\n")?
+        crate_with(root, "everfall-net", valid_manifest("everfall-net", "[dependencies]\nopenssl = \"0.10\"\n"), "use openssl::ssl;\n")?
+        crate_with(root, "everfall-worldd", valid_manifest("everfall-worldd", "[dependencies]\neverfall-net = { path = \"../everfall-net\" }\n"), "fn main() {}\n")?
+        put(root, "server/crates/everfall-worldd/src/config.rs", "fn f() { std::env::var(\"X\"); }\n")?
+        let outcome: Outcome = check_rust_boundaries(root)
+        assert outcome.passed
+        assert outcome.stdout.len() == 1 && outcome.stdout[0] == "check-rust-boundaries: ok (3 crates, 6/6 opaque sites)"
+    }
+}
+
+test "check-rust-boundaries passes when server crates are absent" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-rust")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let outcome: Outcome = check_rust_boundaries(root)
+        assert outcome.passed
+        assert outcome.stdout[0] == "check-rust-boundaries: ok (no server/crates)"
+    }
+}
+
+test "check-rust-boundaries rejects a crate name that differs from its folder" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-rust")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        crate_with(root, "bad", valid_manifest("bad", "[dependencies]\n"), "fn f() {}\n")?
+        let outcome: Outcome = check_rust_boundaries(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 1
+        assert outcome.stderr[0] == "check-rust-boundaries: FAIL: bad: crate and folder must share one everfall-* name"
+    }
+}
+
+test "check-rust-boundaries rejects a crate without workspace lints" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-rust")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        crate_with(root, "everfall-a", "[package]\nname = \"everfall-a\"\n\n[dependencies]\n", "fn f() {}\n")?
+        let outcome: Outcome = check_rust_boundaries(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 1
+        assert outcome.stderr[0] == "check-rust-boundaries: FAIL: everfall-a: Cargo.toml must set [lints] workspace = true"
+    }
+}
+
+test "check-rust-boundaries rejects dependencies in everfall-sim" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-rust")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        crate_with(root, "everfall-sim", valid_manifest("everfall-sim", "[dependencies]\nserde = \"1\"\n\n[dev-dependencies]\nfoo = \"1\"\n"), "fn f() {}\n")?
+        let outcome: Outcome = check_rust_boundaries(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 1
+        assert outcome.stderr[0] == "check-rust-boundaries: FAIL: everfall-sim: depends on ['foo', 'serde']; the simulation depends on nothing"
+    }
+}
+
+test "check-rust-boundaries keeps openssl in everfall-net and everfall-net in everfall-worldd" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-rust")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        crate_with(root, "everfall-world", valid_manifest("everfall-world", "[dependencies]\nopenssl = \"0.10\"\neverfall-net = { path = \"../everfall-net\" }\n"), "fn f() {}\n")?
+        let outcome: Outcome = check_rust_boundaries(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 2
+        assert outcome.stderr[0] == "check-rust-boundaries: FAIL: everfall-world: depends on openssl; OpenSSL stays in everfall-net"
+        assert outcome.stderr[1] == "check-rust-boundaries: FAIL: everfall-world: depends on everfall-net; only everfall-worldd may"
+    }
+}
+
+test "check-rust-boundaries rejects every forbidden simulation import" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-rust")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let tokens: [str; 11] = ["std::net", "std::fs", "std::io", "std::env", "std::process", "std::thread", "tokio", "openssl", "everfall_wire", "everfall_net", "everfall_world"]
+        for token in tokens {
+            crate_with(root, "everfall-sim", valid_manifest("everfall-sim", "[dependencies]\n"), "fn f() { let x = ${token}; }\n")?
+            let outcome: Outcome = check_rust_boundaries(root)
+            assert !outcome.passed
+            assert outcome_has_part(outcome.stderr, "`${token}` in the simulation crate")
+        }
+    }
+}
+
+test "check-rust-boundaries rejects openssl:: outside everfall-net" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-rust")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        crate_with(root, "everfall-world", valid_manifest("everfall-world", "[dependencies]\n"), "fn f() { let x = openssl::ssl; }\n")?
+        let outcome: Outcome = check_rust_boundaries(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 1
+        assert outcome.stderr[0] == "check-rust-boundaries: FAIL: server/crates/everfall-world/src/lib.rs: `openssl::` outside everfall-net"
+    }
+}
+
+test "check-rust-boundaries rejects std::env outside a binary config" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-rust")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        crate_with(root, "everfall-worldd", valid_manifest("everfall-worldd", "[dependencies]\n"), "fn f() {}\n")?
+        put(root, "server/crates/everfall-worldd/src/main.rs", "fn main() { std::env::var(\"X\"); }\n")?
+        let outcome: Outcome = check_rust_boundaries(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 1
+        assert outcome.stderr[0] == "check-rust-boundaries: FAIL: server/crates/everfall-worldd/src/main.rs: `std::env` outside a binary's config"
+    }
+}
+
+test "check-rust-boundaries rejects more than six opaque sites" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-rust")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        crate_with(root, "everfall-world", valid_manifest("everfall-world", "[dependencies]\n"), "fn f() {\n    let a = Opaque::new(0);\n    let b = Opaque::new(1);\n    let c = Opaque::new(2);\n    let d = Opaque::new(3);\n    let e = Opaque::new(4);\n    let g = Opaque::new(5);\n    let h = Opaque::new(6);\n}\n")?
+        let outcome: Outcome = check_rust_boundaries(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 1
+        assert outcome.stderr[0] == "check-rust-boundaries: FAIL: 7 Opaque::new call sites (max 6); name the field in its concept card instead of adding a run"
+    }
+}

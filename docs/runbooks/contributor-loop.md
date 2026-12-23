@@ -27,8 +27,15 @@ message is encoded only after its concept card names the fields.
 python ef.py gateway test
 python ef.py world test
 python ef.py doctor
+cd server; cargo test --workspace --locked
+tools\blood.ps1 records check
 ```
 
 A change to the lab should say what the client did, or what a unit test now
 locks. A green test that only compares captured bytes does not close a
 meaning row.
+
+## Several agents
+
+One writer per worktree or folder. Changes to the wire, privacy, the economy or login get
+a check by someone other than their author.

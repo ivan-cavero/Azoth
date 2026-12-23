@@ -8,12 +8,15 @@ use std::{
 };
 use windows::Win32::{
     Foundation::RECT,
-    Graphics::Gdi::*,
+    Graphics::Gdi::{
+        BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, GdiFlush, SelectObject,
+    },
     Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow},
     UI::WindowsAndMessaging::{GetClientRect, IsIconic},
 };
 
-pub struct Frame {
+pub(crate) struct Frame {
     pub width: u32,
     pub height: u32,
     pub bytes: Vec<u8>,
@@ -26,7 +29,7 @@ fn first_frame<T>(mut read: impl FnMut() -> Result<T>) -> Result<T> {
                 if e.downcast_ref::<std::io::Error>()
                     .is_some_and(|e| e.kind() == std::io::ErrorKind::WouldBlock) =>
             {
-                std::thread::sleep(std::time::Duration::from_millis(250))
+                std::thread::sleep(std::time::Duration::from_millis(250));
             }
             result => return result,
         }
@@ -34,7 +37,7 @@ fn first_frame<T>(mut read: impl FnMut() -> Result<T>) -> Result<T> {
     read()
 }
 
-pub fn capture(slot: Slot) -> Result<String> {
+pub(crate) fn capture(slot: Slot) -> Result<String> {
     first_frame(|| capture_once(slot))
 }
 fn capture_once(slot: Slot) -> Result<String> {
@@ -51,12 +54,12 @@ fn capture_once(slot: Slot) -> Result<String> {
 }
 
 #[cfg(test)]
-pub fn save(hwnd: windows::Win32::Foundation::HWND, path: &std::path::Path) -> Result<()> {
+pub(crate) fn save(hwnd: windows::Win32::Foundation::HWND, path: &std::path::Path) -> Result<()> {
     read_window(hwnd, |w, h, raw| image::write(path, w, h, raw))
 }
 
 /// A small version of a saved capture.
-pub fn load(path: &std::path::Path) -> Result<Frame> {
+pub(crate) fn load(path: &std::path::Path) -> Result<Frame> {
     let (w, h, pixels) = image::read(path)?;
     thumbnail(w, h, &pixels)
 }
@@ -66,7 +69,12 @@ mod image {
     use crate::client::Result;
     use std::{os::windows::ffi::OsStrExt, path::Path, sync::OnceLock};
     use windows::{
-        Win32::Graphics::GdiPlus::*,
+        Win32::Graphics::GdiPlus::{
+            BitmapData, GdipBitmapLockBits, GdipBitmapUnlockBits, GdipCreateBitmapFromFile,
+            GdipCreateBitmapFromScan0, GdipDisposeImage, GdipGetImageHeight, GdipGetImageWidth,
+            GdipSaveImageToFile, GdiplusStartup, GdiplusStartupInput, GpBitmap, ImageLockModeRead,
+            ImageLockModeUserInputBuf, Ok, Rect, Status,
+        },
         core::{GUID, PCWSTR},
     };
 
@@ -91,7 +99,7 @@ mod image {
             };
             let mut token = 0;
             // SAFETY: plain input; GDI+ stays loaded until the process ends.
-            unsafe { GdiplusStartup(&mut token, &input, std::ptr::null_mut()).0 }
+            unsafe { GdiplusStartup(&raw mut token, &raw const input, std::ptr::null_mut()).0 }
         });
         check(Status(*status))
     }
@@ -108,8 +116,14 @@ mod image {
         }
     }
 
-    pub fn write(path: &Path, w: i32, h: i32, pixels: &[u8]) -> Result<()> {
-        assert_eq!(pixels.len(), w as usize * h as usize * 4);
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "one Win32 call sequence under one SAFETY argument"
+    )]
+    pub(super) fn write(path: &Path, w: i32, h: i32, pixels: &[u8]) -> Result<()> {
+        if pixels.len() != w as usize * h as usize * 4 {
+            return Err("Picture size does not match its pixels".into());
+        }
         start()?;
         let mut bitmap = Bitmap(std::ptr::null_mut());
         // SAFETY: the size was checked; pixels outlive the bitmap, which only reads them.
@@ -121,7 +135,7 @@ mod image {
                 w * 4,
                 BGRX,
                 data,
-                &mut bitmap.0,
+                &raw mut bitmap.0,
             ))?;
             let name = wide(path);
             check(GdipSaveImageToFile(
@@ -133,7 +147,11 @@ mod image {
         }
     }
 
-    pub fn read(path: &Path) -> Result<(i32, i32, Vec<u8>)> {
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "one Win32 call sequence under one SAFETY argument"
+    )]
+    pub(super) fn read(path: &Path) -> Result<(i32, i32, Vec<u8>)> {
         start()?;
         let mut bitmap = Bitmap(std::ptr::null_mut());
         let (mut w, mut h) = (0, 0);
@@ -142,10 +160,10 @@ mod image {
             let name = wide(path);
             check(GdipCreateBitmapFromFile(
                 PCWSTR(name.as_ptr()),
-                &mut bitmap.0,
+                &raw mut bitmap.0,
             ))?;
-            check(GdipGetImageWidth(bitmap.0.cast(), &mut w))?;
-            check(GdipGetImageHeight(bitmap.0.cast(), &mut h))?;
+            check(GdipGetImageWidth(bitmap.0.cast(), &raw mut w))?;
+            check(GdipGetImageHeight(bitmap.0.cast(), &raw mut h))?;
             let (w, h) = (i32::try_from(w)?, i32::try_from(h)?);
             let area = Rect {
                 X: 0,
@@ -164,12 +182,22 @@ mod image {
             };
             // Read into our own buffer.
             let flags = (ImageLockModeRead.0 | ImageLockModeUserInputBuf.0) as u32;
-            check(GdipBitmapLockBits(bitmap.0, &area, flags, BGRX, &mut data))?;
-            check(GdipBitmapUnlockBits(bitmap.0, &mut data))?;
+            check(GdipBitmapLockBits(
+                bitmap.0,
+                &raw const area,
+                flags,
+                BGRX,
+                &raw mut data,
+            ))?;
+            check(GdipBitmapUnlockBits(bitmap.0, &raw mut data))?;
             Result::Ok((w, h, pixels))
         }
     }
 }
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 pub(crate) fn read_window<T>(
     hwnd: windows::Win32::Foundation::HWND,
     read: impl FnOnce(i32, i32, &[u8]) -> Result<T>,
@@ -180,7 +208,7 @@ pub(crate) fn read_window<T>(
         if IsIconic(hwnd).as_bool() {
             return Err("Restore the client window before taking a screenshot".into());
         }
-        GetClientRect(hwnd, &mut rect)?;
+        GetClientRect(hwnd, &raw mut rect)?;
     }
     let (w, h) = (rect.right, rect.bottom);
     if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
@@ -202,7 +230,14 @@ pub(crate) fn read_window<T>(
     let mut bits = std::ptr::null_mut();
     // SAFETY: top-down 32bpp DIB has exactly size bytes. Copy before releasing either GDI object.
     unsafe {
-        let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0)?;
+        let bitmap = CreateDIBSection(
+            None,
+            &raw const info,
+            DIB_RGB_COLORS,
+            &raw mut bits,
+            None,
+            0,
+        )?;
         let dc = CreateCompatibleDC(None);
         let old = SelectObject(dc, bitmap.into());
         // A newly created window can have a black compositor surface before its first paint.
@@ -230,13 +265,13 @@ pub(crate) fn read_window<T>(
     }
 }
 
-pub fn preview(slot: Slot) -> Result<Frame> {
+pub(crate) fn preview(slot: Slot) -> Result<Frame> {
     client::window(slot, |hwnd, _, _| read_window(hwnd, thumbnail))
 }
 
 /// Feeds one client's live picture until its window changes or closes.
 /// Each client has its own thread: Windows hands over a picture only when the game draws one.
-pub fn stream(slot: Slot, every: &AtomicU64, show: &impl Fn(Frame)) -> Result<()> {
+pub(crate) fn stream(slot: Slot, every: &AtomicU64, show: &impl Fn(Frame)) -> Result<()> {
     client::window(slot, |hwnd, _, _| {
         // Looked up again now and then, because the game replaces its loading window.
         let end = Instant::now() + Duration::from_secs(3);
@@ -249,6 +284,10 @@ pub fn stream(slot: Slot, every: &AtomicU64, show: &impl Fn(Frame)) -> Result<()
         Ok(())
     })
 }
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the reader `read_window` takes returns a Result"
+)]
 pub(crate) fn thumbnail(w: i32, h: i32, bytes: &[u8]) -> Result<Frame> {
     let step = (w.max(h) as usize).div_ceil(640);
     let width = (w as usize).div_ceil(step);
@@ -269,10 +308,15 @@ pub(crate) fn thumbnail(w: i32, h: i32, bytes: &[u8]) -> Result<Frame> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use windows::Win32::Graphics::Gdi::UpdateWindow;
     use windows::{Win32::UI::WindowsAndMessaging::*, core::w};
 
     #[test]
     #[ignore = "Measures the running clients for five seconds"]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "counts and times shown to a person; far below 2^23"
+    )]
     fn live_view_speed() {
         let every = AtomicU64::new(50);
         std::thread::scope(|threads| {
@@ -296,6 +340,7 @@ pub(crate) mod tests {
         });
     }
     #[test]
+    #[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
     fn only_retries_pending_frames() -> Result<()> {
         let mut calls = 0;
         let value = first_frame(|| {
@@ -316,6 +361,7 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
     fn a_saved_picture_reads_back_the_same() -> Result<()> {
         let path = std::env::temp_dir().join(format!("efm-{}.png", std::process::id()));
         let raw = [12, 13, 14, 255].repeat(120 * 2);
@@ -330,6 +376,7 @@ pub(crate) mod tests {
         Ok(())
     }
     #[test]
+    #[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
     fn preview_preserves_edges_and_channels() -> Result<()> {
         let raw = [10, 20, 30, 0].repeat(1601 * 3);
         let frame = thumbnail(1601, 3, &raw)?;
@@ -340,6 +387,11 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "one Win32 call sequence under one SAFETY argument"
+    )]
     pub(crate) fn capture_offscreen_test_window() -> Result<()> {
         // SAFETY: the built-in BUTTON class owns no external data. Destroy on the creating thread.
         unsafe {

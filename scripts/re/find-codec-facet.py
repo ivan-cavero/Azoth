@@ -42,7 +42,10 @@ CORPUS = (
     / "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033"
     / "corpus" / "shards"
 )
-EXE = Path(r"C:\Program Files (x86)\Steam\steamapps\common\New World\Bin64\NewWorld.exe")
+sys.path.append(str(REPO / "reverse" / "tools"))
+from common import default_paths  # noqa: E402
+
+EXE = default_paths()["exe"]
 
 FUNC_RE = re.compile(r"^FUNC (FUN_[0-9a-f]+) entry=([0-9a-f]+)")
 # The facet install: `*puVar3 = &UNK_148575298;` or `*puVar = &UNK_<addr>;`

@@ -58,21 +58,36 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import probe_capture, require_build, safe_shutdown  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "corpus"))
+from _paths import RUNTIME_EXE, attach, limited, probe_capture, safe_shutdown  # noqa: E402
+from catalog import PE  # noqa: E402
 
-import frida  # noqa: E402
-
+PROBE = "frida-worldpos-decompress"
 PROBE_BUILD_SHA256 = "97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c"
 
 DECOMPRESS = 0x142A28350  # FUN_142a28350, called with param_1 = ALC + 0x8c0
 
 JS = r"""
+const EXPECTED = __EXPECTED__;
 const mod = Process.findModuleByName('NewWorld.exe');
 if (!mod) {
   send({err: 'NewWorld.exe not loaded'});
 } else {
   const base = mod.base;
   const rva = (v) => base.add(v - 0x140000000);
+  function checked(va) {
+    const target = rva(va);
+    const expected = EXPECTED['0x' + va.toString(16)];
+    if (!expected) throw new Error('0x' + va.toString(16) + ': no file bytes');
+    const live = Array.from(new Uint8Array(target.readByteArray(expected.length / 2)))
+      .map(b => ('0' + b.toString(16)).slice(-2)).join('');
+    if (live !== expected) {
+      throw new Error('0x' + va.toString(16) + ': live bytes ' + live + ', file has ' + expected);
+    }
+    return target;
+  }
+  rpc.exports = { teardown() { Interceptor.detachAll(); Interceptor.flush(); } };
+  const DECOMPRESS_TARGET = checked(0x142A28350);
 
   const f32 = (u) => {
     const buf = Memory.alloc(4);
@@ -83,7 +98,7 @@ if (!mod) {
   let hits = 0;
   const MAX_HITS = 6;
 
-  Interceptor.attach(rva(0x142A28350), {
+  Interceptor.attach(DECOMPRESS_TARGET, {
     onEnter(args) {
       this.member = args[0];
       this.out = args[1];
@@ -153,6 +168,7 @@ if (!mod) {
 
 def main() -> int:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--pid", type=int, help="client process, from `efm status`")
     parser.add_argument("--wait", type=float, default=240.0,
                         help="seconds to watch before giving up")
     parser.add_argument("--out", default="worldpos-decompress.jsonl")
@@ -161,22 +177,15 @@ def main() -> int:
                              "in-world client is expensive to reach")
     args = parser.parse_args()
 
-    require_build(PROBE_BUILD_SHA256, "frida-worldpos-decompress")
+    device, session = attach(PROBE_BUILD_SHA256, PROBE, args.pid)
+    exe = PE(RUNTIME_EXE)
+    expected = {hex(DECOMPRESS): exe.read_va(DECOMPRESS, 8).hex()}
+    src = JS.replace("__EXPECTED__", json.dumps(expected))
     out_path = probe_capture(args.out)
-    device = frida.get_local_device()
 
-    session = None
-    for _ in range(30):
-        try:
-            session = device.attach("NewWorld.exe")
-            break
-        except Exception:
-            time.sleep(2)
-    if session is None:
-        raise SystemExit("could not attach to NewWorld.exe")
-
-    script = session.create_script(JS)
-    handle = out_path.open("w", encoding="utf-8")
+    handle = None
+    script = None
+    strategy = ""
     hits = {"n": 0}
 
     def on_message(message, _data):
@@ -194,14 +203,19 @@ def main() -> int:
             elif payload.get("ev") == "error":
                 print(f"  probe error: {payload.get('msg')}")
 
-    script.on("message", on_message)
-    script.load()
+    try:
+        handle = out_path.open("w", encoding="utf-8")
+        script = session.create_script(src)
+        script.on("message", on_message)
+        limited(script.load)
 
-    deadline = time.time() + args.wait
-    while time.time() < deadline and hits["n"] < 3:
-        time.sleep(2)
-    handle.close()
-    strategy = safe_shutdown(session, script, kill=args.kill_process, device=device)
+        deadline = time.time() + args.wait
+        while time.time() < deadline and hits["n"] < 3:
+            time.sleep(2)
+    finally:
+        strategy = safe_shutdown(session, script, kill=args.kill_process, device=device)
+        if handle is not None:
+            handle.close()
     print(f"shutdown strategy: {strategy}")
     if hits["n"] == 0:
         print("NO HITS. That is a fact worth recording, not a failure: the decompressor "

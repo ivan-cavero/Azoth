@@ -34,13 +34,6 @@ def main(usage: str | None = None) -> int:
         doctor = resolve_script("doctor")
         assert doctor is not None
         return subprocess_call(doctor, rest)
-    if head == "test":
-        if rest[:2] == ["e2e", "entry"]:
-            stub = resolve_script("e2e-entry-stub")
-            assert stub is not None
-            return subprocess_call(stub, rest[2:])
-        print("usage: python ef.py test e2e entry")
-        return 2
     if head == "status":
         return status()
     if head == "stop":

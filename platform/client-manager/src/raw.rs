@@ -11,12 +11,20 @@ use std::{
 };
 use windows::{
     Win32::{
-        Foundation::*,
+        Foundation::{ERROR_BAD_LENGTH, HANDLE, HWND, LPARAM, POINT, WPARAM},
         System::{
-            Diagnostics::{Debug::*, ToolHelp::*},
+            Diagnostics::{
+                Debug::{FlushInstructionCache, ReadProcessMemory, WriteProcessMemory},
+                ToolHelp::{
+                    CreateToolhelp32Snapshot, MODULEENTRY32W, Module32FirstW, TH32CS_SNAPMODULE,
+                },
+            },
             LibraryLoader::{GetModuleHandleW, GetProcAddress},
-            Memory::*,
-            Threading::*,
+            Memory::{
+                MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READ, PAGE_PROTECTION_FLAGS, PAGE_READWRITE,
+                VirtualAllocEx, VirtualProtectEx,
+            },
+            Threading::{OpenProcess, PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE},
         },
         UI::WindowsAndMessaging::{PostMessageW, WM_ACTIVATE, WM_INPUT, WM_SETFOCUS},
     },
@@ -24,9 +32,9 @@ use windows::{
 };
 
 // Import table RVAs measured in private build 97F17DF3 (DUMPBIN /imports:user32.dll).
-const RAW_IMPORT: usize = 0x7ecb660;
-const CURSOR_IMPORT: usize = 0x7ecb540;
-const FOREGROUND_IMPORT: usize = 0x7ecb5c8;
+const RAW_IMPORT: usize = 0x07ec_b660;
+const CURSOR_IMPORT: usize = 0x07ec_b540;
+const FOREGROUND_IMPORT: usize = 0x07ec_b5c8;
 const CURSOR_STUB: usize = 0x80;
 const FOREGROUND_STUB: usize = 0xc0;
 /// Offset in the data page of the window the client must see as foreground.
@@ -35,7 +43,7 @@ const PACKET: usize = 48;
 const SLOT: usize = 64;
 const SLOTS: u32 = 63;
 
-pub enum Event {
+pub(crate) enum Event {
     Key {
         vk: u16,
         scan: u16,
@@ -85,7 +93,7 @@ fn packet(event: &Event) -> [u8; PACKET] {
     out
 }
 
-/// GetRawInputData at 0, GetCursorPos at CURSOR_STUB, GetForegroundWindow at FOREGROUND_STUB.
+/// `GetRawInputData` at 0, `GetCursorPos` at `CURSOR_STUB`, `GetForegroundWindow` at `FOREGROUND_STUB`.
 /// Real input handles go to the original. The client drops mouse look unless it is foreground,
 /// which Windows never reports for a window on a private desktop.
 fn stubs(data: usize, raw: usize, cursor: usize) -> Vec<u8> {
@@ -117,7 +125,7 @@ fn stubs(data: usize, raw: usize, cursor: usize) -> Vec<u8> {
     code
 }
 
-pub struct Channel {
+pub(crate) struct Channel {
     process: HANDLE,
     _owner: OwnedHandle,
     data: usize,
@@ -126,13 +134,17 @@ pub struct Channel {
 
 impl Channel {
     /// Caller must hold the managed identity of `pid` (see `client::window`).
-    pub fn open(hwnd: HWND, pid: u32) -> Result<Self> {
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "one Win32 call sequence under one SAFETY argument"
+    )]
+    pub(crate) fn open(hwnd: HWND, pid: u32) -> Result<Self> {
         let _lock = lock()?;
         // SAFETY: handles are owned; remote addresses are checked before any write.
         unsafe {
             let access = PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION;
             let process = OpenProcess(access, false, pid)?;
-            let _owner = OwnedHandle::from_raw_handle(process.0);
+            let owner = OwnedHandle::from_raw_handle(process.0);
             let base = image_base(pid)?;
             let user32 = GetModuleHandleW(w!("user32.dll"))?;
             let raw =
@@ -154,7 +166,7 @@ impl Channel {
                 let bytes = stubs(data, raw, cursor);
                 write(process, code, &bytes)?;
                 let mut old = PAGE_PROTECTION_FLAGS(0);
-                VirtualProtectEx(process, code as _, 4096, PAGE_EXECUTE_READ, &mut old)?;
+                VirtualProtectEx(process, code as _, 4096, PAGE_EXECUTE_READ, &raw mut old)?;
                 FlushInstructionCache(process, Some(code as _), bytes.len())?;
                 // The raw entry goes last: once it is redirected, all are.
                 write(process, data + WINDOW, &(hwnd.0 as usize).to_le_bytes())?;
@@ -176,14 +188,14 @@ impl Channel {
             };
             Ok(Self {
                 process,
-                _owner,
+                _owner: owner,
                 data,
                 hwnd,
             })
         }
     }
 
-    pub fn cursor(&self, point: POINT) -> Result<()> {
+    pub(crate) fn cursor(&self, point: POINT) -> Result<()> {
         let mut bytes = [0; 12];
         bytes[..4].copy_from_slice(&point.x.to_le_bytes());
         bytes[4..8].copy_from_slice(&point.y.to_le_bytes());
@@ -192,11 +204,11 @@ impl Channel {
     }
 
     /// Hands cursor queries back to Windows after a menu click.
-    pub fn release_cursor(&self) -> Result<()> {
+    pub(crate) fn release_cursor(&self) -> Result<()> {
         write(self.process, self.data + 8, &[0; 4])
     }
 
-    pub fn send(&self, event: &Event) -> Result<()> {
+    pub(crate) fn send(&self, event: &Event) -> Result<()> {
         let _lock = lock()?;
         let mut count = [0; 4];
         read(self.process, self.data + 12, &mut count)?;
@@ -206,7 +218,14 @@ impl Channel {
         let slot = self.data + SLOT * (1 + (next % SLOTS) as usize);
         write(self.process, slot, &packet(event))?;
         // SAFETY: the slot lives as long as the client; only our stub interprets this handle.
-        unsafe { PostMessageW(Some(self.hwnd), WM_INPUT, WPARAM(0), LPARAM(slot as isize))? }
+        unsafe {
+            PostMessageW(
+                Some(self.hwnd),
+                WM_INPUT,
+                WPARAM(0),
+                LPARAM(slot.cast_signed()),
+            )?;
+        }
         Ok(())
     }
 }
@@ -217,6 +236,10 @@ fn lock() -> Result<fs::File> {
     Ok(file)
 }
 
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 fn image_base(pid: u32) -> Result<usize> {
     // SAFETY: the snapshot is owned and the entry size is initialized.
     unsafe {
@@ -234,14 +257,18 @@ fn image_base(pid: u32) -> Result<usize> {
             dwSize: size_of::<MODULEENTRY32W>() as u32,
             ..Default::default()
         };
-        Module32FirstW(snapshot, &mut entry)?;
+        Module32FirstW(snapshot, &raw mut entry)?;
         Ok(entry.modBaseAddr as usize)
     }
 }
 
 /// Frames drawn since launch: a counter in the pinned build's own data, only read.
 /// Found by scanning two clients for a value that grew at the frame cap in both.
-pub fn frames(pid: u32) -> Result<u32> {
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
+pub(crate) fn frames(pid: u32) -> Result<u32> {
     const FRAMES: usize = 0x9F3_CFF4;
     // SAFETY: the handle is owned by the guard until the read ends.
     unsafe {
@@ -279,7 +306,7 @@ fn read(process: HANDLE, at: usize, out: &mut [u8]) -> Result<()> {
             out.as_mut_ptr().cast(),
             out.len(),
             None,
-        )?
+        )?;
     }
     Ok(())
 }
@@ -299,18 +326,22 @@ fn write(process: HANDLE, at: usize, bytes: &[u8]) -> Result<()> {
             bytes.as_ptr().cast(),
             bytes.len(),
             None,
-        )?
+        )?;
     }
     Ok(())
 }
 
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 fn patch(process: HANDLE, at: usize, value: usize) -> Result<()> {
     let mut old = PAGE_PROTECTION_FLAGS(0);
     // SAFETY: `at` is an aligned import entry whose current value the caller verified.
     unsafe {
-        VirtualProtectEx(process, at as _, 8, PAGE_READWRITE, &mut old)?;
+        VirtualProtectEx(process, at as _, 8, PAGE_READWRITE, &raw mut old)?;
         let written = write(process, at, &value.to_le_bytes());
-        VirtualProtectEx(process, at as _, 8, old, &mut old)?;
+        VirtualProtectEx(process, at as _, 8, old, &raw mut old)?;
         written
     }
 }
@@ -318,6 +349,7 @@ fn patch(process: HANDLE, at: usize, value: usize) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::System::Threading::GetCurrentProcess;
 
     extern "system" fn real_raw(_: usize, _: u32, _: *mut u8, _: *mut u32, _: u32) -> u32 {
         77
@@ -327,6 +359,11 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "one Win32 call sequence under one SAFETY argument"
+    )]
     fn stubs_serve_our_packets_and_forward_the_rest() -> Result<()> {
         // SAFETY: runs the generated stubs on pages of this test process with valid buffers.
         unsafe {
@@ -342,7 +379,7 @@ mod tests {
                 ),
             )?;
             let mut old = PAGE_PROTECTION_FLAGS(0);
-            VirtualProtectEx(me, code as _, 4096, PAGE_EXECUTE_READ, &mut old)?;
+            VirtualProtectEx(me, code as _, 4096, PAGE_EXECUTE_READ, &raw mut old)?;
             type Raw = extern "system" fn(usize, u32, *mut u8, *mut u32, u32) -> u32;
             type Cursor = extern "system" fn(*mut POINT) -> i32;
             let raw = std::mem::transmute::<usize, Raw>(code);
@@ -361,31 +398,43 @@ mod tests {
                     data + SLOT,
                     0x1000_0003,
                     std::ptr::null_mut(),
-                    &mut size,
+                    &raw mut size,
                     24
                 ),
                 0
             );
             assert_eq!(size, 48);
             assert_eq!(
-                raw(data + SLOT, 0x1000_0003, out.as_mut_ptr(), &mut size, 24),
+                raw(
+                    data + SLOT,
+                    0x1000_0003,
+                    out.as_mut_ptr(),
+                    &raw mut size,
+                    24
+                ),
                 48
             );
             assert_eq!(out, sent);
             size = 47;
             assert_eq!(
-                raw(data + SLOT, 0x1000_0003, out.as_mut_ptr(), &mut size, 24),
+                raw(
+                    data + SLOT,
+                    0x1000_0003,
+                    out.as_mut_ptr(),
+                    &raw mut size,
+                    24
+                ),
                 u32::MAX
             );
             assert_eq!(
-                raw(0x1234, 0x1000_0003, out.as_mut_ptr(), &mut size, 24),
+                raw(0x1234, 0x1000_0003, out.as_mut_ptr(), &raw mut size, 24),
                 77
             );
 
             let mut point = POINT::default();
-            assert_eq!(cursor(&mut point), 55);
+            assert_eq!(cursor(&raw mut point), 55);
             write(me, data, &[5, 0, 0, 0, 7, 0, 0, 0, 1, 0, 0, 0])?;
-            assert_eq!((cursor(&mut point), point.x, point.y), (1, 5, 7));
+            assert_eq!((cursor(&raw mut point), point.x, point.y), (1, 5, 7));
 
             let foreground =
                 std::mem::transmute::<usize, extern "system" fn() -> usize>(code + FOREGROUND_STUB);

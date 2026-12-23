@@ -1,0 +1,163 @@
+namespace everfall_checks;
+
+const USAGE: str = "usage: everfall-checks all | check-docs | check-paths | check-scripts | check-atlas | check-launcher-paths | check-rust-boundaries | index-atlas [--check]"
+
+pub fn repository_root() -> str needs { std.sys.Fs, std.sys.Process } fails { Failure } {
+    let self_path: str = try {
+        std.sys.Process.self_path()?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot find the program path" },
+    }
+    let folder: str = self_path.clone()
+    for _ in 0..3 {
+        let parent: str = try {
+            std.path.parent_in(std.path.host_flavor(), folder)?.clone()
+        } catch {
+            NotFound {} => fail Failure { message: "cannot find the repository root" },
+        }
+        folder = parent
+    }
+    try {
+        std.sys.Fs.resolve(folder)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot resolve the repository root" },
+    }
+}
+
+priv fn write_out_lines(lines: Vec<str>) needs { std.sys.Stdio } fails { Failure } {
+    let text: str = ""
+    for line in lines {
+        text.push(line)
+        text.push("\n")
+    }
+    if text.len() == 0 { return }
+    try {
+        std.sys.Stdio.write_out(std.bytes.of_str(text))?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot write output" },
+    }
+}
+
+priv fn print_outcome(o: Outcome) needs { std.sys.Stdio } fails { Failure } {
+    write_out_lines(o.stdout)?
+    for line in o.stderr {
+        std.sys.Stdio.eprintln(line)
+    }
+}
+
+priv fn run_check_paths(root: str) -> Outcome needs { std.sys.Fs, std.sys.Process } {
+    let tracked: Vec<str> = try {
+        git_tracked(root)?
+    } catch {
+        Failure { message } => return outcome_err("check-paths: FAIL: ${message}"),
+    }
+    check_paths(root, tracked)
+}
+
+priv fn run(arguments: Vec<str>) -> Outcome needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failure } {
+    if arguments.len() < 1 {
+        fail Failure { message: USAGE }
+    }
+    let command: str = arguments[0].clone()
+    let root_arg: Option<str> = .None
+    let rest: Vec<str> = []
+    let i: u64 = 1
+    while i < arguments.len() {
+        if arguments[i] == "--root" {
+            if i + 1 >= arguments.len() {
+                fail Failure { message: USAGE }
+            }
+            root_arg = .Some(arguments[i + 1].clone())
+            i += 2
+        } else {
+            rest.push(arguments[i].clone())
+            i += 1
+        }
+    }
+    let root: str = match root_arg {
+        .Some(value) => try {
+            std.sys.Fs.resolve(value)?
+        } catch {
+            std.sys.IoError { .. } => fail Failure { message: "cannot resolve the repository root" },
+        },
+        .None => repository_root()?,
+    }
+
+    if command == "check-docs" {
+        if rest.len() != 0 { fail Failure { message: USAGE } }
+        return check_docs(root)
+    }
+    if command == "check-paths" {
+        if rest.len() != 0 { fail Failure { message: USAGE } }
+        return run_check_paths(root)
+    }
+    if command == "check-scripts" {
+        if rest.len() != 0 { fail Failure { message: USAGE } }
+        return check_scripts(root)
+    }
+    if command == "check-atlas" {
+        if rest.len() != 0 { fail Failure { message: USAGE } }
+        return check_atlas(root)
+    }
+    if command == "check-launcher-paths" {
+        if rest.len() != 0 { fail Failure { message: USAGE } }
+        return check_launcher_paths(root)
+    }
+    if command == "check-rust-boundaries" {
+        if rest.len() != 0 { fail Failure { message: USAGE } }
+        return check_rust_boundaries(root)
+    }
+    if command == "index-atlas" {
+        let check_only: bool = if rest.len() == 0 {
+            false
+        } else if rest.len() == 1 && rest[0] == "--check" {
+            true
+        } else {
+            fail Failure { message: USAGE }
+        }
+        return check_index_atlas(root, check_only)
+    }
+    if command == "all" {
+        if rest.len() != 0 { fail Failure { message: USAGE } }
+        let failed: bool = false
+        let o1: Outcome = check_docs(root)
+        if !o1.passed { failed = true }
+        print_outcome(o1)?
+        let o2: Outcome = run_check_paths(root)
+        if !o2.passed { failed = true }
+        print_outcome(o2)?
+        let o3: Outcome = check_scripts(root)
+        if !o3.passed { failed = true }
+        print_outcome(o3)?
+        let o4: Outcome = check_atlas(root)
+        if !o4.passed { failed = true }
+        print_outcome(o4)?
+        let o5: Outcome = check_launcher_paths(root)
+        if !o5.passed { failed = true }
+        print_outcome(o5)?
+        let o6: Outcome = check_rust_boundaries(root)
+        if !o6.passed { failed = true }
+        print_outcome(o6)?
+        let o7: Outcome = check_index_atlas(root, true)
+        if !o7.passed { failed = true }
+        print_outcome(o7)?
+        return Outcome { passed: !failed, stdout: [], stderr: [] }
+    }
+    fail Failure { message: USAGE }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let arguments: Vec<str> = std.os.args()
+        try {
+            let outcome: Outcome = run(arguments)?
+            print_outcome(outcome)?
+            if outcome.passed { 0u8 } else { 1u8 }
+        } catch {
+            Failure { message } => {
+                std.sys.Stdio.eprintln("everfall-checks: ${message}")
+                2u8
+            },
+        }
+    }
+}

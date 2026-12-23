@@ -2,12 +2,22 @@
 //! It is never stored in the repository: game assets stay out of git.
 use crate::client::{Result, exe};
 use std::os::windows::ffi::OsStrExt;
-use windows::Win32::{Graphics::Gdi::*, UI::WindowsAndMessaging::*};
+use windows::Win32::{
+    Graphics::Gdi::{
+        BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, GdiFlush, SelectObject,
+    },
+    UI::WindowsAndMessaging::{DI_NORMAL, DestroyIcon, DrawIconEx, HICON, PrivateExtractIconsW},
+};
 
 const SIZE: i32 = 128;
 
 /// RGBA pixels of the emblem, white on transparent, SIZE x SIZE.
-pub fn load() -> Result<(u32, Vec<u8>)> {
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
+pub(crate) fn load() -> Result<(u32, Vec<u8>)> {
     let mut path = [0u16; 260];
     let wide: Vec<u16> = exe()?.as_os_str().encode_wide().collect();
     let plain = wide.strip_prefix(&[92, 92, 63, 92]).unwrap_or(&wide); // \\?\
@@ -35,7 +45,14 @@ pub fn load() -> Result<(u32, Vec<u8>)> {
             ..Default::default()
         };
         let mut bits = std::ptr::null_mut();
-        let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0)?;
+        let bitmap = CreateDIBSection(
+            None,
+            &raw const info,
+            DIB_RGB_COLORS,
+            &raw mut bits,
+            None,
+            0,
+        )?;
         let dc = CreateCompatibleDC(None);
         let old = SelectObject(dc, bitmap.into());
         let drawn = DrawIconEx(dc, 0, 0, icons[0], SIZE, SIZE, 0, None, DI_NORMAL);

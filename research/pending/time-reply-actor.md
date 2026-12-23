@@ -13,4 +13,4 @@ Finished when 0x1096 and 0x1097 carry the session's actor, with a test.
 
 ## Notes
 
-- The 0x1096/0x1097 replies use the constant TIME_ACTOR_WORD0 0xbf85314bbc4a951a instead of the peer's own actor. State when collected: The constant is still in everfall-worldd main.rs, although actors are now assigned per peer. (`research/docs/AFTER-INGAME.md:74`)
+- The 0x1096/0x1097 replies use the constant TIME_ACTOR_WORD0 0xbf85314bbc4a951a instead of the peer's own actor. State when collected: The constant is still in everfall-worldd (now `outbound.rs`), although actors are now assigned per peer. (`research/docs/AFTER-INGAME.md:74`)

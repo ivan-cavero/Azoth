@@ -85,7 +85,8 @@ sidebar "instrument" with an engraved chart plate, verdigris accent) is retired 
 
 | Surface | Path | State |
 | --- | --- | --- |
-| Native launcher: install, updates, worlds, account | `platform/launcher/` | Working prototype on Rune; sample data, simulated install and update |
+| Native launcher: install, updates, worlds, account | not built | The Rune prototype is in git history, last present in `f52f29d1` |
+| Client manager (`efm`), developer tool | `platform/client-manager/` | In use |
 | Accounts on the web, internal tools | not built | Follow this file when they start |
 
 ## Overview
@@ -326,14 +327,6 @@ One curve family: critically damped springs, no bounce.
 - **Status marks.** 12 to 14 pt; the five shapes in "Signature".
 - **Monogram.** Initials in Newsreader on `ink-800` with a brass ring; never a photo.
 
-```rust
-// The Play button in the dock, from platform/launcher/src/views/play.rs
-play_button("dock/play", "Play", Some(Icon::Play), true)
-    .default_button()
-    .help("Prototype: Play shows the launch flow; it does not start the game")
-    .on_press(State::play)
-```
-
 ## Accessibility
 
 Target: WCAG 2.2 AA, plus platform conventions.
@@ -350,7 +343,7 @@ Target: WCAG 2.2 AA, plus platform conventions.
   dock, news cards as links, the key art as an image with a description. Compact controls
   keep their full names (the account chip is "Account: Rowan Vale").
 - Windows contrast themes: the launcher must swap to system colours when a contrast theme
-  is on. The prototype does not do this yet; it is the first accessibility item before any
+  is on. The removed prototype never did this; it is the first accessibility item before any
   release.
 
 ## Do's and Don'ts

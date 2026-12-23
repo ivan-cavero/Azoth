@@ -35,7 +35,7 @@
       "server": "partial",
       "evidence": [
         "card:msg.time-sync-day-phase",
-        "server/crates/everfall-world/src/rep.rs"
+        "server/crates/everfall-world/src/rep/time.rs"
       ],
       "missing": "Only phase value 2 has been seen and is sent as a constant; name the others."
     },

@@ -10,6 +10,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/everfall-gateway",
     "crates/everfall-net",
     "crates/everfall-sim",
     "crates/everfall-wire",

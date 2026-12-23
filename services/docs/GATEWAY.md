@@ -1,18 +1,19 @@
 # Gateway
 
 The gateway is one HTTP process on `127.0.0.1:8080`; Caddy terminates client
-TLS on `:443`. It uses Python's standard-library server and has no runtime
-dependency beyond Python.
+TLS on `:443`. It is `everfall-gateway`, a Rust binary that uses the
+standard library for HTTP.
 
+Build it once with `cargo build --release -p everfall-gateway`, in `server/`.
 Start, stop, restart, and inspect through `python ef.py gateway start|stop|restart|status`.
 `python ef.py dev` starts Caddy, gateway, and world in the background; service
 output is stored under `.azoth/logs/`.
 
 ## Code map
 
-- `services/gateway/src/azoth_gateway/app.py` — HTTP request lifecycle and
+- `server/crates/everfall-gateway/src/app.rs` — HTTP request lifecycle and
   route dispatch.
-- `routes/` — route families; keep wire quirks close to their handler.
+- `src/routes/` — route families; keep wire quirks close to their handler.
 - `data/` — checked-in gateway seed data.
 - `research/atlas/` — durable wire schemas and observed endpoint families.
 
@@ -24,7 +25,7 @@ before any code default: `tokens.json`, `characters.json`,
 `getlogininfo.json`, `privacy.json`, `queue.json`, `worlds_list.json`. Two more
 work one level up: `worlds.json` replaces the registry that several responses
 are built from, and `placeholder.dds` replaces the served image. The default
-directory is the gitignored `services/gateway/mock_discovery/`, so a leftover
+directory is the gitignored `.azoth/gateway/mock_discovery/`, so a leftover
 override changes what the client sees between sessions while the repo looks
 unchanged. When a run behaves differently from the code you just read, check
 that directory first.
@@ -38,13 +39,13 @@ stubbed at `/auth/platform/user/code`.
 
 A second, independent switch for the same dialog rides the S3 remote-config
 document: `javelin.enable-agid-account-linking` is served as `false` in
-`routes/s3.py::JAVELIN`, which is the check the landing screen reads before it
+`src/routes/s3.rs`, which is the check the landing screen reads before it
 shows the modal.
 
 ## Captures
 
 The gateway appends request/response summaries to
-`services/gateway/traffic.jsonl`; exact bodies are stored in ignored
+`.azoth/gateway/traffic.jsonl`; exact bodies are stored in ignored
 `traffic-payloads/` sidecars. Do not edit those files while the gateway is
 running. After a play session, `python ef.py doc` refreshes
 `research/atlas/openapi.json` from the captured endpoint families.

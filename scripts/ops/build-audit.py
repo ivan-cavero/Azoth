@@ -44,7 +44,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
-from lab.paths import PRIVATE  # noqa: E402
+from lab.paths import ROOT_OR_UNSET  # noqa: E402
 TOOLS = REPO / "reverse" / "tools"
 BUILDS = REPO / "research" / "atlas" / "builds.json"
 
@@ -86,7 +86,7 @@ ARTIFACTS: tuple[Spec, ...] = (
         "type/scan-wire-names.py",
         "out",
         outname="wire-type-names.json",
-        typeindex=str(PRIVATE / "runtime" / "typeindex.json"),
+        typeindex=str(ROOT_OR_UNSET / "runtime" / "typeindex.json"),
     ),
     Spec(
         "research/derived/client-facet-factories.json",

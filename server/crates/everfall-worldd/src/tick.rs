@@ -1,11 +1,16 @@
 //! Fixed 20 ms world tick schedule and duration accounting.
 
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-use crate::config::MovementForce;
+use everfall_net::Server;
+
+use crate::config::{MovementForce, MovementForceLever};
+use crate::input_log::InputLog;
 use crate::log;
 use crate::sessions::Sessions;
+use crate::{clock_ms, elapsed_ms};
 
 /// The fixed world tick period.
 pub(crate) const WORLD_TICK_PERIOD: Duration = Duration::from_millis(20);
@@ -178,6 +183,50 @@ pub(crate) fn world_tick(
     disconnected
 }
 
+/// Run the due 20 ms world tick and retire any peer it disconnected from the
+/// transport and input log as well as from `Sessions`.
+pub(crate) fn run_world_tick(
+    sessions: &mut Sessions,
+    server: &mut Server,
+    input_logs: &mut HashMap<SocketAddr, InputLog>,
+    tick: &mut TickSchedule,
+    tick_stats: &mut TickStats,
+    movement_force: &mut MovementForceLever,
+    start: Instant,
+) {
+    if let Some(index) = tick.due(Instant::now()) {
+        let (forced, notice) = movement_force.read();
+        if let Some(notice) = notice {
+            log::log(format_args!("{notice}"));
+        }
+        let disconnected = world_tick(
+            index,
+            tick.overruns(),
+            tick_stats,
+            sessions,
+            elapsed_ms(start),
+            clock_ms(start),
+            forced,
+        );
+        for peer in disconnected {
+            input_logs.remove(&peer);
+            let removed = server.remove(peer);
+            log::log_peer(
+                peer,
+                format_args!("movement-disconnect: retired from server={removed}"),
+            );
+        }
+    }
+}
+
+/// Combine the next world-tick deadline with the session deadline. The socket
+/// wait must never be zero (Windows rejects `set_read_timeout(Some(0))`).
+pub(crate) fn step_timeout(tick_wait: Duration, session_wait_ms: u64) -> Duration {
+    tick_wait
+        .min(Duration::from_millis(session_wait_ms))
+        .max(Duration::from_millis(1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -287,5 +336,30 @@ mod tests {
         let disconnected = world_tick(0, 0, &mut stats, &mut sessions, 0, 0, None);
         assert!(disconnected.is_empty());
         assert_eq!(stats.ticks, 1);
+    }
+
+    #[test]
+    fn step_timeout_combines_tick_and_session_deadlines_without_zero() {
+        assert_eq!(
+            step_timeout(Duration::from_millis(19), 4),
+            Duration::from_millis(4)
+        );
+        assert_eq!(
+            step_timeout(Duration::from_millis(7), 20),
+            Duration::from_millis(7)
+        );
+        assert_eq!(step_timeout(Duration::ZERO, 20), Duration::from_millis(1));
+        assert_eq!(
+            step_timeout(Duration::from_millis(19), 0),
+            Duration::from_millis(1)
+        );
+        assert_eq!(
+            step_timeout(Duration::from_millis(20), 0),
+            Duration::from_millis(1)
+        );
+        assert_eq!(
+            step_timeout(Duration::from_millis(20), 20),
+            Duration::from_millis(20)
+        );
     }
 }

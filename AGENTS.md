@@ -19,7 +19,8 @@ Search before you investigate, and write down what you learn. Chat is not a reco
 
 ```powershell
 tools\blood.ps1 records search <wire id, address, name or words>
-tools\blood.ps1 records check      # must pass before the work is done
+tools\blood.ps1 records check      # both must pass before the work is done
+tools\blood.ps1 checks all
 ```
 
 | What | Where |
@@ -39,7 +40,7 @@ tested. Do not read `docs/archive/` or `docs/journal/raw/` whole: search them.
 
 - **Server**: Rust, in `server/`. It encodes a field only after its concept card names it.
 - **Client manager** (`efm`): Rust, in `platform/client-manager/`.
-- **Records tool**: Blood, in `tools/`. Read `docs/blood.md`.
+- **Records tool and repository checks**: Blood, in `tools/`. Read `docs/blood.md`.
 - **Lab** (`python ef.py`, `lab/`, `services/`, `scripts/`): being retired. No new
   Python (ADR 0012). Before deleting any, record what it measured.
 - **Local only**: `.azoth/` has tools, logs and builds. The private client's folder is

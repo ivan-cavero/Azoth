@@ -427,7 +427,9 @@ HIGHLIGHT_KINDS = {
 
 def default_paths() -> dict[str, Path]:
     repo = Path(__file__).resolve().parents[3]
-    private = repo / "private-client"
+    sys.path.insert(0, str(repo))
+    from lab.paths import ROOT_OR_UNSET as private
+
     local = private / "profile" / "Local"
     roaming = private / "profile" / "Roaming"
     pf86 = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))

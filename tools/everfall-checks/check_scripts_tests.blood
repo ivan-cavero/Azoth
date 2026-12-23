@@ -1,0 +1,52 @@
+namespace everfall_checks;
+
+priv fn scripts_fixture(root: str, catalog: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    put(root, "scripts/catalog.json", catalog)?
+    put(root, "scripts/README.md", "x\n")?
+}
+
+test "check-scripts passes a matching catalog and ignores top-level scripts" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-scripts")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        scripts_fixture(root, "{\"scripts\":{\"a\":{\"path\":\"check/a.py\"},\"b\":{\"path\":\"gui/b.ps1\"}}}")?
+        put(root, "scripts/check/a.py", "")?
+        put(root, "scripts/gui/b.ps1", "")?
+        put(root, "scripts/top.py", "")?
+        let outcome: Outcome = check_scripts(root)
+        assert outcome.passed
+        assert outcome.stdout[0] == "check-scripts: ok (2 scripts)"
+    }
+}
+
+test "check-scripts reports catalog entries missing on disk" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-scripts")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        scripts_fixture(root, "{\"scripts\":{\"a\":{\"path\":\"check/a.py\"},\"b\":{\"path\":\"check/gone.py\"}}}")?
+        put(root, "scripts/check/a.py", "")?
+        let outcome: Outcome = check_scripts(root)
+        assert !outcome.passed
+        assert outcome.stdout.len() == 2
+        assert outcome.stdout[0] == "check-scripts: catalog entries missing on disk:"
+        assert outcome.stdout[1] == "  check/gone.py"
+    }
+}
+
+test "check-scripts reports extra scripts not in the catalog" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-scripts")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        scripts_fixture(root, "{\"scripts\":{\"a\":{\"path\":\"check/a.py\"}}}")?
+        put(root, "scripts/check/a.py", "")?
+        put(root, "scripts/gui/extra.ps1", "")?
+        let outcome: Outcome = check_scripts(root)
+        assert !outcome.passed
+        assert outcome.stdout.len() == 2
+        assert outcome.stdout[0] == "check-scripts: on-disk scripts not in catalog:"
+        assert outcome.stdout[1] == "  gui/extra.ps1"
+    }
+}

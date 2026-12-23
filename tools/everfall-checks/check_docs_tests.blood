@@ -1,0 +1,101 @@
+namespace everfall_checks;
+
+priv fn docs_fixture(root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    put(root, "STATUS.md", "one line\n")?
+    put(root, "docs/journal/raw/README.md", "raw\n")?
+    for item in required_docs() {
+        put(root, item, "x\n")?
+    }
+}
+
+test "check-docs passes a complete small fixture" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-docs")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        docs_fixture(root)?
+        let outcome: Outcome = check_docs(root)
+        assert outcome.passed
+        assert outcome.stdout.len() == 1 && outcome.stdout[0] == "check-docs: ok (STATUS.md 1/60 lines)"
+    }
+}
+
+test "check-docs rejects a missing STATUS.md" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-docs")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        docs_fixture(root)?
+        std.sys.Fs.remove(path_of(root, "STATUS.md"))?
+        let outcome: Outcome = check_docs(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 1 && outcome.stderr[0] == "check-docs: FAIL: STATUS.md missing at repo root"
+    }
+}
+
+test "check-docs rejects too many lines" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-docs")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        docs_fixture(root)?
+        put(root, "STATUS.md", repeat_lines(61, "line"))?
+        let outcome: Outcome = check_docs(root)
+        assert !outcome.passed
+        assert outcome.stderr[0] == "check-docs: FAIL: STATUS.md has 61 lines (max 60)"
+    }
+}
+
+test "check-docs rejects too many bytes" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-docs")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        docs_fixture(root)?
+        let line: str = ""
+        for _ in 0..120 { line.push("x") }
+        put(root, "STATUS.md", repeat_lines(51, line))? // 51 * 121 = 6171 bytes, under 60 lines
+        let outcome: Outcome = check_docs(root)
+        assert !outcome.passed
+        assert outcome.stderr[0] == "check-docs: FAIL: STATUS.md has 6171 bytes (max 6000); what was measured goes to research/"
+    }
+}
+
+test "check-docs rejects a STATUS novel under another name" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-docs")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        docs_fixture(root)?
+        put(root, "STATUS-old.md", repeat_lines(500, "line"))?
+        let outcome: Outcome = check_docs(root)
+        assert !outcome.passed
+        assert outcome.stderr[0] == "check-docs: FAIL: STATUS-old.md looks like a STATUS novel (500 lines); keep dumps under docs/journal/raw/"
+    }
+}
+
+test "check-docs rejects missing required artifacts" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-docs")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        docs_fixture(root)?
+        std.sys.Fs.remove(path_of(root, "docs/LEGAL.md"))?
+        let outcome: Outcome = check_docs(root)
+        assert !outcome.passed
+        assert outcome.stderr[0] == "check-docs: FAIL: missing reorg artifact: docs/LEGAL.md"
+    }
+}
+
+test "check-docs rejects a missing raw journal readme" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-docs")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        docs_fixture(root)?
+        std.sys.Fs.remove(path_of(root, "docs/journal/raw/README.md"))?
+        let outcome: Outcome = check_docs(root)
+        assert !outcome.passed
+        assert outcome.stderr[0] == "check-docs: FAIL: docs/journal/raw/README.md missing (agents need the do-not-load rule)"
+    }
+}

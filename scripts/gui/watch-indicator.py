@@ -128,7 +128,7 @@ def main() -> int:
     while True:
         requested_at = time.time()
         os.system(f'"{ROOT / ".azoth" / "venv" / "Scripts" / "python.exe"}" '
-                  f'"{ROOT / "scripts" / "shot.py"}" >NUL 2>&1')
+                  f'"{ROOT / "scripts" / "gui" / "shot.py"}" >NUL 2>&1')
         if not SHOT.is_file():
             print(f"  {datetime.now(UTC).strftime('%H:%M:%SZ')}  no capture written "
                   "(shot.py failed)", flush=True)

@@ -12,7 +12,7 @@
         "finding:finding-2026-10-29-channel-document-inventory",
         "finding:finding-2026-10-25-client-walks-three-programs",
         "card:endpoint.channel-config",
-        "services/gateway/src/azoth_gateway/routes/channel.py"
+        "server/crates/everfall-gateway/src/routes/channel.rs"
       ],
       "missing": "Only the Python gateway serves it; no Rust implementation and values are still lab constants.",
       "lab": true
@@ -25,7 +25,7 @@
       "evidence": [
         "card:endpoint.omni-tokens",
         "card:endpoint.omni-credentials",
-        "services/gateway/src/azoth_gateway/routes/identity.py"
+        "server/crates/everfall-gateway/src/identity.rs"
       ],
       "missing": "Rust gateway, real accounts, and captured bodies for link and unlink identity.",
       "lab": true
@@ -37,7 +37,7 @@
       "server": "none",
       "evidence": [
         "card:endpoint.list-worlds",
-        "services/gateway/src/azoth_gateway/routes/worlds_list.py",
+        "server/crates/everfall-gateway/src/routes/worlds_list.rs",
         "finding:finding-2026-10-29-region-http-bodies-inventory",
         "finding:finding-2026-10-25-client-walks-three-programs"
       ],
@@ -51,7 +51,7 @@
       "server": "none",
       "evidence": [
         "card:endpoint.queue-login",
-        "services/gateway/src/azoth_gateway/routes/queue.py"
+        "server/crates/everfall-gateway/src/routes/queue.rs"
       ],
       "missing": "Rust ticket issue and validation, plus a real queue when the world is full.",
       "lab": true
@@ -64,7 +64,7 @@
       "evidence": [
         "card:endpoint.cms-motd",
         "card:endpoint.remote-config",
-        "services/gateway/src/azoth_gateway/routes/cms.py"
+        "server/crates/everfall-gateway/src/routes/cms.rs"
       ],
       "missing": "Rust implementation and an operator way to change the content.",
       "lab": true

@@ -1,0 +1,138 @@
+namespace everfall_checks;
+
+pub const PATTERN_WINDOWS: str = "(?i)C:\\\\Users\\\\[^\\\\/\\s\\\"']+"
+pub const PATTERN_USERS: str = "(?i)/Users/[A-Za-z0-9_.-]+/"
+pub const PATTERN_HOME: str = "(?i)/home/[A-Za-z0-9_.-]+/"
+const WIN_NEEDLE: str = "c:\\users\\"
+const USERS_NEEDLE: str = "/users/"
+const HOME_NEEDLE: str = "/home/"
+
+pub fn git_tracked(root: str) -> Vec<str> needs { std.sys.Process } fails { Failure } {
+    let cmd: std.sys.Command = std.sys.command("git")
+    std.sys.arg(mut cmd, "ls-files")
+    std.sys.arg(mut cmd, "-z")
+    std.sys.in_dir(mut cmd, root)
+    let output: std.sys.Output = try {
+        std.sys.Process.run_status(cmd)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot run git ls-files" },
+    }
+    let ok: bool = if output.status is std.sys.Exit.Code { code } { code == 0 } else { false }
+    if !ok {
+        fail Failure { message: "git ls-files failed" }
+    }
+    let files: Vec<str> = []
+    for part in output.stdout.split("\0") {
+        if part.len() > 0 {
+            files.push(part.clone())
+        }
+    }
+    files
+}
+
+priv fn skipped(rel: str) -> bool {
+    rel.starts_with("docs/archive/")
+        || rel.starts_with("docs/journal/")
+        || rel.starts_with("research/derived/")
+        || rel.ends_with("check-paths.py")
+        || rel.ends_with("doctor.py")
+}
+
+priv fn binary_suffix(name: str) -> bool {
+    let start: u64 = 0
+    for i in 0..name.len() {
+        if name.byte(i) == '/' { start = i + 1 }
+    }
+    let dot: u64 = start
+    let found: bool = false
+    for i in start..name.len() {
+        if name.byte(i) == '.' && i > start {
+            dot = i
+            found = true
+        }
+    }
+    if !found { return false }
+    let suffix: str = name[dot..].clone()
+    suffix == ".png" || suffix == ".jpg" || suffix == ".dll" || suffix == ".bin" || suffix == ".exe" || suffix == ".wasm"
+}
+
+priv fn user_byte(c: u8) -> bool {
+    (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-'
+}
+
+priv fn find_ci(text: str, needle: str, from: u64) -> Option<u64> {
+    if needle.len() == 0 || from >= text.len() || text.len() < needle.len() { return .None }
+    let limit: u64 = text.len() - needle.len()
+    let first: u8 = ascii_lower(needle.byte(0))
+    loop (i: u64 = from) {
+        if i > limit { break .None }
+        if ascii_lower(text.byte(i)) == first && matches_ci_at(text, i, needle) {
+            break .Some(i)
+        }
+        continue(i + 1)
+    }
+}
+
+priv fn match_windows(text: str) -> bool {
+    loop (start: u64 = 0) {
+        let found: Option<u64> = find_ci(text, WIN_NEEDLE, start)
+        let at: u64 = match found {
+            .Some(value) => value,
+            .None => return false,
+        }
+        let j: u64 = at + WIN_NEEDLE.len()
+        if j < text.len() {
+            let c: u8 = text.byte(j)
+            let forbidden: bool = c == '\\' || c == '/' || is_space_byte(c) || c == '"' || c == '\''
+            if !forbidden { return true }
+        }
+        continue(at + 1)
+    }
+}
+
+priv fn match_prefix_user(text: str, prefix: str) -> bool {
+    loop (start: u64 = 0) {
+        let found: Option<u64> = find_ci(text, prefix, start)
+        let at: u64 = match found {
+            .Some(value) => value,
+            .None => return false,
+        }
+        let j: u64 = at + prefix.len()
+        let begin: u64 = j
+        while j < text.len() && user_byte(text.byte(j)) { j += 1 }
+        if j > begin && j < text.len() && text.byte(j) == '/' { return true }
+        continue(at + 1)
+    }
+}
+
+pub fn check_paths(root: str, tracked: Vec<str>) -> Outcome needs { std.sys.Fs } {
+    let bad: Vec<str> = []
+    for tracked_item in tracked {
+        let rel: str = tracked_item.replace("\\", "/")
+        let path: str = path_of(root, rel)
+        if !is_file(path) { continue }
+        if binary_suffix(rel) { continue }
+        if skipped(rel) { continue }
+        let text: str = try {
+            read_lossy(path)?
+        } catch {
+            Failure { .. } => continue,
+        }
+        if match_windows(text) {
+            bad.push("${rel}: matches ${PATTERN_WINDOWS}")
+        } else if match_prefix_user(text, USERS_NEEDLE) {
+            bad.push("${rel}: matches ${PATTERN_USERS}")
+        } else if match_prefix_user(text, HOME_NEEDLE) {
+            bad.push("${rel}: matches ${PATTERN_HOME}")
+        }
+    }
+    if bad.len() > 0 {
+        let lines: Vec<str> = []
+        lines.push("check-paths: machine-specific paths in tracked files:")
+        for line in bad {
+            lines.push("  ${line}")
+        }
+        return outcome_fail_out(lines)
+    }
+    outcome_ok("check-paths: ok")
+}

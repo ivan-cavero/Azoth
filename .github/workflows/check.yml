@@ -6,25 +6,13 @@ on:
   pull_request:
 
 jobs:
-  docs-and-scripts:
+  atlas-tools:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
-      - name: Doc / path / script catalog gates
-        run: |
-          python scripts/check/check-docs.py
-          python scripts/check/check-paths.py
-          python scripts/check/check-scripts.py
-          python scripts/check/check-atlas.py
-          python scripts/check/check-launcher-paths.py
-      # The three ontology indexes are derived from the concept files. They were
-      # hand-maintained until 2026-11-10 and fell 21 cards behind; this makes that
-      # drift a CI failure instead of a silent gap.
-      - name: Atlas indexes match the concept files
-        run: python scripts/check/index-atlas.py --check
       # The closed-field validator lives under reverse/tools because it reads
       # schema.json's $defs, not because it is optional. It FAILs a card whose
       # field double-counts a length prefix, carries the record envelope, or
@@ -60,7 +48,21 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
 
-  # The release is pinned here and in tools/everfall-knowledge/package.blood.
+  # The client manager drives the game, so CI only builds it and runs what needs
+  # no game and no composited desktop.
+  client-manager:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: platform/client-manager
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      # That test captures a window it creates, which needs desktop composition.
+      - run: cargo test --locked -- --skip capture_offscreen_test_window
+
+  # The release is pinned here and in the package.blood of each tool.
   records:
     runs-on: ubuntu-latest
     env:
@@ -76,9 +78,16 @@ jobs:
           mkdir "$RUNNER_TEMP/blood"
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/blood"
           echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
-      - name: Check, lint and test the tool
-        working-directory: tools/everfall-knowledge
-        run: blood check && blood lint && blood test
+      - name: Check, lint and test the tools
+        run: |
+          (cd tools/everfall-knowledge && blood check && blood lint && blood test)
+          (cd tools/everfall-checks && blood check && blood lint && blood test)
+      # Docs, paths, script catalog, cards, launcher paths, Rust boundaries, and the
+      # card indexes, which are derived: hand-edited, they once fell 21 cards behind.
+      - name: Check the repository
+        run: |
+          (cd tools/everfall-checks && blood build everfall_checks.main -o "$RUNNER_TEMP/checks")
+          "$RUNNER_TEMP/checks" all
       - name: Check the knowledge records
         run: |
           (cd tools/everfall-knowledge && blood build everfall_knowledge.main -o "$RUNNER_TEMP/records")

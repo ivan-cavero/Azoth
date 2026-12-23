@@ -1,7 +1,11 @@
 # World debugging loop
 
+This loop is for the Python measuring lab. The authoritative server is `server/`; see
+[the private client runbook](PRIVATE-CLIENT-RUNBOOK.md).
+
 The active question is in [STATUS.md](../../STATUS.md). Read the matching
-evidence in [WORLD-INVESTIGATION.md](WORLD-INVESTIGATION.md) and the relevant
+evidence in [WORLD-INVESTIGATION.md](../../docs/archive/1.400/WORLD-INVESTIGATION.md)
+(history, build 1.400), the records (`tools\blood.ps1 records search`) and the relevant
 entry in `research/atlas/client-functions.json` before changing a replay or
 starting a game attempt.
 
@@ -25,7 +29,7 @@ cause. Do not repeat a line already closed in STATUS or the atlas.
 5. Change one variable, then capture the attempt:
 
    ```powershell
-   python scripts/capture-world-run.py --pid <NewWorld-pid> --session <name>
+   python scripts/session/capture-world-run.py --pid <NewWorld-pid> --session <name>
    ```
 
 6. Record the first boundary reached: UDP, DTLS, Carrier ACK, application
@@ -33,4 +37,4 @@ cause. Do not repeat a line already closed in STATUS or the atlas.
    source atlas/symbol record with the result.
 
 Never edit an append-only service log while that service is running. Before
-opening a screenshot, shrink it with `python scripts/shrink-image.py`.
+opening a screenshot, shrink it with `python scripts/gui/shrink-image.py`.

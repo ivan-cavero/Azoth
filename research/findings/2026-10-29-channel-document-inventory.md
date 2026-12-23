@@ -17,8 +17,8 @@ source: research/atlas/meanings.md:131-158
 
 The pre-login JSON the client fetches from `GET /<STEAM_APP_ID>.1063730.json` on
 `d2c74t4zimux3r.cloudfront.net`. The official capture (`channelName "Retail"`) is
-byte-identical across `research/notes/channel_config.json`,
-`research/schemas/live/channel.json` and four `live_20261022_r1460` session files.
+byte-identical across `research/schemas/live/channel.json` (a second copy,
+`research/notes/channel_config.json`, was removed on 2026-12-23) and four `live_20261022_r1460` session files.
 Evidence: `.azoth/logs/run-20261029-channel-doc/channel-doc.md`.
 
 | Key | Type | Class | Drives |

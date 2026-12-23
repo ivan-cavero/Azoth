@@ -6,6 +6,9 @@ use std::path::PathBuf;
 use everfall_world::ladder::CapturedRungs;
 use everfall_world::{Decision, PostV3Ladder, RemoteActorTemplate};
 
+use crate::log::{self, actor_guid_hex};
+use crate::sessions::TrialConfig;
+
 /// The repository root, from this crate's compile-time manifest directory.
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -157,4 +160,69 @@ pub(crate) fn post_v3_ladder(actor_guid: Option<[u8; 16]>) -> Result<PostV3Ladde
         .map_err(|error| format!("remote-actor template: {error}"))?;
     ladder.set_remote_actor_template(template);
     Ok(ladder)
+}
+
+fn log_ladder_armed(ladder: &PostV3Ladder, actor: Option<[u8; 16]>) {
+    let rungs = ladder.records().len();
+    let base = format!(
+        "post-registration ladder armed: {rungs} record(s) after the 0x15d heartbeat (0x40a calendar, 0x1be coatlicue timing, self-ident 0x65c, spawn point 0x651, 0xa4 client add entry, 0x14f time synch, 0x18a6 grid tracking, 0xa4 client add entry, level info 0x663, spawn baseline 0x08, emitted state 0x08; periodic stream rotates 0x98/0x9a/0x9c/0x9e)"
+    );
+    match actor {
+        Some(actor) => log::log(format_args!("{base} (actor={})", actor_guid_hex(actor))),
+        None => log::log(format_args!("{base}")),
+    }
+}
+
+/// Build one post-registration ladder per configured actor.
+pub(crate) fn build_actor_ladders(trial: &TrialConfig) -> Vec<([u8; 16], Option<PostV3Ladder>)> {
+    if trial.actors.is_empty() {
+        return match post_v3_ladder(None) {
+            Ok(ladder) => {
+                log_ladder_armed(&ladder, None);
+                vec![(ladder.actor_guid(), Some(ladder))]
+            }
+            Err(error) => {
+                log::log(format_args!(
+                    "post-registration ladder unavailable, answering registration only: {error}"
+                ));
+                Vec::new()
+            }
+        };
+    }
+    let mut ladders = Vec::with_capacity(trial.actors.len());
+    for &actor in &trial.actors {
+        match post_v3_ladder(Some(actor)) {
+            Ok(ladder) => {
+                log_ladder_armed(&ladder, Some(actor));
+                ladders.push((actor, Some(ladder)));
+            }
+            Err(error) => {
+                log::log(format_args!(
+                    "post-registration ladder unavailable for actor={}: answering registration only: {error}",
+                    actor_guid_hex(actor)
+                ));
+                ladders.push((actor, None));
+            }
+        }
+    }
+    ladders
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn post_v3_ladder_loads_the_four_rotating_state_variants() {
+        let mut plan = post_v3_ladder(None).expect("all four state variants load");
+        for burst in 0..4 {
+            let chunks = plan.state_stream_chunks().expect("burst");
+            assert_eq!(chunks.len(), 7, "variant {burst} stays seven chunks");
+            assert_eq!(
+                chunks.last().expect("last chunk").0.len(),
+                570,
+                "variant {burst} keeps the same geometry"
+            );
+        }
+    }
 }

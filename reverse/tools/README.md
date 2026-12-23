@@ -32,3 +32,21 @@ The fixed addresses were not checked against the current build.
 | `type/dump-type-table.py` | Printed the message type table at `0x14860AFD8` | `type/scan-message-registry.py` |
 | `eac/eac.py` | Read the anti-cheat's `Settings.json` and listed its logs, from disk only | `research/docs/EAC.md` |
 | `ops/_fetch_cms.py` | Downloaded the public channel, news and tiles JSON that the client asks for | Rewrite if needed, before the official service closes |
+
+Deleted from `scripts/` on 2026-12-23; old code: `git show f52f29d1:scripts/<path>`.
+
+| Path | What it did | Use today |
+| --- | --- | --- |
+| `export/export-channel-fixture.py` | Wrote the channel document as a parity fixture for the removed `azoth-region` crate | A Rust test that renders from the gateway's `channel-azoth.json` and `worlds.json` |
+| `export/export-ladder-fixtures.py` | Wrote greetings, self-identification and LevelInfoChanged bytes for the removed `azoth-wire` crate | `research/findings/2026-10-25-0x663-levelinfo-layout.md`; read the bytes from `services/world/replay/messages-redacted.txt` in a Rust test |
+| `export/export-spawn-template.py` | Cut the 46,393 B spawn record from block `0x25`, checked against `0x2a` | `research/findings/2026-12-19-spawn-baseline-extents-and-remote-actor-partial.md` |
+| `measure/wire-parity.py` | Ran Python and the removed Rust crate over one fixture; the only allowed difference was a redundant channel byte | `server/crates/everfall-wire/tests` over `research/fixtures/wire/` |
+| `measure/ack-coverage.py` | Printed the last acked datagram and bitmap coverage | `measure/ack-window.py` |
+| `wire/decode-ch0.py` | Dumped the client's chunked channel-0 records (the 1115 B V3 re-registration) | A decoder over `everfall-wire`'s carrier records |
+| `wire/decode-ch1-635.py` | Decoded the local player's channel-1 stream, wire `0x635` | `measure/alc-position.py`; `everfall-wire` in Rust |
+| `session/trace-session.py` | Printed one DTLS session's datagrams as a timeline | `session/watch-session.py` |
+| `session/run-instrumented-attempt.py` | Restarted the game and attached `frida-record1-chain.py` early (1.400) | `efm` plus `ef.py probe` |
+| `patch/patch-actor-guard.py` | NOPed the branch at `0x1417182D5`; no actor was built | Refuted: `research/atlas/levers.md`, the `[obj+0x18]` trace-level row |
+| `test/e2e-entry-stub.py`, `_server_gate.py` | `ef.py test e2e entry`: tested nothing once `server/` existed | `cargo test` in `server/` |
+| `session/fix-test-escapes.py`, `toolchain/_fix_roots.py`, `toolchain/_reorg_layout.py` | One-shot repairs after a heredoc and after moving `scripts/` into folders | Nothing |
+| `toolchain/rust_openssl_env.py` | Kept GNU rustc, gcc and OpenSSL on one MinGW tree; mixing two fails to link (`_gnu_exception_handler`) | The MSVC toolchain |

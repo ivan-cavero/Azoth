@@ -3,14 +3,16 @@
 This is the per-screen knowledge base that decompilation and protocol agents
 fill in as they work. The [campaign manifest](../decomp-campaign.json) tracks
 what has been decompiled; this folder records what was **learned**, referenced
-to evidence files. One file per player-visible phase, in order:
+to evidence files. The files written so far were measured on build 1.400 and are
+now history in `docs/archive/1.400/`; a new one for the current build goes in this folder.
+One file per player-visible phase, in order:
 
-1. [`launch.md`](launch.md) — engine startup, title screen, settings bootstrap
-2. [`login.md`](login.md) — Steam auth, gateway queue, login RMI chain
-3. [`server-select.md`](server-select.md) — server list and selection
-4. [`character-select.md`](character-select.md) — list/create/delete character
-5. [`world-entry.md`](world-entry.md) — REP connection, V3, spawn ladder
-6. [`in-world.md`](in-world.md) — movement/physics, interaction, menus, zoning
+1. [`launch.md`](../../../docs/archive/1.400/launch.md) — engine startup, title screen, settings bootstrap
+2. [`login.md`](../../../docs/archive/1.400/login.md) — Steam auth, gateway queue, login RMI chain
+3. [`server-select.md`](../../../docs/archive/1.400/server-select.md) — server list and selection
+4. [`character-select.md`](../../../docs/archive/1.400/character-select.md) — list/create/delete character
+5. [`world-entry.md`](../../../docs/archive/1.400/world-entry.md) — REP connection, V3, spawn ladder
+6. [`in-world.md`](../../../docs/archive/1.400/in-world.md) — movement/physics, interaction, menus, zoning
 
 ## Rules
 

@@ -13,6 +13,7 @@ Usage:
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -21,10 +22,15 @@ BUILDS = ROOT / "reverse" / "builds"
 
 
 def build_dir() -> Path:
-    dirs = sorted(p for p in BUILDS.iterdir() if (p / "corpus" / "shards").is_dir())
-    if not dirs:
-        raise SystemExit("no corpus found under reverse/builds/*/corpus/shards")
-    return dirs[-1]
+    """The installed build's workspace. Picking by directory name would pick any old one."""
+    atlas = json.loads((ROOT / "research" / "atlas" / "builds.json").read_text(encoding="utf-8"))
+    build = BUILDS / atlas["installed"]["sha256"].lower()
+    if not (build / "corpus" / "shards").is_dir():
+        raise SystemExit(
+            f"no corpus for the installed build at {build / 'corpus' / 'shards'}; "
+            "make it with `python ef.py re corpus`"
+        )
+    return build
 
 
 def shards_dir(b: Path) -> Path:

@@ -18,9 +18,6 @@ captures/
 !research/derived/*.json
 # research/sessions/ rules live in research/.gitignore (REPORT.md exceptions)
 # --- service local state (never commit live traffic or certs) ---
-services/gateway/mock_discovery/
-services/gateway/traffic.jsonl
-services/gateway/traffic-payloads/
 services/world/rep_traffic.jsonl
 services/world/certs/
 services/world/replay/*
@@ -31,7 +28,6 @@ deploy/bin/
 
 # --- private client copies (never commit patched game files / PAKs) ---
 private-client/
-!launcher/steam_stub/steam_api64.dll
 
 # --- editor / OS / agent scratch ---
 __pycache__/

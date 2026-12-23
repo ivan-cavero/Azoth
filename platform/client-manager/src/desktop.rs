@@ -1,6 +1,26 @@
-use super::*;
+use super::{
+    BELOW_NORMAL_PRIORITY_CLASS, CREATE_DEFAULT_ERROR_MODE, CREATE_SUSPENDED,
+    CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DeleteProcThreadAttributeList,
+    EXTENDED_STARTUPINFO_PRESENT, FromRawHandle, GetClientRect, GetCurrentThreadId,
+    GetWindowThreadProcessId, HANDLE, HWND, Identity, InitializeProcThreadAttributeList,
+    IsWindowVisible, LPARAM, LPPROC_THREAD_ATTRIBUTE_LIST, OwnedHandle,
+    PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION, PWSTR, Path, RECT, Result,
+    ResumeThread, STARTF_USESHOWWINDOW, STARTUPINFOEXW, STARTUPINFOW, SW_SHOWNOACTIVATE,
+    SetPriorityClass, Slot, TerminateProcess, UpdateProcThreadAttribute, WAIT_TIMEOUT,
+    WINSTA_ALL_ACCESS, WINSTA_WRITEATTRIBUTES, WaitForInputIdle, WaitForSingleObject, identity,
+};
 use std::os::windows::ffi::OsStrExt;
-use windows::{Win32::System::StationsAndDesktops::*, core::PCWSTR};
+use windows::Win32::System::Threading::PROCESS_CREATION_FLAGS;
+use windows::{
+    Win32::System::StationsAndDesktops::{
+        CloseDesktop, CloseWindowStation, CreateDesktopW, DESKTOP_CONTROL_FLAGS,
+        DESKTOP_CREATEWINDOW, DESKTOP_READOBJECTS, DESKTOP_SWITCHDESKTOP, DESKTOP_WRITEOBJECTS,
+        EnumDesktopWindows, GetThreadDesktop, GetUserObjectInformationW, HDESK, HWINSTA,
+        OpenDesktopW, OpenInputDesktop, OpenWindowStationW, SetThreadDesktop, SwitchDesktop,
+        UOI_NAME,
+    },
+    core::PCWSTR,
+};
 
 fn desktop_name(d: HDESK) -> Result<String> {
     let mut buf = [0u16; 256];
@@ -25,21 +45,25 @@ fn largest_window(desk: HDESK, pid: u32) -> Result<Option<HWND>> {
         area: i64,
         window: Option<HWND>,
     }
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "one Win32 call sequence under one SAFETY argument"
+    )]
     unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> windows::core::BOOL {
         // SAFETY: EnumDesktopWindows calls synchronously with a live exclusive Search.
         unsafe {
             let search = &mut *(data.0 as *mut Search);
             let mut pid = 0;
-            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            GetWindowThreadProcessId(hwnd, Some(&raw mut pid));
             let mut rect = RECT::default();
             if pid == search.pid
                 && IsWindowVisible(hwnd).as_bool()
-                && GetClientRect(hwnd, &mut rect).is_ok()
+                && GetClientRect(hwnd, &raw mut rect).is_ok()
             {
                 let area = i64::from(rect.right) * i64::from(rect.bottom);
                 if area > search.area {
                     search.area = area;
-                    search.window = Some(hwnd)
+                    search.window = Some(hwnd);
                 }
             }
         }
@@ -56,7 +80,7 @@ fn largest_window(desk: HDESK, pid: u32) -> Result<Option<HWND>> {
             Some(desk),
             Some(visit),
             LPARAM(std::ptr::from_mut(&mut search) as isize),
-        )?
+        )?;
     }
     Ok(search.window)
 }
@@ -64,6 +88,14 @@ fn largest_window(desk: HDESK, pid: u32) -> Result<Option<HWND>> {
 fn isolated(run: impl FnOnce(PCWSTR, HDESK, HDESK) -> Result<()>) -> Result<()> {
     on_desktop(&format!("EverfallTest{}", std::process::id()), true, run)
 }
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "private helper, called a few lines away"
+)]
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 fn on_desktop<T>(
     name: &str,
     create: bool,
@@ -79,14 +111,14 @@ fn on_desktop<T>(
                 ptr,
                 PCWSTR::null(),
                 None,
-                Default::default(),
+                DESKTOP_CONTROL_FLAGS::default(),
                 DESKTOP_CREATEWINDOW.0 | DESKTOP_READOBJECTS.0 | DESKTOP_WRITEOBJECTS.0,
                 None,
             )?
         } else {
             OpenDesktopW(
                 ptr,
-                Default::default(),
+                DESKTOP_CONTROL_FLAGS::default(),
                 false,
                 DESKTOP_READOBJECTS.0
                     | DESKTOP_WRITEOBJECTS.0
@@ -100,7 +132,8 @@ fn on_desktop<T>(
         }
         let result = (|| {
             let current = desktop_name(GetThreadDesktop(GetCurrentThreadId())?)?;
-            let input = OpenInputDesktop(Default::default(), false, DESKTOP_READOBJECTS)?;
+            let input =
+                OpenInputDesktop(DESKTOP_CONTROL_FLAGS::default(), false, DESKTOP_READOBJECTS)?;
             let active = desktop_name(input);
             CloseDesktop(input)?;
             let active = active?;
@@ -123,6 +156,10 @@ fn private_window() -> Result<()> {
     isolated(|_, _, _| crate::capture::tests::capture_offscreen_test_window())
 }
 
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 fn spawn_restricted(
     app: &[u16],
     cmd: &mut [u16],
@@ -138,11 +175,11 @@ fn spawn_restricted(
             (WINSTA_ALL_ACCESS & !WINSTA_WRITEATTRIBUTES) as u32,
         )?;
         let mut size = 0;
-        let _ = InitializeProcThreadAttributeList(None, 1, None, &mut size);
+        let _ = InitializeProcThreadAttributeList(None, 1, None, &raw mut size);
         let mut storage = vec![0usize; size.div_ceil(size_of::<usize>())];
         let list = LPPROC_THREAD_ATTRIBUTE_LIST(storage.as_mut_ptr().cast());
         let result = (|| -> Result<_> {
-            InitializeProcThreadAttributeList(Some(list), 1, None, &mut size)?;
+            InitializeProcThreadAttributeList(Some(list), 1, None, &raw mut size)?;
             let mut name = desktop.as_wide().to_vec();
             name.push(0);
             let si = STARTUPINFOEXW {
@@ -177,12 +214,12 @@ fn spawn_restricted(
                         | if env.is_some() {
                             CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT
                         } else {
-                            Default::default()
+                            PROCESS_CREATION_FLAGS::default()
                         },
                     env.map(|block| block.as_ptr().cast()),
                     PCWSTR(cwd.as_ptr()),
-                    &si.StartupInfo,
-                    &mut pi,
+                    &raw const si.StartupInfo,
+                    &raw mut pi,
                 )
             });
             DeleteProcThreadAttributeList(list);
@@ -196,7 +233,15 @@ fn spawn_restricted(
 
 #[test]
 #[ignore = "Run via restricted_station only"]
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 fn station_child() -> Result<()> {
+    use windows::Win32::{
+        Foundation::{ERROR_ACCESS_DENIED, ERROR_SUCCESS, SetLastError},
+        UI::WindowsAndMessaging::{ClipCursor, GetClipCursor},
+    };
     // SAFETY: only re-request the existing bounds from the isolated test desktop.
     unsafe {
         let name = desktop_name(GetThreadDesktop(GetCurrentThreadId())?)?;
@@ -204,9 +249,9 @@ fn station_child() -> Result<()> {
             return Err("Expected test desktop".into());
         }
         let mut bounds = RECT::default();
-        GetClipCursor(&mut bounds)?;
+        GetClipCursor(&raw mut bounds)?;
         SetLastError(ERROR_SUCCESS);
-        match ClipCursor(Some(&bounds)) {
+        match ClipCursor(Some(&raw const bounds)) {
             Err(e) if e.code() == ERROR_ACCESS_DENIED.to_hresult() => Ok(()),
             Err(e) => Err(e.into()),
             Ok(()) => Err("Cursor writes still allowed".into()),
@@ -216,7 +261,15 @@ fn station_child() -> Result<()> {
 
 #[test]
 #[ignore = "Requires an interactive session"]
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 fn restricted_station() -> Result<()> {
+    use windows::Win32::{
+        Foundation::{CloseHandle, WAIT_OBJECT_0},
+        System::Threading::GetExitCodeProcess,
+    };
     let path = std::env::current_exe()?;
     let app: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
     let cwd: Vec<_> = std::env::current_dir()?
@@ -238,7 +291,7 @@ fn restricted_station() -> Result<()> {
                 return Err("Test child timeout".into());
             }
             let mut status = 0;
-            GetExitCodeProcess(pi.hProcess, &mut status)?;
+            GetExitCodeProcess(pi.hProcess, &raw mut status)?;
             if status != 0 {
                 return Err(format!("Station test failed: {status}").into());
             }
@@ -265,6 +318,10 @@ fn environment(temp: &Path) -> Vec<u16> {
     block
 }
 
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 pub(super) fn launch(
     slot: Slot,
     path: &Path,
@@ -315,6 +372,10 @@ pub(super) fn launch(
     })
 }
 
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 pub(super) fn window<T>(
     id: &Identity,
     slot: Slot,
@@ -337,6 +398,10 @@ pub(super) fn window<T>(
 /// Shows the client's desktop to the user until they press the return bar or Ctrl+F12, `limit`
 /// passes, or the client exits. True when the user wants to keep the client.
 /// Real devices then reach the game directly, because its desktop is the one receiving input.
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 pub(super) fn visit(
     id: &Identity,
     slot: Slot,
@@ -351,6 +416,10 @@ pub(super) fn visit(
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_F12};
     struct Home(HDESK);
     impl Drop for Home {
+        #[expect(
+            clippy::multiple_unsafe_ops_per_block,
+            reason = "one Win32 call sequence under one SAFETY argument"
+        )]
         fn drop(&mut self) {
             // SAFETY: this guard owns the handle; switching back must happen on every exit path.
             unsafe {
@@ -363,12 +432,16 @@ pub(super) fn visit(
         // SAFETY: both desktop handles outlive the loop; key state is a plain query.
         unsafe {
             let home = Home(OpenInputDesktop(
-                Default::default(),
+                DESKTOP_CONTROL_FLAGS::default(),
                 false,
                 DESKTOP_SWITCHDESKTOP,
             )?);
             let choice = Arc::new(AtomicU8::new(bar::WAITING));
-            let strip = bar::show(desk, format!("You control client {slot}"), choice.clone());
+            let title = match crate::control::probe(slot) {
+                Some(p) => format!("Client {slot}: probe {} attached", p.label),
+                None => format!("You control client {slot}"),
+            };
+            let strip = bar::show(desk, title, Arc::clone(&choice));
             let switched = SwitchDesktop(desk);
             let start = std::time::Instant::now();
             let down = |key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY| {
@@ -390,12 +463,16 @@ pub(super) fn visit(
 }
 
 /// Returns the user to the normal desktop if a takeover process died without doing it.
-pub fn home() -> Result<()> {
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
+pub(crate) fn home() -> Result<()> {
     // SAFETY: opens the interactive desktop by name and closes the handle after switching.
     unsafe {
         let desk = OpenDesktopW(
             windows::core::w!("Default"),
-            Default::default(),
+            DESKTOP_CONTROL_FLAGS::default(),
             false,
             DESKTOP_SWITCHDESKTOP.0,
         )?;
@@ -429,15 +506,24 @@ pub(super) fn launch_manual(
 
 #[test]
 #[ignore = "Requires an interactive Windows session"]
+#[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 fn return_bar_shows_and_answers() -> Result<()> {
     use crate::bar;
     use std::sync::{
         Arc,
         atomic::{AtomicU8, Ordering::Relaxed},
     };
+    use windows::Win32::{
+        Foundation::WPARAM,
+        UI::WindowsAndMessaging::{PostMessageW, WM_LBUTTONUP},
+    };
     isolated(|_, desk, _| {
         let choice = Arc::new(AtomicU8::new(bar::WAITING));
-        let strip = bar::show(desk, "You control client A".into(), choice.clone());
+        let strip = bar::show(desk, "You control client A".into(), Arc::clone(&choice));
         std::thread::sleep(std::time::Duration::from_millis(500));
         let hwnd = bar::find(desk).ok_or("No return bar")?;
         if let Some(path) = std::env::var_os("EFM_BAR_IMAGE") {
@@ -446,7 +532,7 @@ fn return_bar_shows_and_answers() -> Result<()> {
         // SAFETY: the test owns this window; the point is inside the first button at any scale.
         unsafe {
             let mut rect = RECT::default();
-            GetClientRect(hwnd, &mut rect)?;
+            GetClientRect(hwnd, &raw mut rect)?;
             let (x, y) = (rect.right * 450 / 780, rect.bottom / 2);
             PostMessageW(
                 Some(hwnd),

@@ -15,6 +15,9 @@ Legend: **[E]** has direct evidence · **[I]** inferred, not yet decisive ·
 
 ## 0. Baseline — what is already done (do not redo)
 
+The files under `reverse/builds/8654f01d…c8e/` are now in the compressed backup
+`.azoth/archive/builds-1.400/`.
+
 | Done | Evidence |
 | --- | --- |
 | Function-range index for 423,579 `.pdata` functions, **rebuilt fresh 2026-10-06** under `reverse/builds/8654f01d324636d9f74f1c793b0cc4a417c3c5fa9847d9913c358ca29e0fdc8e/corpus/` (build 1.400.6031.6004151) | Pass 1 (60 s timeout): 423,540 `ok` / 39 `fail`. Pass 2 (300 s): +4 → 423,544 `ok`. Pass 3 (600 s + `setMaxPayloadMBytes` ladder, see §9 "payload ladder"): +20 → 423,564 `ok`. Pass 4 (parent-range walk-back from `int3` padding for the mid-function fragments, `shard-169502`): **423,579 ranges accounted for — 423,542 `ok` / 37 `fail`** (see §1.1a; the earlier "0 `fail`" here was wrong). Range accounting is not proof that all pseudocode is correct, and it is `.pdata`-scoped (§1.1b). |

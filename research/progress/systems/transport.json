@@ -57,7 +57,7 @@
       "knowledge": "decoded",
       "server": "implemented",
       "evidence": [
-        "server/crates/everfall-worldd/src/main.rs",
+        "server/crates/everfall-worldd/src/inbound.rs",
         "server/crates/everfall-net/tests/handshake.rs"
       ],
       "missing": "Live failure trial with two game clients."

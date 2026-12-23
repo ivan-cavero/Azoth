@@ -22,7 +22,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO / "scripts"
-OVERRIDE = REPO / "services/gateway/mock_discovery/getlogininfo.json"
+OVERRIDE = REPO / ".azoth/gateway/mock_discovery/getlogininfo.json"
 # The game ignores the launcher's LOCALAPPDATA override and resolves its profile
 # through the Windows known-folder API, so Game.log is under the real profile.
 # See docs/archive/1.400/PRIVATE-CLIENT-RUNBOOK.md (evidence paths).

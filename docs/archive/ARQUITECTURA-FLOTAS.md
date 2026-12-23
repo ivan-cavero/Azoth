@@ -127,7 +127,7 @@ Citas concretas. Si un hecho nuevo del cliente contradice este doc, gana el clie
 
 ### Channel = directorio de regiones
 
-Fuente: `research/notes/channel_config.json`. Mock actual: `emulator/apps/gateway/src/azoth_gateway/data/channel-azoth.json`. El cliente elige un cluster; construye:
+Fuente: `research/schemas/live/channel.json`. Mock actual: `emulator/apps/gateway/src/azoth_gateway/data/channel-azoth.json`. El cliente elige un cluster; construye:
 
 ```
 ClusterId            <- clave del channel (oficial: fra-prod; Azoth hoy: azoth-1)
@@ -1088,7 +1088,7 @@ HTTP de tickets: **fuera** de este doc (`TICKETS_DATABASE_URL` al PG Auth).
 - `emulator/apps/gateway/src/azoth_gateway/app.py` — dispatch stdlib; POST body no llega a queue.
 - `emulator/deploy/hosts-allowlist.json`, `mint-cert.ps1` (CA = `%APPDATA%\Caddy\pki\authorities\local\`), `Caddyfile.json` (`leaf.crt`, no `azoth-leaf.pem`), `switch-mode.ps1` (hoy siempre `::1`). `certs/azoth-ca.pem` = leftover trustme, muerto hasta el snapshot F-09.
 - `emulator/docs/PERFORMANCE.md`, `DATA.md`, `GATEWAY.md`, `WORLD.md`
-- `research/notes/channel_config.json` — 5 clusters; iad authStack ≠ fra; orden `publicApis` distinto.
+- `research/schemas/live/channel.json` — 5 clusters; iad authStack ≠ fra; orden `publicApis` distinto.
 - `research/derived/routes.json`, `grpc.json`, `enums.json`, `models.json` (`PendingWorldMerge.sourceWorldId/targetWorldId/scheduledDate`).
 - `research/docs/CONTRATO_CLIENTE.md`, `ANALISIS.md`, `PROTOCOLO.md`
 - `research/fixtures/live_20260906_160330/client_expect.json` — credentials URL en Javelin-CF.

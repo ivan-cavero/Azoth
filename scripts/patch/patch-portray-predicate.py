@@ -85,7 +85,7 @@ k32 = ctypes.windll.kernel32
 
 
 def _find_windows():
-    spec = importlib.util.spec_from_file_location("si", HERE / "send-input.py")
+    spec = importlib.util.spec_from_file_location("si", HERE.parent / "gui" / "send-input.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod.find_windows

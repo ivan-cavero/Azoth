@@ -9,7 +9,7 @@ builds: [30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033]
 wires: []
 functions: []
 cards: [msg.action-list-receive-input-from-client]
-runs: []
+runs: [session-20261018T0924Z-desync-verified]
 source: research/atlas/meanings.md:3330-3427
 ---
 

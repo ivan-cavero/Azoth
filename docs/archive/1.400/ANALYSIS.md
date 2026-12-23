@@ -126,7 +126,7 @@ The client starts by requesting:
 GET https://d2c74t4zimux3r.cloudfront.net/STEAM_APP_ID.1063730.json
 ```
 
-That JSON (saved in `notes/channel_config.json`) is the directory of regions. We have it whole. Per cluster:
+That JSON (saved in `research/schemas/live/channel.json`) is the directory of regions. We have it whole. Per cluster:
 
 | Cluster | Region | Auth stack | Login gateway | Javelin Gateway CF |
 | --- | --- | --- | --- | --- |
@@ -498,7 +498,7 @@ RE tools for later (once the mock is up and the client points at localhost): Ghi
 
 - `NewWorld.exe` 179 204 176 bytes, PE32+, UTC timestamp 2026-03-21 00:07:07
 - EAC EOS product `b0855340e2ed491096135339f6fc94b7`
-- Live channel config downloaded: `notes/channel_config.json` (5404 bytes)
+- Live channel config downloaded: `research/schemas/live/channel.json` (5404 bytes)
 - Today's `Game.log`: full official login up to InGame
 - PAKs = ZIP; GameData 18 034 files; DataStrm 19 331; SharedDataStrm 65 491; SharedDataStrm-part1 65 199
 - 7052 type UUIDs in `typeindex.json`

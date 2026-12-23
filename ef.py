@@ -3,7 +3,6 @@
 
   python ef.py setup [--core|--re|--all|--purge]  # local toolchain (core = default)
   python ef.py doctor             # checklist: Python and Caddy
-  python ef.py test e2e entry     # offline entry stub
   python ef.py migrate            # move existing AppData state into this checkout
   python ef.py dev                # gateway, world and Caddy in the background
 

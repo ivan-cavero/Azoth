@@ -8,7 +8,7 @@ are needed and this tool does both.
 1. The client ships a packed `.rdata` descriptor region where each message
    stores its `'XxxMsg'` name followed by its dashed AZ type GUID. A whole-image
    scan for that shape finds 144 messages.
-2. `private-client/runtime/typeindex.json` (copied from the install by
+2. `<private root>/runtime/typeindex.json` (copied from the install by
    `reverse/tools/disk.py`) lists 7052 AZ type GUIDs, and the wire type is the
    index into that list.
 
@@ -32,7 +32,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from common import TYPEINDEX, default_paths  # noqa: E402
+from common import LOCATION_HELP, TYPEINDEX, default_paths  # noqa: E402
 
 # The kind layout put this file one level deeper than the reorg assumed:
 # `parents[2]` is `reverse/`, so every path below resolved one level too high.
@@ -165,7 +165,7 @@ def scan_names(exe: Path) -> dict[str, str]:
 def type_table() -> list[str]:
     path = TYPEINDEX
     if not path.is_file():
-        # This file is not in git (private-client/ is ignored) and there is no
+        # This file is not in git and there is no
         # `ef.py disk` command. The LAUNCHER places it, copying it from the
         # Steam install together with bootstrap.cfg / engine.json / PaksList.lst
         # / system_windows_pc.cfg (see Start-NwPrivate.ps1). So the fix is to
@@ -175,7 +175,7 @@ def type_table() -> list[str]:
             + str(path)
             + ": the launcher copies it from the Steam install. Build the private "
             "runtime once with `python ef.py game` (or the launcher), then "
-            "re-run this tool."
+            "re-run this tool. If the path looks wrong: " + LOCATION_HELP
         )
     return [
         guid.lower().replace("-", "")
@@ -203,7 +203,7 @@ def build(exe: Path) -> dict:
             "Every Javelin message type this client build ships, with its AZ type GUID and the "
             "wire type number that actually goes on the wire. Source: a scan of NewWorld.exe for "
             "the packed 'XxxMsg' name + dashed-GUID descriptor region, then each GUID resolved to "
-            "its POSITION in the per-build type table (private-client/runtime/typeindex.json; "
+            "its POSITION in the per-build type table (<private root>/runtime/typeindex.json; "
             "disk.py copies it from the install). The wire carries the table index, not the GUID, "
             "so this table is what turns a message name into bytes. Validated independently: all "
             "12 previously-known movement-family wire types reproduce exactly. A null wire_type "

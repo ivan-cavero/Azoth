@@ -95,4 +95,6 @@ Start-NwCapture.ps1
 
 `REPORT.md` has a checklist: Steam → Omni → Campfire → queue → REP → V3 → InGame. If a box is missing, that session is no good for that layer.
 
-With one good InGame session you can start the HTTP gateway (Phase 1) without touching memory or the community project: the schemas come out of `events.jsonl` and your `Game.log`.
+The HTTP gateway was built from such sessions. After 2027-01-31 no new official session can be
+recorded. Pending items that still need one say so (for example
+`research/pending/region-http-bodies.md`).

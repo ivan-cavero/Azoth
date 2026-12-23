@@ -136,7 +136,9 @@ def main() -> int:
         default=Path(__file__).resolve().parents[4] / '.azoth' / 'logs' / 'azoth_dbg.log',
     )
     ns = ap.parse_args()
-    rt = Path(__file__).resolve().parents[4] / 'private-client' / 'runtime' / 'Bin64'
+    sys.path.append(str(Path(__file__).resolve().parents[4]))
+    from lab.paths import private_root
+    rt = private_root() / 'runtime' / 'Bin64'
     exe = rt / 'NewWorld.exe'
     if not exe.exists():
         print(f'missing {exe} (run Start-NwPrivate.ps1 first)');

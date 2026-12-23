@@ -12,7 +12,7 @@ That novel-sized dump must never return to the root.
 
 ## Hard rules
 
-1. Never grow root `STATUS.md` past 80 lines (`python scripts/check-docs.py`).
+1. Never grow root `STATUS.md` past 60 lines or 6 KB (`tools\blood.ps1 checks check-docs`).
 2. Never restore a multi-thousand-line STATUS at repo root.
 3. Durable facts → `research/atlas/` / ontology, not journal prose.
 4. Agents needing history: `rg -n "keyword" docs/journal/raw -g "*.md"` with a

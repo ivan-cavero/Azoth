@@ -2,7 +2,6 @@
   "format": 1,
   "entry": "python ef.py run <name>",
   "kinds": [
-    "check",
     "export",
     "gui",
     "measure",
@@ -19,11 +18,6 @@
       "path": "measure/ack-audit.py",
       "kind": "measure",
       "file": "ack-audit.py"
-    },
-    "ack-coverage": {
-      "path": "measure/ack-coverage.py",
-      "kind": "measure",
-      "file": "ack-coverage.py"
     },
     "ack-window": {
       "path": "measure/ack-window.py",
@@ -55,36 +49,6 @@
       "kind": "session",
       "file": "capture-world-run.py"
     },
-    "check-atlas": {
-      "path": "check/check-atlas.py",
-      "kind": "check",
-      "file": "check-atlas.py"
-    },
-    "check-docs": {
-      "path": "check/check-docs.py",
-      "kind": "check",
-      "file": "check-docs.py"
-    },
-    "check-launcher-paths": {
-      "path": "check/check-launcher-paths.py",
-      "kind": "check",
-      "file": "check-launcher-paths.py"
-    },
-    "check-paths": {
-      "path": "check/check-paths.py",
-      "kind": "check",
-      "file": "check-paths.py"
-    },
-    "check-rust-boundaries": {
-      "path": "check/check-rust-boundaries.py",
-      "kind": "check",
-      "file": "check-rust-boundaries.py"
-    },
-    "check-scripts": {
-      "path": "check/check-scripts.py",
-      "kind": "check",
-      "file": "check-scripts.py"
-    },
     "click-window": {
       "path": "gui/click-window.py",
       "kind": "gui",
@@ -100,45 +64,15 @@
       "kind": "re",
       "file": "corpus-fn.py"
     },
-    "decode-ch0": {
-      "path": "wire/decode-ch0.py",
-      "kind": "wire",
-      "file": "decode-ch0.py"
-    },
-    "decode-ch1-635": {
-      "path": "wire/decode-ch1-635.py",
-      "kind": "wire",
-      "file": "decode-ch1-635.py"
-    },
     "doctor": {
       "path": "toolchain/doctor.py",
       "kind": "toolchain",
       "file": "doctor.py"
     },
-    "e2e-entry-stub": {
-      "path": "test/e2e-entry-stub.py",
-      "kind": "test",
-      "file": "e2e-entry-stub.py"
-    },
-    "export-channel-fixture": {
-      "path": "export/export-channel-fixture.py",
-      "kind": "export",
-      "file": "export-channel-fixture.py"
-    },
-    "export-ladder-fixtures": {
-      "path": "export/export-ladder-fixtures.py",
-      "kind": "export",
-      "file": "export-ladder-fixtures.py"
-    },
     "export-spawn-fragments": {
       "path": "export/export-spawn-fragments.py",
       "kind": "export",
       "file": "export-spawn-fragments.py"
-    },
-    "export-spawn-template": {
-      "path": "export/export-spawn-template.py",
-      "kind": "export",
-      "file": "export-spawn-template.py"
     },
     "export-wire-bodies": {
       "path": "export/export-wire-bodies.py",
@@ -154,11 +88,6 @@
       "path": "re/find-codec-facet.py",
       "kind": "re",
       "file": "find-codec-facet.py"
-    },
-    "fix-test-escapes": {
-      "path": "session/fix-test-escapes.py",
-      "kind": "session",
-      "file": "fix-test-escapes.py"
     },
     "focus-window": {
       "path": "gui/focus-window.py",
@@ -184,11 +113,6 @@
       "path": "measure/inbound-inventory.py",
       "kind": "measure",
       "file": "inbound-inventory.py"
-    },
-    "index-atlas": {
-      "path": "check/index-atlas.py",
-      "kind": "check",
-      "file": "index-atlas.py"
     },
     "logwire": {
       "path": "wire/logwire.py",
@@ -250,11 +174,6 @@
       "kind": "gui",
       "file": "ocr-image.ps1"
     },
-    "patch-actor-guard": {
-      "path": "patch/patch-actor-guard.py",
-      "kind": "patch",
-      "file": "patch-actor-guard.py"
-    },
     "patch-dtls-disk": {
       "path": "patch/patch-dtls-disk.py",
       "kind": "patch",
@@ -290,11 +209,6 @@
       "kind": "measure",
       "file": "request-response-map.py"
     },
-    "run-instrumented-attempt": {
-      "path": "session/run-instrumented-attempt.py",
-      "kind": "session",
-      "file": "run-instrumented-attempt.py"
-    },
     "run-second-client": {
       "path": "session/run-second-client.py",
       "kind": "session",
@@ -314,11 +228,6 @@
       "path": "gui/shrink-image.py",
       "kind": "gui",
       "file": "shrink-image.py"
-    },
-    "trace-session": {
-      "path": "session/trace-session.py",
-      "kind": "session",
-      "file": "trace-session.py"
     },
     "trust-caddy-ca": {
       "path": "ops/trust-caddy-ca.py",
@@ -344,11 +253,6 @@
       "path": "gui/winwindow.py",
       "kind": "gui",
       "file": "winwindow.py"
-    },
-    "wire-parity": {
-      "path": "measure/wire-parity.py",
-      "kind": "measure",
-      "file": "wire-parity.py"
     },
     "world-inject": {
       "path": "wire/world-inject.py",

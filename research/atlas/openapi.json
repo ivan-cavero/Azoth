@@ -3,7 +3,7 @@
   "info": {
     "title": "Azoth \u2014 observed New World client traffic",
     "version": "0.1.0",
-    "description": "Auto-generated from gateway captures (services/gateway/traffic.jsonl). Paths are endpoint families: volatile ids collapsed to {id}. Curated field-level notes live in endpoints.json / models.json."
+    "description": "Auto-generated from gateway captures (.azoth/gateway/traffic.jsonl). Paths are endpoint families: volatile ids collapsed to {id}. Curated field-level notes live in endpoints.json / models.json."
   },
   "paths": {
     "/STEAM_APP_ID.json": {

@@ -1300,7 +1300,7 @@ Use this as the audit backlog before moving files:
 
 - [x] `.agents/README.md` catalog + ontology/knowledge skills + boot/world prompts  
 - [x] Document binding: 2-slot topology (ADR 0001 / §14A.1)  
-- [x] Overnight runbook draft (`docs/runbooks/agent-overnight.md`)  
+- [x] Overnight runbook draft (`docs/runbooks/agent-overnight.md`, deleted 2026-12-23)  
 - [ ] Orca Run recipe + `worker_done` / heartbeat / ask contract (live demo)  
 - [ ] Pi durable session + Gentle ODD for DeepSeek-flash workers  
 - [ ] Writer lock / worktree isolation enforced  

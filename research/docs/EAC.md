@@ -80,6 +80,10 @@ Until that date, the value per invested hour is:
 3. **Static of the exe** (Ghidra / strings)
 4. Memory — later
 
+The private client, started without the EAC bootstrap, is instrumented today. Before any
+Frida or debugger session, confirm that EAC is not active in the target process
+([LESSONS.md](LESSONS.md) section 6). The official client is never instrumented.
+
 ## What we need of "runtime" without RAM
 
 The game, while running, already emits:

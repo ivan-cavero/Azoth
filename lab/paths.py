@@ -12,9 +12,7 @@ STATE = ROOT / ".azoth" / "state"
 LOGS = ROOT / ".azoth" / "logs"
 TMP = ROOT / ".azoth" / "tmp"
 
-# Machine-local pointer created by private install preparation. The tracked
-# default stays the repo-local private-client tree; a machine can point it at an
-# independent portable copy (for example on another drive) without a code edit.
+# Machine-local pointer to the private client, which lives outside git.
 POINTER = ROOT / ".azoth" / "private-install.json"
 
 
@@ -33,19 +31,26 @@ def _configured_path(value: object) -> Path | None:
     return candidate if candidate.is_absolute() else (ROOT / candidate)
 
 
+LOCATION_HELP = (
+    "the private client's location is not set: write "
+    '{"root": "<folder>", "source": "<Steam New World folder>"} to '
+    ".azoth/private-install.json, or set AZOTH_PRIVATE_ROOT"
+)
+
+
+def configured_private_root() -> Path | None:
+    """The private client's folder, or None on a machine that has not set one."""
+    override = _configured_path(os.environ.get("AZOTH_PRIVATE_ROOT"))
+    return override or _configured_path(private_install_config().get("root"))
+
+
 def private_root() -> Path:
-    override = os.environ.get("AZOTH_PRIVATE_ROOT")
-    if override and override.strip():
-        candidate = Path(override).expanduser()
-        return candidate if candidate.is_absolute() else (ROOT / candidate)
-    configured = _configured_path(private_install_config().get("root"))
-    return configured if configured is not None else ROOT / "private-client"
+    root = configured_private_root()
+    if root is None:
+        raise SystemExit(LOCATION_HELP)
+    return root
 
 
-PRIVATE = private_root()
-PRIVATE_RUNTIME = PRIVATE / "runtime"
-PRIVATE_CONFIG = PRIVATE / "config"
-PRIVATE_PROFILE = PRIVATE / "profile"
-PRIVATE_CACHE = PRIVATE / "cache"
-PRIVATE_LOGS = PRIVATE / "logs"
-PRIVATE_STATE = PRIVATE / "state"
+# For constants built at import, which must not fail on a checkout with no
+# client (CI): the path never exists and its name says why.
+ROOT_OR_UNSET = configured_private_root() or ROOT / "private-client-location-not-set"

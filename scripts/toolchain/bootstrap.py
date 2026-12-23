@@ -252,7 +252,7 @@ def install_python_packages(lock: dict) -> None:
 
 
 def purge_local() -> None:
-    """Remove project-local toolchain caches. Does not touch Steam or private-client."""
+    """Remove project-local toolchain caches. Does not touch Steam or the private client."""
     for path in (DOWNLOADS, TOOLS, LOCAL / "venv", LOCAL / "python", LOCAL / "toolchain-state.json"):
         if path.is_file():
             path.unlink()
@@ -264,7 +264,7 @@ def purge_local() -> None:
     if caddy.is_file():
         caddy.unlink()
         print(f"removed {caddy.relative_to(ROOT)}")
-    print("purge done — Steam install and private-client/ were not touched")
+    print("purge done — Steam install and the private client were not touched")
 
 
 def _profile(argv: list[str]) -> tuple[str, bool, bool]:

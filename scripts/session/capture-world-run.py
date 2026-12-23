@@ -22,12 +22,12 @@ ROOT = Path(__file__).resolve().parents[2]
 REP_LOG = ROOT / "services" / "world" / "rep_traffic.jsonl"
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "lab"))
-from paths import PRIVATE  # noqa: E402
+from paths import ROOT_OR_UNSET  # noqa: E402
 GAME_LOG = Path(os.environ.get("LOCALAPPDATA", "")) / "AGS" / "New World" / "Game.log"
-EXE = PRIVATE / "runtime" / "Bin64" / "NewWorld.exe"
+EXE = ROOT_OR_UNSET / "runtime" / "Bin64" / "NewWorld.exe"
 GATEWAY_LOG = Path(
     os.environ.get("AZOTH_TRAFFIC_JSONL")
-    or ROOT / "services" / "gateway" / "traffic.jsonl"
+    or ROOT / ".azoth" / "gateway" / "traffic.jsonl"
 )
 GATEWAY_PAYLOADS = Path(
     os.environ.get("AZOTH_TRAFFIC_PAYLOAD_DIR") or GATEWAY_LOG.with_name("traffic-payloads")

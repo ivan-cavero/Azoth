@@ -11,21 +11,27 @@ capture file is written. It looks exactly like a successful measurement of the w
 code.
 
 Measured 2026-10-26 on build `30fe6461` (1.460): the three VAs
-`frida-fragment-grammar.py` was built against were derived on `8654f01d` (1.400). At
+`frida-fragment-grammar.py` (now retired) was built against were derived on `8654f01d` (1.400). At
 `0x14087b5c0` the 1.460 exe holds `0f 16 da 0f 28 c3 …` — `movhps`/`movaps`/`mulps`
 SIMD arithmetic, not the varint branch ladder those hooks assume.
 
 ## The rule
 
-A probe that hooks a VA must declare the build it was derived on and call the guard:
+A probe that hooks a VA must declare the build it was derived on and attach through the
+helper. Copy `client/frida-call-rate.py` to start a new one:
 
 ```python
-from _paths import choose_client, probe_capture, require_build, safe_shutdown
+from _paths import attach, limited, probe_capture, safe_shutdown
 
 PROBE_BUILD_SHA256 = "<sha256 of the private NewWorld.exe>"
 ...
-require_build(PROBE_BUILD_SHA256, "my-probe")
+device, session = attach(PROBE_BUILD_SHA256, "my-probe", args.pid)
+...
+safe_shutdown(session, script, kill=False, device=device)
 ```
+
+`attach` calls `require_build`, checks that Easy Anti-Cheat is stopped and chooses the
+client. What a hook costs, and what freezes the game, is in the `everfall-live` skill.
 
 `require_build` hashes the exe the launcher would actually run — the **private copy**,
 not the Steam install, because the copy differs by the DTLS bypass and its hash is the
@@ -39,23 +45,22 @@ The guard is `reverse/probes/client/_paths.py::require_build`;
 
 `efm` can run four clients. Attaching by the name `NewWorld.exe` then fails, and a
 probe that takes the first process it finds measures a client you did not choose.
-Call `choose_client(running, args.pid)`: it uses `--pid`, then `EVERFALL_CLIENT_PID`,
+Start probes with `efm probe`. `choose_client(running, args.pid)` uses `--pid`, then `EVERFALL_CLIENT_PID`,
 then the only client running, and refuses to guess. `ef.py probe` refuses to start a
 probe without it while several clients run.
 
 ## Status of the existing probes
 
-Counted 2026-12-22: 141 probes, 10 call `require_build`, and one,
-`frida-remote-render-shim.py`, also calls `choose_client`. Most of the others were
-written against 1.400 (`8654f01d`):
+On 2026-12-23 the 118 probes written for client 1.400 were deleted. What each one asked
+and found is in `docs/archive/1.400/PROBES.md`; the source is in git at `f52f29d1`.
 
-- A capture is valid for the build it was taken on. Do not discard an old one, and do
-  not read it as describing 1.460.
-- Running an old probe today attaches and measures whatever now lives at those
-  addresses. The result cannot be interpreted.
+24 probes remain. All of them check the build, choose the client, refuse to run with Easy
+Anti-Cheat active and end with `safe_shutdown`. Only `frida-call-rate.py` has run against
+the game since that change: test another one on a client you can afford to lose.
 
-To revive one: find its addresses again in the current build, record that build in
-`PROBE_BUILD_SHA256`, and add both calls.
+`bundle-handler-watch`, `bundle-dispatch-args`, `log-write-backtrace`, `selfident-struct`,
+`levelinfo-struct` and `bundle-log-string-watch` still do heavy work on each sample, up to
+a limit for most of them. Expect slow frames while they collect.
 
 ## Builds
 
@@ -71,6 +76,6 @@ analysis reads the Steam install.
 ## Shutdown
 
 Use `safe_shutdown` from `_paths`. A bare `session.detach()` after hooking a hot
-function was measured to kill the client minutes later with an
+function was measured to kill the client 20 to 25 s later with an
 execute-after-unload fault (`frida-agent.dll_unloaded` at `0x9c7e0`), and that has
 been mistaken for a client bug twice. See the module docstring in `_paths.py`.

@@ -52,8 +52,7 @@ Prefer a log line or a counter to a picture. A picture only answers visual quest
 
 Rules:
 
-- Give every probe its client: take `pid` from `efm status` and pass `--pid`, or set
-  `EVERFALL_CLIENT_PID`. Give each probe its own `--out` file.
+- Start every probe with `efm probe`, and give each one its own `--out` file.
 - One probe per client, unless the question is how two probes interact.
 - All clients share one settings profile and one world. Changing a setting or
   restarting the server affects everyone, so ask the other holders first.
@@ -61,15 +60,41 @@ Rules:
 
 ## Frida
 
-Read `reverse/probes/README.md` first. In short:
+Attaching does not slow the game. The work done on every call does, and it can freeze it
+(`research/runs/run-20261223-frida-cost.md`). So:
 
-- Most probes hold addresses of the retired 1.400 build. They attach without an error
-  and measure unrelated code. A probe is usable only if it calls `require_build`
-  with the hash of the running build.
-- A new or revived probe declares its build, calls `require_build` and
-  `choose_client`, and ends with `safe_shutdown`. With `kill=True` that closes the
-  client it measured, and only that one.
-- Observe first. A probe that writes memory proves what the client can do, not what
-  the server makes it do. Say so in the run.
+1. **Start it through efm:** `efm probe A -- .azoth/venv/Scripts/python.exe <probe> <args>`.
+   It gives the probe its client, keeps the reservation while the probe runs, and refuses
+   if Easy Anti-Cheat is running.
+2. **Measure the rate first:** `reverse/probes/client/frida-call-rate.py <address>`.
+3. **Do only what that rate allows:**
 
-Details, input checks and known in-game keys: `references/REFERENCE.md`.
+| Work per call | Rule |
+| --- | --- |
+| Count in C (`CModule`) | Fine at 80,000 calls per second |
+| Count or read an argument in JavaScript | Fine at 10,000. Above that, use C |
+| Keep samples | Keep the first few in an array and read them at the end |
+| `send()` | Never per call. Send one summary per second |
+| Backtrace | Take a few, then stop. Never `ACCURATE` on every call: it froze the game |
+
+4. **Never** hook the allocator, locks, the loader or logging, wait for a message inside a
+   hook, or call a game function from a thread that is not the game's. These come from
+   Frida's design; we have not measured them.
+5. **End with `safe_shutdown`**, never with a bare `session.detach()`. If it says the
+   hooks could not be removed, close that client.
+
+To write a probe, copy `frida-call-rate.py`. `attach` checks the build, Easy Anti-Cheat and
+the client; compare the live bytes with the file before each hook; wrap every call to the
+script in `limited`, because Frida's own calls wait for ever.
+
+A count of 0 proves nothing until a second hook, on code known to run, counts more than 0.
+`0x14486e6f0` runs once per frame.
+
+If the game is slow or frozen: stop the probe and wait up to 90 s before you kill anything.
+In every freeze we measured, the game came back when the hook was removed.
+
+A probe that writes memory shows what the client can do, not what the server makes it do.
+Say so in the run.
+
+More: `reverse/probes/README.md` (builds and existing probes) and
+`references/REFERENCE.md` (input checks and in-game keys).

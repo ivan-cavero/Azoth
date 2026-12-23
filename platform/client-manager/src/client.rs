@@ -1,6 +1,8 @@
 use crate::control::{self, Owner};
 use serde::{Deserialize, Serialize};
 use std::{
+    ffi::OsString,
+    fmt::Write as _,
     fs,
     io::Write,
     os::windows::{
@@ -11,22 +13,48 @@ use std::{
 };
 use windows::{
     Win32::{
-        Foundation::*,
-        Security::Cryptography::*,
-        System::{Diagnostics::ToolHelp::*, Threading::*},
-        UI::WindowsAndMessaging::*,
+        Foundation::{
+            ERROR_MORE_DATA, ERROR_NO_MORE_FILES, HANDLE, HWND, LPARAM, RECT, WAIT_OBJECT_0,
+            WAIT_TIMEOUT, WPARAM,
+        },
+        Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash},
+        System::Services::{
+            CloseServiceHandle, ENUM_SERVICE_STATUS_PROCESSW, EnumServicesStatusExW,
+            OpenSCManagerW, SC_ENUM_PROCESS_INFO, SC_HANDLE, SC_MANAGER_ENUMERATE_SERVICE,
+            SERVICE_ACTIVE, SERVICE_DRIVER, SERVICE_WIN32,
+        },
+        System::{
+            Diagnostics::ToolHelp::{
+                CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+                TH32CS_SNAPPROCESS,
+            },
+            Threading::{
+                BELOW_NORMAL_PRIORITY_CLASS, CREATE_DEFAULT_ERROR_MODE, CREATE_SUSPENDED,
+                CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DeleteProcThreadAttributeList,
+                EXTENDED_STARTUPINFO_PRESENT, GetCurrentThreadId, GetProcessTimes,
+                InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST, OpenProcess,
+                PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION, PROCESS_NAME_WIN32,
+                PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW,
+                ResumeThread, STARTF_USESHOWWINDOW, STARTUPINFOEXW, STARTUPINFOW, SetPriorityClass,
+                TerminateProcess, UpdateProcThreadAttribute, WaitForInputIdle, WaitForSingleObject,
+            },
+        },
+        UI::WindowsAndMessaging::{
+            GetClientRect, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
+            SW_SHOWNOACTIVATE, WINSTA_ALL_ACCESS, WINSTA_WRITEATTRIBUTES, WM_CLOSE,
+        },
     },
-    core::PWSTR,
+    core::{PCWSTR, PWSTR},
 };
 
-pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 /// One of the clients this manager can run, named A to D.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Slot(char);
-pub const SLOTS: [Slot; 4] = [Slot('A'), Slot('B'), Slot('C'), Slot('D')];
+pub(crate) struct Slot(char);
+pub(crate) const SLOTS: [Slot; 4] = [Slot('A'), Slot('B'), Slot('C'), Slot('D')];
 impl Slot {
-    pub fn file(self) -> char {
+    pub(crate) fn file(self) -> char {
         self.0.to_ascii_lowercase()
     }
 }
@@ -49,19 +77,39 @@ const HASH: &str = "97F17DF315AEF97BED1303BB9D57330BE67E9E0C9E22ACB59DDE68DE837B
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
-pub fn exe() -> Result<PathBuf> {
-    let pointer = repo().join(".azoth/private-install.json");
-    let root = if let Some(root) = std::env::var_os("AZOTH_PRIVATE_ROOT") {
-        PathBuf::from(root)
-    } else if pointer.try_exists()? {
-        #[derive(Deserialize)]
-        struct Install {
-            root: PathBuf,
-        }
-        serde_json::from_slice::<Install>(&fs::read(pointer)?)?.root
-    } else {
-        repo().join("private-client")
+/// The same words as `lab/paths.py`, so both tools tell the operator the same thing.
+const LOCATION_HELP: &str = "the private client's location is not set: write \
+    {\"root\": \"<folder>\", \"source\": \"<Steam New World folder>\"} to \
+    .azoth/private-install.json, or set AZOTH_PRIVATE_ROOT";
+
+/// The private client's folder: `AZOTH_PRIVATE_ROOT`, else `root` in the pointer file.
+/// A relative folder is relative to the repository.
+fn private_root(env: Option<OsString>, pointer: Option<&[u8]>) -> Result<PathBuf> {
+    #[derive(Deserialize)]
+    struct Install {
+        root: Option<PathBuf>,
+    }
+    let set = |path: &PathBuf| !path.to_string_lossy().trim().is_empty();
+    let root = match env.map(PathBuf::from).filter(set) {
+        Some(root) => Some(root),
+        None => match pointer {
+            Some(json) => serde_json::from_slice::<Install>(json)
+                .map_err(|e| format!(".azoth/private-install.json: {e}"))?
+                .root
+                .filter(set),
+            None => None,
+        },
     };
+    Ok(repo().join(root.ok_or(LOCATION_HELP)?))
+}
+
+pub(crate) fn exe() -> Result<PathBuf> {
+    let pointer = repo().join(".azoth/private-install.json");
+    let pointer = pointer
+        .try_exists()?
+        .then(|| fs::read(&pointer))
+        .transpose()?;
+    let root = private_root(std::env::var_os("AZOTH_PRIVATE_ROOT"), pointer.as_deref())?;
     let path = root.join("runtime/Bin64/NewWorld.exe").canonicalize()?;
     if !path.ends_with("runtime/Bin64/NewWorld.exe") {
         return Err("Unexpected private client path".into());
@@ -115,7 +163,30 @@ fn check_assets(bin: &Path) -> Result<usize> {
     Ok(count)
 }
 
+#[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
 #[test]
+fn the_private_folder_comes_from_the_environment_or_the_pointer() -> Result<()> {
+    let pointer: &[u8] = br#"{"root": "D:/from-pointer", "source": "x"}"#;
+    let env = private_root(Some("D:/from-env".into()), Some(pointer))?;
+    assert_eq!(env, Path::new("D:/from-env"));
+    let file = private_root(Some("  ".into()), Some(pointer))?;
+    assert_eq!(file, Path::new("D:/from-pointer"));
+    assert_eq!(private_root(Some("rel".into()), None)?, repo().join("rel"));
+    for unset in [None, Some(br#"{"root": ""}"#.as_slice()), Some(b"{}")] {
+        let error = private_root(None, unset).map_err(|e| e.to_string());
+        assert_eq!(error, Err(LOCATION_HELP.to_owned()));
+    }
+    Ok(())
+}
+#[test]
+fn easy_anti_cheat_can_be_looked_for() {
+    // Either it is absent or it is named: never "Windows did not answer".
+    if let Err(e) = no_anti_cheat() {
+        assert!(e.to_string().contains("is running"), "{e}");
+    }
+}
+#[test]
+#[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
 fn game_path_is_ordinary_and_resolves_to_same_file() -> Result<()> {
     let original = std::env::current_exe()?.canonicalize()?;
     let path = launch_path(&original)?;
@@ -130,7 +201,10 @@ fn check(path: &Path) -> Result<fs::File> {
     std::io::Read::read_to_end(&mut file, &mut data)?;
     // SAFETY: CNG accepts these slices and the predefined SHA-256 provider on Windows 11.
     unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, &data, &mut hash).ok()? }
-    let digest: String = hash.iter().map(|b| format!("{b:02X}")).collect();
+    let mut digest = String::with_capacity(hash.len() * 2);
+    for byte in hash {
+        write!(digest, "{byte:02X}")?;
+    }
     if digest != HASH {
         return Err("Unrecognized private build".into());
     }
@@ -138,14 +212,14 @@ fn check(path: &Path) -> Result<fs::File> {
     Ok(file)
 }
 
-pub fn doctor() -> Result<String> {
+pub(crate) fn doctor() -> Result<String> {
     let path = exe()?;
     check(&path)?;
     let path = launch_path(&path)?;
     Ok(format!("Build 1.460 verified · {}", path.display()))
 }
 
-pub fn sessions() -> PathBuf {
+pub(crate) fn sessions() -> PathBuf {
     // Tests point this at a scratch folder.
     std::env::var_os("EFM_SESSIONS").map_or_else(
         || {
@@ -168,7 +242,15 @@ struct Identity {
 fn identity(handle: HANDLE, pid: u32) -> Result<Identity> {
     let (mut created, mut exit, mut kernel, mut user) = Default::default();
     // SAFETY: caller keeps the process handle alive and all FILETIME outputs are distinct.
-    unsafe { GetProcessTimes(handle, &mut created, &mut exit, &mut kernel, &mut user)? }
+    unsafe {
+        GetProcessTimes(
+            handle,
+            &raw mut created,
+            &raw mut exit,
+            &raw mut kernel,
+            &raw mut user,
+        )?;
+    }
     Ok(Identity {
         desktop: 0,
         manual: false,
@@ -176,6 +258,10 @@ fn identity(handle: HANDLE, pid: u32) -> Result<Identity> {
         created: u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime),
     })
 }
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 fn anti_cheat_absent() -> Result<()> {
     // SAFETY: snapshot is owned until enumeration finishes; entry size is initialized.
     unsafe {
@@ -185,7 +271,7 @@ fn anti_cheat_absent() -> Result<()> {
             dwSize: size_of::<PROCESSENTRY32W>() as u32,
             ..Default::default()
         };
-        Process32FirstW(snapshot, &mut entry)?;
+        Process32FirstW(snapshot, &raw mut entry)?;
         loop {
             let name = String::from_utf16_lossy(
                 &entry.szExeFile[..entry
@@ -198,7 +284,7 @@ fn anti_cheat_absent() -> Result<()> {
             if name.starts_with("easyanticheat") {
                 return Err("Easy Anti-Cheat is running. Close the retail game first".into());
             }
-            if let Err(e) = Process32NextW(snapshot, &mut entry) {
+            if let Err(e) = Process32NextW(snapshot, &raw mut entry) {
                 if e.code() == ERROR_NO_MORE_FILES.to_hresult() {
                     break;
                 }
@@ -227,7 +313,7 @@ fn remove_old_captures(run: &Path, now: u64) -> Result<()> {
     }
     Ok(())
 }
-pub fn start(slot: Slot, owner: Owner) -> Result<String> {
+pub(crate) fn start(slot: Slot, owner: Owner) -> Result<String> {
     let base = sessions();
     fs::create_dir_all(&base)?;
     let lock = fs::File::create(base.join("manager.lock"))?;
@@ -277,7 +363,7 @@ pub fn start(slot: Slot, owner: Owner) -> Result<String> {
     Ok(format!("Client {slot} launched, PID {}", id.pid))
 }
 
-pub fn game_log(slot: Slot) -> PathBuf {
+pub(crate) fn game_log(slot: Slot) -> PathBuf {
     sessions().join(format!("temp-{}/Game.log", slot.file()))
 }
 
@@ -291,7 +377,7 @@ fn last_identity(slot: Slot) -> Result<Identity> {
     })?)?)
 }
 /// Every recorded run: client, launch time in Unix milliseconds, and folder.
-pub fn runs() -> Result<Vec<(Slot, u64, PathBuf)>> {
+pub(crate) fn runs() -> Result<Vec<(Slot, u64, PathBuf)>> {
     let mut runs = Vec::new();
     for entry in fs::read_dir(sessions())? {
         let path = entry?.path();
@@ -307,12 +393,16 @@ pub fn runs() -> Result<Vec<(Slot, u64, PathBuf)>> {
     }
     Ok(runs)
 }
-pub fn last_run(slot: Slot) -> Result<PathBuf> {
+pub(crate) fn last_run(slot: Slot) -> Result<PathBuf> {
     Ok(run_dir(slot, &last_identity(slot)?))
 }
 
 /// The live process of `slot`, checked against PID reuse and its executable path.
 /// Holding the returned handle keeps the PID from being reused.
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 fn process(slot: Slot) -> Result<(Identity, HANDLE, OwnedHandle)> {
     let id = last_identity(slot)?;
     let expired = || format!("Client {slot} is not running");
@@ -327,7 +417,7 @@ fn process(slot: Slot) -> Result<(Identity, HANDLE, OwnedHandle)> {
             handle,
             PROCESS_NAME_WIN32,
             PWSTR(path.as_mut_ptr()),
-            &mut len,
+            &raw mut len,
         )
         .map_err(|_| expired())?;
         if WaitForSingleObject(handle, 0) != WAIT_TIMEOUT
@@ -339,31 +429,124 @@ fn process(slot: Slot) -> Result<(Identity, HANDLE, OwnedHandle)> {
         Ok((id, handle, owner))
     }
 }
-pub fn pid(slot: Slot) -> Result<u32> {
+/// The creation time of the process `pid`, when it is still running.
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "each handle is wrapped in its owner where it is opened"
+)]
+pub(crate) fn running_since(pid: u32) -> Option<u64> {
+    let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
+    // SAFETY: the handle is owned by the guard until both queries end.
+    let (handle, _owner) = unsafe {
+        let handle = OpenProcess(access, false, pid).ok()?;
+        (handle, OwnedHandle::from_raw_handle(handle.0))
+    };
+    // SAFETY: a zero wait on the open handle only reads its state.
+    if unsafe { WaitForSingleObject(handle, 0) } != WAIT_TIMEOUT {
+        return None;
+    }
+    Some(identity(handle, pid).ok()?.created)
+}
+
+/// For attaching to a client: refuses unless Easy Anti-Cheat is known to be absent, as a
+/// process and as a running service or driver.
+pub(crate) fn no_anti_cheat() -> Result<()> {
+    anti_cheat_absent()
+        .and_then(|()| anti_cheat_services_absent())
+        .map_err(|e| {
+            format!("Not starting a probe: Easy Anti-Cheat must be confirmed absent. {e}").into()
+        })
+}
+
+fn anti_cheat_services_absent() -> Result<()> {
+    struct Manager(SC_HANDLE);
+    impl Drop for Manager {
+        fn drop(&mut self) {
+            // SAFETY: opened below and closed only here.
+            let _ = unsafe { CloseServiceHandle(self.0) };
+        }
+    }
+    // SAFETY: the local machine's database, opened only to list it.
+    let manager = Manager(unsafe {
+        OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_ENUMERATE_SERVICE)?
+    });
+    let list = |buffer: Option<&mut [u8]>, needed: &mut u32, count: &mut u32| {
+        // SAFETY: the manager is open and every output is a live local.
+        unsafe {
+            EnumServicesStatusExW(
+                manager.0,
+                SC_ENUM_PROCESS_INFO,
+                SERVICE_WIN32 | SERVICE_DRIVER,
+                SERVICE_ACTIVE,
+                buffer,
+                needed,
+                count,
+                None,
+                PCWSTR::null(),
+            )
+        }
+    };
+    let (mut needed, mut count) = (0, 0);
+    match list(None, &mut needed, &mut count) {
+        Err(e) if e.code() == ERROR_MORE_DATA.to_hresult() => {}
+        other => return Err(format!("Windows did not list its services: {other:?}").into()),
+    }
+    // Room for services that start between the two calls, aligned for the records.
+    let mut words = vec![0u64; needed as usize / 8 + 8192];
+    // SAFETY: the same allocation seen as bytes, for the length it has.
+    let bytes =
+        unsafe { std::slice::from_raw_parts_mut(words.as_mut_ptr().cast::<u8>(), words.len() * 8) };
+    list(Some(bytes), &mut needed, &mut count)?;
+    // SAFETY: Windows wrote `count` records at the start of the aligned buffer.
+    let services = unsafe {
+        std::slice::from_raw_parts(
+            words.as_ptr().cast::<ENUM_SERVICE_STATUS_PROCESSW>(),
+            count as usize,
+        )
+    };
+    for service in services {
+        // SAFETY: the name is terminated and lives in `words`.
+        let name = unsafe { service.lpServiceName.to_string()? };
+        if name.to_ascii_lowercase().starts_with("easyanticheat") {
+            return Err(format!("The service {name} is running").into());
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn pid(slot: Slot) -> Result<u32> {
     Ok(process(slot)?.0.pid)
 }
 /// PID, launch time in Unix milliseconds, and run folder of a live client.
-pub fn running(slot: Slot) -> Result<(u32, u64, PathBuf)> {
+pub(crate) fn running(slot: Slot) -> Result<(u32, u64, PathBuf)> {
     let (id, _, _owner) = process(slot)?;
     Ok((id.pid, unix_ms(id.created), run_dir(slot, &id)))
 }
 /// Windows counts 100 ns steps since 1601.
-pub fn unix_ms(filetime: u64) -> u64 {
+pub(crate) fn unix_ms(filetime: u64) -> u64 {
     (filetime / 10_000).saturating_sub(11_644_473_600_000)
 }
-pub fn window<T>(slot: Slot, action: impl FnOnce(HWND, PathBuf, u32) -> Result<T>) -> Result<T> {
+pub(crate) fn window<T>(
+    slot: Slot,
+    action: impl FnOnce(HWND, PathBuf, u32) -> Result<T>,
+) -> Result<T> {
     let (id, _, _owner) = process(slot)?;
     desktop::window(&id, slot, |hwnd| action(hwnd, run_dir(slot, &id), id.pid))
 }
 
 /// Blocks while the user plays on the client's own desktop. Leaving frees the client for the
 /// agents, unless the user chose to keep it.
-pub fn take_over(slot: Slot, limit: Option<std::time::Duration>) -> Result<()> {
+pub(crate) fn take_over(slot: Slot, limit: Option<std::time::Duration>) -> Result<()> {
     let (id, handle, _owner) = process(slot)?;
     if id.manual {
         return Err("This client is already on your desktop".into());
     }
     control::set(slot, Owner::Human)?;
+    if let Some(probe) = control::probe(slot) {
+        let note = format!("Probe {} stays attached (PID {})", probe.label, probe.pid);
+        control::log(slot, &note)?;
+        eprintln!("{note}");
+    }
     // A running AI key press notices the change and releases its key within this time.
     std::thread::sleep(std::time::Duration::from_millis(60));
     window(slot, |hwnd, _, pid| {
@@ -377,7 +560,11 @@ pub fn take_over(slot: Slot, limit: Option<std::time::Duration>) -> Result<()> {
     }
 }
 
-pub fn close(slot: Slot) -> Result<String> {
+pub(crate) fn close(slot: Slot) -> Result<String> {
+    // Ending the game under an attached agent can crash it, and ending the probe can too.
+    if let Some(probe) = control::probe(slot) {
+        return Err(control::probe_running(slot, &probe).into());
+    }
     window(slot, |hwnd, _, _| {
         // SAFETY: window() verified the process and its creation time; WM_CLOSE has no payload.
         unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0))? }
@@ -388,7 +575,7 @@ pub fn close(slot: Slot) -> Result<String> {
 }
 
 /// Closes the client, waits until it is gone and launches it again for the same user.
-pub fn restart(slot: Slot) -> Result<String> {
+pub(crate) fn restart(slot: Slot) -> Result<String> {
     let (id, handle, _owner) = process(slot)?;
     close(slot)?;
     // SAFETY: the handle stays open until this function returns.
@@ -399,11 +586,12 @@ pub fn restart(slot: Slot) -> Result<String> {
     start(slot, owner)
 }
 
-pub use desktop::home;
+pub(crate) use desktop::home;
 #[path = "desktop.rs"]
 mod desktop;
 
 #[test]
+#[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
 fn only_captures_older_than_a_week_are_deleted() -> Result<()> {
     let run = std::env::temp_dir().join(format!("efm-captures-{}", std::process::id()));
     fs::create_dir_all(&run)?;

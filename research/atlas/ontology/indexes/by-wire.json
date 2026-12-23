@@ -1,5 +1,5 @@
 {
- "generated": "derived-by scripts/check/index-atlas.py",
+ "generated": "derived-by tools/blood.ps1 checks index-atlas",
  "wires": {
   "0x101a": "msg.spectated-player-set-is-public",
   "0x101d": "msg.chat-set-profanity-filter-enabled",

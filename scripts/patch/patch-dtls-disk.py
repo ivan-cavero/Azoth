@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Apply the verified DTLS verify bypass to the private executable copy only.
 
-The launcher keeps NewWorld.exe as an independent file in the repo-local
-private runtime. This helper patches that copy on disk; it never writes the
+The launcher keeps NewWorld.exe as an independent file in the private
+runtime. This helper patches that copy on disk; it never writes the
 Steam installation.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "reverse" / "tools" / "corpus"))
 from catalog import PE  # noqa: E402
-from lab.paths import PRIVATE, private_install_config  # noqa: E402
+from lab.paths import private_install_config, private_root  # noqa: E402
 
 PATCH_VA = 0x145DCE8B5
 ORIGINAL = bytes.fromhex("0f8419010000")
@@ -39,7 +39,7 @@ DEFAULT_VA = 0x145DCF9F5
 
 
 def paths() -> tuple[Path, Path]:
-    private = PRIVATE / "runtime" / "Bin64" / "NewWorld.exe"
+    private = private_root() / "runtime" / "Bin64" / "NewWorld.exe"
     configured = private_install_config().get("source")
     install = Path(
         os.environ.get(

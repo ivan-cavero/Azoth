@@ -35,8 +35,15 @@ import argparse
 import json
 import sys
 import time
+from pathlib import Path
 
-import frida
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "corpus"))
+from _paths import RUNTIME_EXE, attach, limited, safe_shutdown  # noqa: E402
+from catalog import PE  # noqa: E402
+
+PROBE = "frida-unmarshal"
+PROBE_BUILD_SHA256 = "97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c"
 
 IMAGE_BASE = 0x140000000
 # Build 1.460.6033.6024067 / 30fe6461...
@@ -48,6 +55,20 @@ if (!mod) { send({kind: 'error', err: 'no NewWorld.exe module'}); }
 else {
   const base = mod.base;
   const target = base.add(%OFFSET%);
+  const batch = [];
+  rpc.exports = {
+    drain() { return batch.splice(0); },
+    teardown() { Interceptor.detachAll(); Interceptor.flush(); }
+  };
+  const expected = %EXPECTED%;
+  const live = Array.from(new Uint8Array(target.readByteArray(expected.length / 2)))
+    .map(b => ('0' + b.toString(16)).slice(-2)).join('');
+  if (live !== expected) {
+    throw new Error(target + ': live bytes ' + live + ', file has ' + expected);
+  }
+  setInterval(function () {
+    if (batch.length) send({kind: 'unmarshal_batch', records: batch.splice(0)});
+  }, 1000);
   send({kind: 'ready', base: base.toString(), target: target.toString()});
 
   Interceptor.attach(target, {
@@ -97,7 +118,7 @@ else {
           if (q1 && !q1.isNull()) rec.p4_ptr1_head = tryHex(q1, 64);
         } catch (e) {}
       }
-      send(rec);
+      batch.push(rec);
     }
   });
 }
@@ -106,23 +127,29 @@ else {
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--pid", type=int, default=None, help="client process, from `efm status`")
     ap.add_argument("--timeout", type=int, default=600, help="seconds to stay attached")
     ap.add_argument("--out", default="", help="also append the records to this JSONL file")
-    ap.add_argument("--pid", type=int, default=0, help="attach to this pid instead of finding one")
     args = ap.parse_args()
 
-    pid = args.pid
-    if not pid:
-        for proc in frida.get_local_device().enumerate_processes():
-            if proc.name.lower() == "newworld.exe":
-                pid = proc.pid
-                break
-    if not pid:
-        print("NewWorld.exe not running; launch the private client first", file=sys.stderr)
-        return 2
+    device, session = attach(PROBE_BUILD_SHA256, PROBE, args.pid)
+    exe = PE(RUNTIME_EXE)
+    expected = exe.read_va(UNMARSHAL_VA, 8).hex()
+    src = (JS.replace("%OFFSET%", str(UNMARSHAL_VA - IMAGE_BASE))
+              .replace("%EXPECTED%", json.dumps(expected)))
 
     sink = open(args.out, "a", encoding="utf-8") if args.out else None
     counts: dict[str, int] = {}
+
+    def feed(payload: dict) -> None:
+        # Deduplicate by the shape we care about so the log stays readable.
+        key = (payload.get("flags"), payload.get("p4_0x00"))
+        counts[str(key)] = counts.get(str(key), 0) + 1
+        line = json.dumps(payload, separators=(",", ":"))
+        if sink:
+            sink.write(line + "\n")
+            sink.flush()
+        print(f"[unmarshal] flags={payload.get('flags')} p4_0x00={payload.get('p4_0x00')} p4_0x08={payload.get('p4_0x08')}")
 
     def on_message(message, data):  # noqa: ANN001
         if message.get("type") == "error":
@@ -133,31 +160,31 @@ def main() -> int:
         if kind in ("ready", "error"):
             print(f"[probe] {kind}: {payload}")
             return
+        if kind == "unmarshal_batch":
+            for rec in payload.get("records", []):
+                feed(rec)
+            return
         if kind != "unmarshal":
             return
-        # Deduplicate by the shape we care about so the log stays readable.
-        key = (payload.get("flags"), payload.get("p4_0x00"))
-        counts[str(key)] = counts.get(str(key), 0) + 1
-        line = json.dumps(payload, separators=(",", ":"))
-        if sink:
-            sink.write(line + "\n")
-            sink.flush()
-        print(f"[unmarshal] flags={payload.get('flags')} p4_0x00={payload.get('p4_0x00')} p4_0x08={payload.get('p4_0x08')}")
+        feed(payload)
 
-    session = frida.attach(pid)
-    script = session.create_script(JS.replace("%OFFSET%", str(UNMARSHAL_VA - IMAGE_BASE)))
-    script.on("message", on_message)
-    script.load()
-    print(f"[probe] attached to pid {pid}; hooking {UNMARSHAL_VA:#x} for {args.timeout}s")
+    script = None
+    api = None
     try:
-        time.sleep(args.timeout)
-    except KeyboardInterrupt:
-        pass
-    finally:
+        script = session.create_script(src)
+        script.on("message", on_message)
+        limited(script.load)
+        api = script.exports_sync
+        print(f"[probe] attached to pid {session.pid}; hooking {UNMARSHAL_VA:#x} for {args.timeout}s")
         try:
-            session.detach()
-        except Exception:  # noqa: BLE001
+            time.sleep(args.timeout)
+        except KeyboardInterrupt:
             pass
+        for rec in limited(api.drain):
+            feed(rec)
+    finally:
+        strategy = safe_shutdown(session, script, kill=False, device=device)
+        print(f"[probe] shutdown: {strategy}")
         if sink:
             sink.close()
     print(f"[probe] done; {sum(counts.values())} unmarshal calls in {len(counts)} distinct shapes")

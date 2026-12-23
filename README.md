@@ -50,8 +50,13 @@ python ef.py status
 python ef.py stop
 ```
 
-The Steam install stays read-only. The private client copy is
-`private-client/`. Logs are `.azoth/logs/`. `python ef.py setup --re` adds
+`python ef.py dev` starts the Python lab's world on UDP 9000. To run the Rust
+server instead, follow
+[the private client runbook](research/docs/PRIVATE-CLIENT-RUNBOOK.md).
+
+The Steam install stays read-only. The folder of the private client copy is
+set in `.azoth/private-install.json` (`AZOTH_PRIVATE_ROOT` overrides it; without
+either, commands that need the client stop and say how to set it). Logs are `.azoth/logs/`. `python ef.py setup --re` adds
 Ghidra and Zword; `python ef.py run zword` downloads/verifies Zword and wires
 its MCP server and skill into OpenCode. `python ef.py mode private` switches
 host routing and needs an elevated shell.
@@ -61,11 +66,13 @@ host routing and needs an elevated shell.
 | Path | What it is |
 | --- | --- |
 | `ef.py`, `lab/` | The command. It starts and stops processes. It is not the game. |
-| `services/gateway` | The HTTP the client needs before it opens a world |
+| `server/crates/everfall-gateway` | The HTTP the client needs before it opens a world |
 | `services/world` | The DTLS measuring lab, including capture replay |
 | `services/launcher` | How the private client is started |
+| `platform/` | Client manager (`efm`) |
 | `research/atlas` | Facts: concept cards, builds, client functions |
 | `research/findings` | What was discovered, one file each, with its evidence |
+| `research/runs` | What was tried and what happened |
 | `research/pending` | What is left to do |
 | `server/` | The authoritative server, in Rust |
 | `tools/` | Internal tools, in Blood (`docs/blood.md`) |
@@ -78,5 +85,5 @@ host routing and needs an elevated shell.
 Everfall is this project. New World is the game. Azoth is a resource in the
 game, and it is also the previous name of this project. The local tool
 folder stays `.azoth/` so checkouts that already use it keep working. The
-Python packages `azoth_gateway` and `azoth_world` keep those import names
+The Python package `azoth_world` keeps that import name
 for the same reason. None of those words is the server we are building.

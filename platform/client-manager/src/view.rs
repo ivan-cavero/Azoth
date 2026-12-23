@@ -1,5 +1,13 @@
 //! The window. Colors follow the game: warm near-black, parchment, old gold for people and
 //! azoth blue for agents, so who holds a client reads at a glance.
+#![expect(
+    clippy::unreadable_literal,
+    reason = "0xRRGGBB colours read as design tools write them"
+)]
+#![expect(
+    clippy::fn_params_excessive_bools,
+    reason = "private drawing helpers, called where the flags are named"
+)]
 use crate::{
     Action, HISTORY, Run, Scope, State, Tab,
     client::{SLOTS, Slot},
@@ -113,6 +121,10 @@ fn duration(seconds: u64) -> String {
 }
 
 /// A filled line over the last `HISTORY` seconds, newest at the right edge. `top` is the least full scale.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "counts and times shown to a person; far below 2^23"
+)]
 fn graph(values: Vec<f32>, top: f32, height: f32, color: u32) -> El {
     canvas_with(move |[w, h], _| {
         let top = values.iter().copied().fold(top, f32::max);
@@ -157,6 +169,17 @@ fn holder_text(holder: &Holder) -> (String, u32) {
         Holder::Human => ("You have it".into(), GOLD),
         Holder::Manual => ("Yours, no agents".into(), GOLD),
     }
+}
+
+/// Who has the client, and the probe attached to it.
+fn holder_line(client: Option<&Client>) -> (String, u32) {
+    let (status, color) = client.map_or(("Not running".into(), FAINT), |x| holder_text(&x.holder));
+    // Shown also while a person holds the client, when the holder says nothing about it.
+    let status = match client.and_then(|c| c.probe.as_ref()) {
+        Some(probe) => format!("{status} · probe {}", probe.label),
+        None => status,
+    };
+    (status, color)
 }
 
 fn stage_text(client: &Client) -> String {
@@ -270,9 +293,10 @@ fn controls(s: &State, client: &Client) -> El {
         .child(button(s, key("close"), "Close", false, Action::Close(slot)))
 }
 
+#[expect(clippy::similar_names, reason = "the names are the domain's words")]
 fn card(s: &State, slot: Slot) -> El {
     let client = s.sample.clients.iter().find(|x| x.slot == slot);
-    let (status, color) = client.map_or(("Not running".into(), FAINT), |x| holder_text(&x.holder));
+    let (status, color) = holder_line(client);
     let shown = s.shown[index(slot)].load(Relaxed);
     let frame = (shown > 0).then(|| &s.frames[index(slot)]);
     let stale = frame.is_some() && now_ms() > shown + 3 * s.interval.load(Relaxed) + 2000;
@@ -460,6 +484,10 @@ fn resources(s: &State) -> El {
 }
 
 /// Local day, month, hours, minutes and seconds.
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 fn local(at_ms: u64) -> Option<windows::Win32::Foundation::SYSTEMTIME> {
     use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
     let ticks = (at_ms + 11_644_473_600_000) * 10_000;
@@ -470,8 +498,8 @@ fn local(at_ms: u64) -> Option<windows::Win32::Foundation::SYSTEMTIME> {
     let (mut utc, mut time) = Default::default();
     // SAFETY: plain conversions between values on this stack.
     unsafe {
-        FileTimeToSystemTime(&file, &mut utc).ok()?;
-        SystemTimeToTzSpecificLocalTime(None, &utc, &mut time).ok()?;
+        FileTimeToSystemTime(&raw const file, &raw mut utc).ok()?;
+        SystemTimeToTzSpecificLocalTime(None, &raw const utc, &raw mut time).ok()?;
     }
     Some(time)
 }
@@ -637,6 +665,10 @@ fn everything(s: &State) -> Vec<El> {
     all.into_iter().take(150).map(|(_, entry)| entry).collect()
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one window layout read top to bottom"
+)]
 fn activity(s: &State) -> El {
     let mut scopes = row().w_full().center_y().gap(2.).child(tab(
         "log-all".into(),
@@ -983,6 +1015,7 @@ fn sessions(s: &State, size: (f32, f32)) -> Option<El> {
     )
 }
 
+#[expect(clippy::similar_names, reason = "the names are the domain's words")]
 pub(super) fn root(s: &State, cx: &mut Cx<State>) -> El {
     let size = cx.window_size();
     let pair = |a, b| {

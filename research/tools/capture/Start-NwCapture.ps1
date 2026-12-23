@@ -25,7 +25,10 @@ New-Item -ItemType Directory -Force -Path $LocalTemp | Out-Null
 $env:TEMP = $LocalTemp
 $env:TMP = $LocalTemp
 if ($PrivateClient) {
-    $env:AZOTH_GAME_LOG = Join-Path $ProjectRoot 'private-client\profile\Local\AGS\New World\Game.log'
+    . (Join-Path $CaptureDir '..\..\..\services\launcher\src\Get-NwPrivateRoot.ps1')
+    $privateRoot = Get-NwPrivateRoot
+    if (-not $privateRoot) { throw $NwPrivateRootHelp }
+    $env:AZOTH_GAME_LOG = Join-Path $privateRoot 'profile\Local\AGS\New World\Game.log'
 } else {
     $env:AZOTH_GAME_LOG = Join-Path $env:LOCALAPPDATA 'AGS\New World\Game.log'
 }

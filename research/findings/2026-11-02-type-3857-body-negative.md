@@ -9,7 +9,7 @@ builds: [30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033]
 wires: []
 functions: [0x14087af30, 0x14087b910, 0x141728b30, 0x141776b80, 0x1417b5080, 0x14279f420, 0x142a44650, 0x143a1f0b0, 0x143a69460, 0x146168b00, 0x1461adf60, 0x1461ae3f0, 0x146af38c0]
 cards: []
-runs: []
+runs: [session-20261014T1549Z-authoritative-state]
 source: research/atlas/meanings.md:3945-4010
 ---
 

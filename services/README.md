@@ -13,7 +13,8 @@ allowed to emit a captured body while its concept card
 still calls that body unknown. It does not decide position, items, or currency.
 
 Channel and region HTTP stay here until their JSON fields are named the
-same way as a world message. The world process that replaces the replay
-will be Rust, one named message at a time.
+same way as a world message. The world server that replaces the replay is
+Rust, in [`server/`](../server/), one named message at a time. The replay
+stays as its control.
 
 Nested notes: [`AGENTS.md`](AGENTS.md).

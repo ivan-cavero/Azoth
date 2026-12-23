@@ -37,10 +37,9 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import probe_capture, require_build, safe_shutdown  # noqa: E402
+from _paths import attach, limited, probe_capture, safe_shutdown  # noqa: E402
 
-import frida  # noqa: E402
-
+PROBE = "log-write-backtrace"
 PROBE_BUILD_SHA256 = "97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c"
 
 KEYWORDS = [
@@ -166,7 +165,7 @@ hookExport(['_write'], (name) => ({
 send({ ev: 'ready', primitives: Object.keys(perPrimitive) });
 
 rpc.exports = {
-  teardown() { Interceptor.detachAll(); },
+  teardown() { Interceptor.detachAll(); Interceptor.flush(); },
   counters() { return { writes, records, perPrimitive }; },
 };
 """
@@ -181,12 +180,13 @@ def build_js(max_records: int) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--pid", type=int, help="client process, from `efm status`")
     ap.add_argument("--seconds", type=int, default=180)
     ap.add_argument("--max-records", type=int, default=400)
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
-    require_build(PROBE_BUILD_SHA256, "log-write-backtrace")
+    device, session = attach(PROBE_BUILD_SHA256, PROBE, args.pid)
 
     out = Path(args.out) if args.out else probe_capture("log-write-backtrace.jsonl")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -212,37 +212,42 @@ def main() -> int:
         else:
             print(f"[probe:{msg.get('type')}] {msg.get('description') or msg}", flush=True)
 
-    device = frida.get_local_device()
-    session = device.attach("NewWorld.exe")
-    script = session.create_script(build_js(args.max_records))
-    script.on("message", on_msg)
-    script.load()
-
-    started = time.time()
-    deadline = started + args.seconds
-    last = 0.0
-    while time.time() < deadline:
-        time.sleep(1)
-        now = time.time()
-        if now - last >= 10:
-            last = now
-            try:
-                c = script.exports_sync.counters()
-                print(f"[probe] t+{int(now - started)}s writes={c['writes']} "
-                      f"records={c['records']} per={c['perPrimitive']}", flush=True)
-            except Exception as exc:  # noqa: BLE001
-                print(f"[probe] counters unavailable: {exc}", flush=True)
-
+    script = None
+    api = None
     try:
-        final = script.exports_sync.counters()
-    except Exception as exc:  # noqa: BLE001
-        final = {"error": str(exc)}
-    flush_row({"ev": "final", **final})
-    print(f"[probe] final {final}", flush=True)
-    print(f"[probe] -> {out}", flush=True)
+        script = session.create_script(build_js(args.max_records))
+        script.on("message", on_msg)
+        limited(script.load)
+        api = script.exports_sync
 
-    strategy = safe_shutdown(session, script, kill=True, device=device)
-    print(f"[probe] shutdown: {strategy}", flush=True)
+        started = time.time()
+        deadline = started + args.seconds
+        last = 0.0
+        try:
+            while time.time() < deadline:
+                time.sleep(1)
+                now = time.time()
+                if now - last >= 10:
+                    last = now
+                    try:
+                        c = limited(api.counters)
+                        print(f"[probe] t+{int(now - started)}s writes={c['writes']} "
+                              f"records={c['records']} per={c['perPrimitive']}", flush=True)
+                    except Exception as exc:  # noqa: BLE001
+                        print(f"[probe] counters unavailable: {exc}", flush=True)
+        except KeyboardInterrupt:
+            pass
+
+        try:
+            final = limited(api.counters)
+        except Exception as exc:  # noqa: BLE001
+            final = {"error": str(exc)}
+        flush_row({"ev": "final", **final})
+        print(f"[probe] final {final}", flush=True)
+        print(f"[probe] -> {out}", flush=True)
+    finally:
+        strategy = safe_shutdown(session, script, kill=True, device=device)
+        print(f"[probe] shutdown: {strategy}", flush=True)
     return 0 if state["records"] else 1
 
 

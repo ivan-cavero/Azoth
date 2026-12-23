@@ -40,7 +40,7 @@ EVIDENCE = ROOT / ".azoth" / "captures" / "cable"
 
 def _load_classifier():
     spec = importlib.util.spec_from_file_location(
-        "watch_indicator", ROOT / "scripts" / "watch-indicator.py"
+        "watch_indicator", ROOT / "scripts" / "gui" / "watch-indicator.py"
     )
     module = importlib.util.module_from_spec(spec)
     try:

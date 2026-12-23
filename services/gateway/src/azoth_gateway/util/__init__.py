@@ -1,1 +1,0 @@
-"""azoth_gateway utilities."""

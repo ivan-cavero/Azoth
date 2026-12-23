@@ -10,6 +10,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from lab.env import msvc_linker  # noqa: E402
+from lab.paths import LOCATION_HELP, configured_private_root  # noqa: E402
+
 LOCAL = ROOT / ".azoth"
 DEPLOY_CADDY = ROOT / "deploy" / "bin" / "caddy.exe"
 
@@ -84,22 +88,21 @@ def check_rust() -> None:
                 rustc_host = line.split(":", 1)[1].strip()
                 _ok("rustc host", rustc_host)
                 break
-    if "msvc" in rustc_host and not shutil.which("link.exe"):
-        _bad(
-            "MSVC linker",
-            "rustc is *-windows-msvc but link.exe is missing — install "
-            "Visual Studio Build Tools (C++ workload), or `rustup default "
-            "stable-x86_64-pc-windows-gnu` and use MinGW OpenSSL only",
-        )
-        return
-    return
+    if "msvc" in rustc_host:
+        if msvc_linker():
+            _ok("MSVC linker")
+        else:
+            _bad("MSVC linker", "install Visual Studio Build Tools (C++ workload)")
 
 
-def check_git_clean_hints() -> None:
-    if (ROOT / "private-client").exists():
-        _ok("private-client/ present (gitignored)")
+def check_private_client() -> None:
+    root = configured_private_root()
+    if root is None:
+        _warn("private client", LOCATION_HELP)
+    elif (root / "runtime" / "Bin64" / "NewWorld.exe").is_file():
+        _ok("private client", str(root))
     else:
-        _warn("private-client/", "created by game setup when you copy the client")
+        _warn("private client", f"no runtime/Bin64/NewWorld.exe under {root}")
 
 
 def main() -> int:
@@ -114,7 +117,7 @@ def main() -> int:
     print("Optional")
     check_rust()
     check_re()
-    check_git_clean_hints()
+    check_private_client()
     print()
     print("Logs live under .azoth/logs/ after `python ef.py dev`.")
     print("Current step: STATUS.md")

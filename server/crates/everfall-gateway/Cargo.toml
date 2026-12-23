@@ -1,0 +1,20 @@
+[package]
+name = "everfall-gateway"
+description = "Everfall HTTP gateway: the client's local login, discovery and queue endpoints."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Preserves JSON object key order, which the client parses by field order in
+# places and which byte-compatibility with the Python gateway requires.
+serde_json = { version = "1", features = ["preserve_order"] }
+# ETag (sha256 first 32 hex), derived character ids, payload hashes.
+sha2 = "0.10"
+# JWT payload decode and traffic payload b64 fields.
+base64 = "0.22"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Start the SECOND private client against the same local server.
 
-WHAT THIS IS: a preflight plus `scripts/private-run.py --instance 2`. Two
+WHAT THIS IS: a preflight plus `ef.py run private-run --instance 2`. Two
 private clients can share one world server because the server keys its REP
 sessions by (ip, port) -- `RepServer.peers: dict[(ip, port), PeerSession]` in
 services/world/src/azoth_world/rep.py, asserted by
@@ -21,15 +21,15 @@ What collides, and where each collision is handled:
     the authoritative record of a two-client run is `.azoth/logs/world.log`,
     where every REP event carries its `peer` (ip:port).
   * The private executable is shared ON PURPOSE: one 179 MB copy in
-    `private-client/runtime/Bin64/NewWorld.exe`, one DTLS disk patch, both
+    `<private root>/runtime/Bin64/NewWorld.exe`, one DTLS disk patch, both
     clients. A per-instance runtime would need its own DTLS patch and
-    `scripts/patch-dtls-disk.py` only patches the default path.
+    `scripts/patch/patch-dtls-disk.py` only patches the default path.
 
 Usage:
-  python scripts/run-second-client.py                # launch + drive client 2
-  python scripts/run-second-client.py --no-launch    # drive a running client 2
-  python scripts/run-second-client.py --no-play      # stop at character select
-  python scripts/run-second-client.py --settle 90    # any other flag is passed
+  python ef.py run run-second-client                # launch + drive client 2
+  python ef.py run run-second-client --no-launch    # drive a running client 2
+  python ef.py run run-second-client --no-play      # stop at character select
+  python ef.py run run-second-client --settle 90    # any other flag is passed
                                                     # through to private-run.py
 """
 
@@ -43,7 +43,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "lab"))
-from paths import PRIVATE  # noqa: E402
+from paths import private_root  # noqa: E402
 
 PRIVATE_RUN = REPO / "scripts" / "session" / "private-run.py"
 
@@ -54,7 +54,7 @@ from winwindow import game_pids  # noqa: E402
 
 
 def read_pid(instance: int) -> int | None:
-    base = PRIVATE / "state"
+    base = private_root() / "state"
     pid_file = (base if instance == 1 else base / f"instance-{instance}") / "game.pid"
     try:
         return int(pid_file.read_text(encoding="ascii").strip())
@@ -71,7 +71,7 @@ def check_dtls_patch() -> bool:
     on this build is the DTLS disk patch. Both clients run that one file, so an
     unpatched copy fails BOTH clients with `tlsv1 alert unknown ca`.
     """
-    record = PRIVATE / "state" / "client-source.json"
+    record = private_root() / "state" / "client-source.json"
     try:
         data = json.loads(record.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -108,7 +108,7 @@ def main() -> int:
     if not check_dtls_patch():
         print("[second] FAIL: the private executable does not carry the DTLS disk patch. "
               "Both clients run that file, so run:\n"
-              "  python scripts/patch-dtls-disk.py apply")
+              "  python ef.py run patch-dtls-disk apply")
         return 1
 
     second_pid = read_pid(args.instance)

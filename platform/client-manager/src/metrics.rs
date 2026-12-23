@@ -1,20 +1,25 @@
 use crate::{
     client::{SLOTS, Slot, pid},
-    control::{Holder, holder},
+    control::{Holder, Probe, holder, probe},
     progress::{self, Progress},
 };
 use serde::Serialize;
 use std::{collections::HashMap, time::Instant};
 use windows::{
     Win32::System::{
-        Performance::*,
+        Performance::{
+            PDH_FMT, PDH_FMT_COUNTERVALUE, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE,
+            PDH_HCOUNTER, PDH_HQUERY, PDH_MORE_DATA, PdhAddEnglishCounterW, PdhCloseQuery,
+            PdhCollectQueryData, PdhGetFormattedCounterArrayW, PdhGetFormattedCounterValue,
+            PdhOpenQueryW,
+        },
         SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
     },
     core::{HSTRING, PCWSTR},
 };
 
 type Values = HashMap<String, f64>;
-const MIB: f64 = 1048576.0;
+const MIB: f64 = 1_048_576.0;
 const PATHS: [&str; 10] = [
     r"\Processor(_Total)\% Processor Time",
     r"\PhysicalDisk(_Total)\Disk Read Bytes/sec",
@@ -29,7 +34,7 @@ const PATHS: [&str; 10] = [
 ];
 
 #[derive(Default, Debug, Serialize, Clone)]
-pub struct Usage {
+pub(crate) struct Usage {
     pub cpu_percent: Option<f64>,
     pub ram_mib: Option<f64>,
     pub gpu_percent: Option<f64>,
@@ -39,10 +44,12 @@ pub struct Usage {
 }
 
 #[derive(Debug, Serialize, Clone)]
-pub struct Client {
+pub(crate) struct Client {
     pub slot: Slot,
     pub pid: u32,
     pub holder: Holder,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub probe: Option<Probe>,
     pub fps: Option<f64>,
     #[serde(flatten)]
     pub progress: Option<Progress>,
@@ -50,14 +57,14 @@ pub struct Client {
 }
 
 #[derive(Default, Debug, Serialize, Clone)]
-pub struct Sample {
+pub(crate) struct Sample {
     pub system: Usage,
     pub manager: Usage,
     pub manager_and_clients: Usage,
     pub clients: Vec<Client>,
 }
 
-pub struct Query {
+pub(crate) struct Query {
     /// Frame counter and when it was read, by PID.
     frames: HashMap<u32, (u32, Instant)>,
     /// Null until `open`.
@@ -67,13 +74,17 @@ pub struct Query {
 
 impl Drop for Query {
     fn drop(&mut self) {
-        // SAFETY: this query owns all its counters until this single close.
         if !self.handle.is_invalid() {
+            // SAFETY: this query owns all its counters until this single close.
             unsafe { PdhCloseQuery(self.handle) };
         }
     }
 }
 
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "one Win32 call sequence under one SAFETY argument"
+)]
 fn array(counter: Option<PDH_HCOUNTER>) -> Values {
     let Some(counter) = counter else {
         return Values::new();
@@ -82,7 +93,7 @@ fn array(counter: Option<PDH_HCOUNTER>) -> Values {
     let format=PDH_FMT(PDH_FMT_DOUBLE.0 | 0x8000) /* PDH_FMT_NOCAP100 */;
     // SAFETY: PDH reports bytes including strings. Aligned storage lives through name copies.
     unsafe {
-        if PdhGetFormattedCounterArrayW(counter, format, &mut bytes, &mut count, None)
+        if PdhGetFormattedCounterArrayW(counter, format, &raw mut bytes, &raw mut count, None)
             != PDH_MORE_DATA
             || bytes > 32 * 1024 * 1024
         {
@@ -95,8 +106,8 @@ fn array(counter: Option<PDH_HCOUNTER>) -> Values {
         if PdhGetFormattedCounterArrayW(
             counter,
             format,
-            &mut bytes,
-            &mut count,
+            &raw mut bytes,
+            &raw mut count,
             Some(buf.as_mut_ptr()),
         ) != 0
         {
@@ -126,24 +137,29 @@ fn peak(engines: &Values, pids: Option<&[u32]>) -> Option<f64> {
 
 impl Query {
     /// Knows the clients at once, but no usage: opening the Windows counters takes a while.
-    pub fn clients_only() -> Self {
+    pub(crate) fn clients_only() -> Self {
         Self {
             frames: HashMap::new(),
             handle: PDH_HQUERY::default(),
             counters: [None; 10],
         }
     }
-    pub fn open() -> Result<Self, String> {
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "one Win32 call sequence under one SAFETY argument"
+    )]
+    pub(crate) fn open() -> Result<Self, String> {
         let mut handle = PDH_HQUERY::default();
         // SAFETY: local output handles and nul-terminated paths are valid for each PDH call.
         unsafe {
-            let status = PdhOpenQueryW(PCWSTR::null(), 0, &mut handle);
+            let status = PdhOpenQueryW(PCWSTR::null(), 0, &raw mut handle);
             if status != 0 {
                 return Err(format!("PDH {status:x}"));
             }
             let counters = PATHS.map(|path| {
                 let mut c = PDH_HCOUNTER::default();
-                (PdhAddEnglishCounterW(handle, &HSTRING::from(path), 0, &mut c) == 0).then_some(c)
+                (PdhAddEnglishCounterW(handle, &HSTRING::from(path), 0, &raw mut c) == 0)
+                    .then_some(c)
             });
             PdhCollectQueryData(handle);
             let frames = HashMap::new();
@@ -154,7 +170,15 @@ impl Query {
             })
         }
     }
-    pub fn sample(&mut self) -> Result<Sample, String> {
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "one Win32 call sequence under one SAFETY argument"
+    )]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "counts and times shown to a person; far below 2^23"
+    )]
+    pub(crate) fn sample(&mut self) -> Result<Sample, String> {
         let mut mem = MEMORYSTATUSEX {
             dwLength: size_of::<MEMORYSTATUSEX>() as u32,
             ..Default::default()
@@ -164,7 +188,7 @@ impl Query {
             if !self.handle.is_invalid() && PdhCollectQueryData(self.handle) != 0 {
                 return Err("Performance counters unavailable".into());
             }
-            GlobalMemoryStatusEx(&mut mem)
+            GlobalMemoryStatusEx(&raw mut mem)
                 .ok()
                 .map(|()| (mem.ullTotalPhys - mem.ullAvailPhys) as f64 / MIB)
         };
@@ -172,7 +196,8 @@ impl Query {
             let mut v = PDH_FMT_COUNTERVALUE::default();
             // SAFETY: requesting a double selects the matching union member on success.
             unsafe {
-                (PdhGetFormattedCounterValue(self.counters[i]?, PDH_FMT_DOUBLE, None, &mut v) == 0
+                (PdhGetFormattedCounterValue(self.counters[i]?, PDH_FMT_DOUBLE, None, &raw mut v)
+                    == 0
                     && v.CStatus <= 1)
                     .then_some(v.Anonymous.doubleValue)
             }
@@ -242,6 +267,7 @@ impl Query {
                 slot,
                 pid,
                 holder: holder(slot),
+                probe: probe(slot),
                 fps,
                 progress: progress::read(slot).ok(),
                 usage: usage(&[pid]),

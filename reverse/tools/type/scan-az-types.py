@@ -114,7 +114,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from common import TYPEINDEX, default_paths  # noqa: E402
+from common import LOCATION_HELP, TYPEINDEX, default_paths  # noqa: E402
 from catalog import PE  # noqa: E402
 
 # The kind layout put this file one level deeper than the reorg assumed:
@@ -301,18 +301,18 @@ def type_table() -> dict[str, int]:
     `in_type_table: false`, and writing that would overwrite the committed
     registry with a strictly worse one -- which is exactly the kind of quiet
     regression the scanners exist to prevent. The file is not in git
-    (private-client/ is ignored); the launcher copies it from the Steam install.
+    (it sits in the private client); the launcher copies it from the Steam install.
     """
     path = TYPEINDEX
     if not path.is_file():
-        # The file is not in git (private-client/ is ignored) and there is no
+        # The file is not in git and there is no
         # `ef.py disk` command. The LAUNCHER copies it from the Steam install
         # along with bootstrap.cfg / engine.json / PaksList.lst /
         # system_windows_pc.cfg. So build the private runtime once.
         raise SystemExit(
             "missing "
             + str(path)
-            + ": the launcher copies it from the Steam install. Build the private runtime once with `python ef.py game`, then re-run this tool. Refusing to write a registry without wire types."
+            + ": the launcher copies it from the Steam install. Build the private runtime once with `python ef.py game`, then re-run this tool. Refusing to write a registry without wire types. If the path looks wrong: " + LOCATION_HELP
         )
     entries = json.loads(path.read_text(encoding="utf-8"))["typeIndex"]
     return {g.lower().replace("-", ""): i for i, g in enumerate(entries)}

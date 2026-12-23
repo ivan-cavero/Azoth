@@ -10,7 +10,7 @@
       "server": "implemented",
       "evidence": [
         "server/crates/everfall-sim/src/world_state.rs",
-        "server/crates/everfall-worldd/src/sessions.rs"
+        "server/crates/everfall-worldd/src/sessions/remote.rs"
       ],
       "missing": "The 50-unit radius is a trial value; the live run folder is not in this checkout."
     },

@@ -1,0 +1,68 @@
+namespace everfall_checks;
+
+test "check-paths passes clean tracked files and ignores missing tracked ones" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-paths")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        put(root, "a.txt", "hello\n")?
+        put(root, "docs/guide.md", "hello\n")?
+        let tracked: Vec<str> = ["a.txt", "docs/guide.md", "gone.py"]
+        let outcome: Outcome = check_paths(root, tracked)
+        assert outcome.passed
+        assert outcome.stdout.len() == 1 && outcome.stdout[0] == "check-paths: ok"
+    }
+}
+
+test "check-paths finds a Windows user path" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-paths")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        put(root, "src/x.txt", "path C:\\Users\\alice\\file\n")?
+        let tracked: Vec<str> = ["src/x.txt"]
+        let outcome: Outcome = check_paths(root, tracked)
+        assert !outcome.passed
+        assert outcome.stdout.len() == 2
+        assert outcome.stdout[0] == "check-paths: machine-specific paths in tracked files:"
+        assert outcome.stdout[1] == "  src/x.txt: matches ${PATTERN_WINDOWS}"
+    }
+}
+
+test "check-paths finds macOS and Linux home paths" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-paths")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        put(root, "mac.txt", "/Users${"/"}bob/x\n")?
+        put(root, "linux.txt", "/home${"/"}carol/y\n")?
+        let tracked: Vec<str> = ["mac.txt", "linux.txt"]
+        let outcome: Outcome = check_paths(root, tracked)
+        assert !outcome.passed
+        assert outcome.stdout.len() == 3
+        assert outcome.stdout[1] == "  mac.txt: matches ${PATTERN_USERS}"
+        assert outcome.stdout[2] == "  linux.txt: matches ${PATTERN_HOME}"
+    }
+}
+
+test "check-paths skips archives journals derived dumps scripts and binaries" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-paths")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let bad: str = "see C:\\Users\\alice\\secret\n"
+        put(root, "docs/archive/a.md", bad)?
+        put(root, "docs/journal/b.md", bad)?
+        put(root, "research/derived/c.txt", bad)?
+        put(root, "scripts/check/check-paths.py", bad)?
+        put(root, "scripts/toolchain/doctor.py", bad)?
+        put(root, "image.png", bad)?
+        let tracked: Vec<str> = [
+            "docs/archive/a.md", "docs/journal/b.md", "research/derived/c.txt",
+            "scripts/check/check-paths.py", "scripts/toolchain/doctor.py", "image.png",
+        ]
+        let outcome: Outcome = check_paths(root, tracked)
+        assert outcome.passed
+        assert outcome.stdout[0] == "check-paths: ok"
+    }
+}

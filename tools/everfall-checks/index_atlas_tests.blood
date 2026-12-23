@@ -1,0 +1,135 @@
+namespace everfall_checks;
+
+priv fn index_fixture(root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    put(root, "research/atlas/ontology/concepts/a.json", "{\"uid\":\"msg.a\",\"kind\":\"message\",\"name\":\"A\",\"wire\":{\"id\":\"0x10\"},\"evidence\":[{\"type\":\"doc\",\"ref\":\"x\"}]}")?
+    put(root, "research/atlas/ontology/concepts/b.json", "{\"uid\":\"msg.b\",\"kind\":\"message\",\"name\":\"B\",\"wire\":{\"id\":32},\"evidence\":[{\"type\":\"doc\",\"ref\":\"x\"}]}")?
+    put(root, "research/atlas/ontology/concepts/c.json", "{\"uid\":\"cmd.c\",\"kind\":\"command\",\"name\":\"C\",\"evidence\":[{\"type\":\"doc\",\"ref\":\"x\"}]}")?
+}
+
+test "index-atlas writes byte-identical indexes and then checks them" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-index")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        index_fixture(root)?
+        let written: Outcome = check_index_atlas(root, false)
+        assert written.passed
+        assert written.stdout.len() == 3
+        assert written.stdout[0] == "index-atlas: rewrote by-uid.json"
+        assert written.stdout[1] == "index-atlas: rewrote by-kind.json"
+        assert written.stdout[2] == "index-atlas: rewrote by-wire.json"
+        assert std.sys.Fs.read_text(path_of(root, "research/atlas/ontology/indexes/by-uid.json"))? == "{\n \"generated\": \"derived-by tools/blood.ps1 checks index-atlas\",\n \"uids\": [\n  \"cmd.c\",\n  \"msg.a\",\n  \"msg.b\"\n ]\n}\n"
+        assert std.sys.Fs.read_text(path_of(root, "research/atlas/ontology/indexes/by-kind.json"))? == "{\n \"generated\": \"derived-by tools/blood.ps1 checks index-atlas\",\n \"kinds\": {\n  \"command\": [\n   \"cmd.c\"\n  ],\n  \"message\": [\n   \"msg.a\",\n   \"msg.b\"\n  ]\n }\n}\n"
+        assert std.sys.Fs.read_text(path_of(root, "research/atlas/ontology/indexes/by-wire.json"))? == "{\n \"generated\": \"derived-by tools/blood.ps1 checks index-atlas\",\n \"wires\": {\n  \"0x10\": \"msg.a\",\n  \"32\": \"msg.b\"\n }\n}\n"
+
+        let checked: Outcome = check_index_atlas(root, true)
+        assert checked.passed
+        assert checked.stdout[0] == "index-atlas: ok (3 concepts, 3 indexes)"
+    }
+}
+
+test "index-atlas --check reports every drifted index" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-index")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        index_fixture(root)?
+        let outcome: Outcome = check_index_atlas(root, true)
+        assert !outcome.passed
+        assert outcome.stdout.len() == 4
+        assert outcome.stdout[0] == "index-atlas: by-uid.json is out of date with the concept files"
+        assert outcome.stdout[1] == "index-atlas: by-kind.json is out of date with the concept files"
+        assert outcome.stdout[2] == "index-atlas: by-wire.json is out of date with the concept files"
+        assert outcome.stdout[3].contains("to regenerate")
+    }
+}
+
+test "index-atlas accepts indexes with reordered object keys" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-index")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        index_fixture(root)?
+        put(root, "research/atlas/ontology/indexes/by-uid.json", "{\"uids\":[\"cmd.c\",\"msg.a\",\"msg.b\"],\"generated\":\"derived-by tools/blood.ps1 checks index-atlas\"}")?
+        put(root, "research/atlas/ontology/indexes/by-kind.json", "{\"kinds\":{\"message\":[\"msg.a\",\"msg.b\"],\"command\":[\"cmd.c\"]},\"generated\":\"derived-by tools/blood.ps1 checks index-atlas\"}")?
+        put(root, "research/atlas/ontology/indexes/by-wire.json", "{\"wires\":{\"32\":\"msg.b\",\"0x10\":\"msg.a\"},\"generated\":\"derived-by tools/blood.ps1 checks index-atlas\"}")?
+        let outcome: Outcome = check_index_atlas(root, true)
+        assert outcome.passed
+        assert outcome.stdout[0] == "index-atlas: ok (3 concepts, 3 indexes)"
+    }
+}
+
+test "index-atlas write mode rewrites only the drifted index" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-index")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        index_fixture(root)?
+        put(root, "research/atlas/ontology/indexes/by-uid.json", "{\"uids\":[\"cmd.c\",\"msg.a\",\"msg.b\"],\"generated\":\"derived-by tools/blood.ps1 checks index-atlas\"}")?
+        put(root, "research/atlas/ontology/indexes/by-kind.json", "{\n \"generated\": \"derived-by tools/blood.ps1 checks index-atlas\",\n \"kinds\": {\n  \"command\": [\n   \"cmd.c\"\n  ],\n  \"message\": [\n   \"msg.a\",\n   \"msg.b\"\n  ]\n }\n}\n")?
+        put(root, "research/atlas/ontology/indexes/by-wire.json", "{\"wires\":{}}")?
+        let outcome: Outcome = check_index_atlas(root, false)
+        assert outcome.passed
+        assert outcome.stdout.len() == 1
+        assert outcome.stdout[0] == "index-atlas: rewrote by-wire.json"
+        assert std.sys.Fs.read_text(path_of(root, "research/atlas/ontology/indexes/by-uid.json"))? == "{\"uids\":[\"cmd.c\",\"msg.a\",\"msg.b\"],\"generated\":\"derived-by tools/blood.ps1 checks index-atlas\"}"
+        assert std.sys.Fs.read_text(path_of(root, "research/atlas/ontology/indexes/by-wire.json"))? == "{\n \"generated\": \"derived-by tools/blood.ps1 checks index-atlas\",\n \"wires\": {\n  \"0x10\": \"msg.a\",\n  \"32\": \"msg.b\"\n }\n}\n"
+    }
+}
+
+test "index-atlas rejects missing concepts and a missing uid" {
+    provide { std.sys.Host } {
+        let t1 = std.test.TempDir.with_prefix("checks-index")?
+        defer std.test.TempDir.close_quiet(move t1)
+        let root1: str = std.test.TempDir.path(t1)
+        let first: Outcome = check_index_atlas(root1, true)
+        assert !first.passed
+        assert first.stderr[0] == "index-atlas: no concept files"
+
+        let t2 = std.test.TempDir.with_prefix("checks-index")?
+        defer std.test.TempDir.close_quiet(move t2)
+        let root2: str = std.test.TempDir.path(t2)
+        put(root2, "research/atlas/ontology/concepts/bad.json", "{\"kind\":\"message\"}")?
+        let second: Outcome = check_index_atlas(root2, true)
+        assert !second.passed
+        assert second.stderr[0] == "index-atlas: bad.json has no uid"
+    }
+}
+
+test "index-atlas rejects duplicate uids, missing kinds and duplicate wires" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-index")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        index_fixture(root)?
+        put(root, "research/atlas/ontology/concepts/b.json", "{\"uid\":\"msg.a\",\"kind\":\"message\",\"name\":\"B\"}")?
+        let duplicate: Outcome = check_index_atlas(root, true)
+        assert !duplicate.passed
+        assert duplicate.stderr[0] == "index-atlas: uid 'msg.a' appears twice (b.json)"
+
+        index_fixture(root)?
+        put(root, "research/atlas/ontology/concepts/a.json", "{\"uid\":\"msg.a\",\"name\":\"A\"}")?
+        let no_kind: Outcome = check_index_atlas(root, true)
+        assert !no_kind.passed
+        assert no_kind.stderr[0] == "index-atlas: msg.a has no kind"
+
+        index_fixture(root)?
+        put(root, "research/atlas/ontology/concepts/b.json", "{\"uid\":\"msg.b\",\"kind\":\"message\",\"wire\":{\"id\":\"0x10\"}}")?
+        let duplicate_wire: Outcome = check_index_atlas(root, true)
+        assert !duplicate_wire.passed
+        assert duplicate_wire.stderr[0] == "index-atlas: wire 0x10 is claimed by both msg.a and msg.b"
+    }
+}
+
+test "index-atlas reports malformed concept JSON" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-index")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        put(root, "research/atlas/ontology/concepts/bad.json", "{")?
+        let outcome: Outcome = check_index_atlas(root, true)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 1
+        assert outcome.stderr[0].contains("index-atlas: bad.json:")
+    }
+}

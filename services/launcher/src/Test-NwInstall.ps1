@@ -28,6 +28,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+. (Join-Path $PSScriptRoot 'Get-NwPrivateRoot.ps1')
+
 $script:issues = New-Object 'System.Collections.Generic.List[string]'
 $script:passes = New-Object 'System.Collections.Generic.List[string]'
 $script:resolvedInstallRoot = ''
@@ -463,10 +465,9 @@ function Invoke-NwInstallDiagnostic {
         return
     }
 
-    $repoPrivate = Join-Path $repoRoot 'private-client'
+    $configuredRoot = Get-NwPrivateRoot
     if ((Test-NwPathUnder $sourceRoot $RuntimeRoot) -or
-        (Test-NwPathUnder $sourceRoot $repoPrivate) -or
-        ($sourceRoot -match '(?i)\\private-client\\runtime(\\|$)')) {
+        ($configuredRoot -and (Test-NwPathUnder $sourceRoot $configuredRoot))) {
         Add-DiagnosticIssue ("InstallRoot points to a private tree, not the original install: {0}" -f $sourceRoot)
         return
     }
@@ -689,22 +690,9 @@ function Invoke-NwInstallDiagnostic {
 
 try {
     if ([string]::IsNullOrWhiteSpace($RuntimeRoot)) {
-        $repoRoot = Join-Path $PSScriptRoot '..\..\..'
-        $pointer = Join-Path $repoRoot '.azoth\private-install.json'
-        $portableRoot = $null
-        if (Test-Path -LiteralPath $pointer) {
-            try {
-                $pointerData = Get-Content -LiteralPath $pointer -Raw | ConvertFrom-Json
-                if ($pointerData.root) { $portableRoot = [string]$pointerData.root }
-            } catch {
-                $portableRoot = $null
-            }
-        }
-        if ($portableRoot) {
-            $RuntimeRoot = Join-Path $portableRoot 'runtime'
-        } else {
-            $RuntimeRoot = Join-Path $repoRoot 'private-client\runtime'
-        }
+        $portableRoot = Get-NwPrivateRoot
+        if (-not $portableRoot) { throw $NwPrivateRootHelp }
+        $RuntimeRoot = Join-Path $portableRoot 'runtime'
     }
     $RuntimeRoot = Get-NwNormalizedPath $RuntimeRoot
     Invoke-NwInstallDiagnostic

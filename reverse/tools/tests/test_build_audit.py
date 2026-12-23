@@ -72,7 +72,7 @@ def git_status() -> str:
 class FreshRunTest(unittest.TestCase):
     def test_fresh_run_exits_zero_and_lines_every_artifact(self) -> None:
         # The audit regenerates every artifact from the installed client, which an
-        # untracked private-client/ checkout provides and CI does not.
+        # private client provides and CI does not.
         if not _client_env.has_private_client():
             self.skipTest(_client_env.NO_PRIVATE_CLIENT)
         proc = subprocess.run(

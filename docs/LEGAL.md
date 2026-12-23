@@ -35,8 +35,8 @@ Amazon, Amazon Games, or New World.
 6. **Secrets and raw captures stay private** (`research/sessions/`, ignored
    paths). Public evidence is curated and scrubbed.
 7. **Respect other community projects.** This repo’s historical working name
-   collides with [Azoth Central](https://projectazoth.com/); a rename is in
-   progress ([ADR 0005](adr/0005-project-rename.md)). Do not impersonate them
+   collided with [Azoth Central](https://projectazoth.com/), so the project is now
+   Everfall ([ADR 0005](adr/0005-project-rename.md)). Do not impersonate them
    either.
 
 ## Collaboration
@@ -98,4 +98,4 @@ a donation — and it violates this policy.
 | [`NOTICE`](../NOTICE) | Short trademark / affiliation notice |
 | [`SECURITY.md`](SECURITY.md) | Threat model & privacy |
 | [ADR 0003](adr/0003-legal-preservation-posture.md) | Decision record |
-| Master plan §0A | Product framing of the same rules |
+| [Master plan](archive/PLAN-master-platform.md) §0A (history) | Product framing of the same rules |

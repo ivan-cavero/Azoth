@@ -50,11 +50,10 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import probe_capture, require_build, safe_shutdown  # noqa: E402
+from _paths import attach, limited, probe_capture, safe_shutdown  # noqa: E402
 
-import frida  # noqa: E402
-
-# private-client/runtime/Bin64/NewWorld.exe -- the copy the launcher runs.
+PROBE = "bundle-handler-recon"
+# <private root>/runtime/Bin64/NewWorld.exe -- the copy the launcher runs.
 PROBE_BUILD_SHA256 = "97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c"
 
 # Verified 1.460 anchors, supplied by the parent and re-checked here by entry bytes.
@@ -213,7 +212,7 @@ send({ ev: 'done' });
 
 // Exists so `_paths.safe_shutdown(kill=False)` takes its orderly path. This probe
 // installs no hooks, but the export keeps the teardown contract uniform.
-rpc.exports = { teardown() { Interceptor.detachAll(); } };
+rpc.exports = { teardown() { Interceptor.detachAll(); Interceptor.flush(); } };
 """
 
 
@@ -229,11 +228,12 @@ def build_js() -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--pid", type=int, help="client process, from `efm status`")
     ap.add_argument("--wait", type=int, default=120)
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
-    require_build(PROBE_BUILD_SHA256, "bundle-handler-recon")
+    device, session = attach(PROBE_BUILD_SHA256, PROBE, args.pid)
 
     out = Path(args.out) if args.out else probe_capture("bundle-handler-recon.json")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -259,22 +259,22 @@ def main() -> int:
         else:
             print(f"[probe:{msg.get('type')}] {msg.get('description') or msg}", flush=True)
 
-    device = frida.get_local_device()
-    session = device.attach("NewWorld.exe")
-    script = session.create_script(build_js())
-    script.on("message", on_msg)
-    script.load()
+    script = None
+    try:
+        script = session.create_script(build_js())
+        script.on("message", on_msg)
+        limited(script.load)
 
-    deadline = time.time() + args.wait
-    while time.time() < deadline and not state.get("done"):
-        time.sleep(0.5)
-
-    flush()
-    print(f"[probe] recon -> {out}", flush=True)
-    # No hooks are installed by this probe, so an orderly detach is safe and the
-    # client survives for the measurement probe that follows.
-    strategy = safe_shutdown(session, script, kill=False, device=device)
-    print(f"[probe] shutdown: {strategy}", flush=True)
+        deadline = time.time() + args.wait
+        while time.time() < deadline and not state.get("done"):
+            time.sleep(0.5)
+    finally:
+        flush()
+        print(f"[probe] recon -> {out}", flush=True)
+        # No hooks are installed by this probe, so an orderly detach is safe and the
+        # client survives for the measurement probe that follows.
+        strategy = safe_shutdown(session, script, kill=False, device=device)
+        print(f"[probe] shutdown: {strategy}", flush=True)
     return 0 if state.get("recon") else 1
 
 

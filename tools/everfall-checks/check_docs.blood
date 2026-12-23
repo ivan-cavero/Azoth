@@ -1,0 +1,96 @@
+namespace everfall_checks;
+
+const STATUS_MAX_LINES: u64 = 60
+const STATUS_MAX_BYTES: u64 = 6000
+const NOVEL_LINE_FLOOR: u64 = 500
+
+pub fn required_docs() -> Vec<str> {
+    let items: Vec<str> = []
+    items.push("docs/LEGAL.md")
+    items.push("docs/runbooks/contributor-loop.md")
+    items.push("docs/runbooks/agentic-boot-campaign.md")
+    items.push("docs/adr/0009-native-dev-vs-compose.md")
+    items.push("platform/README.md")
+    items.push(".agents/README.md")
+    items.push(".agents/skills/everfall-next/SKILL.md")
+    items.push(".agents/skills/everfall-server/SKILL.md")
+    items.push(".agents/skills/rust/SKILL.md")
+    items.push(".agents/skills/rust/references/REFERENCE.md")
+    items.push(".agents/skills/python/SKILL.md")
+    items.push(".agents/skills/python/references/REFERENCE.md")
+    items.push(".agents/skills/protocols/SKILL.md")
+    items.push(".agents/skills/protocols/references/REFERENCE.md")
+    items.push(".agents/skills/security/SKILL.md")
+    items.push(".agents/skills/security/references/REFERENCE.md")
+    items.push(".agents/skills/naming/SKILL.md")
+    items.push("research/KNOWLEDGE.md")
+    items.push("docs/archive/logs/README.md")
+    items.push("scripts/catalog.json")
+    items.push("scripts/README.md")
+    items
+}
+
+priv fn fail_msg(message: str) -> Outcome {
+    outcome_err("check-docs: FAIL: ${message}")
+}
+
+pub fn check_docs(root: str) -> Outcome needs { std.sys.Fs } {
+    let status: str = path_of(root, "STATUS.md")
+    if !is_file(status) {
+        return fail_msg("STATUS.md missing at repo root")
+    }
+    let text: str = try {
+        read_text(status)?
+    } catch {
+        Failure { message } => return fail_msg("STATUS.md: ${message}"),
+    }
+    let lines = text.lines()
+    if lines.len() > STATUS_MAX_LINES {
+        return fail_msg("STATUS.md has ${lines.len()} lines (max ${STATUS_MAX_LINES})")
+    }
+    let size: std.sys.Stat = try {
+        std.sys.Fs.stat(status)?
+    } catch {
+        std.sys.IoError { .. } => return fail_msg("STATUS.md: cannot stat"),
+    }
+    if size.len > STATUS_MAX_BYTES {
+        return fail_msg("STATUS.md has ${size.len} bytes (max ${STATUS_MAX_BYTES}); what was measured goes to research/")
+    }
+
+    let entries: Vec<std.sys.DirEntry> = try {
+        std.sys.Fs.list(root)?
+    } catch {
+        std.sys.IoError { .. } => return fail_msg("cannot list repository root"),
+    }
+    for entry in entries {
+        let name: str = entry.name.clone()
+        if !(name.starts_with("STATUS") && name.ends_with(".md")) { continue }
+        if !(entry.kind is std.sys.FileKind.File) { continue }
+        let path: str = join_path(root, name)
+        let body: str = try {
+            read_text(path)?
+        } catch {
+            Failure { message } => return fail_msg("${name}: ${message}"),
+        }
+        let n: u64 = body.lines().len()
+        if name != "STATUS.md" && n >= NOVEL_LINE_FLOOR {
+            return fail_msg("${name} looks like a STATUS novel (${n} lines); keep dumps under docs/journal/raw/")
+        }
+        if name == "STATUS.md" && n >= NOVEL_LINE_FLOOR {
+            return fail_msg("STATUS.md is a novel again (${n} lines)")
+        }
+    }
+
+    let raw_readme: str = path_of(root, "docs/journal/raw/README.md")
+    if !is_file(raw_readme) {
+        return fail_msg("docs/journal/raw/README.md missing (agents need the do-not-load rule)")
+    }
+
+    for required in required_docs() {
+        if !is_file(path_of(root, required)) {
+            return fail_msg("missing reorg artifact: ${native_path_text(required)}")
+        }
+    }
+
+    outcome_ok("check-docs: ok (STATUS.md ${lines.len()}/${STATUS_MAX_LINES} lines)")
+}

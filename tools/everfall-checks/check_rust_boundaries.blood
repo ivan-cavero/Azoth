@@ -1,0 +1,252 @@
+namespace everfall_checks;
+
+const SIM_FORBIDDEN_ALL: [str; 11] = [
+    "std::net", "std::fs", "std::io", "std::env", "std::process", "std::thread",
+    "tokio", "openssl", "everfall_wire", "everfall_net", "everfall_world",
+]
+// Measured 2026-12-06: six call sites, each carrying an Atlas id. Lower it when a
+// field gets a name; raising it means a new unnamed byte run.
+const OPAQUE_NEW_MAX: u64 = 6
+
+pub struct Manifest {
+    pub package_name: str
+    pub workspace_lints: bool
+    pub dependencies: Vec<str>
+}
+
+priv fn strip_comment(line: str) -> str {
+    let cut: u64 = line.len()
+    let in_double: bool = false
+    let in_single: bool = false
+    let i: u64 = 0
+    while i < line.len() {
+        let c: u8 = line.byte(i)
+        if in_double {
+            if c == '\\' && i + 1 < line.len() {
+                i += 2
+                continue
+            }
+            if c == '"' { in_double = false }
+        } else if in_single {
+            if c == '\'' { in_single = false }
+        } else if c == '"' {
+            in_double = true
+        } else if c == '\'' {
+            in_single = true
+        } else if c == '#' {
+            cut = i
+            break
+        }
+        i += 1
+    }
+    line[0..cut].clone()
+}
+
+priv fn unquote(value: str) -> str {
+    let s: str = value.trim()
+    if s.len() >= 2 {
+        let first: u8 = s.byte(0)
+        let last: u8 = s.byte(s.len() - 1)
+        if (first == '"' && last == '"') || (first == '\'' && last == '\'') {
+            return s[1..s.len() - 1].clone()
+        }
+    }
+    s.clone()
+}
+
+priv fn is_dep_table(name: str) -> bool {
+    name == "dependencies" || name == "dev-dependencies" || name == "build-dependencies"
+}
+
+pub fn parse_manifest(text: str) -> Manifest {
+    let package_name: str = ""
+    let workspace_lints: bool = false
+    let dependencies: Vec<str> = []
+    let current: str = ""
+    for raw_line in text.lines() {
+        let line: str = strip_comment(raw_line).trim().clone()
+        if line.len() == 0 { continue }
+        if line.byte(0) == '[' {
+            if line.len() >= 2 && line.byte(1) == '[' {
+                current = ""
+                continue
+            }
+            let close: Option<u64> = std.text.find_sub_in(line, 1, line.len(), "]")
+            match close {
+                .Some(end) => {
+                    let header: str = line[1..end].trim().clone()
+                    let parts: Vec<str> = header.split(".")
+                    let first: str = unquote(parts[0].clone())
+                    if first == "package" && parts.len() == 1 {
+                        current = "package"
+                    } else if first == "lints" && parts.len() == 1 {
+                        current = "lints"
+                    } else if is_dep_table(first) {
+                        current = first.clone()
+                        if parts.len() >= 2 {
+                            let dependency: str = unquote(parts[1].clone())
+                            if dependency.len() > 0 {
+                                dependencies.push(dependency)
+                            }
+                        }
+                    } else {
+                        current = ""
+                    }
+                },
+                .None => { current = "" },
+            }
+            continue
+        }
+        let eq: u64 = match find_in(line, 0, "=") {
+            .Some(pos) => pos,
+            .None => continue,
+        }
+        let key: str = unquote(line[0..eq].trim().clone())
+        let value: str = line[eq + 1..].trim().clone()
+        if current == "package" && key == "name" {
+            package_name = unquote(value)
+        } else if current == "lints" && key == "workspace" {
+            workspace_lints = value == "true"
+        } else if is_dep_table(current) && key.len() > 0 {
+            dependencies.push(key)
+        }
+    }
+    let sorted_dependencies: Vec<str> = unique_sorted(dependencies)
+    Manifest { package_name, workspace_lints, dependencies: sorted_dependencies }
+}
+
+priv fn find_token(text: str, token: str, from: u64, boundary_after: bool) -> Option<u64> {
+    loop (start: u64 = from) {
+        let found: Option<u64> = find_in(text, start, token)
+        let pos: u64 = match found {
+            .Some(value) => value,
+            .None => return .None,
+        }
+        let before_ok: bool = pos == 0 || !is_word_byte(text.byte(pos - 1))
+        let end: u64 = pos + token.len()
+        let after_ok: bool = !boundary_after || end >= text.len() || !is_word_byte(text.byte(end))
+        if before_ok && after_ok {
+            return .Some(pos)
+        }
+        continue(pos + 1)
+    }
+}
+
+priv fn first_sim_token(text: str) -> Option<str> {
+    let best_pos: u64 = text.len() + 1
+    let best_token: Option<str> = .None
+    for i in 0..SIM_FORBIDDEN_ALL.len() {
+        let token: str = SIM_FORBIDDEN_ALL[i].clone()
+        match find_token(text, token, 0, true) {
+            .Some(pos) => {
+                if pos < best_pos {
+                    best_pos = pos
+                    best_token = .Some(token)
+                }
+            },
+            .None => {},
+        }
+    }
+    best_token
+}
+
+priv fn count_opaque(text: str) -> u64 {
+    let count: u64 = 0
+    let token: str = "Opaque::new("
+    loop (start: u64 = 0) {
+        let found: Option<u64> = find_in(text, start, token)
+        let pos: u64 = match found {
+            .Some(value) => value,
+            .None => return count,
+        }
+        if pos == 0 || !is_word_byte(text.byte(pos - 1)) {
+            count += 1
+            continue(pos + token.len())
+        }
+        continue(pos + 1)
+    }
+}
+
+pub fn check_rust_boundaries(root: str) -> Outcome needs { std.sys.Fs } {
+    try {
+        check_rust_boundaries_inner(root)?
+    } catch {
+        Failure { message } => outcome_err("check-rust-boundaries: FAIL: ${message}"),
+    }
+}
+
+priv fn check_rust_boundaries_inner(root: str) -> Outcome needs { std.sys.Fs } fails { Failure } {
+    let crates_abs: str = path_of(root, "server/crates")
+    if !is_dir(crates_abs) {
+        return outcome_ok("check-rust-boundaries: ok (no server/crates)")
+    }
+    let entries: Vec<std.sys.DirEntry> = try {
+        std.sys.Fs.list(crates_abs)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot list server/crates" },
+    }
+    let crates: Vec<str> = []
+    for entry in entries {
+        let name: str = entry.name.clone()
+        if is_file(path_of(root, "server/crates/${name}/Cargo.toml")) {
+            crates.push(name)
+        }
+    }
+    crates.sort()
+
+    let problems: Vec<str> = []
+    let opaque_sites: u64 = 0
+    for crate_name in crates.clone() {
+        let manifest_rel: str = "server/crates/${crate_name}/Cargo.toml"
+        let manifest_text: str = read_text(path_of(root, manifest_rel))?
+        let manifest: Manifest = parse_manifest(manifest_text)
+        if manifest.package_name != crate_name || !crate_name.starts_with("everfall-") {
+            problems.push("${crate_name}: crate and folder must share one everfall-* name")
+        }
+        if !manifest.workspace_lints {
+            problems.push("${crate_name}: Cargo.toml must set [lints] workspace = true")
+        }
+        if crate_name == "everfall-sim" && manifest.dependencies.len() > 0 {
+            problems.push("everfall-sim: depends on ${py_repr_list(manifest.dependencies)}; the simulation depends on nothing")
+        }
+        if crate_name != "everfall-net" && has_str(manifest.dependencies, "openssl") {
+            problems.push("${crate_name}: depends on openssl; OpenSSL stays in everfall-net")
+        }
+        if crate_name != "everfall-worldd" && has_str(manifest.dependencies, "everfall-net") {
+            problems.push("${crate_name}: depends on everfall-net; only everfall-worldd may")
+        }
+
+        let src_abs: str = path_of(root, "server/crates/${crate_name}/src")
+        let sources: Vec<str> = walk_files(src_abs, ".rs")
+        sources.sort_by { a, b => path_parts_cmp(a, b) }
+        for source_rel in sources.clone() {
+            let rel: str = "server/crates/${crate_name}/src/${source_rel}"
+            let text: str = read_lossy(path_of(root, rel))?
+            if crate_name == "everfall-sim" {
+                match first_sim_token(text) {
+                    .Some(token) => problems.push("${rel}: `${token}` in the simulation crate"),
+                    .None => {},
+                }
+            }
+            if crate_name != "everfall-net" && find_token(text, "openssl::", 0, false) is .Some(_) {
+                problems.push("${rel}: `openssl::` outside everfall-net")
+            }
+            let in_binary_config: bool = (crate_name == "everfall-worldd" || crate_name == "everfall-gateway") && source_rel == "config.rs"
+            if !in_binary_config && find_token(text, "std::env", 0, true) is .Some(_) {
+                problems.push("${rel}: `std::env` outside a binary's config")
+            }
+            opaque_sites += count_opaque(text)
+        }
+    }
+    if opaque_sites > OPAQUE_NEW_MAX {
+        problems.push("${opaque_sites} Opaque::new call sites (max ${OPAQUE_NEW_MAX}); name the field in its concept card instead of adding a run")
+    }
+    if problems.len() > 0 {
+        let lines: Vec<str> = []
+        for problem in problems {
+            lines.push("check-rust-boundaries: FAIL: ${problem}")
+        }
+        return Outcome { passed: false, stdout: [], stderr: lines }
+    }
+    outcome_ok("check-rust-boundaries: ok (${crates.len()} crates, ${opaque_sites}/${OPAQUE_NEW_MAX} opaque sites)")
+}

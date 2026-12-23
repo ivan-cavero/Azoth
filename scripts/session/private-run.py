@@ -49,7 +49,7 @@ LAUNCHER = REPO / "services" / "launcher" / "src" / "Start-NwPrivate.ps1"
 PATCH_DIR = REPO / "services" / "launcher" / "runtime-tools"
 PYTHON = REPO / ".azoth" / "venv" / "Scripts" / "python.exe"
 sys.path.insert(0, str(REPO / "lab"))
-from paths import PRIVATE, PRIVATE_LOGS  # noqa: E402
+from paths import private_root  # noqa: E402
 
 GAME_LOG = Path(os.environ.get("LOCALAPPDATA", "")) / "AGS" / "New World" / "Game.log"
 
@@ -186,10 +186,10 @@ def wait_for_log(marker: str, *, timeout: float = 300.0) -> bool:
 def state_dir(instance: int) -> Path:
     """Where the launcher writes this client's pid/source record.
 
-    Instance 1 keeps the historical `private-client/state` (ef.py reads
+    Instance 1 uses `<private root>/state` (ef.py reads
     `state/game.pid` there); instance N>1 gets `state/instance-N`.
     """
-    base = PRIVATE / "state"
+    base = private_root() / "state"
     return base if instance == 1 else base / f"instance-{instance}"
 
 
@@ -213,7 +213,7 @@ def launch(instance: int) -> None:
     # One launcher log per instance: two clients appending to one file would
     # interleave their banner/pid lines. Instance 1 keeps the historical name.
     name = "private-run-launcher.log" if instance == 1 else f"private-run-launcher-instance{instance}.log"
-    log = PRIVATE_LOGS / name
+    log = private_root() / "logs" / name
     log.parent.mkdir(parents=True, exist_ok=True)
     out = log.open("ab")
     subprocess.Popen(
@@ -241,7 +241,7 @@ def snapshot_shared_log(instance: int) -> None:
     if not GAME_LOG.is_file():
         return
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    dest = PRIVATE_LOGS / f"game-before-instance{instance}-{stamp}.log"
+    dest = private_root() / "logs" / f"game-before-instance{instance}-{stamp}.log"
     try:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(GAME_LOG, dest)

@@ -19,19 +19,19 @@ it holds `0x00000045`, the field is not a float to the client at all and the
 So this probe reads the struct and reports the raw `u32` next to both float
 interpretations. That is the measurement.
 
-It also does three secondary things, all free once the session is open:
+It also does two secondary things, all free once the session is open:
 
   * reads the two `std::string` fields, to confirm they really are the level name and
     level path (currently inferred from `FUN_146403a70`, not measured);
-  * calls the client's OWN position accessor (`FUN_140fddfa0`, the same one behind the
-    `nw_getPlayerPosition` console command) so the live world position can be compared
-    against 12272.0 / 10250.0 -- the only second signal available for what those two
-    numbers mean;
   * reports the `u8` flags at `+0xa0..+0xa3` and the dedup key at `+0xa8`.
 
 The handler is virtual and hot, so the shutdown kills the client deliberately per
 `_paths.safe_shutdown`: ending it removes the execute-after-unload race that a bare
-`session.detach()` creates.
+detach creates.
+
+The probe used to call the client's position accessor at `0x140FDDFA0`. That call raised
+an access violation on 2026-10-26, and on 1.460 the address is in the middle of an
+instruction, so it was removed on 2026-12-23.
 
 Usage:
     python -u reverse/probes/client/frida-levelinfo-struct.py --wait 420
@@ -46,13 +46,14 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import probe_capture, safe_shutdown  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "corpus"))
+from _paths import RUNTIME_EXE, attach, limited, probe_capture, safe_shutdown  # noqa: E402
+from catalog import PE  # noqa: E402
 
-import frida  # noqa: E402
+PROBE = "frida-levelinfo-struct"
+PROBE_BUILD_SHA256 = "97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c"
 
 HANDLER = 0x146447AC0  # FUN_146447ac0, the 0x663 handler on build 30fe6461
-GETTER = 0x140FDDFA0   # FUN_140fddfa0, the client's own position accessor
-POS_OFFSETS = (0x14C, 0x15C, 0x16C)
 
 JS = r"""
 const mod = Process.findModuleByName('NewWorld.exe');
@@ -61,8 +62,10 @@ const base = mod.base;
 const rva = (v) => base.add(v - 0x140000000);
 
 const HANDLER = rva(0x146447ac0);
-const GETTER  = new NativeFunction(rva(0x140fddfa0), 'pointer', ['pointer']);
-const OFFSETS = %OFFSETS%;
+const EXPECTED = %EXPECTED%;
+const live = Array.from(new Uint8Array(HANDLER.readByteArray(EXPECTED.length / 2)))
+  .map(b => ('0' + b.toString(16)).slice(-2)).join('');
+if (live !== EXPECTED) throw new Error('handler: live bytes ' + live + ', file has ' + EXPECTED);
 
 // MSVC std::string: 16-byte inline buffer at +0, size at +0x10, capacity at +0x18.
 // Capacity >= 16 means the characters live behind the pointer stored at +0.
@@ -95,39 +98,32 @@ function readStruct(s) {
   return out;
 }
 
-function position() {
-  try {
-    const out = Memory.alloc(0x18);
-    out.writeByteArray(new Uint8Array(0x18));
-    GETTER(out);
-    const holder = out.readPointer();
-    if (holder.isNull()) return { ok: false, reason: 'null holder' };
-    const vals = {};
-    OFFSETS.forEach(function (off) { vals[off] = holder.add(off).readFloat(); });
-    return { ok: true, vals: vals };
-  } catch (e) { return { ok: false, reason: String(e) }; }
-}
-
 let hits = 0;
 Interceptor.attach(HANDLER, {
   onEnter(args) {
     hits++;
     const rec = { hit: hits, struct: args[1].toString() };
     try { rec.fields = readStruct(args[1]); } catch (e) { rec.error = String(e); }
-    rec.position = position();
     send(rec);
   }
 });
+rpc.exports = {
+  teardown() { Interceptor.detachAll(); Interceptor.flush(); }
+};
 send({ ready: true, handler: HANDLER.toString() });
 """
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--pid", type=int, help="client process, from `efm status`")
     ap.add_argument("--wait", type=int, default=420,
                     help="seconds to wait for the first hit (default 420)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
+
+    device, session = attach(PROBE_BUILD_SHA256, PROBE, args.pid)
+    expected = PE(RUNTIME_EXE).read_va(HANDLER, 8).hex()
 
     out = Path(args.out) if args.out else probe_capture("levelinfo-struct.json")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -153,19 +149,17 @@ def main() -> int:
                   f"name={(f.get('name') or {}).get('text')!r} "
                   f"path={(f.get('path') or {}).get('text')!r} "
                   f"quads={[x.get('hex') for x in q]} "
-                  f"as_f32={[round(x.get('as_f32') or 0, 3) for x in q]} "
-                  f"pos={(payload.get('position') or {}).get('vals')}", flush=True)
+                  f"as_f32={[round(x.get('as_f32') or 0, 3) for x in q]}", flush=True)
         else:
             print(f"[probe:{msg.get('type')}] {msg.get('description') or msg}", flush=True)
 
-    device = frida.get_local_device()
-    session = device.attach("NewWorld.exe")
-    script = session.create_script(JS.replace("%OFFSETS%", json.dumps(list(POS_OFFSETS))))
-    script.on("message", on_msg)
-    script.load()
-
-    deadline = time.time() + args.wait
+    script = None
     try:
+        script = session.create_script(JS.replace("%EXPECTED%", json.dumps(expected)))
+        script.on("message", on_msg)
+        limited(script.load)
+
+        deadline = time.time() + args.wait
         # Exit as soon as a record lands (plus a short grace for repeats), so the
         # deliberate kill does not have to wait out the whole window.
         while time.time() < deadline:
@@ -175,11 +169,11 @@ def main() -> int:
             time.sleep(1)
     except KeyboardInterrupt:
         pass
-
-    flush()
-    print(f"[probe] {len(records)} record(s) -> {out}", flush=True)
-
-    safe_shutdown(session, script, kill=True, device=device)
+    finally:
+        flush()
+        print(f"[probe] {len(records)} record(s) -> {out}", flush=True)
+        strategy = safe_shutdown(session, script, kill=True, device=device)
+        print(f"[probe] shutdown: {strategy}", flush=True)
     return 0 if records else 1
 
 

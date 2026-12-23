@@ -32,14 +32,14 @@ import argparse
 import hashlib
 import json
 import os
-import subprocess
 import time
 from pathlib import Path
 
 import frida
 
-from _paths import REPO_ROOT, RUNTIME_EXE, choose_client, require_build, safe_shutdown
+from _paths import REPO_ROOT, RUNTIME_EXE, choose_client, eac_stopped, limited, require_build, safe_shutdown
 
+PROBE = "frida-remote-render-shim"
 PROBE_BUILD_SHA256 = "97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c"
 STOCK_BUILD_SHA256 = "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033"
 DEFAULT_OUT = REPO_ROOT / ".azoth" / "logs" / "runs" / "run-remote-render-shim" / "shim.jsonl"
@@ -48,6 +48,7 @@ CRITICAL_HEADS = {
     0x14167c3a0: "48895c240848896c",
     0x14167c760: "48895c241048896c",
     0x14486e6f0: "40534883ec70488b",
+    0x146ba39e0: "488bc44889580848",
 }
 
 JS = r"""
@@ -356,27 +357,24 @@ if (mod === null) {
         } catch (e) {}
       },
     });
-    try {
-      Interceptor.attach(at(0x146ba39e0), {
-        onEnter(args) {
-          try {
-            const ctx = args[0];
-            if (!ctx || ctx.isNull()) return;
-            const lp = rptr(ctx.add(0x10cd0));
-            if (!lp) return;
-            const cnt = ctx.add(0x10cd8).readU32();
-            if (cnt > 0 && cnt < 4000) {
-              if (!renderCtx) {
-                renderCtx = ctx;
-                renderListPtr = lp.toString();
-                emit({ ev: 'render_ctx', ctx: ctx.toString(), listPtr: renderListPtr, count: cnt, capacity: ctx.add(0x10cdc).readU32(), ms: Date.now() - startedAt });
-              }
+    checkedHook(0x146ba39e0, 'render_gate_146ba39e0', {
+      onEnter(args) {
+        try {
+          const ctx = args[0];
+          if (!ctx || ctx.isNull()) return;
+          const lp = rptr(ctx.add(0x10cd0));
+          if (!lp) return;
+          const cnt = ctx.add(0x10cd8).readU32();
+          if (cnt > 0 && cnt < 4000) {
+            if (!renderCtx) {
+              renderCtx = ctx;
+              renderListPtr = lp.toString();
+              emit({ ev: 'render_ctx', ctx: ctx.toString(), listPtr: renderListPtr, count: cnt, capacity: ctx.add(0x10cdc).readU32(), ms: Date.now() - startedAt });
             }
-          } catch (e) {}
-        },
-      });
-      hookCounts['render_gate_146ba39e0'] = 0;
-    } catch (e) { emit({ ev: 'hook-error', name: 'render_gate_146ba39e0', error: String(e) }); }
+          }
+        } catch (e) {}
+      },
+    });
 
     // Main-thread scheduler: only place where render fields are written.
     checkedHook(0x14486e6f0, 'scheduler_14486e6f0', {
@@ -428,7 +426,7 @@ if (mod === null) {
     }, 200);
 
     rpc.exports = {
-      teardown() { try { Interceptor.detachAll(); return true; } catch (e) { return String(e); } },
+      teardown() { try { Interceptor.detachAll(); Interceptor.flush(); return true; } catch (e) { return String(e); } },
     };
     emit({ ev: 'ready', base: base.toString(16), path: String(mod.path || ''), dry_run: DRY_RUN, delay_ms: DELAY_MS, min_remotes: MIN_REMOTES });
   }
@@ -442,14 +440,6 @@ def sha256_file(path: Path) -> str:
         for b in iter(lambda: f.read(1 << 20), b""):
             h.update(b)
     return h.hexdigest()
-
-
-def eac_is_stopped() -> bool:
-    try:
-        out = subprocess.run(["sc.exe", "query", "EasyAntiCheat_EOS"], capture_output=True, text=True, timeout=15, check=False)
-        return "STOPPED" in (out.stdout or "").upper()
-    except Exception:
-        return False
 
 
 def main() -> int:
@@ -467,7 +457,7 @@ def main() -> int:
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    require_build(PROBE_BUILD_SHA256, "frida-remote-render-shim")
+    require_build(PROBE_BUILD_SHA256, PROBE)
     private_exe = RUNTIME_EXE
     if not private_exe.is_file():
         print(f"[shim] FAIL: private exe not found: {private_exe}", flush=True)
@@ -476,7 +466,7 @@ def main() -> int:
     if actual != PROBE_BUILD_SHA256:
         print(f"[shim] FAIL: private exe hash mismatch expected={PROBE_BUILD_SHA256} actual={actual} path={private_exe}", flush=True)
         return 1
-    if not eac_is_stopped():
+    if not eac_stopped():
         print("[shim] FAIL: EasyAntiCheat_EOS is not STOPPED; refusing to attach", flush=True)
         return 1
     device = frida.get_local_device()
@@ -511,8 +501,8 @@ def main() -> int:
         .replace("%DELAY_MS%", str(int(args.delay_ms)))
         .replace("%MIN_REMOTES%", str(int(args.min_remotes)))
     )
-    script = session.create_script(src)
-    fh = out_path.open("a", encoding="utf-8")
+    script = None
+    fh = None
     counters = {"events": 0, "facets": 0, "patches": 0, "dry_runs": 0, "skipped": 0, "list_count": None}
 
     def on_message(message, _data):
@@ -549,11 +539,13 @@ def main() -> int:
                 flush=True,
             )
 
-    script.on("message", on_message)
-    script.load()
-    print(f"[shim] attached pid={pid} exe={private_exe} dry_run={args.dry_run} out={out_path}", flush=True)
-    end = time.time() + args.timeout
     try:
+        fh = out_path.open("a", encoding="utf-8")
+        script = session.create_script(src)
+        script.on("message", on_message)
+        limited(script.load)
+        print(f"[shim] attached pid={pid} exe={private_exe} dry_run={args.dry_run} out={out_path}", flush=True)
+        end = time.time() + args.timeout
         while time.time() < end:
             if session.is_detached:
                 break
@@ -563,14 +555,11 @@ def main() -> int:
     finally:
         try:
             if not session.is_detached:
-                try:
-                    script.exports_sync.teardown()
-                except Exception:
-                    pass
                 safe_shutdown(session, script, kill=True, device=device)
         except Exception as exc:
             print(f"[shim] shutdown error: {exc}", flush=True)
-        fh.close()
+        if fh is not None:
+            fh.close()
         print(f"[shim] summary: events={counters['events']} facets={counters['facets']} patches={counters['patches']} dry_runs={counters['dry_runs']} skipped={counters['skipped']} list_count={counters['list_count']}", flush=True)
         print("[shim] detached", flush=True)
     return 0

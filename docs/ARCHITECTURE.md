@@ -18,18 +18,22 @@ New World client
 
 | Path | Owns |
 | --- | --- |
-| `services/gateway` | HTTP the client needs before it opens the world |
+| `server/crates/everfall-gateway` | HTTP the client needs before it opens the world |
 | `services/world` | DTLS lab and the current entry ladder |
 | `services/launcher` | Private client copy and launch |
-| `platform/launcher` | Future player launcher. Not the way we start the game today |
+| `platform/client-manager` | `efm`: starts and drives the private clients. Developer tool |
 | `research/atlas` | Facts: concept cards, builds, client functions |
 | `research/findings` | Discoveries, one file each |
+| `research/runs` | Tests, also the failed ones |
 | `research/pending` | What is left to do |
 | `server/` | The authoritative world server |
 | `tools/` | Internal tools in Blood |
 | `reverse/` | Decompilation tools, probes, per-build corpora |
 | `deploy/` | Caddy, local certificates, host routing |
 | `docs/archive/` | Older plans, including the Rust workspace design |
+
+There is no player launcher in the tree. The prototype, `platform/launcher`, was removed; it is
+in git history, last present in `f52f29d1`.
 
 The world process owns the simulation and the socket.
 It does not own accounts. The gateway does not own positions. Encoders do not

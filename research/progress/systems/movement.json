@@ -46,7 +46,7 @@
       "knowledge": "understood",
       "server": "verified",
       "evidence": [
-        "server/crates/everfall-worldd/src/sessions.rs",
+        "server/crates/everfall-worldd/src/sessions/movement.rs",
         "run:run-20261220-two-client"
       ],
       "missing": "More than two live clients."

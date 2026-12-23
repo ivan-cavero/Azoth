@@ -16,6 +16,7 @@ Gateway, world server and Caddy must be running (`python ef.py dev`).
 1. `efm start A`, then `efm enter A`. It goes through title, menu and queue by itself.
 2. Act with `key`, `click`, `look`, `wheel`. Look with `capture` (a PNG path; its pixels are the X Y that `click` takes). Read `status`, `logs A`, `server`.
 3. `efm unlock A` when finished, or `efm close A`.
+4. To measure for longer than a command, run the measuring program through `efm probe` (below).
 
 Set `EFM_AGENT` to your name. Commands reserve the client for two minutes.
 
@@ -25,6 +26,24 @@ Set `EFM_AGENT` to your name. Commands reserve the client for two minutes.
 | `disconnected:` | The game lost the server and cannot enter again. Run `efm restart A`: it closes, launches and enters. |
 | `busy:` | Another agent has the client. |
 | `human_control:` | A person has the client. Wait until `status` says otherwise. |
+| `probe_running:` | A probe is attached. `unlock`, `close` and `restart` wait until it ends. |
+
+## Probes
+
+```text
+efm probe A -- python probe.py --seconds 600
+```
+
+It reserves the client, starts the program with `EVERFALL_CLIENT_PID` set to the game's process id and
+its input and output connected to yours, waits, and returns its exit code.
+
+- The client stays yours while that exact process runs, also past the two minutes and also if `efm`
+  dies. Two minutes after it ends the client is free.
+- Your other commands still work. Another agent gets `busy:`. A second probe on the client is refused.
+- It refuses to start while an Easy Anti-Cheat process or service is running, or when that cannot be told.
+- `efm` never kills the probe: ending a Frida host abruptly can crash the game. A person can still take
+  control, and `status`, the window and the bar say that a probe is attached.
+- Only the process `efm` starts is followed: a program that leaves a child behind and exits frees the client.
 
 ## For people
 
@@ -38,6 +57,10 @@ Agents can use the client again once you leave, unless you choose to keep it.
 - Captures older than 7 days are deleted at the next launch. Copy the ones you want to keep.
 - The world server drops a client after 30 s without hearing from it.
 - Walking and position come from the world server log and need `EVERFALL_INPUT_VERBOSE=1`.
+
+## Private client
+
+Its folder is `AZOTH_PRIVATE_ROOT`, else `root` in `.azoth/private-install.json`.
 
 ## Tests
 

@@ -9,10 +9,17 @@ DTLS send path, so one JUGAR press tells us which.
 
 from __future__ import annotations
 
+import argparse
 import sys
 import time
+from pathlib import Path
 
-import frida
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _paths import attach, limited, safe_shutdown  # noqa: E402
+
+PROBE = "frida-v3-watch"
+# No hard-coded game VAs; attach still requires the private 1.460 copy.
+PROBE_BUILD_SHA256 = "97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c"
 
 JS = r"""
 const base = Process.enumerateModules()[0].base;
@@ -40,24 +47,29 @@ try {
     const sslMods = Process.enumerateModules().filter(m => m.name.toLowerCase().includes('ssl') || m.name.toLowerCase().includes('crypto') || m.name.toLowerCase().includes('javelin'));
     console.log('[*] candidate ssl modules: ' + sslMods.map(m => m.name).join(','));
 } catch (e) { console.log('[*] mod enum failed: ' + e); }
+rpc.exports = { teardown() { Interceptor.detachAll(); Interceptor.flush(); } };
 """
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--pid", type=int, help="client process, from `efm status`")
+    args = ap.parse_args()
+    device, session = attach(PROBE_BUILD_SHA256, PROBE, args.pid)
+    script = None
     try:
-        session = frida.attach("NewWorld.exe")
-    except frida.ProcessNotFoundError:
-        print("NewWorld.exe not running")
-        return 1
-    script = session.create_script(JS)
-    script.on("message", lambda m, d: print(m.get("payload") or m))
-    script.load()
-    print("[*] watching UDP to :9000 — press JUGAR (Ctrl+C to stop)")
-    try:
+        script = session.create_script(JS)
+        script.on("message", lambda m, d: print(m.get("payload") or m))
+        limited(script.load)
+        print("[*] watching UDP to :9000 — press JUGAR (Ctrl+C to stop)")
         while True:
             time.sleep(1)
     except KeyboardInterrupt:
-        return 0
+        pass
+    finally:
+        strategy = safe_shutdown(session, script, kill=False, device=device)
+        print(f"[*] shutdown: {strategy}", flush=True)
+    return 0
 
 
 if __name__ == "__main__":

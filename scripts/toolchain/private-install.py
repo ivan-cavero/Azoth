@@ -2,7 +2,7 @@
 r"""Check a portable private New World install and this computer's dependencies.
 
 Read-only. Resolves the selected private root from --root, AZOTH_PRIVATE_ROOT,
-or .azoth/private-install.json (falling back to private-client) and the source
+or .azoth/private-install.json, and the source
 install from --source, AZOTH_GAME_INSTALL, or the pointer's source. Confirms the
 private runtime is a physically independent copy with the DTLS disk patch,
 checks the separated config/profile/cache/logs/state directories, and lists the
@@ -26,7 +26,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from lab.paths import private_install_config  # noqa: E402
+from lab.env import msvc_linker  # noqa: E402
+from lab.paths import private_install_config, private_root  # noqa: E402
 
 BUILDS = ROOT / "research" / "atlas" / "builds.json"
 PATCH_SCRIPT = ROOT / "scripts" / "patch" / "patch-dtls-disk.py"
@@ -88,7 +89,7 @@ def main() -> int:
     args = parser.parse_args()
 
     pointer = private_install_config()
-    root = Path(args.root or os.environ.get("AZOTH_PRIVATE_ROOT") or pointer.get("root") or (ROOT / "private-client")).expanduser()
+    root = Path(args.root).expanduser() if args.root else private_root()
     source_value = args.source or os.environ.get("AZOTH_GAME_INSTALL") or pointer.get("source")
     source = Path(source_value).expanduser() if source_value else None
 
@@ -117,7 +118,7 @@ def main() -> int:
     if pointer:
         ok(".azoth/private-install.json pointer present")
     else:
-        warn(".azoth/private-install.json absent; using fallback/default root")
+        warn(".azoth/private-install.json absent; location came from --root or AZOTH_PRIVATE_ROOT")
     runtime = root / "runtime"
     if runtime.is_dir() and not is_reparse(runtime):
         ok(f"runtime directory is a real directory: {runtime}")
@@ -264,8 +265,8 @@ def main() -> int:
         rustc_v = subprocess.run([rustc, "-vV"], capture_output=True, text=True, check=False).stdout
         host = next((line.split(":", 1)[1].strip() for line in rustc_v.splitlines() if line.startswith("host:")), "")
         ok(f"Rust toolchain: {cargo_v}; host {host}")
-        if "msvc" in host and not shutil.which("link.exe"):
-            warn("MSVC link.exe not on PATH; use the existing worldd binary or install VS Build Tools / switch to the GNU toolchain")
+        if "msvc" in host and not msvc_linker():
+            warn("MSVC linker missing; use the existing worldd binary or install VS Build Tools")
     else:
         warn("Rust toolchain not found; existing everfall-worldd binary can still run")
     openssl_dlls = []
