@@ -1,0 +1,19 @@
+namespace everfall_knowledge;
+
+test "dates accept leap years and reject impossible days" {
+    let good: bool = try {
+        let _ = Date.parse("2024-02-29")?
+        let _ = Date.parse("2000-02-29")?
+        let _ = Date.parse("2026-12-22")?
+        true
+    } catch { Failure { .. } => false }
+    assert good
+    let bad1: bool = try { let _ = Date.parse("2023-02-29")?; false } catch { Failure { .. } => true }
+    let bad2: bool = try { let _ = Date.parse("2026-02-30")?; false } catch { Failure { .. } => true }
+    let bad3: bool = try { let _ = Date.parse("2026-13-01")?; false } catch { Failure { .. } => true }
+    let bad4: bool = try { let _ = Date.parse("2026-1-01")?; false } catch { Failure { .. } => true }
+    assert bad1 && bad2 && bad3 && bad4
+    let hex_bad: bool = try { let _ = Hex.parse("0X1")?; false } catch { Failure { .. } => true }
+    let sha_bad: bool = try { let _ = Sha256.parse("abc")?; false } catch { Failure { .. } => true }
+    assert hex_bad && sha_bad
+}

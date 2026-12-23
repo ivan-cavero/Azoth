@@ -1,0 +1,83 @@
+namespace everfall_knowledge;
+
+const USAGE: str = "usage: everfall-knowledge check | report | pending | gaps | json | record <date>"
+
+/// The closest folder above start that holds the knowledge records.
+pub fn repository(start: str) -> str needs { std.sys.Fs } fails { Failure } {
+    loop (folder: str = start.clone()) {
+        let marker: str = std.path.join(folder, "research/KNOWLEDGE.md")
+        if is_record_file(marker) {
+            return folder
+        }
+        let parent: str = try {
+            std.path.parent(folder)?.clone()
+        } catch {
+            NotFound {} => fail Failure { message: "run it inside the Everfall repository" },
+        }
+        if parent == folder {
+            fail Failure { message: "run it inside the Everfall repository" }
+        }
+        continue(parent)
+    }
+}
+
+priv fn write_out(text: str) needs { std.sys.Stdio } fails { Failure } {
+    try {
+        std.sys.Stdio.write_out(std.bytes.of_str(text))?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot write output" },
+    }
+}
+
+priv fn run(arguments: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
+    let start: str = try {
+        std.sys.Fs.resolve(".")?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot read the current directory" },
+    }
+    let root: str = repository(start)?
+    let base: KnowledgeBase = KnowledgeBase.load(root)?
+    let problems: Vec<Problem> = base.problems()
+    for i in 0..problems.len() {
+        std.sys.Stdio.eprintln("FAIL: ${Problem.to_text(problems[i].clone())}")
+    }
+    if problems.len() > 0 {
+        return 1u8
+    }
+    if arguments.len() == 1 && arguments[0] == "check" {
+        write_out("knowledge records: ok\n")?
+    } else if arguments.len() == 1 && arguments[0] == "report" {
+        write_out(Report.to_text(base.report()))?
+    } else if arguments.len() == 1 && arguments[0] == "pending" {
+        write_out(PendingList.to_text(base.pending_list()))?
+    } else if arguments.len() == 1 && arguments[0] == "gaps" {
+        write_out(Gaps.to_text(base.gaps()))?
+    } else if arguments.len() == 1 && arguments[0] == "json" {
+        let pretty: str = std.json.encode_pretty<Report>(base.report())
+        write_out("${pretty}\n")?
+    } else if arguments.len() == 2 && arguments[0] == "record" {
+        let date_text: str = arguments[1].clone()
+        let date: Date = Date.parse(date_text)?
+        match base.record(date)? {
+            Recorded.Saved => write_out("history: saved ${date_text}\n")?,
+            Recorded.Unchanged => write_out("history: nothing changed since the last line\n")?,
+        }
+    } else {
+        fail Failure { message: USAGE }
+    }
+    0u8
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let arguments: Vec<str> = std.os.args()
+        try {
+            run(arguments)?
+        } catch {
+            Failure { message } => {
+                std.sys.Stdio.eprintln("everfall-knowledge: ${message}")
+                2u8
+            },
+        }
+    }
+}

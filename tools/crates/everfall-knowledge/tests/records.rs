@@ -5,13 +5,15 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use everfall_knowledge::{Knowledge, KnowledgeBase, Server};
+use everfall_knowledge::{Date, Knowledge, KnowledgeBase, Recorded, Server};
 
 const SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const FINDING: &str = "research/findings/2026-01-02-example.md";
 const RUN: &str = "research/runs/run-1.md";
 const PENDING: &str = "research/pending/example.md";
 const SYSTEM: &str = "research/progress/systems/movement.json";
+const COMPONENTS: &str = "research/progress/components.json";
+const HISTORY: &str = "research/progress/history.jsonl";
 
 /// A small valid repository in a temporary folder, removed at the end.
 struct Repository(PathBuf);
@@ -26,10 +28,17 @@ impl Repository {
         repository.write("research/functions/inventory.json", r#"{"builds": []}"#);
         repository.write("server/code.rs", "");
         repository.write(
+            "research/atlas/az-type-registry.json",
+            r#"{"types": [{"name": "WalkComponentServerFacet_Go"}, {"name": null},
+                {"name": "Javelin::SwimComponentClientFacet_Dive"}, {"name": "PingMsg"}]}"#,
+        );
+        repository.write(COMPONENTS, r#"{"Walk": "movement"}"#);
+        repository.write(HISTORY, "");
+        repository.write(
             FINDING,
             &format!(
                 "---\nid: finding-2026-01-02-example\ndate: 2026-01-02\ntitle: An example\n\
-                 status: current\nreplaced_by:\nevidence: [capture]\nbuild: {SHA}\n\
+                 status: current\nreplaced_by:\nevidence: [capture]\nbuilds: [{SHA}]\n\
                  wires: [0x1]\nfunctions: []\ncards: [msg.example]\nruns: [run-1]\n---\nText.\n"
             ),
         );
@@ -49,7 +58,7 @@ impl Repository {
         );
         repository.write(
             SYSTEM,
-            r#"{"id": "movement", "title": "Movement", "why": "", "reviewed": true,
+            r#"{"id": "movement", "title": "Movement", "why": "",
                 "capabilities": [{"id": "walk", "title": "Walk", "knowledge": "understood",
                 "server": "verified", "evidence": ["server/code.rs", "run:run-1"],
                 "missing": ""}]}"#,
@@ -176,6 +185,53 @@ fn a_broken_run_or_pending_item_is_named() {
         ),
         (PENDING, "[STATUS.md:1]", "[]", "at least one source"),
     ]);
+}
+
+#[test]
+fn a_component_in_the_wrong_place_is_named() {
+    assert_named(&[
+        (COMPONENTS, "movement", "gone", "unknown system: gone"),
+        (COMPONENTS, "Walk", "Fly", "the client has no component Fly"),
+    ]);
+}
+
+#[test]
+fn the_gaps_are_what_has_no_place_or_no_check() {
+    let repository = Repository::new();
+    let base = repository.load();
+    let gaps = base.gaps();
+    assert_eq!(gaps.components, ["Swim"]);
+    assert_eq!(gaps.cards, ["msg.example"]);
+    assert_eq!(gaps.drafts, ["movement/walk"]);
+    assert!(gaps.systems.is_empty());
+
+    repository.replace(SYSTEM, "\"missing\"", "\"reviewed\": true, \"missing\"");
+    assert!(repository.load().gaps().drafts.is_empty());
+}
+
+#[test]
+fn the_history_has_one_line_per_day_with_a_change() {
+    let repository = Repository::new();
+    let day = |text: &str| Date::try_from(text.to_owned()).expect("a valid date");
+    let record = |date: &str| repository.load().record(day(date));
+    let lines = || {
+        let text = fs::read_to_string(repository.0.join(HISTORY)).expect("read history");
+        text.lines().count()
+    };
+
+    assert_eq!(record("2026-01-02").expect("first"), Recorded::Saved);
+    assert_eq!(record("2026-01-03").expect("same"), Recorded::Unchanged);
+    assert_eq!(lines(), 1);
+
+    repository.replace(SYSTEM, "understood", "decoded");
+    assert_eq!(record("2026-01-02").expect("same day"), Recorded::Saved);
+    assert_eq!(lines(), 1, "the line of the day is replaced");
+
+    repository.replace(SYSTEM, "decoded", "identified");
+    assert_eq!(record("2026-01-04").expect("later"), Recorded::Saved);
+    assert_eq!(lines(), 2);
+    assert!(record("2026-01-03").is_err(), "the past is not rewritten");
+    assert_eq!(repository.problems(), "");
 }
 
 #[test]

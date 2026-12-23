@@ -1,0 +1,6 @@
+Package {
+    name: "everfall_knowledge"
+    src: "."
+    entry: "everfall_knowledge.main"
+    toolchain: "0.0.20"
+}

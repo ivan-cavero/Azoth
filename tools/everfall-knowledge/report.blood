@@ -1,0 +1,168 @@
+namespace everfall_knowledge;
+
+/// Where the project stands.
+@derive(std.Json)
+pub struct Report {
+    pub systems: u64
+    pub capabilities: u64
+    pub reviewed: u64
+    pub components: u64
+    pub components_classified: u64
+    pub lab_only: u64
+    pub knowledge: Vec<StateCount<Knowledge>>
+    pub server: Vec<StateCount<Server>>
+    pub findings: u64
+    pub runs: u64
+    pub pending: Map<str, u64>
+    pub functions: Vec<FunctionTotal>
+}
+
+/// How many capabilities are in one state.
+@derive(Copy, std.Json)
+pub struct StateCount<S> {
+    pub state: S
+    pub count: u64
+}
+
+/// How many functions one client build has.
+@derive(std.Json)
+pub struct FunctionTotal {
+    pub build: Sha256
+    pub total: u64
+}
+
+pub fn KnowledgeBase.report(b: KnowledgeBase) -> Report {
+    let capabilities: Vec<Capability> = []
+    for name in sorted_keys(b.systems) {
+        let system: System = match b.systems.get_cloned(name) {
+            .Some(value) => value,
+            .None => continue,
+        }
+        for i in 0..system.capabilities.len() {
+            capabilities.push(system.capabilities[i].clone())
+        }
+    }
+    let reviewed: u64 = 0
+    let lab_only: u64 = 0
+    for i in 0..capabilities.len() {
+        if capabilities[i].reviewed { reviewed += 1 }
+        if capabilities[i].lab { lab_only += 1 }
+    }
+    let knowledge: Vec<StateCount<Knowledge>> = []
+    for state in all_knowledge() {
+        let count: u64 = 0
+        for i in 0..capabilities.len() {
+            if capabilities[i].knowledge == state { count += 1 }
+        }
+        knowledge.push(StateCount { state, count })
+    }
+    let server: Vec<StateCount<Server>> = []
+    for state in all_server() {
+        let count: u64 = 0
+        for i in 0..capabilities.len() {
+            if capabilities[i].server == state { count += 1 }
+        }
+        server.push(StateCount { state, count })
+    }
+    let open: u64 = 0
+    let blocked: u64 = 0
+    let done: u64 = 0
+    let dropped: u64 = 0
+    for name in sorted_keys(b.pending) {
+        let text: Text<Pending> = match b.pending.get_cloned(name) {
+            .Some(value) => value,
+            .None => continue,
+        }
+        match text.record.state {
+            .Open => open += 1,
+            .Blocked => blocked += 1,
+            .Done => done += 1,
+            .Dropped => dropped += 1,
+        }
+    }
+    let pending: Map<str, u64> = Map.new<str, u64>()
+    if open > 0 { pending.insert("open", open) }
+    if blocked > 0 { pending.insert("blocked", blocked) }
+    if done > 0 { pending.insert("done", done) }
+    if dropped > 0 { pending.insert("dropped", dropped) }
+    let functions: Vec<FunctionTotal> = []
+    for i in 0..b.functions.builds.len() {
+        let build: Sha256 = b.functions.builds[i].build.clone()
+        functions.push(FunctionTotal { build, total: b.functions.builds[i].functions })
+    }
+    Report {
+        systems: b.systems.len(),
+        capabilities: capabilities.len(),
+        reviewed,
+        components: b.components.len(),
+        components_classified: b.classified.len(),
+        lab_only,
+        knowledge,
+        server,
+        findings: b.findings.len(),
+        runs: b.runs.len(),
+        pending,
+        functions,
+    }
+}
+
+pub fn Report.to_text(r: Report) -> str {
+    let out: str = ""
+    out.push("${r.systems} systems, ${r.capabilities} capabilities (${r.reviewed} checked by a person)\n")
+    out.push("${r.components_classified} of ${r.components} client components classified\n")
+    out.push("The percentages cover what is listed, and the list keeps growing.\n")
+    out.push("\nknowledge\n")
+    for sc in r.knowledge {
+        write_state_line(mut out, Knowledge.label(sc.state), sc.count, r.capabilities)
+    }
+    out.push("\nserver\n")
+    for sc in r.server {
+        write_state_line(mut out, Server.label(sc.state), sc.count, r.capabilities)
+    }
+    out.push("\nlab only: ${r.lab_only}\n")
+    out.push("findings: ${r.findings}, runs: ${r.runs}\n")
+    for state in all_pending_states() {
+        let key: str = PendingState.key(state)
+        if r.pending.get_cloned(key) is .Some(count) {
+            out.push("pending, ${PendingState.label(state)}: ${count}\n")
+        }
+    }
+    for i in 0..r.functions.len() {
+        let build_text: str = r.functions[i].build.as_str()
+        let short: str = build_text[0..8].clone()
+        out.push("functions in client ${short}: ${r.functions[i].total}\n")
+    }
+    out
+}
+
+priv fn write_state_line(mut out: str, name: str, count: u64, total: u64) {
+    let per_mille: u64 = if total == 0 { 0 } else { (count * 1000 + total / 2) / total }
+    let whole: u64 = per_mille / 10
+    let tenth: u64 = per_mille % 10
+    let count_text: str = "${count}"
+    let whole_text: str = "${whole}"
+    out.push("  ${pad_right(name, 12)}${pad_left(count_text, 4)}  ${pad_left(whole_text, 3)}.${tenth}%\n")
+}
+
+pub fn pad_right(text: str, width: u64) -> str {
+    if text.len() >= width { return text.clone() }
+    let out: str = text.clone()
+    let i: u64 = text.len()
+    while i < width {
+        out.push(" ")
+        i += 1
+    }
+    out
+}
+
+pub fn pad_left(text: str, width: u64) -> str {
+    if text.len() >= width { return text.clone() }
+    let out: str = ""
+    let i: u64 = text.len()
+    while i < width {
+        out.push(" ")
+        i += 1
+    }
+    out.push(text)
+    out
+}

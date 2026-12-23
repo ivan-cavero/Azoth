@@ -11,9 +11,12 @@ use serde::de::DeserializeOwned;
 use crate::front_matter;
 use crate::record::{
     Capability, EvidenceRef, Finding, FindingStatus, FunctionInventory, Knowledge, Pending,
-    PendingState, Run, Server, System,
+    PendingState, Run, Server, Snapshot, System, TypeRegistry,
 };
 
+/// Where the components that are not part of the game go.
+const OUTSIDE_THE_GAME: [&str; 2] = ["engine", "test"];
+pub(crate) const HISTORY: &str = "research/progress/history.jsonl";
 const RUN_SECTIONS: [&str; 4] = ["## Question", "## Setup", "## Result", "## Not tested"];
 
 /// Something wrong in one record.
@@ -48,8 +51,13 @@ impl<T> Text<T> {
 /// Every record in the repository, keyed by file name.
 #[derive(Debug)]
 pub struct KnowledgeBase {
-    root: PathBuf,
-    cards: BTreeSet<String>,
+    pub(crate) root: PathBuf,
+    pub(crate) cards: BTreeSet<String>,
+    /// Every component named in the client.
+    pub(crate) components: BTreeSet<String>,
+    /// Where each component belongs: a system, `engine` or `test`.
+    pub(crate) classified: BTreeMap<String, String>,
+    pub(crate) history: Vec<Snapshot>,
     pub(crate) findings: BTreeMap<String, Text<Finding>>,
     pub(crate) runs: BTreeMap<String, Text<Run>>,
     pub(crate) pending: BTreeMap<String, Text<Pending>>,
@@ -84,9 +92,31 @@ impl KnowledgeBase {
             .file(&root.join("research/functions/inventory.json"), from_json)
             .unwrap_or(FunctionInventory { builds: Vec::new() });
 
+        let components = loader
+            .file(
+                &root.join("research/atlas/az-type-registry.json"),
+                from_json::<TypeRegistry>,
+            )
+            .map(|registry| {
+                let names = registry.types.iter().filter_map(|kind| kind.component());
+                names.map(str::to_owned).collect()
+            })
+            .unwrap_or_default();
+        let classified = loader
+            .file(&root.join("research/progress/components.json"), from_json)
+            .unwrap_or_default();
+        let history = loader
+            .file(&root.join(HISTORY), |text| {
+                text.lines().map(from_json).collect()
+            })
+            .unwrap_or_default();
+
         let mut base = Self {
             root: root.to_owned(),
             cards,
+            components,
+            classified,
+            history,
             findings,
             runs,
             pending,
@@ -121,6 +151,15 @@ impl KnowledgeBase {
         for (name, system) in &self.systems {
             let path = format!("research/progress/systems/{name}.json");
             report(&mut problems, &path, self.system_problems(name, system));
+        }
+        report(
+            &mut problems,
+            "research/progress/components.json",
+            self.component_problems(),
+        );
+        if !self.history.is_sorted_by(|a, b| a.date < b.date) {
+            let message = "needs one line per day, oldest first".to_owned();
+            report(&mut problems, HISTORY, vec![message]);
         }
         problems
     }
@@ -193,6 +232,19 @@ impl KnowledgeBase {
         let finished = matches!(pending.state, PendingState::Done | PendingState::Dropped);
         if finished && !text.has_section("## Closed") {
             found.push("a finished item needs a ## Closed section".to_owned());
+        }
+        found
+    }
+
+    fn component_problems(&self) -> Vec<String> {
+        let mut found = Vec::new();
+        for (component, place) in &self.classified {
+            if !self.components.contains(component) {
+                found.push(format!("the client has no component {component}"));
+            }
+            if !self.systems.contains_key(place) && !OUTSIDE_THE_GAME.contains(&place.as_str()) {
+                found.push(format!("{component}: unknown system: {place}"));
+            }
         }
         found
     }

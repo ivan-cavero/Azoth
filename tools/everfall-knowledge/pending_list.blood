@@ -1,0 +1,57 @@
+namespace everfall_knowledge;
+
+/// Unfinished items, the most urgent first.
+pub struct PendingList {
+    priv items: Vec<Pending>
+}
+
+pub fn KnowledgeBase.pending_list(b: KnowledgeBase) -> PendingList {
+    let items: Vec<Pending> = []
+    for name in sorted_keys(b.pending) {
+        let text: Text<Pending> = match b.pending.get_cloned(name) {
+            .Some(value) => value,
+            .None => continue,
+        }
+        if text.record.state is .Open | .Blocked {
+            items.push(text.record.clone())
+        }
+    }
+    items.sort_by { a, b => pending_cmp(a, b) }
+    PendingList { items }
+}
+
+priv fn pending_cmp(a: Pending, b: Pending) -> Ordering {
+    let by_priority: Ordering = a.priority.cmp(b.priority)
+    if by_priority is .Equal {
+        let by_area: Ordering = std.text.cmp(a.area, b.area)
+        if by_area is .Equal {
+            std.text.cmp(a.id, b.id)
+        } else {
+            by_area
+        }
+    } else {
+        by_priority
+    }
+}
+
+pub fn PendingList.to_text(list: PendingList) -> str {
+    let out: str = ""
+    let blank: str = ""
+    for priority in all_priorities() {
+        let count: u64 = 0
+        for i in 0..list.items.len() {
+            if list.items[i].priority == priority { count += 1 }
+        }
+        out.push("\n${Priority.label(priority)}: ${count}\n")
+        for i in 0..list.items.len() {
+            let item: Pending = list.items[i].clone()
+            if item.priority != priority { continue }
+            out.push("  ${pad_right(item.area, 15)}${item.title}")
+            if item.blocked_by is .Some(cause) {
+                out.push(" (blocked by ${cause})")
+            }
+            out.push("\n  ${pad_right(blank, 15)}${item.id}\n")
+        }
+    }
+    out
+}

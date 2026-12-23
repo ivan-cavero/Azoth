@@ -1,13 +1,14 @@
-//! `everfall-knowledge check | report | pending | json`
+//! `everfall-knowledge check | report | pending | gaps | json | record <date>`
 
 use std::env;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use everfall_knowledge::KnowledgeBase;
+use everfall_knowledge::{Date, KnowledgeBase, Recorded};
 
-const USAGE: &str = "usage: everfall-knowledge check | report | pending | json";
+const USAGE: &str =
+    "usage: everfall-knowledge check | report | pending | gaps | json | record <date>";
 
 fn main() -> ExitCode {
     match run() {
@@ -21,21 +22,24 @@ fn main() -> ExitCode {
 
 fn run() -> Result<ExitCode, Box<dyn Error>> {
     let arguments: Vec<String> = env::args().skip(1).collect();
-    let [command] = arguments.as_slice() else {
-        return Err(USAGE.into());
-    };
-    let base = KnowledgeBase::load(repository(&env::current_dir()?)?)?;
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let mut base = KnowledgeBase::load(repository(&env::current_dir()?)?)?;
     for problem in base.problems() {
         eprintln!("FAIL: {problem}");
     }
     if !base.problems().is_empty() {
         return Ok(ExitCode::FAILURE);
     }
-    match command.as_str() {
-        "check" => println!("knowledge records: ok"),
-        "report" => print!("{}", base.report()),
-        "pending" => print!("{}", base.pending_list()),
-        "json" => println!("{}", serde_json::to_string_pretty(&base.report())?),
+    match arguments.as_slice() {
+        ["check"] => println!("knowledge records: ok"),
+        ["report"] => print!("{}", base.report()),
+        ["pending"] => print!("{}", base.pending_list()),
+        ["gaps"] => print!("{}", base.gaps()),
+        ["json"] => println!("{}", serde_json::to_string_pretty(&base.report())?),
+        ["record", date] => match base.record(Date::try_from((*date).to_owned())?)? {
+            Recorded::Saved => println!("history: saved {date}"),
+            Recorded::Unchanged => println!("history: nothing changed since the last line"),
+        },
         _ => return Err(USAGE.into()),
     }
     Ok(ExitCode::SUCCESS)

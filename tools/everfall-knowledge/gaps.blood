@@ -1,0 +1,74 @@
+namespace everfall_knowledge;
+
+/// The entries that still need a place.
+pub struct Gaps {
+    pub components: Vec<str>
+    pub systems: Vec<str>
+    pub cards: Vec<str>
+    pub drafts: Vec<str>
+}
+
+pub fn KnowledgeBase.gaps(b: KnowledgeBase) -> Gaps {
+    let used: Set<str> = Set.new<str>()
+    let drafts: Vec<str> = []
+    for name in sorted_keys(b.systems) {
+        let system: System = match b.systems.get_cloned(name) {
+            .Some(value) => value,
+            .None => continue,
+        }
+        for i in 0..system.capabilities.len() {
+            let capability: Capability = system.capabilities[i].clone()
+            for j in 0..capability.evidence.len() {
+                match capability.evidence[j] {
+                    EvidenceRef.Card(uid) => {
+                        let _ = used.insert(uid.clone())
+                    },
+                    _ => {},
+                }
+            }
+            if !capability.reviewed {
+                drafts.push("${system.id}/${capability.id}")
+            }
+        }
+    }
+    let places: Set<str> = Set.new<str>()
+    for value in b.classified.values() {
+        let _ = places.insert(value.clone())
+    }
+    let components: Vec<str> = []
+    for name in b.components {
+        if !b.classified.contains(name) {
+            components.push(name.clone())
+        }
+    }
+    let systems: Vec<str> = []
+    for id in sorted_keys(b.systems) {
+        if !places.contains(id) {
+            systems.push(id.clone())
+        }
+    }
+    let cards: Vec<str> = []
+    for uid in b.cards {
+        if !used.contains(uid) {
+            cards.push(uid.clone())
+        }
+    }
+    Gaps { components, systems, cards, drafts }
+}
+
+pub fn Gaps.to_text(g: Gaps) -> str {
+    let out: str = ""
+    let drafts: Vec<str> = g.drafts.clone()
+    write_gap_list(mut out, "client components without a system", g.components)
+    write_gap_list(mut out, "systems without a client component", g.systems)
+    write_gap_list(mut out, "cards that no capability cites", g.cards)
+    write_gap_list(mut out, "capabilities nobody has checked", drafts)
+    out
+}
+
+priv fn write_gap_list(mut out: str, title: str, names: Vec<str>) {
+    out.push("${title}: ${names.len()}\n")
+    for name in names {
+        out.push("  ${name}\n")
+    }
+}

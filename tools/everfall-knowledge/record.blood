@@ -1,0 +1,541 @@
+namespace everfall_knowledge;
+
+/// A failed check or operation, with the message the command line prints.
+pub struct Failure {
+    pub message: str,
+}
+
+/// A full lowercase SHA-256.
+@derive(Eq, Ord)
+pub struct Sha256 {
+    priv text: str,
+}
+
+/// A wire id or an address, written as lowercase hex after 0x.
+@derive(Eq, Ord)
+pub struct Hex {
+    priv text: str,
+}
+
+/// A calendar day, written as YYYY-MM-DD.
+@derive(Eq, Ord)
+pub struct Date {
+    priv text: str,
+}
+
+priv fn is_lower_hex(text: str) -> bool {
+    for i in 0..text.len() {
+        let b: u8 = text.byte(i)
+        if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'f') { return false }
+    }
+    true
+}
+
+priv fn is_sha256(text: str) -> bool {
+    text.len() == 64 && is_lower_hex(text)
+}
+
+priv fn is_hex(text: str) -> bool {
+    if text.len() <= 2 || !text.starts_with("0x") { return false }
+    for i in 2..text.len() {
+        let b: u8 = text.byte(i)
+        if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'f') { return false }
+    }
+    true
+}
+
+priv fn digit_at(text: str, i: u64) -> u64 {
+    let b: u8 = text.byte(i)
+    (b - '0').to_u64()
+}
+
+priv fn is_date(text: str) -> bool {
+    if text.len() != 10 { return false }
+    for i in 0..10 {
+        let b: u8 = text.byte(i)
+        if i == 4 || i == 7 {
+            if b != '-' { return false }
+        } else if !(b >= '0' && b <= '9') {
+            return false
+        }
+    }
+    let year: u64 = digit_at(text, 0) * 1000 + digit_at(text, 1) * 100 + digit_at(text, 2) * 10 + digit_at(text, 3)
+    let month: u64 = digit_at(text, 5) * 10 + digit_at(text, 6)
+    let day: u64 = digit_at(text, 8) * 10 + digit_at(text, 9)
+    let leap: bool = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+    let last_day: u64 = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    }
+    day >= 1 && day <= last_day
+}
+
+pub fn Sha256.parse(text: str) -> Sha256 fails { Failure } {
+    if is_sha256(text) {
+        Sha256 { text: text.clone() }
+    } else {
+        fail Failure { message: "\"${text}\" is not a full lowercase SHA-256" }
+    }
+}
+
+pub fn Hex.parse(text: str) -> Hex fails { Failure } {
+    if is_hex(text) {
+        Hex { text: text.clone() }
+    } else {
+        fail Failure { message: "\"${text}\" is not a lowercase hex number such as 0xf7f" }
+    }
+}
+
+pub fn Date.parse(text: str) -> Date fails { Failure } {
+    if is_date(text) {
+        Date { text: text.clone() }
+    } else {
+        fail Failure { message: "\"${text}\" is not a date such as 2026-12-22" }
+    }
+}
+
+pub fn Sha256.as_str(x: Sha256) -> str { x.text.clone() }
+pub fn Hex.as_str(x: Hex) -> str { x.text.clone() }
+pub fn Date.as_str(x: Date) -> str { x.text.clone() }
+
+priv fn decode_sha256(bytes: [u8], mut at: u64) -> Sha256 fails { std.json.Bad } {
+    let text: str = std.Json.from_json_at<str>(bytes, mut at, 0)?
+    try {
+        Sha256.parse(text)?
+    } catch {
+        Failure { .. } => fail std.json.Bad { at, field: .None, expected: "a full lowercase SHA-256", found: .Str },
+    }
+}
+
+impl std.Json for Sha256 {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.Json.to_json(x.text.clone(), mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Sha256 fails { std.json.Bad } {
+        decode_sha256(bytes, mut at)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, _depth: u64) -> Sha256 fails { std.json.Bad } {
+        decode_sha256(bytes, mut at)?
+    }
+    fn absent() -> Sha256 fails { std.json.Bad } {
+        fail std.json.Bad { at: 0u64, field: .None, expected: "a full lowercase SHA-256", found: .Missing }
+    }
+}
+
+priv fn decode_hex(bytes: [u8], mut at: u64) -> Hex fails { std.json.Bad } {
+    let text: str = std.Json.from_json_at<str>(bytes, mut at, 0)?
+    try {
+        Hex.parse(text)?
+    } catch {
+        Failure { .. } => fail std.json.Bad { at, field: .None, expected: "a lowercase hex number such as 0xf7f", found: .Str },
+    }
+}
+
+impl std.Json for Hex {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.Json.to_json(x.text.clone(), mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Hex fails { std.json.Bad } {
+        decode_hex(bytes, mut at)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, _depth: u64) -> Hex fails { std.json.Bad } {
+        decode_hex(bytes, mut at)?
+    }
+    fn absent() -> Hex fails { std.json.Bad } {
+        fail std.json.Bad { at: 0u64, field: .None, expected: "a lowercase hex number such as 0xf7f", found: .Missing }
+    }
+}
+
+priv fn decode_date(bytes: [u8], mut at: u64) -> Date fails { std.json.Bad } {
+    let text: str = std.Json.from_json_at<str>(bytes, mut at, 0)?
+    try {
+        Date.parse(text)?
+    } catch {
+        Failure { .. } => fail std.json.Bad { at, field: .None, expected: "a date such as 2026-12-22", found: .Str },
+    }
+}
+
+impl std.Json for Date {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.Json.to_json(x.text.clone(), mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Date fails { std.json.Bad } {
+        decode_date(bytes, mut at)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, _depth: u64) -> Date fails { std.json.Bad } {
+        decode_date(bytes, mut at)?
+    }
+    fn absent() -> Date fails { std.json.Bad } {
+        fail std.json.Bad { at: 0u64, field: .None, expected: "a date such as 2026-12-22", found: .Missing }
+    }
+}
+
+/// Whether a finding still holds.
+@derive(Copy, Eq, Ord, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum FindingStatus {
+    Current,
+    Corrected,
+    Superseded,
+}
+
+/// How a finding is known.
+@derive(Copy, Eq, Ord, std.Json)
+@std.Json(rename_all: "kebab-case")
+pub enum EvidenceKind {
+    Decompile,
+    Capture,
+    Live,
+    Ab,
+    StaticData,
+    Inference,
+}
+
+/// The answer a run gave.
+@derive(Copy, Eq, Ord, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum RunResult {
+    Confirmed,
+    Refuted,
+    Inconclusive,
+    Failed,
+}
+
+/// The client a run used.
+@derive(Copy, Eq, Ord, std.Json)
+@std.Json(rename_all: "kebab-case")
+pub enum Client {
+    Stock,
+    PrivatePatched,
+}
+
+/// When a pending item should be done.
+@derive(Copy, Eq, Ord, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Priority {
+    Next,
+    Normal,
+    Later,
+}
+
+/// Where a pending item stands.
+@derive(Copy, Eq, Ord, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum PendingState {
+    Open,
+    Blocked,
+    Done,
+    Dropped,
+}
+
+/// How well we understand something.
+@derive(Copy, Eq, Ord, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Knowledge {
+    None,
+    Identified,
+    Decoded,
+    Understood,
+}
+
+/// How well the Rust server does something.
+@derive(Copy, Eq, Ord, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Server {
+    None,
+    Partial,
+    Implemented,
+    Verified,
+}
+
+pub fn all_knowledge() -> [Knowledge; 4] {
+    [Knowledge.None, Knowledge.Identified, Knowledge.Decoded, Knowledge.Understood]
+}
+
+pub fn all_server() -> [Server; 4] {
+    [Server.None, Server.Partial, Server.Implemented, Server.Verified]
+}
+
+pub fn all_priorities() -> [Priority; 3] {
+    [Priority.Next, Priority.Normal, Priority.Later]
+}
+
+pub fn all_pending_states() -> [PendingState; 4] {
+    [PendingState.Open, PendingState.Blocked, PendingState.Done, PendingState.Dropped]
+}
+
+pub fn Knowledge.key(k: Knowledge) -> str {
+    match k {
+        .None => "none",
+        .Identified => "identified",
+        .Decoded => "decoded",
+        .Understood => "understood",
+    }
+}
+
+pub fn Knowledge.label(k: Knowledge) -> str {
+    match k {
+        .None => "None",
+        .Identified => "Identified",
+        .Decoded => "Decoded",
+        .Understood => "Understood",
+    }
+}
+
+pub fn Server.key(s: Server) -> str {
+    match s {
+        .None => "none",
+        .Partial => "partial",
+        .Implemented => "implemented",
+        .Verified => "verified",
+    }
+}
+
+pub fn Server.label(s: Server) -> str {
+    match s {
+        .None => "None",
+        .Partial => "Partial",
+        .Implemented => "Implemented",
+        .Verified => "Verified",
+    }
+}
+
+pub fn Priority.label(p: Priority) -> str {
+    match p {
+        .Next => "Next",
+        .Normal => "Normal",
+        .Later => "Later",
+    }
+}
+
+pub fn PendingState.key(s: PendingState) -> str {
+    match s {
+        .Open => "open",
+        .Blocked => "blocked",
+        .Done => "done",
+        .Dropped => "dropped",
+    }
+}
+
+pub fn PendingState.label(s: PendingState) -> str {
+    match s {
+        .Open => "Open",
+        .Blocked => "Blocked",
+        .Done => "Done",
+        .Dropped => "Dropped",
+    }
+}
+
+/// Points at the proof of a capability.
+@derive(Eq)
+pub enum EvidenceRef {
+    Card(str),
+    Finding(str),
+    Run(str),
+    Path(str),
+}
+
+pub fn EvidenceRef.from_text(text: str) -> EvidenceRef {
+    if text.starts_with("card:") {
+        .Card(text[5..].clone())
+    } else if text.starts_with("finding:") {
+        .Finding(text[8..].clone())
+    } else if text.starts_with("run:") {
+        .Run(text[4..].clone())
+    } else {
+        .Path(text.clone())
+    }
+}
+
+pub fn EvidenceRef.to_text(link: EvidenceRef) -> str {
+    match link {
+        .Card(id) => "card:${id}",
+        .Finding(id) => "finding:${id}",
+        .Run(id) => "run:${id}",
+        .Path(path) => path.clone(),
+    }
+}
+
+impl std.Json for EvidenceRef {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        std.Json.to_json(EvidenceRef.to_text(x), mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> EvidenceRef fails { std.json.Bad } {
+        let text: str = std.Json.from_json_at<str>(bytes, mut at, 0)?
+        EvidenceRef.from_text(text)
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, _depth: u64) -> EvidenceRef fails { std.json.Bad } {
+        let text: str = std.Json.from_json_at<str>(bytes, mut at, 0)?
+        EvidenceRef.from_text(text)
+    }
+    fn absent() -> EvidenceRef fails { std.json.Bad } {
+        fail std.json.Bad { at: 0u64, field: .None, expected: "an evidence reference", found: .Missing }
+    }
+}
+
+/// Something we discovered.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Finding {
+    pub id: str
+    pub date: Date
+    pub title: str
+    pub status: FindingStatus
+    pub replaced_by: Option<str>
+    pub evidence: Vec<EvidenceKind>
+    pub builds: Vec<Sha256>
+    pub wires: Vec<Hex>
+    pub functions: Vec<Hex>
+    pub cards: Vec<str>
+    pub runs: Vec<str>
+    pub source: Option<str>
+}
+
+/// Something we tried.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Run {
+    pub id: str
+    pub date: Date
+    pub title: str
+    pub result: RunResult
+    pub build: Sha256
+    pub client: Client
+    pub server: Option<Sha256>
+    pub folder: str
+    pub findings: Vec<str>
+}
+
+/// Something left to do or to answer.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Pending {
+    pub id: str
+    pub title: str
+    pub area: str
+    pub priority: Priority
+    pub state: PendingState
+    pub blocked_by: Option<str>
+    pub system: Option<str>
+    pub sources: Vec<str>
+}
+
+/// A part of the game.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct System {
+    pub id: str
+    pub title: str
+    pub why: str
+    pub capabilities: Vec<Capability>
+}
+
+/// One thing the game does.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Capability {
+    pub id: str
+    pub title: str
+    pub knowledge: Knowledge
+    pub server: Server
+    pub evidence: Vec<EvidenceRef>
+    pub missing: str
+    pub lab: bool = false
+    pub reviewed: bool = false
+}
+
+/// The names in the client's type registry.
+@derive(std.Json)
+pub struct TypeRegistry {
+    pub types: Vec<RegisteredType>
+}
+
+/// One type the client registers.
+@derive(std.Json)
+pub struct RegisteredType {
+    pub name: Option<str>
+}
+
+pub fn RegisteredType.component(t: RegisteredType) -> Option<str> {
+    let name: str = match t.name {
+        .None => return .None,
+        .Some(value) => value.clone(),
+    }
+    let found_server: Option<u64> = try { .Some(name.find("ComponentServerFacet")?) } catch { NotFound {} => .None }
+    let found_client: Option<u64> = try { .Some(name.find("ComponentClientFacet")?) } catch { NotFound {} => .None }
+    let end: Option<u64> = match (found_server, found_client) {
+        (.None, .None) => .None,
+        (.Some(v), .None) => .Some(v),
+        (.None, .Some(v)) => .Some(v),
+        (.Some(a), .Some(b)) => .Some(if a < b { a } else { b }),
+    }
+    match end {
+        .None => .None,
+        .Some(pos) => {
+            let prefix: str = name[0..pos].clone()
+            let component: str = try {
+                let cut: u64 = prefix.rfind("::")?
+                prefix[cut + 2..].clone()
+            } catch { NotFound {} => prefix }
+            if component.len() == 0 { .None } else { .Some(component) }
+        },
+    }
+}
+
+/// The totals of one day.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Snapshot {
+    pub date: Date
+    pub systems: u64
+    pub capabilities: u64
+    pub reviewed: u64
+    pub knowledge: Map<str, u64>
+    pub server: Map<str, u64>
+    pub components: u64
+    pub components_classified: u64
+    pub cards: u64
+    pub findings: u64
+    pub runs: u64
+    pub pending: u64
+}
+
+pub fn Snapshot.keys_valid(s: Snapshot) -> bool {
+    for key in s.knowledge.keys_view() {
+        let ok: bool = false
+        for state in all_knowledge() {
+            if key == Knowledge.key(state) { ok = true }
+        }
+        if !ok { return false }
+    }
+    for key in s.server.keys_view() {
+        let ok: bool = false
+        for state in all_server() {
+            if key == Server.key(state) { ok = true }
+        }
+        if !ok { return false }
+    }
+    true
+}
+
+/// How many functions each client build has.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct FunctionInventory {
+    pub builds: Vec<MeasuredBuild>
+}
+
+/// The size of one client build.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct MeasuredBuild {
+    pub build: Sha256
+    pub version: str
+    pub measured: Date
+    pub functions: u64
+    pub code_bytes: u64
+    pub method: str
+}

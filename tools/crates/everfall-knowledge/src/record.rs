@@ -1,5 +1,6 @@
 //! The records themselves. A value that breaks its format cannot be built.
 
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
@@ -105,8 +106,8 @@ pub struct Finding {
     pub replaced_by: Option<String>,
     /// How we know.
     pub evidence: Vec<EvidenceKind>,
-    /// The client build it was read from.
-    pub build: Sha256,
+    /// The client builds it was read from. Empty when its text does not say.
+    pub builds: Vec<Sha256>,
     /// Wire ids it is about.
     pub wires: Vec<Hex>,
     /// Client functions it is about.
@@ -165,8 +166,8 @@ pub struct Run {
     pub build: Sha256,
     /// Which client ran.
     pub client: Client,
-    /// The server binary.
-    pub server: Sha256,
+    /// The server binary. Empty when nobody wrote it down.
+    pub server: Option<Sha256>,
     /// Where its logs and photos are, on the machine that ran it.
     pub folder: String,
     /// Findings that came out of it.
@@ -255,8 +256,6 @@ pub struct System {
     pub title: String,
     /// Why the game needs it.
     pub why: String,
-    /// False while nobody has checked the draft.
-    pub reviewed: bool,
     /// What the game does, one checkable thing each.
     pub capabilities: Vec<Capability>,
 }
@@ -277,9 +276,12 @@ pub struct Capability {
     pub evidence: Vec<EvidenceRef>,
     /// What is still missing.
     pub missing: String,
-    /// True when only the frozen Python lab does it.
+    /// True when only the Python programs do it.
     #[serde(default)]
     pub lab: bool,
+    /// True once a person has checked it. A new entry starts as a draft.
+    #[serde(default)]
+    pub reviewed: bool,
 }
 
 /// How well we understand something.
@@ -348,6 +350,66 @@ impl From<String> for EvidenceRef {
             _ => Self::Path(text),
         }
     }
+}
+
+/// The names in the client's type registry.
+#[derive(Debug, Clone, Deserialize)]
+pub struct TypeRegistry {
+    /// Every registered type.
+    pub types: Vec<RegisteredType>,
+}
+
+/// One type the client registers.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RegisteredType {
+    /// Its name, when the binary has one.
+    pub name: Option<String>,
+}
+
+impl RegisteredType {
+    /// The component a facet message belongs to: `Mount` for
+    /// `MountComponentServerFacet_SummonMount`.
+    pub fn component(&self) -> Option<&str> {
+        let name = self.name.as_deref()?;
+        let end = ["ComponentServerFacet", "ComponentClientFacet"]
+            .iter()
+            .filter_map(|facet| name.find(facet))
+            .min()?;
+        name[..end]
+            .rsplit("::")
+            .next()
+            .filter(|component| !component.is_empty())
+    }
+}
+
+/// The totals of one day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Snapshot {
+    /// The day.
+    pub date: Date,
+    /// Systems listed.
+    pub systems: usize,
+    /// Capabilities listed.
+    pub capabilities: usize,
+    /// Capabilities a person has checked.
+    pub reviewed: usize,
+    /// Capabilities in each state of knowledge.
+    pub knowledge: BTreeMap<Knowledge, usize>,
+    /// Capabilities in each state of the server.
+    pub server: BTreeMap<Server, usize>,
+    /// Components in the client.
+    pub components: usize,
+    /// Components that have a place in the dictionary.
+    pub components_classified: usize,
+    /// Cards written down.
+    pub cards: usize,
+    /// Findings written down.
+    pub findings: usize,
+    /// Runs written down.
+    pub runs: usize,
+    /// Pending items that are not finished.
+    pub pending: usize,
 }
 
 /// How many functions each client build has.

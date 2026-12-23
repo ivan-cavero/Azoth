@@ -1,0 +1,287 @@
+namespace everfall_knowledge;
+
+priv const SHA: str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+priv const ROOT: str = "/repo"
+priv const FINDING: str = "research/findings/2026-01-02-example.md"
+priv const RUN: str = "research/runs/run-1.md"
+priv const PENDING: str = "research/pending/example.md"
+priv const SYSTEM: str = "research/progress/systems/movement.json"
+priv const COMPONENTS: str = "research/progress/components.json"
+priv const HISTORY_PATH: str = "research/progress/history.jsonl"
+
+priv fn t_abs(rel: str) -> str {
+    "${ROOT}/${rel}"
+}
+
+priv fn t_write(rel: str, text: str) needs { std.sys.Fs } fails { Failure } {
+    let path: str = t_abs(rel)
+    let parent: str = try {
+        std.path.parent(path)?.clone()
+    } catch { NotFound {} => fail Failure { message: "no parent for ${rel}" } }
+    try {
+        std.sys.Fs.make_dir_all(parent)?
+        std.sys.Fs.write(path, std.bytes.of_str(text))?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot write ${rel}" },
+    }
+}
+
+priv fn t_read(rel: str) -> str needs { std.sys.Fs } fails { Failure } {
+    let path: str = t_abs(rel)
+    try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot read ${rel}" },
+        std.Malformed { .. } => fail Failure { message: "stream did not contain valid UTF-8" },
+    }
+}
+
+priv fn t_replace(rel: str, old: str, new: str) needs { std.sys.Fs } fails { Failure } {
+    let text: str = t_read(rel)?
+    assert text.contains(old)
+    let updated: str = text.replace(old, new)
+    t_write(rel, updated)?
+}
+
+priv fn t_reset() needs { std.sys.Fs } fails { Failure } {
+    try {
+        std.sys.Fs.remove_tree(ROOT)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot reset test repository" },
+    }
+}
+
+priv fn t_seed() needs { std.sys.Fs } fails { Failure } {
+    t_reset()?
+    t_write("research/atlas/ontology/concepts/msg.example.json", "{}")?
+    t_write("research/functions/inventory.json", "{\"builds\": []}")?
+    t_write("server/code.rs", "")?
+    t_write("research/atlas/az-type-registry.json", "{\"types\": [{\"name\": \"WalkComponentServerFacet_Go\"}, {\"name\": null}, {\"name\": \"Javelin::SwimComponentClientFacet_Dive\"}, {\"name\": \"PingMsg\"}]}")?
+    t_write(COMPONENTS, "{\"Walk\": \"movement\"}")?
+    t_write(HISTORY_PATH, "")?
+    t_write(FINDING, "---\nid: finding-2026-01-02-example\ndate: 2026-01-02\ntitle: An example\nstatus: current\nreplaced_by:\nevidence: [capture]\nbuilds: [${SHA}]\nwires: [0x1]\nfunctions: []\ncards: [msg.example]\nruns: [run-1]\n---\nText.\n")?
+    t_write(RUN, "---\nid: run-1\ndate: 2026-01-02\ntitle: Does it work?\nresult: confirmed\nbuild: ${SHA}\nclient: stock\nserver: ${SHA}\nfolder: .azoth/logs/runs/run-1\nfindings: [finding-2026-01-02-example]\n---\n## Question\n## Setup\n## Result\n## Not tested\n")?
+    t_write(PENDING, "---\nid: pending-example\ntitle: Do it\narea: movement\npriority: normal\nstate: open\nblocked_by:\nsystem: movement\nsources: [STATUS.md:1]\n---\nWhy.\n")?
+    t_write(SYSTEM, "{\"id\": \"movement\", \"title\": \"Movement\", \"why\": \"\",\n    \"capabilities\": [{\"id\": \"walk\", \"title\": \"Walk\", \"knowledge\": \"understood\",\n    \"server\": \"verified\", \"evidence\": [\"server/code.rs\", \"run:run-1\"],\n    \"missing\": \"\"}]}")?
+}
+
+priv fn t_load() -> KnowledgeBase needs { std.sys.Fs } fails { Failure } {
+    KnowledgeBase.load(ROOT)?
+}
+
+priv fn t_problems() -> str needs { std.sys.Fs } fails { Failure } {
+    let base: KnowledgeBase = t_load()?
+    let problems: Vec<Problem> = base.problems()
+    let out: str = ""
+    for i in 0..problems.len() {
+        if i > 0 { out.push("\n") }
+        out.push(Problem.to_text(problems[i].clone()))
+    }
+    out
+}
+
+priv fn t_assert_named(cases: Vec<(str, str, str, str)>) needs { std.sys.Fs } fails { Failure } {
+    for i in 0..cases.len() {
+        let name: str = cases[i].0.clone()
+        let old: str = cases[i].1.clone()
+        let new: str = cases[i].2.clone()
+        let expected: str = cases[i].3.clone()
+        t_seed()?
+        t_replace(name, old, new)?
+        let problems: str = t_problems()?
+        let mut_found: bool = false
+        for line in problems.lines() {
+            if line.starts_with(name) && line.contains(expected) {
+                mut_found = true
+                break
+            }
+        }
+        assert mut_found
+    }
+}
+
+test "valid records have no problems" {
+    provide { std.sys.MemFs } {
+        t_seed()?
+        assert t_problems()? == ""
+    }
+}
+
+test "windows line endings are accepted" {
+    provide { std.sys.MemFs } {
+        t_seed()?
+        let text: str = t_read(RUN)?
+        let crlf: str = text.replace("\n", "\r\n")
+        t_write(RUN, crlf)?
+        assert t_problems()? == ""
+    }
+}
+
+test "a broken finding is named" {
+    provide { std.sys.MemFs } {
+        t_assert_named([
+            (FINDING, "[msg.example]", "[msg.gone]", "unknown card: msg.gone"),
+            (FINDING, "[run-1]", "[run-2]", "unknown run: run-2"),
+            (FINDING, "status: current", "status: superseded", "needs replaced_by"),
+            (FINDING, "status: current", "status: corrected", "needs a ## Correction"),
+            (FINDING, "replaced_by:", "replaced_by: x", "only for a superseded"),
+            (FINDING, "title: An example\n", "", "`title`"),
+            (FINDING, "title: An example", "title:", "`title`"),
+            (FINDING, "wires:", "wire:", "`wire`"),
+            (FINDING, "[capture]", "capture", "`evidence`"),
+            (FINDING, "[capture]", "[]", "at least one kind of evidence"),
+            (FINDING, "[0x1]", "[0X1]", "lowercase hex number"),
+            (FINDING, "date: 2026-01-02", "date: 2026-02-30", "a date such as"),
+            (FINDING, "date: 2026-01-02", "date: 2026-01-03", "must start with its date"),
+        ])?
+    }
+}
+
+test "a broken run or pending item is named" {
+    provide { std.sys.MemFs } {
+        t_assert_named([
+            (RUN, "## Not tested\n", "", "missing section ## Not tested"),
+            (RUN, "build: a", "build: ", "full lowercase SHA-256"),
+            (RUN, "runs/run-1", "runs/run-2", "folder must be"),
+            (RUN, "id: run-1", "id: run-2", "id must be run-1"),
+            (PENDING, "state: open", "state: blocked", "blocked_by goes with"),
+            (PENDING, "state: open", "state: done", "needs a ## Closed"),
+            (PENDING, "system: movement", "system: gone", "unknown system: gone"),
+            (PENDING, "[STATUS.md:1]", "[]", "at least one source"),
+        ])?
+    }
+}
+
+test "a component in the wrong place is named" {
+    provide { std.sys.MemFs } {
+        t_assert_named([
+            (COMPONENTS, "movement", "gone", "unknown system: gone"),
+            (COMPONENTS, "Walk", "Fly", "the client has no component Fly"),
+        ])?
+    }
+}
+
+test "the gaps are what has no place or no check" {
+    provide { std.sys.MemFs } {
+        t_seed()?
+        let base: KnowledgeBase = t_load()?
+        let gaps: Gaps = base.gaps()
+        assert gaps.components == ["Swim"]
+        assert gaps.cards == ["msg.example"]
+        assert gaps.drafts == ["movement/walk"]
+        assert gaps.systems.len() == 0u64
+
+        t_replace(SYSTEM, "\"missing\"", "\"reviewed\": true, \"missing\"")?
+        let again: KnowledgeBase = t_load()?
+        let gaps_after: Gaps = again.gaps()
+        assert gaps_after.drafts.len() == 0u64
+    }
+}
+
+priv fn t_record(date_text: str) -> Recorded needs { std.sys.Fs } fails { Failure } {
+    let base: KnowledgeBase = t_load()?
+    let date: Date = Date.parse(date_text)?
+    base.record(date)?
+}
+
+priv fn t_history_lines() -> u64 needs { std.sys.Fs } fails { Failure } {
+    let text: str = t_read(HISTORY_PATH)?
+    text.lines().len()
+}
+
+test "the history has one line per day with a change" {
+    provide { std.sys.MemFs } {
+        t_seed()?
+        assert t_record("2026-01-02")? is Recorded.Saved
+        assert t_record("2026-01-03")? is Recorded.Unchanged
+        assert t_history_lines()? == 1u64
+
+        t_replace(SYSTEM, "understood", "decoded")?
+        assert t_record("2026-01-02")? is Recorded.Saved
+        assert t_history_lines()? == 1u64
+
+        t_replace(SYSTEM, "decoded", "identified")?
+        assert t_record("2026-01-04")? is Recorded.Saved
+        assert t_history_lines()? == 2u64
+
+        let past_err: bool = try {
+            let _ = t_record("2026-01-03")?
+            false
+        } catch { Failure { .. } => true }
+        assert past_err
+        assert t_problems()? == ""
+    }
+}
+
+test "a state without its evidence is named" {
+    provide { std.sys.MemFs } {
+        t_assert_named([
+            (SYSTEM, "\"run:run-1\"", "\"card:msg.example\"", "understood needs a run"),
+            (SYSTEM, "\"run:run-1\"", "\"card:msg.example\"", "verified needs a run"),
+            (SYSTEM, "\"server/code.rs\", ", "", "needs a server/ path"),
+            (SYSTEM, "server/code.rs", "server/gone.rs", "unknown path: server/gone.rs"),
+            (SYSTEM, "\"server/code.rs\", \"run:run-1\"", "", "walk: needs evidence"),
+            (SYSTEM, "\"verified\"", "\"finished\"", "`server`"),
+        ])?
+    }
+}
+
+test "a missing folder is an error and not an empty report" {
+    provide { std.sys.MemFs } {
+        t_seed()?
+        std.sys.Fs.remove_tree(t_abs("research/runs"))?
+        let failed: bool = try {
+            let _ = KnowledgeBase.load(ROOT)?
+            false
+        } catch { Failure { .. } => true }
+        assert failed
+    }
+}
+
+test "the report counts every state" {
+    provide { std.sys.MemFs } {
+        t_seed()?
+        t_replace(SYSTEM, "understood", "decoded")?
+        let base: KnowledgeBase = t_load()?
+        let report: Report = base.report()
+        assert report.capabilities == 1u64
+        for entry in report.knowledge {
+            assert entry.count == (if entry.state == Knowledge.Decoded { 1u64 } else { 0u64 })
+        }
+        for entry in report.server {
+            assert entry.count == (if entry.state == Server.Verified { 1u64 } else { 0u64 })
+        }
+    }
+}
+
+priv fn pending_item(id: str, priority: str, state: str) -> str {
+    "---\nid: pending-${id}\ntitle: Title ${id}\narea: a\npriority: ${priority}\nstate: ${state}\nsources: [x]\n---\n## Closed\n"
+}
+
+test "the pending list shows urgent items first and hides finished ones" {
+    provide { std.sys.MemFs } {
+        t_seed()?
+        t_write(PENDING, pending_item("example", "later", "open"))?
+        t_write("research/pending/urgent.md", pending_item("urgent", "next", "open"))?
+        t_write("research/pending/old.md", pending_item("old", "next", "done"))?
+        let base: KnowledgeBase = t_load()?
+        assert base.problems().len() == 0u64
+        let list: str = PendingList.to_text(base.pending_list())
+        let urgent: u64 = list.find("Title urgent")?
+        let later: u64 = list.find("Title example")?
+        assert urgent < later
+        assert !list.contains("Title old")
+    }
+}
+test "the records in this repository are valid" {
+    provide { std.sys.SystemFs } {
+        let here: str = try {
+            std.sys.Fs.resolve(".")?
+        } catch {
+            std.sys.IoError { .. } => fail Failure { message: "cannot read the current directory" },
+        }
+        let root: str = repository(here)?
+        let base: KnowledgeBase = KnowledgeBase.load(root)?
+        assert base.problems().len() == 0u64
+    }
+}

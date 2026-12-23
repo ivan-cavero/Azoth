@@ -13,10 +13,14 @@ use crate::record::{Capability, Knowledge, PendingState, Server, Sha256};
 pub struct Report {
     /// Systems listed so far.
     pub systems: usize,
-    /// Systems that are still an unchecked draft.
-    pub systems_unreviewed: usize,
     /// Capabilities in those systems. Every percentage is over this number.
     pub capabilities: usize,
+    /// Capabilities a person has checked. The others are a draft.
+    pub reviewed: usize,
+    /// Components named in the client.
+    pub components: usize,
+    /// Components that have a place in the dictionary.
+    pub components_classified: usize,
     /// Capabilities that only the Python lab has.
     pub lab_only: usize,
     /// How many capabilities are in each state of knowledge.
@@ -67,8 +71,10 @@ impl KnowledgeBase {
         }
         Report {
             systems: self.systems.len(),
-            systems_unreviewed: self.systems.values().filter(|s| !s.reviewed).count(),
             capabilities: capabilities.len(),
+            reviewed: capabilities.iter().filter(|c| c.reviewed).count(),
+            components: self.components.len(),
+            components_classified: self.classified.len(),
             lab_only: capabilities.iter().filter(|c| c.lab).count(),
             knowledge: count(&Knowledge::ALL, &knowledge),
             server: count(&Server::ALL, &server),
@@ -102,12 +108,17 @@ impl fmt::Display for Report {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(
             f,
-            "{} systems listed ({} not reviewed), {} capabilities",
-            self.systems, self.systems_unreviewed, self.capabilities
+            "{} systems, {} capabilities ({} checked by a person)",
+            self.systems, self.capabilities, self.reviewed
         )?;
         writeln!(
             f,
-            "This covers the listed systems only, not the whole game."
+            "{} of {} client components classified",
+            self.components_classified, self.components
+        )?;
+        writeln!(
+            f,
+            "The percentages cover what is listed, and the list keeps growing."
         )?;
         write_states(f, "knowledge", &self.knowledge, self.capabilities)?;
         write_states(f, "server", &self.server, self.capabilities)?;

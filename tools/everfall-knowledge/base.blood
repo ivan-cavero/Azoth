@@ -1,0 +1,485 @@
+namespace everfall_knowledge;
+
+pub const HISTORY: str = "research/progress/history.jsonl"
+
+/// Something wrong in one record.
+@derive(Eq)
+pub struct Problem {
+    pub path: str
+    pub message: str
+}
+
+pub fn Problem.to_text(p: Problem) -> str {
+    let path: str = p.path.replace("\\", "/")
+    "${path}: ${p.message}"
+}
+
+/// A record with the text that follows its header.
+pub struct Text<T> {
+    pub record: T
+    pub body: str
+}
+
+/// Every record in the repository, keyed by file name.
+pub struct KnowledgeBase {
+    pub root: str
+    pub cards: Vec<str>
+    pub components: Vec<str>
+    pub classified: Map<str, str>
+    pub history: Vec<Snapshot>
+    pub findings: Map<str, Text<Finding>>
+    pub runs: Map<str, Text<Run>>
+    pub pending: Map<str, Text<Pending>>
+    pub systems: Map<str, System>
+    pub functions: FunctionInventory
+    priv problems: Vec<Problem>
+}
+
+priv struct Loader {
+    root: str
+    problems: Vec<Problem>
+}
+
+priv fn has_section<T>(text: Text<T>, heading: str) -> bool {
+    for line in text.body.lines() {
+        if line.trim_end() == heading { return true }
+    }
+    false
+}
+
+priv fn wrong_id(actual: str, expected: str) -> Vec<str> {
+    let found: Vec<str> = []
+    if actual != expected {
+        found.push("id must be ${expected}")
+    }
+    found
+}
+
+priv fn is_record_file(path: str) -> bool needs { std.sys.Fs } {
+    let st: std.sys.Stat = try {
+        std.sys.Fs.stat(path)?
+    } catch { std.sys.IoError { .. } => return false }
+    st.kind is std.sys.FileKind.File
+}
+
+priv fn sorted_keys<V>(m: Map<str, V>) -> Vec<str> {
+    let keys: Vec<str> = []
+    for k in m.keys_view() {
+        keys.push(k.clone())
+    }
+    keys.sort()
+    keys
+}
+
+priv fn files(extension: str, root: str, folder: str) -> Vec<(str, str)> needs { std.sys.Fs } fails { Failure } {
+    let abs: str = std.path.join(root, folder)
+    let entries: Vec<std.sys.DirEntry> = try {
+        std.sys.Fs.list(abs)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot list ${abs}" },
+    }
+    let suffix: str = ".${extension}"
+    let found: Vec<(str, str)> = []
+    for entry in entries {
+        let name: str = entry.name.clone()
+        if name.ends_with(suffix) && name.len() > suffix.len() {
+            let stem: str = name[0..name.len() - suffix.len()].clone()
+            found.push((stem, "${folder}/${name}"))
+        }
+    }
+    found.sort_by { a, b => std.text.cmp(a.0, b.0) }
+    found
+}
+
+priv fn read_rel(root: str, rel: str) -> str needs { std.sys.Fs } fails { Failure } {
+    let abs: str = std.path.join(root, rel)
+    try {
+        std.sys.Fs.read_text(abs)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot read ${rel}" },
+        std.Malformed { .. } => fail Failure { message: "stream did not contain valid UTF-8" },
+    }
+}
+
+priv fn decode_json<T: std.Json>(text: str) -> T fails { Failure } {
+    try {
+        std.json.decode<T>(text)?
+    } catch {
+        e => fail Failure { message: e.format() },
+    }
+}
+
+pub fn Loader.texts<T: std.Json>(mut l: Loader, folder: str) -> Map<str, Text<T>> needs { std.sys.Fs } fails { Failure } {
+    let records: Map<str, Text<T>> = Map.new<str, Text<T>>()
+    let listed_md = files("md", l.root, folder)?
+    for pair in listed_md {
+        let name: str = pair.0.clone()
+        let rel: str = pair.1.clone()
+        let text: str = try {
+            read_rel(l.root, rel)?
+        } catch {
+            Failure { message } => { l.problems.push(Problem { path: rel, message: message.clone() }); continue },
+        }
+        let parsed: (T, str) = try {
+            front_matter_parse<T>(text)?
+        } catch {
+            Failure { message } => { l.problems.push(Problem { path: rel, message: message.clone() }); continue },
+        }
+        records.insert(name, Text { record: parsed.0, body: parsed.1 })
+    }
+    records
+}
+
+pub fn Loader.folder<T: std.Json>(mut l: Loader, folder: str, extension: str) -> Map<str, T> needs { std.sys.Fs } fails { Failure } {
+    let records: Map<str, T> = Map.new<str, T>()
+    let listed = files(extension, l.root, folder)?
+    for pair in listed {
+        let name: str = pair.0.clone()
+        let rel: str = pair.1.clone()
+        let text: str = try {
+            read_rel(l.root, rel)?
+        } catch {
+            Failure { message } => { l.problems.push(Problem { path: rel, message: message.clone() }); continue },
+        }
+        let record: T = try {
+            decode_json<T>(text)?
+        } catch {
+            Failure { message } => { l.problems.push(Problem { path: rel, message: message.clone() }); continue },
+        }
+        records.insert(name, record)
+    }
+    records
+}
+
+pub fn Loader.file<T: std.Json>(mut l: Loader, rel: str) -> Option<T> needs { std.sys.Fs } {
+    let text: str = try {
+        read_rel(l.root, rel)?
+    } catch {
+        Failure { message } => { l.problems.push(Problem { path: rel.clone(), message: message.clone() }); return .None },
+    }
+    let record: T = try {
+        decode_json<T>(text)?
+    } catch {
+        Failure { message } => { l.problems.push(Problem { path: rel.clone(), message: message.clone() }); return .None },
+    }
+    .Some(record)
+}
+
+priv fn load_history(mut l: Loader, rel: str) -> Vec<Snapshot> needs { std.sys.Fs } {
+    let text: str = try {
+        read_rel(l.root, rel)?
+    } catch {
+        Failure { message } => { l.problems.push(Problem { path: rel.clone(), message: message.clone() }); return [] },
+    }
+    let history: Vec<Snapshot> = []
+    for line in text.lines() {
+        let record: Snapshot = try {
+            decode_json<Snapshot>(line)?
+        } catch {
+            Failure { message } => { l.problems.push(Problem { path: rel.clone(), message: message.clone() }); return [] },
+        }
+        if !Snapshot.keys_valid(record) {
+            l.problems.push(Problem { path: rel.clone(), message: "unknown knowledge or server state in history" })
+            return []
+        }
+        history.push(record)
+    }
+    history
+}
+
+/// Loads and checks the records of the repository at root.
+/// A broken record becomes a Problem; the others still load.
+pub fn KnowledgeBase.load(root: str) -> KnowledgeBase needs { std.sys.Fs } fails { Failure } {
+    let loader = Loader { root: root.clone(), problems: Vec.new<Problem>() }
+    let cards: Vec<str> = []
+    for pair in files("json", root, "research/atlas/ontology/concepts")? {
+        cards.push(pair.0.clone())
+    }
+    let findings = loader.texts<Finding>("research/findings")?
+    let runs = loader.texts<Run>("research/runs")?
+    let pending = loader.texts<Pending>("research/pending")?
+    let systems = loader.folder<System>("research/progress/systems", "json")?
+    let functions: FunctionInventory = match loader.file<FunctionInventory>("research/functions/inventory.json") {
+        .Some(value) => value,
+        .None => FunctionInventory { builds: [] },
+    }
+    let components: Vec<str> = []
+    match loader.file<TypeRegistry>("research/atlas/az-type-registry.json") {
+        .Some(registry) => {
+            for kind in registry.types {
+                match RegisteredType.component(kind) {
+                    .Some(name) => components.push(name),
+                    .None => {},
+                }
+            }
+        },
+        .None => {},
+    }
+    components.sort()
+    components.dedup()
+    let classified: Map<str, str> = match loader.file<Map<str, str>>("research/progress/components.json") {
+        .Some(value) => value,
+        .None => Map.new<str, str>(),
+    }
+    let history: Vec<Snapshot> = load_history(mut loader, HISTORY)
+    let base = KnowledgeBase {
+        root: root.clone(),
+        cards,
+        components,
+        classified,
+        history,
+        findings,
+        runs,
+        pending,
+        systems,
+        functions,
+        problems: loader.problems,
+    }
+    let found: Vec<Problem> = base.check()
+    for item in found { base.problems.push(item.clone()) }
+    base
+}
+
+/// Everything that is wrong, in a stable order.
+pub fn KnowledgeBase.problems(b: KnowledgeBase) -> Vec<Problem> {
+    b.problems.clone()
+}
+
+priv fn KnowledgeBase.check(b: KnowledgeBase) -> Vec<Problem> needs { std.sys.Fs } {
+    let problems: Vec<Problem> = []
+    for name in sorted_keys(b.findings) {
+        let text: Text<Finding> = match b.findings.get_cloned(name) {
+            .Some(value) => value,
+            .None => continue,
+        }
+        let path: str = "research/findings/${name}.md"
+        for message in b.finding_problems(name, text) {
+            problems.push(Problem { path: path.clone(), message: message.clone() })
+        }
+    }
+    for name in sorted_keys(b.runs) {
+        let text: Text<Run> = match b.runs.get_cloned(name) {
+            .Some(value) => value,
+            .None => continue,
+        }
+        let path: str = "research/runs/${name}.md"
+        for message in b.run_problems(name, text) {
+            problems.push(Problem { path: path.clone(), message: message.clone() })
+        }
+    }
+    for name in sorted_keys(b.pending) {
+        let text: Text<Pending> = match b.pending.get_cloned(name) {
+            .Some(value) => value,
+            .None => continue,
+        }
+        let path: str = "research/pending/${name}.md"
+        for message in b.pending_problems(name, text) {
+            problems.push(Problem { path: path.clone(), message: message.clone() })
+        }
+    }
+    for name in sorted_keys(b.systems) {
+        let system: System = match b.systems.get_cloned(name) {
+            .Some(value) => value,
+            .None => continue,
+        }
+        let path: str = "research/progress/systems/${name}.json"
+        for message in b.system_problems(name, system) {
+            problems.push(Problem { path: path.clone(), message: message.clone() })
+        }
+    }
+    for message in b.component_problems() {
+        problems.push(Problem { path: "research/progress/components.json", message: message.clone() })
+    }
+    let sorted: bool = for i in 1..b.history.len() {
+        if !(b.history[i - 1].date < b.history[i].date) {
+            break false
+        }
+    } else {
+        true
+    }
+    if !sorted {
+        problems.push(Problem { path: HISTORY, message: "needs one line per day, oldest first" })
+    }
+    problems
+}
+
+priv fn KnowledgeBase.finding_problems(b: KnowledgeBase, name: str, text: Text<Finding>) -> Vec<str> needs { std.sys.Fs } {
+    let finding: Finding = text.record.clone()
+    let found: Vec<str> = wrong_id(finding.id, "finding-${name}")
+    let prefix: str = "${finding.date.as_str()}-"
+    if !name.starts_with(prefix) {
+        found.push("file name must start with its date")
+    }
+    if finding.evidence.len() == 0 {
+        found.push("needs at least one kind of evidence")
+    }
+    for i in 0..finding.cards.len() {
+        let link: EvidenceRef = .Card(finding.cards[i].clone())
+        if b.broken(link) is .Some(message) { found.push(message) }
+    }
+    for i in 0..finding.runs.len() {
+        let link: EvidenceRef = .Run(finding.runs[i].clone())
+        if b.broken(link) is .Some(message) { found.push(message) }
+    }
+    if finding.status is FindingStatus.Superseded {
+        match finding.replaced_by {
+            .None => found.push("a superseded finding needs replaced_by"),
+            .Some(next) => {
+                if next == finding.id {
+                    found.push("a finding cannot replace itself")
+                } else {
+                    let link: EvidenceRef = .Finding(next.clone())
+                    if b.broken(link) is .Some(message) { found.push(message) }
+                }
+            },
+        }
+    } else {
+        if finding.replaced_by is .Some(_) {
+            found.push("replaced_by is only for a superseded finding")
+        } else if finding.status is FindingStatus.Corrected {
+            if !has_section(text, "## Correction") {
+                found.push("a corrected finding needs a ## Correction section")
+            }
+        }
+    }
+    found
+}
+
+priv fn KnowledgeBase.run_problems(b: KnowledgeBase, name: str, text: Text<Run>) -> Vec<str> needs { std.sys.Fs } {
+    let run: Run = text.record.clone()
+    let found: Vec<str> = wrong_id(run.id, name)
+    let folder: str = ".azoth/logs/runs/${name}"
+    if run.folder != folder {
+        found.push("folder must be ${folder}")
+    }
+    let sections: [str; 4] = ["## Question", "## Setup", "## Result", "## Not tested"]
+    for section in sections {
+        if !has_section(text, section) {
+            found.push("missing section ${section}")
+        }
+    }
+    for i in 0..run.findings.len() {
+        let link: EvidenceRef = .Finding(run.findings[i].clone())
+        if b.broken(link) is .Some(message) { found.push(message) }
+    }
+    found
+}
+
+priv fn KnowledgeBase.pending_problems(b: KnowledgeBase, name: str, text: Text<Pending>) -> Vec<str> {
+    let pending: Pending = text.record.clone()
+    let found: Vec<str> = wrong_id(pending.id, "pending-${name}")
+    let is_blocked: bool = pending.state is PendingState.Blocked
+    let has_blocker: bool = pending.blocked_by is .Some(_)
+    if is_blocked != has_blocker {
+        found.push("blocked_by goes with state blocked, and only with it")
+    }
+    if pending.sources.len() == 0 {
+        found.push("needs at least one source")
+    }
+    if pending.system is .Some(system) {
+        if !b.systems.contains(system) {
+            found.push("unknown system: ${system}")
+        }
+    }
+    let finished: bool = pending.state is .Done | .Dropped
+    if finished && !has_section(text, "## Closed") {
+        found.push("a finished item needs a ## Closed section")
+    }
+    found
+}
+
+priv fn KnowledgeBase.component_problems(b: KnowledgeBase) -> Vec<str> {
+    let found: Vec<str> = []
+    for component in sorted_keys(b.classified) {
+        let place: str = match b.classified.get_cloned(component) {
+            .Some(value) => value,
+            .None => continue,
+        }
+        if !b.components.contains(component) {
+            found.push("the client has no component ${component}")
+        }
+        if !b.systems.contains(place) && place != "engine" && place != "test" {
+            found.push("${component}: unknown system: ${place}")
+        }
+    }
+    found
+}
+
+priv fn KnowledgeBase.system_problems(b: KnowledgeBase, name: str, system: System) -> Vec<str> needs { std.sys.Fs } {
+    let found: Vec<str> = wrong_id(system.id, name)
+    let seen: Set<str> = Set.new<str>()
+    for capability in system.capabilities {
+        let id: str = capability.id.clone()
+        if !seen.insert(id.clone()) {
+            found.push("${id} appears twice")
+        }
+        for message in b.capability_problems(capability) {
+            found.push("${id}: ${message}")
+        }
+    }
+    found
+}
+
+priv fn KnowledgeBase.capability_problems(b: KnowledgeBase, capability: Capability) -> Vec<str> needs { std.sys.Fs } {
+    let has_run: bool = false
+    let has_code: bool = false
+    for i in 0..capability.evidence.len() {
+        let link: EvidenceRef = capability.evidence[i].clone()
+        match link {
+            .Run(_) => has_run = true,
+            .Path(path) => {
+                if path.starts_with("server/") { has_code = true }
+            },
+            .Card(_) | .Finding(_) => {},
+        }
+    }
+    let found: Vec<str> = []
+    for i in 0..capability.evidence.len() {
+        let link: EvidenceRef = capability.evidence[i].clone()
+        if b.broken(link) is .Some(message) { found.push(message) }
+    }
+    let claims: bool = capability.knowledge > Knowledge.None || capability.server > Server.None
+    if claims && capability.evidence.len() == 0 {
+        found.push("needs evidence")
+    }
+    if capability.knowledge == Knowledge.Understood && !has_run {
+        found.push("understood needs a run")
+    }
+    if capability.server >= Server.Implemented && !has_code {
+        found.push("implemented or verified needs a server/ path")
+    }
+    if capability.server == Server.Verified && !has_run {
+        found.push("verified needs a run")
+    }
+    found
+}
+
+priv fn KnowledgeBase.broken(b: KnowledgeBase, link: EvidenceRef) -> Option<str> needs { std.sys.Fs } {
+    match link {
+        .Card(uid) => {
+            if b.cards.contains(uid) { .None } else { .Some("unknown card: ${uid}") }
+        },
+        .Run(id) => {
+            if b.runs.contains(id) { .None } else { .Some("unknown run: ${id}") }
+        },
+        .Finding(id) => {
+            if id.starts_with("finding-") && id.len() > 8 {
+                let name: str = id[8..].clone()
+                if b.findings.contains(name) {
+                    .None
+                } else {
+                    .Some("unknown finding: ${id}")
+                }
+            } else {
+                .Some("unknown finding: ${id}")
+            }
+        },
+        .Path(path) => {
+            if is_record_file(std.path.join(b.root, path)) {
+                .None
+            } else {
+                .Some("unknown path: ${path}")
+            }
+        },
+    }
+}

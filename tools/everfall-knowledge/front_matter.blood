@@ -1,0 +1,68 @@
+namespace everfall_knowledge;
+
+/// The small header at the top of a Markdown record.
+/// Splits a record into its typed header and its body.
+/// Values are plain text or [a, b]. An empty value counts as absent.
+pub fn front_matter_parse<T: std.Json>(text: str) -> (T, str) fails { Failure } {
+    let normalized: str = text.replace("\r\n", "\n")
+    let rest: str = try {
+        normalized.strip_prefix("---\n")?.clone()
+    } catch { NotFound {} => fail Failure { message: "no front matter" } }
+    let split: u64 = try {
+        rest.find("\n---\n")?
+    } catch { NotFound {} => fail Failure { message: "front matter is not closed" } }
+    let header: str = rest[0..split].clone()
+    let body: str = rest[split + 5..].clone()
+
+    let seen: Map<str, bool> = Map.new<str, bool>()
+    let json: str = "{"
+    let first: bool = true
+    for line in header.lines() {
+        if line.len() == 0 { continue }
+        let colon: u64 = try {
+            line.find(":")?
+        } catch { NotFound {} => fail Failure { message: "bad front matter line: ${line}" } }
+        let key: str = line[0..colon].trim()
+        let value: str = line[colon + 1..].trim()
+        if seen.contains(key) {
+            fail Failure { message: "${key} appears twice" }
+        }
+        seen.insert(key.clone(), true)
+        if !first { json.push(",") }
+        first = false
+        json.push(front_json_str(key))
+        json.push(":")
+        json.push(front_json_value(value))
+    }
+    json.push("}")
+    let record: T = try {
+        std.json.decode<T>(json)?
+    } catch {
+        e => fail Failure { message: e.format() }
+    }
+    (record, body)
+}
+
+priv fn front_json_str(s: str) -> str {
+    std.json.encode<str>(s.clone())
+}
+
+priv fn front_json_value(value: str) -> str {
+    if value.len() == 0 { return "null" }
+    if value.starts_with("[") && value.ends_with("]") {
+        let inner: str = value[1..value.len() - 1].clone()
+        let out: str = "["
+        let first: bool = true
+        for item in inner.split(",") {
+            let trimmed: str = item.trim()
+            if trimmed.len() == 0 { continue }
+            if !first { out.push(",") }
+            first = false
+            out.push(front_json_str(trimmed))
+        }
+        out.push("]")
+        out
+    } else {
+        front_json_str(value)
+    }
+}

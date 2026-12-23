@@ -1,0 +1,119 @@
+namespace everfall_knowledge;
+
+/// What happened to the history.
+@derive(Copy, Eq)
+pub enum Recorded {
+    Saved,
+    Unchanged,
+}
+
+pub fn KnowledgeBase.snapshot(b: KnowledgeBase, date: Date) -> Snapshot {
+    let capabilities: Vec<Capability> = []
+    for name in sorted_keys(b.systems) {
+        let system: System = match b.systems.get_cloned(name) {
+            .Some(value) => value,
+            .None => continue,
+        }
+        for i in 0..system.capabilities.len() {
+            capabilities.push(system.capabilities[i].clone())
+        }
+    }
+    let reviewed: u64 = 0
+    for i in 0..capabilities.len() {
+        if capabilities[i].reviewed { reviewed += 1 }
+    }
+    let knowledge: Map<str, u64> = Map.new<str, u64>()
+    for state in all_knowledge() {
+        let count: u64 = 0
+        for i in 0..capabilities.len() {
+            if capabilities[i].knowledge == state { count += 1 }
+        }
+        knowledge.insert(Knowledge.key(state), count)
+    }
+    let server: Map<str, u64> = Map.new<str, u64>()
+    for state in all_server() {
+        let count: u64 = 0
+        for i in 0..capabilities.len() {
+            if capabilities[i].server == state { count += 1 }
+        }
+        server.insert(Server.key(state), count)
+    }
+    let unfinished: u64 = 0
+    for name in sorted_keys(b.pending) {
+        let text: Text<Pending> = match b.pending.get_cloned(name) {
+            .Some(value) => value,
+            .None => continue,
+        }
+        if text.record.state is .Open | .Blocked { unfinished += 1 }
+    }
+    Snapshot {
+        date: date.clone(),
+        systems: b.systems.len(),
+        capabilities: capabilities.len(),
+        reviewed,
+        knowledge,
+        server,
+        components: b.components.len(),
+        components_classified: b.classified.len(),
+        cards: b.cards.len(),
+        findings: b.findings.len(),
+        runs: b.runs.len(),
+        pending: unfinished,
+    }
+}
+
+priv fn map_count(m: Map<str, u64>, key: str) -> u64 {
+    m.get_cloned(key) ?? 0u64
+}
+
+priv fn same_totals(a: Snapshot, b: Snapshot) -> bool {
+    if a.systems != b.systems { return false }
+    if a.capabilities != b.capabilities { return false }
+    if a.reviewed != b.reviewed { return false }
+    if a.components != b.components { return false }
+    if a.components_classified != b.components_classified { return false }
+    if a.cards != b.cards { return false }
+    if a.findings != b.findings { return false }
+    if a.runs != b.runs { return false }
+    if a.pending != b.pending { return false }
+    if a.knowledge.len() != b.knowledge.len() { return false }
+    if a.server.len() != b.server.len() { return false }
+    for state in all_knowledge() {
+        let key: str = Knowledge.key(state)
+        if map_count(a.knowledge, key) != map_count(b.knowledge, key) { return false }
+    }
+    for state in all_server() {
+        let key: str = Server.key(state)
+        if map_count(a.server, key) != map_count(b.server, key) { return false }
+    }
+    true
+}
+
+pub fn KnowledgeBase.record(mut b: KnowledgeBase, date: Date) -> Recorded needs { std.sys.Fs } fails { Failure } {
+    let snap: Snapshot = b.snapshot(date)
+    if b.history.len() > 0 {
+        let last: Snapshot = b.history[b.history.len() - 1].clone()
+        if snap.date < last.date {
+            fail Failure { message: "the history already reaches ${last.date.as_str()}" }
+        }
+        if same_totals(snap, last) {
+            return Recorded.Unchanged
+        }
+        if snap.date == last.date {
+            b.history.truncate(b.history.len() - 1)
+        }
+    }
+    b.history.push(snap)
+    let text: str = ""
+    for i in 0..b.history.len() {
+        text.push(std.json.encode<Snapshot>(b.history[i].clone()))
+        text.push("\n")
+    }
+    let path: str = std.path.join(b.root, HISTORY)
+    try {
+        std.sys.Fs.write(path, std.bytes.of_str(text))?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot write ${HISTORY}" },
+    }
+    Recorded.Saved
+}
