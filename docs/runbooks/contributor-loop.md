@@ -17,9 +17,6 @@ python ef.py game       # private client
 Logs are under `.azoth/logs/`. `python ef.py setup --re` adds Ghidra. That
 download is large. `python ef.py setup --purge` removes the local tools.
 
-Compose under `deploy/local/` is for Linux and CI. The Windows loop is
-`python ef.py dev`.
-
 There is no Rust workspace. Do not run `cargo` against `server/`. When a row
 in `research/atlas/meanings.md` names its fields, `docs/PLAN.md` says how the
 first crate is allowed to appear.

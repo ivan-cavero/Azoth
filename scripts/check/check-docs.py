@@ -52,7 +52,6 @@ def main() -> None:
         ROOT / "docs/runbooks/contributor-loop.md",
         ROOT / "docs/runbooks/agentic-boot-campaign.md",
         ROOT / "docs/adr/0009-native-dev-vs-compose.md",
-        ROOT / "deploy/local/compose.yml",
         ROOT / "platform/README.md",
         ROOT / ".agents/README.md",
         ROOT / ".agents/skills/everfall-next/SKILL.md",

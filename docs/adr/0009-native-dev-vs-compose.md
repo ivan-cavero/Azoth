@@ -1,7 +1,8 @@
 # 0009. Daily loop is native `az.dev`; Compose is Linux/CI/prod
 
 Date: 2026-10-24
-Status: accepted
+Status: accepted; Compose part retired 2026-12-22 (its images built crates that
+no longer exist, so `deploy/local/` and `deploy/docker/` were removed)
 
 ## Context
 
