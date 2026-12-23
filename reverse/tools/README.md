@@ -63,7 +63,7 @@ Deleted on 2026-12-23 because nothing imported or called them. The code is in gi
 | `reverse/tools/pe/memory.py` | Only refused to read live memory, because Easy Anti-Cheat treats reads like writes | Probes through `efm probe` |
 | `reverse/tools/wire/validate.py` | Checked that the tools compiled and the install was present | The tests and `ef.py doctor` |
 | `reverse/tools/corpus/disk.py` | Listed the install files and PAK indexes | No replacement |
-| `scripts/gui/post-input.py` | Posted `WM_KEYDOWN` and `WM_CHAR` | The game ignores them (`research/docs/LESSONS.md`); `efm key` |
+| `scripts/gui/post-input.py` | Posted `WM_KEYDOWN` and `WM_CHAR` | The game ignores posted keys (`research/docs/LESSONS.md`), but an open text field accepts `WM_CHAR` (`run-20261223-efm-live`); `efm key`, `efm text` |
 | `scripts/measure/ack-audit.py` | Compared acknowledged ranges with retransmissions | 2026-10-14: with `ack_first` pinned, the range passed 32768 at 08:42:44 and the first retransmission came at 08:42:45. In 10 minutes, 140,174 channel-0 records carried 660 distinct sequences |
 | `scripts/measure/measure-run.py` | Split connection warnings into during and after the replay | Result in `research/atlas/client-functions.json` |
 | `scripts/session/night-run.py` | Ran A/B sessions unattended with the Python world | An empty error log does not prove that the client used a message |

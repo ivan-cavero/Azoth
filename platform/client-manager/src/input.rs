@@ -9,18 +9,21 @@ use std::{
     time::{Duration, Instant},
 };
 use windows::Win32::{
-    Foundation::{ERROR_DEVICE_NOT_CONNECTED, ERROR_SUCCESS, POINT, RECT, WIN32_ERROR},
+    Foundation::{
+        ERROR_DEVICE_NOT_CONNECTED, ERROR_SUCCESS, HWND, LPARAM, POINT, RECT, WIN32_ERROR, WPARAM,
+    },
     Graphics::Gdi::ClientToScreen,
     UI::{
         Input::KeyboardAndMouse::{
             MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK_EX, MapVirtualKeyW, VIRTUAL_KEY, VK_DOWN, VK_ESCAPE,
             VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB,
-            VK_UP, VkKeyScanW,
+            VK_UP,
         },
         WindowsAndMessaging::{
             AdjustWindowRectEx, GUITHREADINFO, GWL_EXSTYLE, GWL_STYLE, GetClientRect,
-            GetGUIThreadInfo, GetWindowLongW, GetWindowThreadProcessId, SWP_ASYNCWINDOWPOS,
-            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos, WINDOW_EX_STYLE, WINDOW_STYLE,
+            GetGUIThreadInfo, GetWindowLongW, GetWindowThreadProcessId, PostMessageW,
+            SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
+            WINDOW_EX_STYLE, WINDOW_STYLE, WM_CHAR,
         },
     },
 };
@@ -118,52 +121,24 @@ fn code(name: &str) -> Option<Code> {
     None
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Keystroke {
-    code: Code,
-    shift: bool,
+/// Checks the whole text before any of it is sent. Enter, Tab and the like are keys: use `key`.
+fn check_text(text: &str) -> Result<()> {
+    if text.is_empty() || text.chars().any(char::is_control) {
+        return Err("Text must not be empty or hold control characters; use key for Enter".into());
+    }
+    Ok(())
 }
 
-/// Text is sent as Raw Input scan codes with Shift when the active layout needs it: the game
-/// ignores posted `WM_KEYDOWN`/`WM_CHAR` (research/docs/LESSONS.md, 2026-09-19) and reads
-/// Raw Input, but no live test yet proves whether its console accepts these injected keys or
-/// would need `SendInput`'s `KEYEVENTF_UNICODE`. Characters with no key in the active layout
-/// are rejected before anything is sent.
-fn translate_text(text: &str) -> Result<Vec<Keystroke>> {
-    let mut strokes = Vec::new();
-    for ch in text.chars() {
-        let unit = u16::try_from(u32::from(ch))
-            .map_err(|_| format!("Character {ch:?} has no key in the active keyboard layout"))?;
-        // SAFETY: pure lookup in the active keyboard layout.
-        let mapped = unsafe { VkKeyScanW(unit) };
-        if mapped == -1 {
-            return Err(
-                format!("Character {ch:?} has no key in the active keyboard layout").into(),
-            );
-        }
-        let mapped = mapped as u16;
-        let state = mapped >> 8;
-        if state & !1 != 0 {
-            return Err(
-                format!("Character {ch:?} needs Ctrl or Alt, which text does not send").into(),
-            );
-        }
-        let vk = VIRTUAL_KEY(mapped & 0xff);
-        // SAFETY: pure lookup in the active keyboard layout.
-        let scan = unsafe { MapVirtualKeyW(vk.0.into(), MAPVK_VK_TO_VSC) } as u16;
-        if scan == 0 {
-            return Err(format!("Character {ch:?} has no scan code").into());
-        }
-        strokes.push(Keystroke {
-            code: Code {
-                vk: vk.0,
-                scan,
-                extended: false,
-            },
-            shift: state & 1 != 0,
-        });
+/// Text fields read `WM_CHAR`, not Raw Input: with the chat open, injected keys left it empty
+/// and `WM_CHAR` filled it (build 1.460, 2026-12-23). A field must already have the focus.
+fn type_text(hwnd: HWND, slot: Slot, text: &str) -> Result<()> {
+    for unit in text.encode_utf16() {
+        require_ai(slot)?;
+        // SAFETY: the caller verified the window's owner; WM_CHAR carries no pointer.
+        unsafe { PostMessageW(Some(hwnd), WM_CHAR, WPARAM(unit.into()), LPARAM(1))? }
+        hold(slot, 30)?;
     }
-    Ok(strokes)
+    Ok(())
 }
 
 /// Waits while the AI still owns the client. Returns early, with an error, on a takeover.
@@ -187,45 +162,11 @@ fn press(channel: &Channel, slot: Slot, down: &Event, up: &Event, ms: u64) -> Re
     held
 }
 
-fn type_text(channel: &Channel, slot: Slot, strokes: &[Keystroke]) -> Result<()> {
-    let shift = code("shift").ok_or("No shift key in the active keyboard layout")?;
-    let shift_event = |down| Event::Key {
-        vk: shift.vk,
-        scan: shift.scan,
-        extended: shift.extended,
-        down,
-    };
-    for stroke in strokes {
-        let event = |down| Event::Key {
-            vk: stroke.code.vk,
-            scan: stroke.code.scan,
-            extended: stroke.code.extended,
-            down,
-        };
-        if stroke.shift {
-            channel.send(&shift_event(true))?;
-        }
-        let result = press(channel, slot, &event(true), &event(false), 20);
-        if stroke.shift {
-            // Always release Shift, also when the key hold was cut short.
-            let released = channel.send(&shift_event(false));
-            result?;
-            released?;
-        } else {
-            result?;
-        }
-        hold(slot, 30)?;
-    }
-    Ok(())
-}
-
 /// AI input. Everything here is refused while a person holds the client.
 pub(crate) fn post(command: &str, slot: Slot, args: &[String]) -> Result<()> {
-    // Validate the whole string first: a character without a key must not type half of it.
-    let strokes = match (command, args) {
-        ("text", [text]) => Some(translate_text(text)?),
-        _ => None,
-    };
+    if let ("text", [text]) = (command, args) {
+        check_text(text)?;
+    }
     require_ai(slot)?;
     window(slot, |hwnd, _, pid| {
         let channel = Channel::open(hwnd, pid)?;
@@ -285,11 +226,7 @@ pub(crate) fn post(command: &str, slot: Slot, args: &[String]) -> Result<()> {
                 };
                 press(&channel, slot, &event(true), &event(false), duration(ms)?)
             }
-            ("text", [_]) => type_text(
-                &channel,
-                slot,
-                strokes.as_ref().ok_or("text needs a string")?,
-            ),
+            ("text", [text]) => type_text(hwnd, slot, text),
             _ => Err("Usage: efm key|button NAME MS, text STRING, click|rclick|move X Y, look DX DY, wheel STEPS (client first)".into()),
         }
     })
@@ -603,28 +540,16 @@ fn scan_codes_accept_one_byte_or_e0_extended_only() {
 }
 
 #[test]
-#[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
-fn text_translates_to_real_keys_with_shift() -> Result<()> {
-    // SAFETY: pure lookup in the active keyboard layout.
-    let scan_of = |vk: u16| unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) } as u16;
-    let lower = translate_text("h")?;
-    assert_eq!(lower.len(), 1);
-    assert!(!lower[0].shift);
-    assert_eq!(lower[0].code.scan, scan_of(u16::from(b'H')));
-    assert_eq!(lower[0].code.vk, u16::from(b'H'));
-    let upper = translate_text("H")?;
-    assert!(upper[0].shift);
-    assert_eq!(upper[0].code, lower[0].code);
-    let digit = translate_text("1")?;
-    assert!(!digit[0].shift);
-    assert_eq!(digit[0].code.scan, scan_of(u16::from(b'1')));
-    let space = translate_text(" ")?;
-    assert!(!space[0].shift);
-    assert_eq!(space[0].code.scan, code("space").expect("space").scan);
-    let unsupported = translate_text("he中llo");
-    assert!(unsupported.is_err(), "unsupported character must fail");
-    Ok(())
+fn text_rejects_control_characters() {
+    assert!(check_text("Hola, señor 中 😀").is_ok());
+    for rejected in ["", "line\n", "a\tb", "\u{1b}"] {
+        assert!(
+            check_text(rejected).is_err(),
+            "{rejected:?} should be rejected"
+        );
+    }
 }
+
 #[test]
 fn bounds_exclude_edges() {
     let rect = RECT {

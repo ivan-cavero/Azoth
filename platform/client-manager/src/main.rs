@@ -851,7 +851,13 @@ fn cli(args: &[String]) -> client::Result<()> {
 }
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if args.first().is_none_or(|a| a.starts_with("--")) {
+    // Without this, `--help` opens the window and blocks the agent that asked.
+    if matches!(
+        args.first().map(String::as_str),
+        Some("--help" | "-h" | "help")
+    ) {
+        println!("{USAGE}");
+    } else if args.first().is_none_or(|a| a.starts_with("--")) {
         rune::App::new(AppSpec {
             scenes: &[("monitor", snapshot), ("demo", demo)],
             fonts: &[
