@@ -3,6 +3,7 @@ mod bar;
 mod capture;
 mod client;
 mod control;
+mod image;
 mod input;
 mod logo;
 mod metrics;
@@ -10,7 +11,9 @@ mod probe;
 mod profile;
 mod progress;
 mod raw;
+mod segments;
 mod server;
+mod snapshot;
 mod view;
 use client::{SLOTS, Slot};
 use control::{Event, Holder, Owner};
@@ -627,9 +630,13 @@ fn demo(s: &mut State) {
 const USAGE: &str = "Usage: efm COMMAND
   status [CLIENT] | events [COUNT] | logs CLIENT [COUNT] | server [COUNT] | metrics | doctor | controllers [SECONDS]
   start CLIENT... | enter CLIENT | close CLIENT | capture CLIENT | fit CLIENT | focus CLIENT | changes CLIENT
-  key CLIENT NAME MS | button CLIENT left|right|middle MS | look CLIENT DX DY | wheel CLIENT STEPS
+  key CLIENT NAME|0xSCAN MS | text CLIENT STRING | button CLIENT left|right|middle MS
+  look CLIENT DX DY | wheel CLIENT STEPS
   click|rclick|move CLIENT X Y     pixels of the `capture` picture
   restart CLIENT                   closes it, launches it again and enters the world
+  segments CLIENT PLAN [OUT] [CORPUS]   drive a labelled input plan and write segments.json
+  snapshot CLIENT                  snapshot Game.log, world log slice and gateway traffic
+  shrink FILE [OUT] [MAXPX] | diff BEFORE AFTER   offline picture tools
   probe CLIENT -- PROGRAM ARGS...  runs a measuring program with EVERFALL_CLIENT_PID set; the client
                                    stays reserved until it ends, and `efm` returns its exit code
   lock CLIENT SECONDS | unlock CLIENT   (commands reserve the client for 2 minutes by themselves)
@@ -655,6 +662,47 @@ fn status(slot: Slot) -> client::Result<serde_json::Value> {
     Ok(status)
 }
 
+fn shrink(
+    source: &str,
+    out: Option<&std::path::Path>,
+    max_px: u32,
+) -> client::Result<serde_json::Value> {
+    let result = image::shrink(std::path::Path::new(source), out, max_px)?;
+    Ok(serde_json::json!({
+        "result": result.path.display().to_string(),
+        "shrunk": result.shrunk,
+        "width": result.width,
+        "height": result.height,
+    }))
+}
+
+fn run_segments(
+    slot: Slot,
+    plan: &str,
+    out: Option<&str>,
+    corpus: Option<&str>,
+) -> client::Result<()> {
+    let segments = segments::plan(plan).ok_or_else(|| {
+        format!(
+            "Unknown plan {plan}; expected one of {}",
+            segments::names().join(", ")
+        )
+    })?;
+    let seconds = segments::total_seconds(segments) + 30;
+    let (path, count) = as_agent(slot, "Record input segments", seconds, || {
+        segments::run(slot, plan, out, corpus)
+    })?;
+    println!(
+        "{}",
+        serde_json::json!({
+            "result": path.display().to_string(),
+            "plan": plan,
+            "segments": count,
+        })
+    );
+    Ok(())
+}
+
 fn server_lines(count: usize) -> client::Result<Vec<server::Line>> {
     let mut world = server::Follower::default();
     world.read()?;
@@ -662,6 +710,10 @@ fn server_lines(count: usize) -> client::Result<Vec<server::Line>> {
     Ok(world.lines.into_iter().skip(skip).collect())
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one match arm per command; splitting hides the CLI table"
+)]
 fn cli(args: &[String]) -> client::Result<()> {
     use serde_json::{json, to_value};
     let print = |value: serde_json::Value| println!("{value}");
@@ -694,6 +746,37 @@ fn cli(args: &[String]) -> client::Result<()> {
         ["controllers"] => input::controllers(0)?,
         ["controllers", seconds] => input::controllers(seconds.parse()?)?,
         ["home"] => client::home()?,
+        ["diff", before, after] => {
+            print(to_value(image::diff(
+                std::path::Path::new(before),
+                std::path::Path::new(after),
+            )?)?);
+        }
+        ["shrink", source] => print(shrink(source, None, image::DEFAULT_MAX_PX)?),
+        ["shrink", source, out] => print(shrink(
+            source,
+            Some(std::path::Path::new(out)),
+            image::DEFAULT_MAX_PX,
+        )?),
+        ["shrink", source, out, max] => {
+            let max: u32 = max.parse()?;
+            if max == 0 {
+                return Err("MAXPX must be at least 1".into());
+            }
+            print(shrink(source, Some(std::path::Path::new(out)), max)?);
+        }
+        ["snapshot", slot] => {
+            let slot: Slot = slot.parse()?;
+            let snap = snapshot::snapshot(slot)?;
+            let mut value = json!({
+                "result": snap.path.display().to_string(),
+                "world_log_lines": snap.world_lines,
+            });
+            if let Some(note) = snap.note {
+                value["note"] = json!(note);
+            }
+            print(value);
+        }
         ["start", ref slots @ ..] if !slots.is_empty() => {
             for slot in slots {
                 let slot = slot.parse()?;
@@ -749,7 +832,12 @@ fn cli(args: &[String]) -> client::Result<()> {
                     client::take_over(slot, Some(Duration::from_secs(seconds.parse()?)))?;
                 }
                 ("release", []) => control::set(slot, Owner::Ai)?,
-                ("key" | "button" | "look" | "wheel" | "click" | "rclick" | "move", _) => {
+                ("segments", [plan]) => run_segments(slot, plan, None, None)?,
+                ("segments", [plan, out]) => run_segments(slot, plan, Some(out), None)?,
+                ("segments", [plan, out, corpus]) => {
+                    run_segments(slot, plan, Some(out), Some(corpus))?;
+                }
+                ("key" | "text" | "button" | "look" | "wheel" | "click" | "rclick" | "move", _) => {
                     let doing = input::describe(command, &args[2..]);
                     as_agent(slot, &doing, 0, || input::post(command, slot, &args[2..]))?;
                     print(json!({"posted": args}));

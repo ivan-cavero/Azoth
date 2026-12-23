@@ -74,8 +74,9 @@ impl std::str::FromStr for Slot {
 }
 const HASH: &str = "97F17DF315AEF97BED1303BB9D57330BE67E9E0C9E22ACB59DDE68DE837B743C";
 
-fn repo() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+pub(crate) fn repo() -> PathBuf {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    std::path::absolute(&path).unwrap_or(path)
 }
 /// The same words as `lab/paths.py`, so both tools tell the operator the same thing.
 const LOCATION_HELP: &str = "the private client's location is not set: write \
@@ -110,7 +111,10 @@ pub(crate) fn exe() -> Result<PathBuf> {
         .then(|| fs::read(&pointer))
         .transpose()?;
     let root = private_root(std::env::var_os("AZOTH_PRIVATE_ROOT"), pointer.as_deref())?;
-    let path = root.join("runtime/Bin64/NewWorld.exe").canonicalize()?;
+    let expected = root.join("runtime/Bin64/NewWorld.exe");
+    let path = expected
+        .canonicalize()
+        .map_err(|_| format!("no runtime/Bin64/NewWorld.exe under {}", root.display()))?;
     if !path.ends_with("runtime/Bin64/NewWorld.exe") {
         return Err("Unexpected private client path".into());
     }
@@ -194,22 +198,29 @@ fn game_path_is_ordinary_and_resolves_to_same_file() -> Result<()> {
     assert_eq!(path.canonicalize()?, original);
     Ok(())
 }
-fn check(path: &Path) -> Result<fs::File> {
-    let mut file = fs::OpenOptions::new().read(true).share_mode(1).open(path)?;
+fn digest(file: &mut fs::File) -> Result<String> {
     let mut hash = [0; 32];
     let mut data = Vec::new();
-    std::io::Read::read_to_end(&mut file, &mut data)?;
+    std::io::Read::read_to_end(file, &mut data)?;
     // SAFETY: CNG accepts these slices and the predefined SHA-256 provider on Windows 11.
     unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, &data, &mut hash).ok()? }
     let mut digest = String::with_capacity(hash.len() * 2);
     for byte in hash {
         write!(digest, "{byte:02X}")?;
     }
-    if digest != HASH {
+    Ok(digest)
+}
+fn check(path: &Path) -> Result<fs::File> {
+    let mut file = fs::OpenOptions::new().read(true).share_mode(1).open(path)?;
+    if digest(&mut file)? != HASH {
         return Err("Unrecognized private build".into());
     }
     check_assets(path.parent().ok_or("Missing Bin64")?)?;
     Ok(file)
+}
+/// SHA-256 as uppercase hex, the form the launcher records.
+pub(crate) fn sha256(path: &Path) -> Result<String> {
+    digest(&mut fs::File::open(path)?)
 }
 
 pub(crate) fn doctor() -> Result<String> {

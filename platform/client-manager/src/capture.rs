@@ -65,20 +65,22 @@ pub(crate) fn load(path: &std::path::Path) -> Result<Frame> {
 }
 
 /// Reads and writes pictures with GDI+, which is part of Windows.
-mod image {
+pub(crate) mod image {
     use crate::client::Result;
     use std::{os::windows::ffi::OsStrExt, path::Path, sync::OnceLock};
     use windows::{
         Win32::Graphics::GdiPlus::{
-            BitmapData, GdipBitmapLockBits, GdipBitmapUnlockBits, GdipCreateBitmapFromFile,
-            GdipCreateBitmapFromScan0, GdipDisposeImage, GdipGetImageHeight, GdipGetImageWidth,
-            GdipSaveImageToFile, GdiplusStartup, GdiplusStartupInput, GpBitmap, ImageLockModeRead,
-            ImageLockModeUserInputBuf, Ok, Rect, Status,
+            BitmapData, EncoderParameter, EncoderParameterValueTypeLong, EncoderParameters,
+            EncoderQuality, GdipBitmapLockBits, GdipBitmapUnlockBits, GdipCreateBitmapFromFile,
+            GdipCreateBitmapFromScan0, GdipDisposeImage, GdipGetImageHeight, GdipGetImageThumbnail,
+            GdipGetImageWidth, GdipSaveImageToFile, GdiplusStartup, GdiplusStartupInput, GpBitmap,
+            GpImage, ImageLockModeRead, ImageLockModeUserInputBuf, Ok, Rect, Status,
         },
         core::{GUID, PCWSTR},
     };
 
     const PNG: GUID = GUID::from_u128(0x557cf406_1a04_11d3_9a73_0000f81ef32e);
+    const JPEG: GUID = GUID::from_u128(0x557cf401_1a04_11d3_9a73_0000f81ef32e);
     /// 32 bits per pixel: blue, green, red, unused.
     const BGRX: i32 = 0x22009;
 
@@ -116,11 +118,69 @@ mod image {
         }
     }
 
+    struct Image(*mut GpImage);
+    impl Drop for Image {
+        fn drop(&mut self) {
+            // SAFETY: created by GDI+ and owned here.
+            unsafe { GdipDisposeImage(self.0) };
+        }
+    }
+
+    /// Writes a JPEG thumbnail no larger than `width` by `height` pixels.
     #[expect(
         clippy::multiple_unsafe_ops_per_block,
         reason = "one Win32 call sequence under one SAFETY argument"
     )]
-    pub(super) fn write(path: &Path, w: i32, h: i32, pixels: &[u8]) -> Result<()> {
+    pub(crate) fn thumbnail_jpeg(
+        source: &Path,
+        dest: &Path,
+        width: u32,
+        height: u32,
+        quality: u32,
+    ) -> Result<()> {
+        start()?;
+        let mut bitmap = Bitmap(std::ptr::null_mut());
+        let mut thumbnail = Image(std::ptr::null_mut());
+        // SAFETY: the source is opened read-only; GDI+ owns the returned thumbnail.
+        unsafe {
+            let name = wide(source);
+            check(GdipCreateBitmapFromFile(
+                PCWSTR(name.as_ptr()),
+                &raw mut bitmap.0,
+            ))?;
+            check(GdipGetImageThumbnail(
+                bitmap.0.cast(),
+                width,
+                height,
+                &raw mut thumbnail.0,
+                0,
+                std::ptr::null_mut(),
+            ))?;
+            let mut quality = quality;
+            let params = EncoderParameters {
+                Count: 1,
+                Parameter: [EncoderParameter {
+                    Guid: EncoderQuality,
+                    NumberOfValues: 1,
+                    Type: EncoderParameterValueTypeLong.0 as u32,
+                    Value: std::ptr::from_mut(&mut quality).cast(),
+                }],
+            };
+            let name = wide(dest);
+            check(GdipSaveImageToFile(
+                thumbnail.0,
+                PCWSTR(name.as_ptr()),
+                &JPEG,
+                &raw const params,
+            ))
+        }
+    }
+
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "one Win32 call sequence under one SAFETY argument"
+    )]
+    pub(crate) fn write(path: &Path, w: i32, h: i32, pixels: &[u8]) -> Result<()> {
         if pixels.len() != w as usize * h as usize * 4 {
             return Err("Picture size does not match its pixels".into());
         }
@@ -151,7 +211,7 @@ mod image {
         clippy::multiple_unsafe_ops_per_block,
         reason = "one Win32 call sequence under one SAFETY argument"
     )]
-    pub(super) fn read(path: &Path) -> Result<(i32, i32, Vec<u8>)> {
+    pub(crate) fn read(path: &Path) -> Result<(i32, i32, Vec<u8>)> {
         start()?;
         let mut bitmap = Bitmap(std::ptr::null_mut());
         let (mut w, mut h) = (0, 0);

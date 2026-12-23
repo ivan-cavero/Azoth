@@ -179,6 +179,30 @@ fn attention_ends_when_the_game_moves_on() {
     );
     assert_eq!(attention("2\nAt the menu", 3), None);
 }
+/// Unix milliseconds as UTC with seconds precision: `2026-12-22T20:45:07Z`.
+pub(crate) fn format_utc(ms: u64) -> String {
+    let seconds = ms / 1000;
+    let (days, time) = (seconds / 86_400, seconds % 86_400);
+    let z = days.cast_signed() + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let mut year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = mp + if mp < 10 { 3 } else { -9 };
+    if month <= 2 {
+        year += 1;
+    }
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        time / 3_600,
+        time % 3_600 / 60,
+        time % 60
+    )
+}
+
 /// Log times are UTC: `2026-12-22 20:45:07.848` or `2026-12-22T20:45:07.84Z`.
 pub(crate) fn parse_time(text: &str) -> Option<u64> {
     let number = |range: std::ops::Range<usize>| text.get(range)?.parse::<i64>().ok();
@@ -232,6 +256,8 @@ pub(crate) fn game_lines(slot: Slot, count: usize) -> Result<Vec<Line>> {
 
 #[test]
 fn log_lines_and_times_are_understood() {
+    assert_eq!(format_utc(0), "1970-01-01T00:00:00Z");
+    assert_eq!(format_utc(1_797_973_094_719), "2026-12-22T20:58:14Z");
     assert_eq!(parse_time("1970-01-02 00:00:01.500"), Some(86_401_500));
     assert_eq!(
         parse_time("2026-12-22T20:58:14.7197112Z"),

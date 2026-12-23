@@ -13,8 +13,9 @@ use windows::Win32::{
     Graphics::Gdi::ClientToScreen,
     UI::{
         Input::KeyboardAndMouse::{
-            MAPVK_VK_TO_VSC, MapVirtualKeyW, VIRTUAL_KEY, VK_DOWN, VK_ESCAPE, VK_LCONTROL, VK_LEFT,
-            VK_LMENU, VK_LSHIFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB, VK_UP,
+            MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK_EX, MapVirtualKeyW, VIRTUAL_KEY, VK_DOWN, VK_ESCAPE,
+            VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB,
+            VK_UP, VkKeyScanW,
         },
         WindowsAndMessaging::{
             AdjustWindowRectEx, GUITHREADINFO, GWL_EXSTYLE, GWL_STYLE, GetClientRect,
@@ -58,28 +59,115 @@ fn point(x: i32, y: i32, rect: RECT) -> Result<POINT> {
     Ok(POINT { x, y })
 }
 
-fn key(name: &str) -> Option<VIRTUAL_KEY> {
-    Some(match name.to_ascii_lowercase().as_str() {
-        "space" => VK_SPACE,
-        "enter" => VK_RETURN,
-        "esc" => VK_ESCAPE,
-        "tab" => VK_TAB,
-        "shift" => VK_LSHIFT,
-        "ctrl" => VK_LCONTROL,
-        "alt" => VK_LMENU,
-        "up" => VK_UP,
-        "down" => VK_DOWN,
-        "left" => VK_LEFT,
-        "right" => VK_RIGHT,
+/// One keyboard event as Raw Input sees it: the scan code is what the game reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Code {
+    vk: u16,
+    scan: u16,
+    extended: bool,
+}
+
+fn code(name: &str) -> Option<Code> {
+    let named = match name.to_ascii_lowercase().as_str() {
+        "space" => Some(VK_SPACE),
+        "enter" => Some(VK_RETURN),
+        "esc" => Some(VK_ESCAPE),
+        "tab" => Some(VK_TAB),
+        "shift" => Some(VK_LSHIFT),
+        "ctrl" => Some(VK_LCONTROL),
+        "alt" => Some(VK_LMENU),
+        "up" => Some(VK_UP),
+        "down" => Some(VK_DOWN),
+        "left" => Some(VK_LEFT),
+        "right" => Some(VK_RIGHT),
         _ => match *name.as_bytes() {
-            [c] if c.is_ascii_alphanumeric() => VIRTUAL_KEY(c.to_ascii_uppercase().into()),
-            _ => return None,
+            [c] if c.is_ascii_alphanumeric() => Some(VIRTUAL_KEY(c.to_ascii_uppercase().into())),
+            _ => None,
         },
-    })
+    };
+    if let Some(vk) = named {
+        // SAFETY: pure lookup in the active keyboard layout.
+        let scan = unsafe { MapVirtualKeyW(vk.0.into(), MAPVK_VK_TO_VSC) } as u16;
+        let extended = matches!(vk, VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT);
+        return Some(Code {
+            vk: vk.0,
+            scan,
+            extended,
+        });
+    }
+    // Raw Input MakeCode is one byte; only E0 extends it. A bare 0xE1 is a literal scan
+    // byte (not extended), while E1-prefixed extended codes are rejected.
+    if let Some(hex) = name.strip_prefix("0x").or_else(|| name.strip_prefix("0X")) {
+        let raw = u16::from_str_radix(hex, 16).ok()?;
+        let (scan, extended) = if (0x01..=0xff).contains(&raw) {
+            (raw, false)
+        } else if (0xe0_01..=0xe0_ff).contains(&raw) {
+            (raw & 0xff, true)
+        } else {
+            return None;
+        };
+        let mapped = if extended {
+            u32::from(0xe000 | scan)
+        } else {
+            u32::from(scan)
+        };
+        // SAFETY: pure lookup in the active keyboard layout.
+        let vk = unsafe { MapVirtualKeyW(mapped, MAPVK_VSC_TO_VK_EX) } as u16;
+        return Some(Code { vk, scan, extended });
+    }
+    None
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Keystroke {
+    code: Code,
+    shift: bool,
+}
+
+/// Text is sent as Raw Input scan codes with Shift when the active layout needs it: the game
+/// ignores posted `WM_KEYDOWN`/`WM_CHAR` (research/docs/LESSONS.md, 2026-09-19) and reads
+/// Raw Input, but no live test yet proves whether its console accepts these injected keys or
+/// would need `SendInput`'s `KEYEVENTF_UNICODE`. Characters with no key in the active layout
+/// are rejected before anything is sent.
+fn translate_text(text: &str) -> Result<Vec<Keystroke>> {
+    let mut strokes = Vec::new();
+    for ch in text.chars() {
+        let unit = u16::try_from(u32::from(ch))
+            .map_err(|_| format!("Character {ch:?} has no key in the active keyboard layout"))?;
+        // SAFETY: pure lookup in the active keyboard layout.
+        let mapped = unsafe { VkKeyScanW(unit) };
+        if mapped == -1 {
+            return Err(
+                format!("Character {ch:?} has no key in the active keyboard layout").into(),
+            );
+        }
+        let mapped = mapped as u16;
+        let state = mapped >> 8;
+        if state & !1 != 0 {
+            return Err(
+                format!("Character {ch:?} needs Ctrl or Alt, which text does not send").into(),
+            );
+        }
+        let vk = VIRTUAL_KEY(mapped & 0xff);
+        // SAFETY: pure lookup in the active keyboard layout.
+        let scan = unsafe { MapVirtualKeyW(vk.0.into(), MAPVK_VK_TO_VSC) } as u16;
+        if scan == 0 {
+            return Err(format!("Character {ch:?} has no scan code").into());
+        }
+        strokes.push(Keystroke {
+            code: Code {
+                vk: vk.0,
+                scan,
+                extended: false,
+            },
+            shift: state & 1 != 0,
+        });
+    }
+    Ok(strokes)
 }
 
 /// Waits while the AI still owns the client. Returns early, with an error, on a takeover.
-fn hold(slot: Slot, ms: u64) -> Result<()> {
+pub(crate) fn hold(slot: Slot, ms: u64) -> Result<()> {
     let end = Instant::now() + Duration::from_millis(ms);
     loop {
         require_ai(slot)?;
@@ -91,18 +179,56 @@ fn hold(slot: Slot, ms: u64) -> Result<()> {
     }
 }
 
+fn press(channel: &Channel, slot: Slot, down: &Event, up: &Event, ms: u64) -> Result<()> {
+    channel.send(down)?;
+    let held = hold(slot, ms);
+    // Always released, also when the hold was cut short.
+    channel.send(up)?;
+    held
+}
+
+fn type_text(channel: &Channel, slot: Slot, strokes: &[Keystroke]) -> Result<()> {
+    let shift = code("shift").ok_or("No shift key in the active keyboard layout")?;
+    let shift_event = |down| Event::Key {
+        vk: shift.vk,
+        scan: shift.scan,
+        extended: shift.extended,
+        down,
+    };
+    for stroke in strokes {
+        let event = |down| Event::Key {
+            vk: stroke.code.vk,
+            scan: stroke.code.scan,
+            extended: stroke.code.extended,
+            down,
+        };
+        if stroke.shift {
+            channel.send(&shift_event(true))?;
+        }
+        let result = press(channel, slot, &event(true), &event(false), 20);
+        if stroke.shift {
+            // Always release Shift, also when the key hold was cut short.
+            let released = channel.send(&shift_event(false));
+            result?;
+            released?;
+        } else {
+            result?;
+        }
+        hold(slot, 30)?;
+    }
+    Ok(())
+}
+
 /// AI input. Everything here is refused while a person holds the client.
 pub(crate) fn post(command: &str, slot: Slot, args: &[String]) -> Result<()> {
+    // Validate the whole string first: a character without a key must not type half of it.
+    let strokes = match (command, args) {
+        ("text", [text]) => Some(translate_text(text)?),
+        _ => None,
+    };
     require_ai(slot)?;
     window(slot, |hwnd, _, pid| {
         let channel = Channel::open(hwnd, pid)?;
-        let press = |down: Event, up: Event, ms| -> Result<()> {
-            channel.send(&down)?;
-            let held = hold(slot, ms);
-            // Always released, also when the hold was cut short.
-            channel.send(&up)?;
-            held
-        };
         let mouse = |buttons| Event::Mouse {
             buttons,
             wheel: 0,
@@ -127,7 +253,7 @@ pub(crate) fn post(command: &str, slot: Slot, args: &[String]) -> Result<()> {
                 aim(x, y)?;
                 hold(slot, 120)?;
                 let (down, up) = if command == "click" { (1, 2) } else { (4, 8) };
-                press(mouse(down), mouse(up), 120)
+                press(&channel, slot, &mouse(down), &mouse(up), 120)
             }
             ("button", [name, ms]) => {
                 let (down, up) = match name.as_str() {
@@ -136,7 +262,7 @@ pub(crate) fn post(command: &str, slot: Slot, args: &[String]) -> Result<()> {
                     "middle" => (16, 32),
                     _ => return Err("Expected left, right or middle".into()),
                 };
-                press(mouse(down), mouse(up), duration(ms)?)
+                press(&channel, slot, &mouse(down), &mouse(up), duration(ms)?)
             }
             ("wheel", [steps]) => channel.send(&Event::Mouse {
                 buttons: 0x400,
@@ -149,14 +275,22 @@ pub(crate) fn post(command: &str, slot: Slot, args: &[String]) -> Result<()> {
                 channel.send(&Event::Mouse { buttons: 0, wheel: 0, dx: dx.parse()?, dy: dy.parse()? })
             }
             ("key", [name, ms]) => {
-                let vk = key(name).ok_or("Expected a letter, digit or named key such as space")?;
-                // SAFETY: pure lookup in the active keyboard layout.
-                let scan = unsafe { MapVirtualKeyW(vk.0.into(), MAPVK_VK_TO_VSC) } as u16;
-                let extended = matches!(vk, VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT);
-                let event = |down| Event::Key { vk: vk.0, scan, extended, down };
-                press(event(true), event(false), duration(ms)?)
+                let code = code(name)
+                    .ok_or("Expected a letter, digit, named key such as space, or scan code 0xNN")?;
+                let event = |down| Event::Key {
+                    vk: code.vk,
+                    scan: code.scan,
+                    extended: code.extended,
+                    down,
+                };
+                press(&channel, slot, &event(true), &event(false), duration(ms)?)
             }
-            _ => Err("Usage: efm key|button NAME MS, click|rclick|move X Y, look DX DY, wheel STEPS (client first)".into()),
+            ("text", [_]) => type_text(
+                &channel,
+                slot,
+                strokes.as_ref().ok_or("text needs a string")?,
+            ),
+            _ => Err("Usage: efm key|button NAME MS, text STRING, click|rclick|move X Y, look DX DY, wheel STEPS (client first)".into()),
         }
     })
 }
@@ -389,6 +523,9 @@ pub(crate) fn describe(command: &str, args: &[String]) -> String {
     let seconds = |ms: &str| ms.parse::<f64>().map_or(0., |ms| ms / 1000.);
     match (command, &words[..]) {
         ("key", [key, ms]) => {
+            if key.starts_with("0x") || key.starts_with("0X") {
+                return format!("Press scan {key} for {:.1} s", seconds(ms));
+            }
             let action = match key.to_ascii_lowercase().as_str() {
                 "w" => "Walk forward",
                 "s" => "Walk back",
@@ -402,6 +539,7 @@ pub(crate) fn describe(command: &str, args: &[String]) -> String {
             };
             format!("{action} for {:.1} s", seconds(ms))
         }
+        ("text", [text]) => format!("Type {} characters", text.encode_utf16().count()),
         ("button", [name, ms]) => format!("Hold {name} mouse button for {:.1} s", seconds(ms)),
         ("look", [dx, dy]) => {
             let side = |v: &str, less: &str, more: &str| {
@@ -432,8 +570,60 @@ fn commands_read_as_actions() {
         )
     };
     assert_eq!(say("key", &["w", "1500"]), "Walk forward for 1.5 s");
+    assert_eq!(say("key", &["0x29", "100"]), "Press scan 0x29 for 0.1 s");
+    assert_eq!(say("text", &["abc"]), "Type 3 characters");
     assert_eq!(say("look", &["-400", "20"]), "Look left 400, down 20");
     assert_eq!(say("click", &["10", "20"]), "Click 10, 20");
+}
+#[test]
+fn scan_codes_accept_one_byte_or_e0_extended_only() {
+    let space = code("0x39").expect("scan code");
+    assert_eq!((space.scan, space.extended), (0x39, false));
+    assert_eq!(code("space").expect("named key").scan, 0x39);
+    let enter = code("0x1c").expect("plain scan");
+    assert_eq!((enter.scan, enter.extended, enter.vk), (0x1c, false, 0x0d));
+    let numpad_enter = code("0xE01C").expect("extended scan");
+    assert_eq!(
+        (numpad_enter.scan, numpad_enter.extended, numpad_enter.vk),
+        (0x1c, true, 0x0d)
+    );
+    // A bare 0xE1 is a literal scan byte, not an extended prefix.
+    let bare = code("0xE1").expect("literal E1 scan byte");
+    assert_eq!((bare.scan, bare.extended), (0xE1, false));
+    for accepted in ["0x01", "0xFF", "0xE001", "0xE0FF"] {
+        assert!(code(accepted).is_some(), "{accepted} should be accepted");
+    }
+    for rejected in [
+        "0x", "0x0", "0x00", "0x0100", "0xE000", "0xE100", "0xE1FF", "0xFFFF", "0x10000",
+    ] {
+        assert!(code(rejected).is_none(), "{rejected} should be rejected");
+    }
+    assert!(code("~").is_none());
+    assert_eq!(code("space").expect("space").vk, VK_SPACE.0);
+}
+
+#[test]
+#[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
+fn text_translates_to_real_keys_with_shift() -> Result<()> {
+    // SAFETY: pure lookup in the active keyboard layout.
+    let scan_of = |vk: u16| unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) } as u16;
+    let lower = translate_text("h")?;
+    assert_eq!(lower.len(), 1);
+    assert!(!lower[0].shift);
+    assert_eq!(lower[0].code.scan, scan_of(u16::from(b'H')));
+    assert_eq!(lower[0].code.vk, u16::from(b'H'));
+    let upper = translate_text("H")?;
+    assert!(upper[0].shift);
+    assert_eq!(upper[0].code, lower[0].code);
+    let digit = translate_text("1")?;
+    assert!(!digit[0].shift);
+    assert_eq!(digit[0].code.scan, scan_of(u16::from(b'1')));
+    let space = translate_text(" ")?;
+    assert!(!space[0].shift);
+    assert_eq!(space[0].code.scan, code("space").expect("space").scan);
+    let unsupported = translate_text("he中llo");
+    assert!(unsupported.is_err(), "unsupported character must fail");
+    Ok(())
 }
 #[test]
 fn bounds_exclude_edges() {
