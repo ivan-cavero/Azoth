@@ -62,6 +62,8 @@ def refresh_lock() -> dict:
     lock = {
         "format": 1,
         "updated": date.today().isoformat(),
+        # Python itself has no feed here: change its version, url and hash by hand.
+        "runtime": json.loads(LOCK.read_text(encoding="utf-8"))["runtime"],
         "tools": {
             "ghidra": latest_github_asset(
                 "NationalSecurityAgency/ghidra", r"ghidra_[0-9.]+_PUBLIC_[0-9]+\.zip"

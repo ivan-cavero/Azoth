@@ -90,7 +90,7 @@ gateway/world/Caddy logs stay under the checkout's `.azoth/logs/`.
 Run from the checkout:
 
 ```powershell
-python ef.py setup --core          # once: pinned Python 3.14.8 venv + pyOpenSSL + Caddy
+python ef.py setup --core          # once: pinned Python 3.15.3 venv + pyOpenSSL + Caddy
 python ef.py doctor                # generic contributor checklist
 python ef.py run private-install    # portable install + per-computer dependency check
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File services\launcher\src\Test-NwInstall.ps1
@@ -101,9 +101,9 @@ another machine/volume. Observed on this computer (2026-12-20):
 
 | Dependency | Observed |
 | --- | --- |
-| Project venv Python | Python 3.14.8 |
-| pyOpenSSL (world DTLS) | 26.4.0 |
-| Caddy | v2.11.7 (deploy/bin/caddy.exe) |
+| Project venv Python | Python 3.15.3 |
+| pyOpenSSL (world DTLS) | 26.5.1 |
+| Caddy | v2.11.9 (deploy/bin/caddy.exe) |
 | everfall-worldd | server/target/debug/everfall-worldd.exe present and live-tested |
 | Rust toolchain | cargo 1.100.1, rustc host x86_64-pc-windows-msvc |
 | MSVC linker | present at VS 18 Community path but not on bare PATH; initialize VsDevCmd.bat to build/test |

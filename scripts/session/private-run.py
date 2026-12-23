@@ -500,7 +500,7 @@ def preflight(path: Path = WORLD_LOG) -> str | None:
     return (
         f"world replay config is unsafe: {detail}. The client would hang on the loading "
         "screen and leave the screen black. Restart the world with the mandatory lever "
-        "set, e.g. `AZOTH_REPLAY_LOCAL_PLAYER_UUID=character .azoth/python/3.14.8/python.exe "
+        "set, e.g. `AZOTH_REPLAY_LOCAL_PLAYER_UUID=character .azoth/python/3.15.3/python.exe "
         "ef.py dev`"
     )
 
