@@ -44,8 +44,18 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v4
+      # The installer does not always use the folder in server/.cargo/config.toml.
+      # Variables set here win over that file.
       - name: OpenSSL development package
-        run: choco install openssl -y --no-progress
+        run: |
+          choco install openssl --version 4.1.0 -y --no-progress
+          $dir = 'C:/Program Files/OpenSSL', 'C:/Program Files/OpenSSL-Win64' |
+            Where-Object { Test-Path "$_/lib/VC/x64/MD/libssl.lib" } | Select-Object -First 1
+          if (-not $dir) { throw 'OpenSSL import libraries not found' }
+          "OPENSSL_DIR=$dir" >> $env:GITHUB_ENV
+          "OPENSSL_LIB_DIR=$dir/lib/VC/x64/MD" >> $env:GITHUB_ENV
+          "OPENSSL_INCLUDE_DIR=$dir/include" >> $env:GITHUB_ENV
+          "$dir/bin" >> $env:GITHUB_PATH
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
