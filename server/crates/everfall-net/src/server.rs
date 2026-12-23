@@ -13,7 +13,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, UdpSocket};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use openssl::error::ErrorStack;
 use openssl::ssl::{
@@ -34,6 +34,10 @@ const MAX_CLOSED_REASON_BYTES: usize = 200;
 /// DTLS path MTU advertised to OpenSSL. Small enough to stay under any
 /// loopback limit; large enough for the handshake flights.
 const MTU: u32 = 1_200;
+
+/// How long a peer may stay silent before its session is dropped. Live clients were measured
+/// silent for up to 13.7 s while the computer was overloaded.
+const SILENCE_LIMIT: Duration = Duration::from_secs(30);
 
 /// A milestone the server observed while driving the handshake.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -257,8 +261,22 @@ impl Server {
             .map(|(peer, reason)| Milestone::Closed { peer, reason })
             .collect();
 
-        if let Some((from, datagram)) = self.receive(max_wait)? {
-            self.ensure_peer(from)?.stream.get_mut().queue(datagram);
+        let received = self.receive(max_wait)?;
+        // After a stall of our own, what the peers sent is still waiting in the socket.
+        let all_read = received.is_none();
+        if let Some((from, datagram)) = received {
+            // The game client always binds the same local port, so a restarted client
+            // reaches us as an address that already has a session (RFC 6347, 4.2.8).
+            if self.is_connected(from) && is_client_hello(&datagram) {
+                self.peers.remove(&from);
+                events.push(Milestone::Closed {
+                    peer: from,
+                    reason: String::from("replaced by a new handshake"),
+                });
+            }
+            let peer = self.ensure_peer(from)?;
+            peer.last_heard = Instant::now();
+            peer.stream.get_mut().queue(datagram);
         }
 
         let mut addresses: Vec<SocketAddr> = self.peers.keys().copied().collect();
@@ -268,6 +286,14 @@ impl Server {
             let Some(state) = self.peers.get_mut(&address) else {
                 continue;
             };
+            if all_read && state.last_heard.elapsed() >= SILENCE_LIMIT {
+                events.push(Milestone::Closed {
+                    peer: address,
+                    reason: format!("silent for {} s", SILENCE_LIMIT.as_secs()),
+                });
+                closed.push(address);
+                continue;
+            }
             match state.advance(address, &mut events) {
                 Ok(is_closed) => {
                     if is_closed {
@@ -290,6 +316,11 @@ impl Server {
 
         Ok(events)
     }
+}
+
+/// `true` for a plaintext (epoch 0) DTLS handshake record that starts a `ClientHello`.
+fn is_client_hello(datagram: &[u8]) -> bool {
+    matches!(datagram, [22, _, _, 0, 0, ..]) && datagram.get(13) == Some(&1)
 }
 
 /// Keep a fatal per-peer reason to one bounded, single log line.
@@ -350,6 +381,7 @@ fn wants_io(error: &SslError) -> bool {
 struct Peer {
     stream: SslStream<UdpTransport>,
     connected: bool,
+    last_heard: Instant,
 }
 
 impl Peer {
@@ -360,6 +392,7 @@ impl Peer {
         Ok(Self {
             stream,
             connected: false,
+            last_heard: Instant::now(),
         })
     }
 
@@ -645,6 +678,63 @@ mod tests {
         );
     }
 
+    #[test]
+    fn client_hello_replaces_a_connected_peer_and_other_records_do_not() {
+        let identity = RsaIdentity::generate().expect("identity");
+        let mut server = Server::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), &identity)
+            .expect("bind server");
+        let address = loopback().local_addr().expect("peer addr");
+        server.ensure_peer(address).expect("peer").connected = true;
+        assert!(server.is_connected(address));
+
+        let mut hello = [0u8; 14];
+        hello[0] = 22;
+        hello[13] = 1;
+        assert!(is_client_hello(&hello));
+        hello[4] = 1;
+        assert!(!is_client_hello(&hello), "encrypted epoch");
+        hello[4] = 0;
+        hello[13] = 16;
+        assert!(!is_client_hello(&hello), "later handshake message");
+        assert!(!is_client_hello(&hello[..5]), "short record");
+
+        hello[13] = 1;
+        let sender = loopback();
+        let sender_addr = sender.local_addr().expect("sender addr");
+        server.ensure_peer(sender_addr).expect("peer").connected = true;
+        let server_addr = server.local_addr().expect("server addr");
+        sender.send_to(&hello, server_addr).expect("send hello");
+        let events = server.step(Duration::from_millis(100)).expect("step");
+        assert!(events.iter().any(|event| matches!(event,
+            Milestone::Closed { peer, reason } if *peer == sender_addr && reason.starts_with("replaced"))));
+        assert!(!server.is_connected(sender_addr));
+    }
+
+    #[test]
+    fn a_silent_peer_is_closed_once_and_a_talking_one_stays() {
+        let identity = RsaIdentity::generate().expect("identity");
+        let mut server = Server::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), &identity)
+            .expect("bind server");
+        let (silent, talking) = (loopback(), loopback());
+        let silent = silent.local_addr().expect("silent addr");
+        let talking = talking.local_addr().expect("talking addr");
+        server.ensure_peer(talking).expect("peer");
+        server.ensure_peer(silent).expect("peer").last_heard = Instant::now()
+            .checked_sub(SILENCE_LIMIT)
+            .expect("clock is past the limit");
+
+        let events = server.step(Duration::from_millis(1)).expect("step");
+        assert!(matches!(events.as_slice(),
+            [Milestone::Closed { peer, reason }] if *peer == silent && reason.contains("silent")));
+        assert!(!server.peers.contains_key(&silent));
+        assert!(server.peers.contains_key(&talking));
+        assert!(
+            server
+                .step(Duration::from_millis(1))
+                .expect("next step")
+                .is_empty()
+        );
+    }
     #[test]
     fn garbage_datagram_closes_its_peer_and_step_succeeds() {
         let identity = RsaIdentity::generate().expect("identity");
