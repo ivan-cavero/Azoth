@@ -37,4 +37,3 @@ This is not an immutable-JavaScript codebase. Game servers mutate, and the site 
 
 - [ ] `npm run build` in `platform/web` if the change affects render
 - [ ] Copy still says Everfall, and the in-game resource is still Azoth where the text means the resource
-- [ ] GitHub Pages base path stays the repository name until the repo is renamed
