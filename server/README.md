@@ -34,7 +34,7 @@ to a unique server-owned identity and replicating the decision are still open.
 
 ## Prerequisites
 
-1. **Pinned toolchain** — `rust-toolchain.toml` pins `1.98.0` for
+1. **Pinned toolchain** — `rust-toolchain.toml` pins `1.100.1` for
    `x86_64-pc-windows-msvc`, with `rustfmt` and `clippy`. rustup installs it on
    the first `cargo` call.
 2. **Windows SDK** — an `x86_64-pc-windows-msvc` link needs the Windows API

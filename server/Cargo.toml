@@ -19,7 +19,7 @@ members = [
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -96,3 +96,4 @@ must_use_candidate = "allow"
 # `.agents/skills/rust/SKILL.md`, where it can tell a binary from a library.
 print_stdout = "allow"
 print_stderr = "allow"
+assert_is_empty = "allow"                 # its fix, `[] as [T; 0]`, reads worse

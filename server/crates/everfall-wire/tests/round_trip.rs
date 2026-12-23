@@ -88,10 +88,6 @@ fn registration_response_0x3_round_trips() {
 }
 
 #[test]
-#[expect(
-    clippy::float_cmp,
-    reason = "the body is byte-exact, so the decoded floats are exact"
-)]
 fn level_info_0x663_round_trips() {
     let fixture = fixture_text();
     let body = body_for(&fixture, 0x663);
@@ -569,10 +565,6 @@ fn contracts_on_lookup_0x8e6_round_trips_and_echoes_the_request_id() {
 }
 
 #[test]
-#[expect(
-    clippy::float_cmp,
-    reason = "the body is byte-exact, so the decoded floats are exact"
-)]
 fn time_sync_time_change_0x1096_round_trips_its_fourteen_fields() {
     // The one committed 0x1096 record, 80 bytes: typed header then a 76-byte
     // body. Corpus `services/world/replay/messages-redacted.txt`, seq 0x75.
