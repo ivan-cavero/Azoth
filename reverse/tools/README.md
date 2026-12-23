@@ -44,8 +44,8 @@ The fixed addresses were not checked against the current build.
 | `pe/findstr.py` | Found three connection messages that the string index skips for their length | Zword `find_string` |
 | `pe/midref.py` | Found code that points at the middle of a string, and pointers to it in `.rdata` | Zword `xrefs`; not checked for the middle of a string |
 | `pe/findcalls.py` | Listed the calls to the spawn getters `0x145A92370`, `0x145A905C0` and `0x145A923C0` inside `0x14644A070` | Zword `callees` |
-| `pe/find-player-setter.py` | Looked for a write to `[rax+8]` just after each call to the manager singleton `0x141026080` | `pe/find-disp-writes.py` |
-| `pe/find-id-writer.py` | Looked for writes to `[reg+8]` in `0x146800000`-`0x146900000`, for the local player's entity id | `pe/find-disp-writes.py` |
+| `pe/find-player-setter.py` | Looked for a write to `[rax+8]` just after each call to the manager singleton `0x141026080` | Zword `search_instructions` |
+| `pe/find-id-writer.py` | Looked for writes to `[reg+8]` in `0x146800000`-`0x146900000`, for the local player's entity id | Zword `search_instructions` |
 | `pe/mgr-storage-refs.py` | Listed the code that uses the manager's storage at `0x14A2FB9F0` | Zword `xrefs` |
 | `pe/fsmmap.py` | Read the jump table of the connection state machine: states from 10, index at `0x14644EAB4`, offsets at `0x14644EA94` | Rewrite if needed |
 | `pe/gamesec.py` | Listed the configuration keys read near each use of `game-security` (`0x1484CB2F0`) | Zword `xrefs`, then `decompile` |
@@ -77,8 +77,8 @@ Deleted on 2026-12-23 because nothing imported or called them. The code is in gi
 
 | Path | What it did | What it measured, or what to use today |
 | --- | --- | --- |
-| `reverse/tools/pe/findwrites.py` | Looked for writes to `+0xE0` | `pe/find-disp-writes.py`, for any offset |
-| `reverse/tools/pe/ripxref.py` | Scanned for rip-relative references | `pe/xref-data.py` |
+| `reverse/tools/pe/findwrites.py` | Looked for writes to `+0xE0` | Zword `search_instructions` |
+| `reverse/tools/pe/ripxref.py` | Scanned for rip-relative references | Zword `xrefs` |
 | `reverse/tools/pe/log.py` | Read an existing `Game.log` | `efm snapshot` keeps the log of a run |
 | `reverse/tools/pe/memory.py` | Only refused to read live memory, because Easy Anti-Cheat treats reads like writes | Probes through `efm probe` |
 | `reverse/tools/wire/validate.py` | Checked that the tools compiled and the install was present | The tests and `ef.py doctor` |
@@ -89,3 +89,28 @@ Deleted on 2026-12-23 because nothing imported or called them. The code is in gi
 | `scripts/session/night-run.py` | Ran A/B sessions unattended with the Python world | An empty error log does not prove that the client used a message |
 | `scripts/session/try-world-shape.py` | Changed the world list reply while the client was open | The client reads `getlogininfo` only at login, so a later change does not redraw the panel |
 | `scripts/wire/world-inject.py` | Wrote `inject.hex` for the Python world | No replacement |
+
+Deleted on 2026-12-23 because Zword answers the same questions. The code is in git:
+`git show 87834c28:<path>`.
+
+| Path | Use today |
+| --- | --- |
+| `reverse/tools/pe/bytepat.py` | Zword `search_bytes`. It finds the DTLS site `0x145dcf9ed` and only that one |
+| `reverse/tools/pe/callers.py` | Zword `callers` |
+| `reverse/tools/pe/find-rip-lea.py`, `pe/xrefmap.py` | Zword `xrefs` and `find_string` |
+| `reverse/tools/pe/xref-data.py` | Zword `xrefs` for code and function pointers, `search_bytes` for pointers to strings |
+| `reverse/tools/pe/find-disp-writes.py` | Zword `search_instructions`. The script needed capstone, which is not installed. Not compared |
+| `reverse/tools/pe/analyze.py` | Zword. Its full Ghidra analysis never finished (`research/docs/PAK-FORMAT.md`) |
+
+**Measured on the 1.460 client (`30fe6461…`).** 300 random targets, 150 strings and 150
+functions, compared with a byte scan of the whole executable:
+
+| Reference | In the scan | Found by Zword |
+| --- | --- | --- |
+| `lea` in code to a string or function | 253 | 253 with `xrefs` |
+| `call` or `jmp` to a function | 307 | 307 with `xrefs` |
+| Pointer in data to a function | 75 | 75 with `xrefs` |
+| Pointer in data to a string | 24 | 0 with `xrefs`, 24 with `search_bytes` |
+
+`xrefs` took 76 ms per target. It also listed 16 references that the scan did not look for;
+they were not checked.

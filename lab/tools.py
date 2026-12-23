@@ -86,7 +86,6 @@ def reverse_tool(args: list[str]) -> int:
         "ontology-validate": "FAIL every atlas card that breaks the closed field schema",
         "pe": "inspect executable sections, function bounds, and callers",
         "strings": "search strings from the installed client executable",
-        "xref": "build or query the cached native cross-reference map",
         "naming": "generate evidence-linked function name candidates for review",
         "types": "inspect RTTI and native type metadata",
         "pak-index": "index game package directories",

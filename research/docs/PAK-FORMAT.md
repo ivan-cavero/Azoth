@@ -315,8 +315,8 @@ protected game process is the leading suspect, not a proven one.
 Operationally: this machine is shared with live game sessions (each of which
 needs a fresh `NewWorld.exe`, and is the scarce resource — see
 [wORLD-DEBUGGING.md](WORLD-DEBUGGING.md)). A multi-hour, multi-gigabyte analysis
-competes directly with that. Re-run `analyze.py` when the machine is otherwise
-idle, and watch the first minutes.
+competes directly with that. `analyze.py`, which started it, was deleted on
+2026-12-23: Zword finds string and data references without that project.
 
 **A bug this uncovered in the existing tooling:** `decomp.py`, `corpus.py` and
 `analyze.py` all set an environment variable named `MAXMEM`, but Ghidra 12.1.4's

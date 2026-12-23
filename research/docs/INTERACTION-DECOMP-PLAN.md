@@ -43,7 +43,7 @@ is how a layout ends up wrong in the atlas.
 | # | Step | Command / artifact | Why it is required |
 | --- | --- | --- | --- |
 | 1 | **Anchor the type** | `re pe str <MsgName>` → the registration lambda → the `lea` of the GUID → `typeIndex[n]` | Names the wire type *from the client's own registration*, not from an adjacency scan. Already done for the whole registry. |
-| 2 | **Find the writer/reader** | from the registration record's function pointer: `re xref <va>`, `re pe callers <va>` | The registration stores a thunk to the type record; the record carries the serializer. That chain, not a guess from the name. |
+| 2 | **Find the writer/reader** | from the registration record's function pointer: Zword `xrefs` and `callers` | The registration stores a thunk to the type record; the record carries the serializer. That chain, not a guess from the name. |
 | 3 | **Decompile it** | `re decompile --target <va>` (or `--symbol` if named) | Pseudocode gives the field ORDER and the codec call per field. |
 | 4 | **Confirm on bytes** | a live session that drives the surface, then `everfall-re segment-types --offset` to pull the record, then compare field by field | A layout that has not been matched against a real record is a guess. This step is the evidence word *measured*; without it the row is *partial*. |
 | 5 | **File it** | A finding in `research/findings/` (with build SHA-256 and the evidence word) + `client-functions.json` (the function) | The atlas is the contract. A function decompiled and not filed is not understanding. |
@@ -183,7 +183,7 @@ python ef.py re campaign status
 
 # anchors
 python ef.py re pe str RequestSpendAttributePoints
-python ef.py re xref <va>
+# who uses that string: Zword `xrefs` with its address
 python ef.py re decompile --target <va>
 
 # the byte side of step 4

@@ -23,14 +23,6 @@
       "path": "pe/strings.py",
       "kind": "pe"
     },
-    "xref": {
-      "path": "pe/xrefmap.py",
-      "kind": "pe"
-    },
-    "xref-data": {
-      "path": "pe/xref-data.py",
-      "kind": "pe"
-    },
     "naming": {
       "path": "type/namer.py",
       "kind": "type"
@@ -121,40 +113,12 @@
       "path": "pak/luac.py",
       "kind": "pak"
     },
-    "analyze": {
-      "path": "pe/analyze.py",
-      "kind": "pe"
-    },
-    "bytepat": {
-      "path": "pe/bytepat.py",
-      "kind": "pe"
-    },
-    "callers": {
-      "path": "pe/callers.py",
-      "kind": "pe"
-    },
-    "find-disp-writes": {
-      "path": "pe/find-disp-writes.py",
-      "kind": "pe"
-    },
-    "find-rip-lea": {
-      "path": "pe/find-rip-lea.py",
-      "kind": "pe"
-    },
     "peutil": {
       "path": "pe/peutil.py",
       "kind": "pe"
     },
     "strings": {
       "path": "pe/strings.py",
-      "kind": "pe"
-    },
-    "xrefmap": {
-      "path": "pe/xrefmap.py",
-      "kind": "pe"
-    },
-    "xref-data": {
-      "path": "pe/xref-data.py",
       "kind": "pe"
     },
     "endpoints": {
