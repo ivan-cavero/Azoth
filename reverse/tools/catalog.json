@@ -109,10 +109,6 @@
       "path": "corpus/decomp.py",
       "kind": "corpus"
     },
-    "disk": {
-      "path": "corpus/disk.py",
-      "kind": "corpus"
-    },
     "datasheet": {
       "path": "pak/datasheet.py",
       "kind": "pak"
@@ -169,24 +165,8 @@
       "path": "pe/find-rip-lea.py",
       "kind": "pe"
     },
-    "findwrites": {
-      "path": "pe/findwrites.py",
-      "kind": "pe"
-    },
-    "log": {
-      "path": "pe/log.py",
-      "kind": "pe"
-    },
-    "memory": {
-      "path": "pe/memory.py",
-      "kind": "pe"
-    },
     "peutil": {
       "path": "pe/peutil.py",
-      "kind": "pe"
-    },
-    "ripxref": {
-      "path": "pe/ripxref.py",
       "kind": "pe"
     },
     "strings": {
@@ -235,10 +215,6 @@
     },
     "net": {
       "path": "wire/net.py",
-      "kind": "wire"
-    },
-    "validate": {
-      "path": "wire/validate.py",
       "kind": "wire"
     },
     "common": {

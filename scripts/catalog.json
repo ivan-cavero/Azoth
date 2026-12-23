@@ -14,11 +14,6 @@
     "wire"
   ],
   "scripts": {
-    "ack-audit": {
-      "path": "measure/ack-audit.py",
-      "kind": "measure",
-      "file": "ack-audit.py"
-    },
     "ack-window": {
       "path": "measure/ack-window.py",
       "kind": "measure",
@@ -149,11 +144,6 @@
       "kind": "measure",
       "file": "measure-position-field.py"
     },
-    "measure-run": {
-      "path": "measure/measure-run.py",
-      "kind": "measure",
-      "file": "measure-run.py"
-    },
     "measure-walk": {
       "path": "measure/measure-walk.py",
       "kind": "measure",
@@ -164,11 +154,6 @@
       "kind": "measure",
       "file": "measure-world-log.py"
     },
-    "night-run": {
-      "path": "session/night-run.py",
-      "kind": "session",
-      "file": "night-run.py"
-    },
     "ocr-image": {
       "path": "gui/ocr-image.ps1",
       "kind": "gui",
@@ -178,21 +163,6 @@
       "path": "patch/patch-dtls-disk.py",
       "kind": "patch",
       "file": "patch-dtls-disk.py"
-    },
-    "patch-portray-predicate": {
-      "path": "patch/patch-portray-predicate.py",
-      "kind": "patch",
-      "file": "patch-portray-predicate.py"
-    },
-    "patch-teardown-guard": {
-      "path": "patch/patch-teardown-guard.py",
-      "kind": "patch",
-      "file": "patch-teardown-guard.py"
-    },
-    "post-input": {
-      "path": "gui/post-input.py",
-      "kind": "gui",
-      "file": "post-input.py"
     },
     "prejoin-smoke": {
       "path": "session/prejoin-smoke.py",
@@ -234,11 +204,6 @@
       "kind": "ops",
       "file": "trust-caddy-ca.py"
     },
-    "try-world-shape": {
-      "path": "session/try-world-shape.py",
-      "kind": "session",
-      "file": "try-world-shape.py"
-    },
     "watch-indicator": {
       "path": "gui/watch-indicator.py",
       "kind": "gui",
@@ -253,11 +218,6 @@
       "path": "gui/winwindow.py",
       "kind": "gui",
       "file": "winwindow.py"
-    },
-    "world-inject": {
-      "path": "wire/world-inject.py",
-      "kind": "wire",
-      "file": "world-inject.py"
     },
     "capture-segments": {
       "path": "session/capture-segments.py",

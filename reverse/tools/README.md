@@ -50,3 +50,22 @@ Deleted from `scripts/` on 2026-12-23; old code: `git show f52f29d1:scripts/<pat
 | `test/e2e-entry-stub.py`, `_server_gate.py` | `ef.py test e2e entry`: tested nothing once `server/` existed | `cargo test` in `server/` |
 | `session/fix-test-escapes.py`, `toolchain/_fix_roots.py`, `toolchain/_reorg_layout.py` | One-shot repairs after a heredoc and after moving `scripts/` into folders | Nothing |
 | `toolchain/rust_openssl_env.py` | Kept GNU rustc, gcc and OpenSSL on one MinGW tree; mixing two fails to link (`_gnu_exception_handler`) | The MSVC toolchain |
+
+Deleted on 2026-12-23 because nothing imported or called them. The code is in git:
+`git show 08083967:<path>`. The two memory patches of that day are in
+`docs/archive/1.400/PATCHES.md`.
+
+| Path | What it did | What it measured, or what to use today |
+| --- | --- | --- |
+| `reverse/tools/pe/findwrites.py` | Looked for writes to `+0xE0` | `pe/find-disp-writes.py`, for any offset |
+| `reverse/tools/pe/ripxref.py` | Scanned for rip-relative references | `pe/xref-data.py` |
+| `reverse/tools/pe/log.py` | Read an existing `Game.log` | `efm snapshot` keeps the log of a run |
+| `reverse/tools/pe/memory.py` | Only refused to read live memory, because Easy Anti-Cheat treats reads like writes | Probes through `efm probe` |
+| `reverse/tools/wire/validate.py` | Checked that the tools compiled and the install was present | The tests and `ef.py doctor` |
+| `reverse/tools/corpus/disk.py` | Listed the install files and PAK indexes | No replacement |
+| `scripts/gui/post-input.py` | Posted `WM_KEYDOWN` and `WM_CHAR` | The game ignores them (`research/docs/LESSONS.md`); `efm key` |
+| `scripts/measure/ack-audit.py` | Compared acknowledged ranges with retransmissions | 2026-10-14: with `ack_first` pinned, the range passed 32768 at 08:42:44 and the first retransmission came at 08:42:45. In 10 minutes, 140,174 channel-0 records carried 660 distinct sequences |
+| `scripts/measure/measure-run.py` | Split connection warnings into during and after the replay | Result in `research/atlas/client-functions.json` |
+| `scripts/session/night-run.py` | Ran A/B sessions unattended with the Python world | An empty error log does not prove that the client used a message |
+| `scripts/session/try-world-shape.py` | Changed the world list reply while the client was open | The client reads `getlogininfo` only at login, so a later change does not redraw the panel |
+| `scripts/wire/world-inject.py` | Wrote `inject.hex` for the Python world | No replacement |

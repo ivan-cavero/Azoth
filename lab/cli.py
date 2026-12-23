@@ -57,18 +57,15 @@ def main(usage: str | None = None) -> int:
         return mode(rest)
     if head == "doc":
         return call_script("gen_openapi", [])
-    if head == "shape":
-        return call_script("try-world-shape", rest)
     if head == "run":
         return run_script(rest)
     if head == "probe":
         return run_probe(rest)
     if head == "re":
         return reverse_tool(rest)
-    if head in {"click", "post", "shot", "key"}:
+    if head in {"click", "shot", "key"}:
         stem = {
             "click": "click-window",
-            "post": "post-input",
             "shot": "shot",
             "key": "send-input",
         }[head]
