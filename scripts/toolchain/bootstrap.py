@@ -322,7 +322,7 @@ def main() -> int:
         return 1
     if with_re:
         print("RE toolchain ready. Ghidra workspaces stay under reverse/builds/<sha256>/.")
-        print("Configure Zword for OpenCode with: python ef.py run zword")
+        print("Configure Zword for OpenCode with: tools/setup.ps1 -Re -Register")
     else:
         print("Core toolchain ready. Add RE tools later with: python ef.py setup --re")
     print("Verify with: python ef.py doctor")

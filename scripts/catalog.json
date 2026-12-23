@@ -183,11 +183,6 @@
       "path": "session/capture-segments.py",
       "kind": "session",
       "file": "capture-segments.py"
-    },
-    "zword": {
-      "path": "toolchain/zword.py",
-      "kind": "toolchain",
-      "file": "zword.py"
     }
   }
 }

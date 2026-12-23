@@ -57,7 +57,7 @@ server instead, follow
 The Steam install stays read-only. The folder of the private client copy is
 set in `.azoth/private-install.json` (`AZOTH_PRIVATE_ROOT` overrides it; without
 either, commands that need the client stop and say how to set it). Logs are `.azoth/logs/`. `python ef.py setup --re` adds
-Ghidra and Zword; `python ef.py run zword` downloads/verifies Zword and wires
+Ghidra and Zword; `tools\setup.ps1 -Re -Register` downloads/verifies Zword and wires
 its MCP server and skill into OpenCode. `python ef.py mode private` switches
 host routing and needs an elevated shell.
 
