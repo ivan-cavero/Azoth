@@ -85,8 +85,6 @@ def reverse_tool(args: list[str]) -> int:
         "campaign": "run the incremental phase-scoped decompilation campaign",
         "ontology-validate": "FAIL every atlas card that breaks the closed field schema",
         "pe": "inspect executable sections, function bounds, and callers",
-        "strings": "search strings from the installed client executable",
-        "naming": "generate evidence-linked function name candidates for review",
         "types": "inspect RTTI and native type metadata",
         "pak-index": "index game package directories",
         "pak-read": "inspect or decode entries from a game package",

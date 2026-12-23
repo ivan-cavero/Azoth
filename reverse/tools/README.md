@@ -114,3 +114,10 @@ functions, compared with a byte scan of the whole executable:
 
 `xrefs` took 76 ms per target. It also listed 16 references that the scan did not look for;
 they were not checked.
+
+Deleted on 2026-12-24. The code is in git: `git show 43a64fc9:<path>`.
+
+| Path | Use today |
+| --- | --- |
+| `reverse/tools/pe/strings.py` | Zword `find_string`. On 1.460 it finds the 56 URLs, the 2 certificates and the 44 imported DLL names that the script listed. It finds the names as text: it does not read the import table |
+| `reverse/tools/type/namer.py` | Zword `find_string`, which names the functions that use a string. Not compared: the script reads a Ghidra corpus that does not exist for 1.460 |

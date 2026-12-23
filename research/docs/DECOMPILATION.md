@@ -20,7 +20,6 @@ evidence rules are in [the decompile skill reference](../../.agents/skills/everf
   resume the old per-user workspace under ignored
   `.azoth/archive/legacy-appdata/decomp/`; it is historical evidence only.
 - Zword answers who references an address (`xrefs`, `callers`, `find_string`).
-  `namer.py` turns string references into review candidates.
 - Confirmed function names and their evidence are tracked in
   `research/atlas/client-functions.json`. Candidate lists and pseudocode are
   generated artifacts, not source of truth.
@@ -90,7 +89,7 @@ python ef.py re campaign run --phase login --batch 10
 
 Work loop: pick a phase, run a batch, read the emitted `.c` files under
 `reverse/builds/<sha256>/campaign/<phase>/`, resolve anchors (`re pe str`,
-Zword `xrefs`, `re naming`) to choose the next targets, and grow the phase with
+Zword `xrefs`, `find_string`) to choose the next targets, and grow the phase with
 `add` / `expand`. Decompile-and-file is not understanding: a phase is done
 when its message contract and state transitions are recorded in `research/atlas/`
 with evidence labels. Confirmed facts go to
@@ -105,7 +104,7 @@ Ghidra will never recover them. That is expected, not a dead end. When a
 decompiled field or offset is the open question:
 
 1. Re-read the callers, string references, and AZ reflection metadata first
-   (Zword `xrefs`, `re strings`, `re naming`) — cheap static signals.
+   (Zword `xrefs`, `find_string`) — cheap static signals.
 2. If static signals cannot settle it, escalate to the dynamic workflow in
    `.agents/skills/everfall-live/`: verify the EAC gate, then reuse or
    adapt an existing probe from `reverse/probes/client/`. Proven patterns:

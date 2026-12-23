@@ -1,7 +1,7 @@
 {
   "format": 1,
   "entry": "python ef.py re <workflow>",
-  "note": "Heavy RE CLIs. Prefer ef.py re over raw paths. Folder layout under reverse/tools/<kind>/. Type scanners and log analysis are the everfall-re crate in reverse/everfall-re.",
+  "note": "Heavy RE CLIs. Prefer ef.py re over raw paths. Folder layout under reverse/tools/<kind>/. Type scanners, log analysis and fixture exporters are the everfall-re crate in reverse/everfall-re.",
   "workflows": {
     "decompile": {
       "path": "corpus/decomp.py",
@@ -18,14 +18,6 @@
     "pe": {
       "path": "pe/peutil.py",
       "kind": "pe"
-    },
-    "strings": {
-      "path": "pe/strings.py",
-      "kind": "pe"
-    },
-    "naming": {
-      "path": "type/namer.py",
-      "kind": "type"
     },
     "pak-index": {
       "path": "pak/pakindex.py",
@@ -117,16 +109,8 @@
       "path": "pe/peutil.py",
       "kind": "pe"
     },
-    "strings": {
-      "path": "pe/strings.py",
-      "kind": "pe"
-    },
     "endpoints": {
       "path": "type/endpoints.py",
-      "kind": "type"
-    },
-    "namer": {
-      "path": "type/namer.py",
       "kind": "type"
     },
     "net": {
