@@ -2,7 +2,7 @@ name: check
 
 on:
   push:
-    branches: [refactor/knowledge-os, main, master]
+    branches: [main]
   pull_request:
 
 jobs:
@@ -35,4 +35,41 @@ jobs:
       - name: Atlas tool tests
         run: python -m unittest discover -s reverse/tools/tests
 
-  # TODO: a job for server/ (fmt, clippy, test) and one for tools/ (Blood).
+  # Windows, because the server is built and run there. OpenSSL is a prerequisite
+  # of everfall-net; server/.cargo/config.toml has its path.
+  server:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - name: OpenSSL development package
+        run: choco install openssl -y --no-progress
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  # The release is pinned here and in tools/everfall-knowledge/package.blood.
+  records:
+    runs-on: ubuntu-latest
+    env:
+      BLOOD_VERSION: 0.0.20
+      BLOOD_SHA256: 84c56ebaf9043debfb346ecb1e1463bfe58f95ad533884f2b26b890d7d7d91c7
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood
+        run: |
+          archive="blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "$BLOOD_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/blood"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/blood"
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+      - name: Check, lint and test the tool
+        working-directory: tools/everfall-knowledge
+        run: blood check && blood lint && blood test
+      - name: Check the knowledge records
+        run: |
+          (cd tools/everfall-knowledge && blood build everfall_knowledge.main -o "$RUNNER_TEMP/records")
+          "$RUNNER_TEMP/records" check
