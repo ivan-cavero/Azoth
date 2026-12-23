@@ -1,0 +1,182 @@
+namespace everfall_checks;
+
+// Tests for the OpenAPI generator.
+
+priv fn go_write(path: str, text: str) needs { std.sys.Fs } fails { Failure } {
+    write_text(path, text)?
+}
+
+test "openapi generator is privacy-safe and builds multi-sample schemas" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("openapi")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let traffic: str = path_of(root.clone(), "traffic.jsonl")
+        let out: str = path_of(root, "openapi.json")
+        let lines: str = ""
+        lines.push("{\"method\":\"GET\",\"norm\":\"/healthz\",\"status\":200,\"headers\":{\"authorization\":\"Bearer fake-header-secret\"}}\n")
+        lines.push("{\"method\":\"POST\",\"norm\":\"/v1/login\",\"status\":200,\"headers\":{\"authorization\":\"Bearer fake-header-secret\"},\"req_body\":{\"json\":{\"account_id\":\"acc-1\",\"name\":\"a\",\"tags\":[\"x\"],\"score\":1,\"opt\":true}},\"resp_body\":{\"json\":{\"token\":\"fake-body-secret\",\"ok\":true}}}\n")
+        lines.push("{\"method\":\"POST\",\"norm\":\"/v1/login\",\"status\":200,\"req_body\":{\"json\":{\"account_id\":\"acc-2\",\"name\":\"b\",\"tags\":[\"y\",2],\"score\":2,\"opt\":null}},\"resp_body\":{\"json\":{\"token\":\"fake-body-secret\",\"ok\":false}}}\n")
+        lines.push("{\"method\":\"POST\",\"norm\":\"/v1/login\",\"status\":400,\"req_body\":{\"json\":{\"account_id\":\"acc-3\",\"name\":\"c\",\"tags\":[],\"score\":3}},\"resp_body\":{\"json\":{\"error\":\"fake-body-secret\"}}}\n")
+        lines.push("{\"method\":\"POST\",\"norm\":\"/images/abc.png?token=fake-query-secret\",\"path\":\"/images/abc.png?token=fake-query-secret\",\"status\":200}\n")
+        lines.push("{\"method\":\"GET\",\"norm\":\"/prod/game/characters/fake-secret-character-id?access_token=fake-query-secret\",\"path\":\"/prod/game/characters/fake-secret-character-id?access_token=fake-query-secret\",\"status\":200}\n")
+        lines.push("{\"method\":\"POST\",\"norm\":\"/prod/game/worlds/list/jwt/omni\",\"status\":200}\n")
+        lines.push("{\"method\":\"GET\",\"norm\":\"/ping\",\"status\":200}\n")
+        lines.push("{\"method\":\"PATCH\",\"norm\":\"/ping\",\"status\":501}\n")
+        lines.push("{\"method\":\"POST\",\"norm\":\"/games/new-world/tokens\",\"status\":200}\n")
+        lines.push("{\"method\":\"GET\",\"norm\":\"/games/new-world/tokens\",\"status\":404}\n")
+        go_write(traffic.clone(), lines)?
+        let result = gen_openapi(traffic, out.clone(), false)
+        assert result.passed
+        let joined: str = std.text.join(result.stdout.clone(), "\n")
+        assert joined.contains("openapi report: 9 operations in 7 endpoint families")
+        let output: str = read_text(out)?
+        for secret in ["fake-header-secret", "fake-query-secret", "fake-body-secret", "fake-secret-character-id"] {
+            assert !output.contains(secret)
+            assert !joined.contains(secret)
+        }
+        assert output.contains("\"/prod/game/characters/{id}\"")
+        assert !output.contains("?")
+        let doc: std.json.Value = std.json.Value.parse(output)?
+        let paths: std.json.Value = ov_get(doc, "paths").unwrap_or(.Null)
+        let login: std.json.Value = ov_get(paths.clone(), "/v1/login").unwrap_or(.Null)
+        let login_post: std.json.Value = ov_get(login, "post").unwrap_or(.Null)
+        let req_schema: std.json.Value = ov_get(login_post.clone(), "requestBody").unwrap_or(.Null)
+        let prop_schema: std.json.Value = ov_get(req_schema.clone(), "content").unwrap_or(.Null)
+        let app: std.json.Value = ov_get(prop_schema, "application/json").unwrap_or(.Null)
+        assert ov_get(app.clone(), "x-samples").unwrap_or(.Null).as_i64() == .Some(3)
+        let schema: std.json.Value = ov_get(app, "schema").unwrap_or(.Null)
+        let props: std.json.Value = ov_get(schema.clone(), "properties").unwrap_or(.Null)
+        let opt_schema: std.json.Value = ov_get(props.clone(), "opt").unwrap_or(.Null)
+        assert opt_schema.is_object()
+        assert ov_get(opt_schema.clone(), "nullable").unwrap_or(.Bool { value: false }).as_bool() == .Some(true)
+        let required: Vec<std.json.Value> = match ov_get(schema.clone(), "required") {
+            .Some(list) => json_list_items(list),
+            .None => [],
+        }
+        let required_names: str = ""
+        for item in required {
+            required_names.push(item.as_str() ?? "")
+            required_names.push(",")
+        }
+        assert required_names.contains("account_id")
+        assert required_names.contains("name")
+        assert required_names.contains("tags")
+        assert required_names.contains("score")
+        assert !required_names.contains("opt")
+        let tags_schema: std.json.Value = ov_get(props.clone(), "tags").unwrap_or(.Null)
+        let items_schema: std.json.Value = ov_get(tags_schema, "items").unwrap_or(.Null)
+        let item_types: Vec<str> = match ov_get(items_schema, "type") {
+            .Some(v) => if v.is_str() { [v.as_str() ?? ""] } else { json_string_list(v) },
+            .None => [],
+        }
+        assert has_str(item_types.clone(), "string")
+        assert has_str(item_types.clone(), "number")
+    }
+}
+
+test "openapi check mode reports stale without writing and needs traffic" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("openapi")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let missing: str = path_of(root.clone(), "no-traffic.jsonl")
+        let out_missing: str = path_of(root.clone(), "out-missing.json")
+        let no_traffic = gen_openapi(missing, out_missing.clone(), true)
+        assert !no_traffic.passed
+        assert no_traffic.stdout[0].contains("--check needs local traffic")
+        assert !is_file(out_missing)
+
+        let traffic: str = path_of(root.clone(), "traffic.jsonl")
+        let out: str = path_of(root, "openapi.json")
+        let traffic1: str = "{\"method\":\"GET\",\"norm\":\"/ping\",\"status\":200,\"resp_body\":{\"json\":{\"ok\":true}}}\n"
+        go_write(traffic.clone(), traffic1)?
+        let r1 = gen_openapi(traffic.clone(), out.clone(), false)
+        assert r1.passed
+        let before: str = read_text(out.clone())?
+        let c1 = gen_openapi(traffic.clone(), out.clone(), true)
+        assert c1.passed
+        assert c1.stdout[c1.stdout.len() - 1].contains("up to date")
+
+        let traffic2: str = "{\"method\":\"GET\",\"norm\":\"/ping\",\"status\":200,\"resp_body\":{\"json\":{\"ok\":true,\"new_field\":1}}}\n"
+        go_write(traffic.clone(), traffic2)?
+        let c2 = gen_openapi(traffic.clone(), out.clone(), true)
+        assert !c2.passed
+        assert c2.stdout[c2.stdout.len() - 1].contains("out of date")
+        assert read_text(out.clone())? == before
+        let joined: str = std.text.join(c2.stdout, "\n")
+        assert joined.contains("response shapes changed: 1")
+        let r2 = gen_openapi(traffic, out.clone(), false)
+        assert r2.passed
+        let report: str = std.text.join(r2.stdout, "\n")
+        assert report.contains("operations new since tracked document: 0")
+        assert report.contains("response shapes changed: 1")
+        let c3 = gen_openapi(path_of(root, "traffic.jsonl"), out, true)
+        assert c3.passed
+    }
+}
+
+test "openapi handles rotated logs, truncated last line and deterministic output" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("openapi")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let old_log: str = path_of(root.clone(), "traffic.jsonl.1")
+        let traffic: str = path_of(root.clone(), "traffic.jsonl")
+        let out1: str = path_of(root.clone(), "out1.json")
+        let out2: str = path_of(root.clone(), "out2.json")
+        go_write(old_log, "{\"method\":\"GET\",\"norm\":\"/old\",\"status\":200}\n")?
+        go_write(traffic.clone(), "{\"method\":\"GET\",\"norm\":\"/new\",\"status\":201}\n{\"method\":\"GET\",\"norm\":\"/partial\"")?
+        let r1 = gen_openapi(traffic.clone(), out1.clone(), false)
+        assert r1.passed
+        let joined: str = std.text.join(r1.stdout.clone(), "\n")
+        assert joined.contains("2 operations in 2 endpoint families")
+        let text1: str = read_text(out1)?
+        assert text1.contains("\"/old\"")
+        assert text1.contains("\"/new\"")
+        assert !text1.contains("\"/partial\"")
+        let r2 = gen_openapi(traffic, out2.clone(), false)
+        assert r2.passed
+        assert read_text(out2)? == text1
+    }
+}
+
+test "openapi generator strips retained tracked examples" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("openapi")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let traffic: str = path_of(root.clone(), "traffic.jsonl")
+        let out: str = path_of(root.clone(), "openapi.json")
+        go_write(traffic.clone(), "{\"method\":\"GET\",\"norm\":\"/ping\",\"status\":200}\n")?
+        go_write(out.clone(), "{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"old\",\"version\":\"0.1.0\"},\"paths\":{\"/old\":{\"get\":{\"summary\":\"old\",\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"string\"},\"example\":\"fake-tracked-secret\"}}}}}}}}")?
+        let result = gen_openapi(traffic, out.clone(), false)
+        assert result.passed
+        let output: str = read_text(out)?
+        assert !output.contains("fake-tracked-secret")
+        assert !output.contains("\"example\"")
+        let doc: std.json.Value = std.json.Value.parse(output)?
+        let paths: std.json.Value = ov_get(doc, "paths").unwrap_or(.Null)
+        let old: std.json.Value = ov_get(paths.clone(), "/old").unwrap_or(.Null)
+        assert old.is_object()
+        let joined: str = std.text.join(result.stdout, "\n")
+        assert joined.contains("2 operations in 2 endpoint families")
+    }
+}
+
+test "openapi generator error messages never echo captured secrets" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("openapi")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let traffic: str = path_of(root.clone(), "traffic.jsonl")
+        let out: str = path_of(root.clone(), "openapi.json")
+        go_write(traffic.clone(), "{\"method\":\"POST\",\"norm\":\"/v1/x\",\"status\":200,\"req_body\":{\"json\":{\"password\":\"fake-error-secret\"}}}\n")?
+        go_write(out.clone(), "{\"paths\": {\"bad\": \"fake-error-secret\"")?
+        let result = gen_openapi(traffic, out, false)
+        assert !result.passed
+        let joined: str = std.text.join(result.stderr.clone(), "\n")
+        assert joined.contains("gen-openapi:")
+        assert !joined.contains("fake-error-secret")
+    }
+}

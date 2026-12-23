@@ -1,0 +1,1226 @@
+namespace everfall_checks;
+
+// Closed-field JSON Schema validator for the Atlas ontology cards. It reports
+// every problem with its file, field and a fix hint.
+
+priv fn ov_get(v: std.json.Value, key: str) -> Option<std.json.Value> {
+    match v {
+        .Object { keys, values } => {
+            let n: u64 = std.num.min<u64>(keys.len(), values.len())
+            loop (i: u64 = n) {
+                if i == 0 { break .None }
+                if keys.get(i - 1) == key { break .Some(values.get(i - 1).clone()) }
+                continue(i - 1)
+            }
+        },
+        _ => .None,
+    }
+}
+
+priv fn ov_has(v: std.json.Value, key: str) -> bool {
+    match v {
+        .Object { keys, values } => {
+            let n: u64 = std.num.min<u64>(keys.len(), values.len())
+            loop (i: u64 = n) {
+                if i == 0 { break false }
+                if keys.get(i - 1) == key { break true }
+                continue(i - 1)
+            }
+        },
+        _ => false,
+    }
+}
+
+priv fn ov_number_is_int(v: std.json.Value) -> bool {
+    match v {
+        .Number { value } => {
+            let text: str = value.text.clone()
+            !(text.contains(".") || text.contains("e") || text.contains("E"))
+        },
+        _ => false,
+    }
+}
+
+priv fn ov_is_int(v: std.json.Value) -> bool {
+    match v {
+        .Number { .. } => ov_number_is_int(v.clone()),
+        _ => false,
+    }
+}
+
+priv fn ov_num_text(v: std.json.Value) -> str {
+    match v {
+        .Number { value } => value.text.clone(),
+        _ => "0",
+    }
+}
+
+priv fn ov_type_name(v: std.json.Value) -> str {
+    match v {
+        .Null => "NoneType",
+        .Bool { .. } => "bool",
+        .Number { .. } => if ov_number_is_int(v.clone()) { "int" } else { "float" },
+        .Str { .. } => "str",
+        .List { .. } => "list",
+        .Object { .. } => "dict",
+    }
+}
+
+pub fn ov_py_repr(v: std.json.Value) -> str {
+    match v {
+        .Null => "None",
+        .Bool { value } => if value { "True" } else { "False" },
+        .Number { value } => value.text.clone(),
+        .Str { value } => py_repr(value),
+        .List { items } => {
+            let out: str = "["
+            for i in 0..items.len() {
+                if i > 0 { out.push(", ") }
+                out.push(ov_py_repr(items.get(i).clone()))
+            }
+            out.push("]")
+            out
+        },
+        .Object { keys, values } => {
+            let out: str = "{"
+            let n: u64 = std.num.min<u64>(keys.len(), values.len())
+            for i in 0..n {
+                if i > 0 { out.push(", ") }
+                out.push(py_repr(keys.get(i).clone()))
+                out.push(": ")
+                out.push(ov_py_repr(values.get(i).clone()))
+            }
+            out.push("}")
+            out
+        },
+    }
+}
+
+pub fn ov_py_str(v: std.json.Value) -> str {
+    match v {
+        .Str { value } => value.clone(),
+        _ => ov_py_repr(v),
+    }
+}
+
+priv fn ov_unicode_len(s: str) -> u64 {
+    let n: u64 = 0
+    for _ in s.chars() {
+        n += 1
+    }
+    n
+}
+
+fn ov_value_eq(a: std.json.Value, b: std.json.Value) -> bool {
+    a == b
+}
+
+pub fn json_truthy(v: std.json.Value) -> bool {
+    match v {
+        .Null => false,
+        .Bool { value } => value,
+        .Number { value } => {
+            let text: str = value.text.clone()
+            if text == "0" || text == "-0" || text == "0.0" || text == "-0.0" { false } else { true }
+        },
+        .Str { value } => value.len() > 0,
+        .List { items } => items.len() > 0,
+        .Object { keys, values } => std.num.min<u64>(keys.len(), values.len()) > 0,
+    }
+}
+
+// --- schema keywords ---------------------------------------------------------
+
+priv fn ov_resolve(schema: std.json.Value, ref: str) -> std.json.Value {
+    let node: std.json.Value = schema.clone()
+    let reference: str = ref.clone()
+    let start: u64 = 0
+    while start < reference.len() && (reference.byte(start) == '#' || reference.byte(start) == '/') {
+        start += 1
+    }
+    if start >= reference.len() { return node }
+    let tail: str = reference[start..reference.len()].clone()
+    for part in tail.split("/") {
+        if part.len() == 0 { continue }
+        match ov_get(node.clone(), part.clone()) {
+            .Some(child) => node = child,
+            .None => {},
+        }
+    }
+    node
+}
+
+priv fn ov_is_type(value: std.json.Value, name: str) -> bool {
+    if name == "string" { return value.is_str() }
+    if name == "integer" { return ov_is_int(value) }
+    if name == "number" { return value.is_number() }
+    if name == "boolean" { return value.is_bool() }
+    if name == "object" { return value.is_object() }
+    if name == "array" { return value.is_array() }
+    if name == "null" { return value.is_null() }
+    true
+}
+
+priv fn ov_enum_contains(enum_list: std.json.Value, value: std.json.Value) -> bool {
+    for item in json_list_items(enum_list) {
+        if ov_value_eq(item, value.clone()) { return true }
+    }
+    false
+}
+
+priv fn ov_matches(value: std.json.Value, alt_in: std.json.Value, schema: std.json.Value) -> bool {
+    let alt: std.json.Value = match ov_get(alt_in, "$$ref") {
+        .Some(ref_value) => {
+            let ref_text: str = if ref_value.is_str() { ref_value.as_str() ?? "" } else { "" }
+            ov_resolve(schema, ref_text)
+        },
+        .None => alt_in.clone(),
+    }
+    match ov_get(alt.clone(), "enum") {
+        .Some(enum_list) => return ov_enum_contains(enum_list, value),
+        .None => {},
+    }
+    match ov_get(alt, "pattern") {
+        .Some(pat_value) => {
+            let pat: str = if pat_value.is_str() { pat_value.as_str() ?? "" } else { "" }
+            if value.is_str() {
+                return regex_fullmatch(pat, value.as_str() ?? "")
+            }
+            return false
+        },
+        .None => {},
+    }
+    false
+}
+
+priv fn ov_check(
+    node: std.json.Value,
+    value: std.json.Value,
+    schema: std.json.Value,
+    path: str,
+    mut errors: Vec<str>,
+) {
+    match ov_get(node.clone(), "$$ref") {
+        .Some(ref_value) => {
+            let ref_text: str = if ref_value.is_str() { ref_value.as_str() ?? "" } else { "" }
+            ov_check(ov_resolve(schema.clone(), ref_text), value, schema, path, mut errors)
+            return
+        },
+        .None => {},
+    }
+    if ov_has(node.clone(), "oneOf") {
+        let alternatives: Vec<std.json.Value> = match ov_get(node, "oneOf") {
+            .Some(list) => json_list_items(list),
+            .None => [],
+        }
+        let matched: bool = false
+        for alt in alternatives {
+            if ov_matches(value.clone(), alt, schema.clone()) {
+                matched = true
+                break
+            }
+        }
+        if !matched {
+            errors.push("${path}: ${ov_py_repr(value)} is not a codec vocabulary member")
+        }
+        return
+    }
+    match ov_get(node.clone(), "type") {
+        .Some(declared) => {
+            if !declared.is_null() {
+                let allowed: Vec<std.json.Value> = []
+                if declared.is_array() {
+                    allowed = json_list_items(declared.clone())
+                } else {
+                    allowed.push(declared.clone())
+                }
+                let ok: bool = false
+                for name_value in allowed {
+                    let name: str = if name_value.is_str() { name_value.as_str() ?? "" } else { "" }
+                    if ov_is_type(value.clone(), name) {
+                        ok = true
+                        break
+                    }
+                }
+                if !ok {
+                    errors.push("${path}: expected ${ov_py_str(declared)} got ${ov_type_name(value)}")
+                    return
+                }
+            }
+        },
+        .None => {},
+    }
+    if value.is_object() && ov_has(node.clone(), "properties") {
+        let props: std.json.Value = ov_get(node.clone(), "properties") ?? .Null
+        if ov_has(node.clone(), "required") {
+            let required: Vec<std.json.Value> = match ov_get(node.clone(), "required") {
+                .Some(list) => json_list_items(list),
+                .None => [],
+            }
+            for key_value in required {
+                let key: str = if key_value.is_str() { key_value.as_str() ?? "" } else { "" }
+                if !ov_has(value.clone(), key) {
+                    errors.push("${path}: missing required key ${ov_py_repr(key_value)}")
+                }
+            }
+        }
+        let keys: Vec<str> = json_object_keys(value.clone())
+        let values: Vec<std.json.Value> = []
+        for i in 0..keys.len() {
+            values.push(ov_get(value.clone(), keys[i].clone()).unwrap_or(.Null))
+        }
+        for i in 0..keys.len() {
+            let key: str = keys[i].clone()
+            if ov_has(props.clone(), key.clone()) {
+                let member_schema: std.json.Value = ov_get(props.clone(), key.clone()).unwrap_or(.Null)
+                ov_check(member_schema, values[i].clone(), schema.clone(), "${path}.${key}", mut errors)
+            } else if ov_has(node.clone(), "additionalProperties") {
+                match ov_get(node.clone(), "additionalProperties") {
+                    .Some(extra) => {
+                        if extra.is_bool() && extra.as_bool() == .Some(false) {
+                            errors.push("${path}: key ${py_repr(key)} is not allowed by schema.json")
+                        }
+                    },
+                    .None => {},
+                }
+            }
+        }
+    }
+    if value.is_str() {
+        let text: str = value.as_str() ?? ""
+        match ov_get(node.clone(), "enum") {
+            .Some(enum_list) => {
+                if !ov_enum_contains(enum_list.clone(), value.clone()) {
+                    errors.push("${path}: ${py_repr(text)} not one of ${ov_py_str(enum_list)}")
+                }
+            },
+            .None => {},
+        }
+        match ov_get(node.clone(), "pattern") {
+            .Some(pat_value) => {
+                let pat: str = if pat_value.is_str() { pat_value.as_str() ?? "" } else { "" }
+                if !regex_fullmatch(pat.clone(), text.clone()) {
+                    errors.push("${path}: ${py_repr(text)} does not match ${pat}")
+                }
+            },
+            .None => {},
+        }
+        match ov_get(node.clone(), "minLength") {
+            .Some(min_value) => {
+                if min_value.as_i64() is .Some(min_len) {
+                    if min_len >= 0 && ov_unicode_len(text) < min_len.to_u64() {
+                        errors.push("${path}: ${py_repr(text)} is shorter than ${min_len}")
+                    }
+                }
+            },
+            .None => {},
+        }
+    }
+    if ov_is_int(value.clone()) {
+        let num_text: str = ov_num_text(value.clone())
+        if value.as_i64() is .Some(n) {
+            match ov_get(node.clone(), "minimum") {
+                .Some(min_value) => {
+                    if min_value.as_i64() is .Some(min_n) {
+                        if n < min_n {
+                            errors.push("${path}: ${num_text} is below the minimum ${min_n}")
+                        }
+                    }
+                },
+                .None => {},
+            }
+            match ov_get(node.clone(), "maximum") {
+                .Some(max_value) => {
+                    if max_value.as_i64() is .Some(max_n) {
+                        if n > max_n {
+                            errors.push("${path}: ${num_text} is above the maximum ${max_n}")
+                        }
+                    }
+                },
+                .None => {},
+            }
+        }
+    }
+    if value.is_array() && ov_has(node.clone(), "items") {
+        let items: Vec<std.json.Value> = json_list_items(value)
+        let item_schema: std.json.Value = ov_get(node, "items").unwrap_or(.Null)
+        for i in 0..items.len() {
+            ov_check(item_schema.clone(), items[i].clone(), schema.clone(), "${path}[${i}]", mut errors)
+        }
+    }
+}
+
+pub fn ov_validate_concept(concept: std.json.Value, schema: std.json.Value) -> Vec<str> {
+    let errors: Vec<str> = []
+    ov_check(schema.clone(), concept, schema, "concept", mut errors)
+    errors
+}
+
+// --- fields and meaning ------------------------------------------------------
+
+pub fn ov_fields(concept: std.json.Value) -> Vec<std.json.Value> {
+    match ov_get(concept, "fields") {
+        .Some(value) => if value.is_array() { json_list_items(value) } else { [] },
+        .None => [],
+    }
+}
+
+pub fn ov_opaque_count(concept: std.json.Value) -> u64 {
+    let count: u64 = 0
+    for field in ov_fields(concept) {
+        let type_name: str = ov_field_type(field)
+        if type_name.starts_with("opaque(") {
+            count += 1
+        }
+    }
+    count
+}
+
+priv fn ov_meaning_census(concept: std.json.Value) -> (u64, u64) {
+    let known: u64 = 0
+    let layout_only: u64 = 0
+    for field in ov_fields(concept) {
+        match ov_get(field, "meaning") {
+            .Some(meaning) => {
+                if meaning.is_str() && meaning.as_str() == .Some("known") {
+                    known += 1
+                } else if meaning.is_str() && meaning.as_str() == .Some("layout-only") {
+                    layout_only += 1
+                }
+            },
+            .None => {},
+        }
+    }
+    (known, layout_only)
+}
+
+priv fn ov_name_opt_repr(name: Option<std.json.Value>) -> str {
+    match name {
+        .Some(v) => ov_py_repr(v),
+        .None => "None",
+    }
+}
+
+priv fn ov_is_digits_at(text: str, start: u64) -> (bool, u64) {
+    let i: u64 = start
+    while i < text.len() && text.byte(i) >= '0' && text.byte(i) <= '9' {
+        i += 1
+    }
+    (i > start, i)
+}
+
+priv fn ov_matches_codec_token(text: str) -> bool {
+    // ^(?:u8|u16|u32|u64|i8|i16|i32|i64|f32|f64|enumd*|bitsetd*|bool(?:_byte)?)(?:_?(?:be|le))?(?:_d+)?$
+    let pos: u64 = 0
+    let bases: Vec<str> = ["u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64"]
+    let matched: bool = false
+    for base in bases {
+        if text.starts_with(base.clone()) && base.len() > pos {
+            pos = base.len()
+            matched = true
+        }
+    }
+    if !matched {
+        let prefixes: Vec<str> = ["bool_byte", "bool", "enum", "bitset"]
+        for prefix in prefixes {
+            if text.starts_with(prefix.clone()) {
+                if prefix == "bool_byte" || prefix == "bool" {
+                    pos = prefix.len()
+                    matched = true
+                    break
+                }
+                let result = ov_is_digits_at(text, prefix.len())
+                pos = result.1
+                if prefix == "enum" || prefix == "bitset" {
+                    matched = true
+                    break
+                }
+            }
+        }
+    }
+    if !matched { return false }
+    if pos < text.len() {
+        let endian_pos: u64 = pos
+        let ok: bool = false
+        if text.byte(endian_pos) == '_' {
+            let p2: u64 = endian_pos + 1
+            if p2 + 2 <= text.len() && (text[p2 .. p2 + 2] == "be" || text[p2 .. p2 + 2] == "le") {
+                endian_pos = p2 + 2
+                ok = true
+            }
+        } else if endian_pos + 2 <= text.len() && (text[endian_pos .. endian_pos + 2] == "be" || text[endian_pos .. endian_pos + 2] == "le") {
+            endian_pos += 2
+            ok = true
+        }
+        if ok {
+            pos = endian_pos
+        }
+    }
+    if pos < text.len() && text.byte(pos) == '_' {
+        let result = ov_is_digits_at(text, pos + 1)
+        if result.0 {
+            pos = result.1
+        }
+    }
+    pos == text.len()
+}
+
+pub fn ov_is_placeholder_name(name: std.json.Value) -> bool {
+    if !name.is_str() { return false }
+    let text: str = name.as_str() ?? ""
+    if text.starts_with("field_") || text.starts_with("unresolved_") || text.starts_with("unknown_") {
+        return true
+    }
+    if text.starts_with("raw") || text.starts_with("blob") || text.starts_with("head") {
+        return true
+    }
+    if text.contains("0x") {
+        return true
+    }
+    if text == "first" || text == "second" || text == "third" || text == "fourth" {
+        return true
+    }
+    if text.starts_with("trailing_bool") {
+        let rest: str = text[13..].clone()
+        if rest.len() == 0 { return true }
+        if rest.byte(0) == '_' {
+            let result = ov_is_digits_at(rest.clone(), 1)
+            if result.0 && result.1 == rest.len() { return true }
+        }
+    }
+    ov_matches_codec_token(text)
+}
+
+pub fn ov_meaning_errors(concept: std.json.Value) -> Vec<str> {
+    let errors: Vec<str> = []
+    for field in ov_fields(concept) {
+        let name: Option<std.json.Value> = ov_get(field.clone(), "name")
+        if !ov_has(field.clone(), "meaning") {
+            errors.push("field ${ov_name_opt_repr(name)} does not declare a meaning")
+            continue
+        }
+        let meaning: std.json.Value = ov_get(field.clone(), "meaning").unwrap_or(.Null)
+        let meaning_text: str = if meaning.is_str() { meaning.as_str() ?? "" } else { "" }
+        if !meaning.is_str() || (meaning_text != "known" && meaning_text != "layout-only") {
+            errors.push("field ${ov_name_opt_repr(name)} meaning ${ov_py_repr(meaning)} is not one of ['known', 'layout-only']")
+            continue
+        }
+        if ov_is_placeholder_name(name.clone().unwrap_or(.Null)) && meaning_text != "layout-only" {
+            errors.push("field ${ov_name_opt_repr(name)} is a placeholder name and must be layout-only, not ${py_repr(meaning_text)}")
+        }
+        if meaning_text == "known" {
+            let note_ok: bool = match ov_get(field, "note") {
+                .Some(note) => note.is_str() && !(note.as_str() ?? "").trim().is_empty(),
+                .None => false,
+            }
+            if !note_ok {
+                errors.push("field ${ov_name_opt_repr(name)} claims meaning known but has no note saying what it is")
+            }
+        }
+    }
+    errors
+}
+
+priv fn ov_field_type(field: std.json.Value) -> str {
+    match ov_get(field, "type") {
+        .Some(v) => ov_py_str(v),
+        .None => "",
+    }
+}
+
+pub fn ov_prefixed_length_errors(concept: std.json.Value) -> Vec<str> {
+    let errors: Vec<str> = []
+    let fields: Vec<std.json.Value> = ov_fields(concept)
+    for i in 1..fields.len() {
+        let prev: std.json.Value = fields[i - 1].clone()
+        let cur: std.json.Value = fields[i].clone()
+        let cur_type_opt: Option<std.json.Value> = ov_get(cur.clone(), "type")
+        let prev_type_opt: Option<std.json.Value> = ov_get(prev.clone(), "type")
+        let is_prefixed: bool = match cur_type_opt.clone() {
+            .Some(v) => v.is_str() && (v.as_str() == .Some("prefixed_bytes") || v.as_str() == .Some("prefixed_string")),
+            .None => false,
+        }
+        let is_prefix: bool = match prev_type_opt {
+            .Some(v) => v.is_str() && v.as_str() == .Some("prefix_varint"),
+            .None => false,
+        }
+        if is_prefixed && is_prefix {
+            let cur_name: Option<std.json.Value> = ov_get(cur.clone(), "name")
+            let prev_name: Option<std.json.Value> = ov_get(prev, "name")
+            let cur_type_text: str = match cur_type_opt {
+                .Some(v) => ov_py_str(v),
+                .None => "None",
+            }
+            errors.push("field ${ov_name_opt_repr(cur_name)} is ${cur_type_text} immediately after prefix_varint ${ov_name_opt_repr(prev_name)}; the length is already inside the codec")
+        }
+    }
+    errors
+}
+
+priv fn ov_contains_word_vlq(text: str) -> bool {
+    if text.len() < 3 { return false }
+    for i in 0..text.len() - 2 {
+        if text[i .. i + 3] == "vlq" {
+            let before_ok: bool = i == 0 || !is_word_byte(text.byte(i - 1))
+            let after_ok: bool = i + 3 == text.len() || !is_word_byte(text.byte(i + 3))
+            if before_ok && after_ok { return true }
+        }
+    }
+    false
+}
+
+priv fn ov_contains_envelope_token(text: str) -> bool {
+    text.contains("record_header") || text.contains("typed_header") || text.contains("type_prefix") || ov_contains_word_vlq(text)
+}
+
+fn ov_contains_ci(text: str, needle: str) -> bool {
+    if needle.len() > text.len() { return false }
+    for i in 0..text.len() - needle.len() + 1 {
+        if matches_ci_at(text, i, needle) { return true }
+    }
+    false
+}
+
+priv fn ov_contains_type_or_prefix_ci(text: str) -> bool {
+    ov_contains_ci(text, "type") || ov_contains_ci(text, "prefix")
+}
+
+pub fn ov_envelope_errors(concept: std.json.Value) -> Vec<str> {
+    let errors: Vec<str> = []
+    for field in ov_fields(concept) {
+        let name: str = match ov_get(field.clone(), "name") {
+            .Some(v) => ov_py_str(v),
+            .None => "",
+        }
+        let note: str = match ov_get(field.clone(), "note") {
+            .Some(v) => ov_py_str(v),
+            .None => "",
+        }
+        if ov_contains_envelope_token(name.clone()) || ov_contains_envelope_token(note.clone()) {
+            errors.push("field ${py_repr(name)} models the record envelope; the envelope is framing owned by javelin/frame.py, not a fields[] item")
+        } else if note.contains("00 01") && ov_contains_type_or_prefix_ci(note) {
+            errors.push("field ${py_repr(name)} note models the record envelope ('00 01' beside a type/prefix mention)")
+        }
+    }
+    errors
+}
+
+pub fn ov_composite_type(type_name: str) -> bool {
+    let prefix_len: u64 = if type_name.starts_with("vec<") { 4 } else if type_name.starts_with("matrix<") { 7 } else { 0 }
+    if prefix_len == 0 { return false }
+    if !type_name.ends_with(">") { return false }
+    type_name.len() > prefix_len + 1
+}
+
+pub fn ov_literal_count_errors(concept: std.json.Value) -> Vec<str> {
+    let errors: Vec<str> = []
+    for field in ov_fields(concept) {
+        match ov_get(field.clone(), "count") {
+            .Some(count) => {
+                if !ov_is_int(count.clone()) { continue }
+                let name: Option<std.json.Value> = ov_get(field.clone(), "name")
+                let type_name: str = if ov_has(field.clone(), "type") {
+                    match ov_get(field, "type") {
+                        .Some(v) => ov_py_str(v),
+                        .None => "",
+                    }
+                } else {
+                    ""
+                }
+                let count_text: str = ov_num_text(count.clone())
+                if !ov_composite_type(type_name.clone()) {
+                    errors.push("field ${ov_name_opt_repr(name)} has the literal count ${count_text} but type ${py_repr(type_name)} is not vec<T>/matrix<T>")
+                } else {
+                    match count.as_i64() {
+                        .Some(n) => {
+                            if n < 1 {
+                                errors.push("field ${ov_name_opt_repr(name)} has a literal count of ${count_text}; it must be at least 1")
+                            }
+                        },
+                        .None => {
+                            if count.as_f64() is .Some(f) {
+                                if f < 1.0 {
+                                    errors.push("field ${ov_name_opt_repr(name)} has a literal count of ${count_text}; it must be at least 1")
+                                }
+                            }
+                        },
+                    }
+                }
+            },
+            .None => {},
+        }
+    }
+    errors
+}
+
+pub fn ov_nested_references(concept: std.json.Value) -> Vec<str> {
+    let refs: Vec<str> = []
+    for field in ov_fields(concept) {
+        let type_name: str = ov_field_type(field)
+        loop (i: u64 = 0) {
+            if i >= type_name.len() { break }
+            if matches_at(type_name.clone(), i, "nested(") {
+                let j: u64 = loop (k: u64 = i + 7) {
+                    if k >= type_name.len() || type_name.byte(k) == '(' || type_name.byte(k) == ')' {
+                        break k
+                    }
+                    continue(k + 1)
+                }
+                if j < type_name.len() && type_name.byte(j) == ')' {
+                    refs.push(type_name[i + 7 .. j].clone())
+                    continue(j + 1)
+                }
+            }
+            continue(i + 1)
+        }
+    }
+    refs
+}
+
+priv fn ov_get_coord(v: std.json.Value) -> Option<i64> {
+    if !ov_is_int(v.clone()) { return .None }
+    match v.as_i64() {
+        .Some(n) => if n >= 0 { .Some(n) } else { .None },
+        .None => .None,
+    }
+}
+
+pub fn ov_presence_errors(concept: std.json.Value) -> Vec<str> {
+    let errors: Vec<str> = []
+    let fields: Vec<std.json.Value> = ov_fields(concept.clone())
+    let declared_opt: Option<std.json.Value> = ov_get(concept, "presence")
+    let declared_is_dict: bool = false
+    match declared_opt.clone() {
+        .Some(decl) => declared_is_dict = decl.is_object(),
+        .None => {},
+    }
+    if !declared_is_dict {
+        for field in fields {
+            if ov_has(field.clone(), "presence") {
+                let name: Option<std.json.Value> = ov_get(field, "name")
+                errors.push("field ${ov_name_opt_repr(name)} declares presence coordinates but the card declares no two-level `presence` mask")
+            }
+        }
+        return errors
+    }
+    let declared: std.json.Value = declared_opt ?? .Null
+    let bounds: Map<str, i64> = Map.new<str, i64>()
+    let names: Map<str, std.json.Value> = Map.new<str, std.json.Value>()
+    let sequences: Map<str, bool> = Map.new<str, bool>()
+    let levels: Vec<str> = ["group", "member"]
+    for level in levels {
+        match ov_get(declared.clone(), level.clone()) {
+            .Some(node) => {
+                if !node.is_object() {
+                    errors.push("presence level ${py_repr(level)} is missing")
+                    continue
+                }
+                names.insert(level.clone(), ov_get(node.clone(), "name").unwrap_or(.Null))
+                let bits_value: Option<std.json.Value> = ov_get(node.clone(), "bits")
+                let bits_ok: bool = false
+                let bits_num: i64 = 0
+                match bits_value {
+                    .Some(v) => {
+                        if ov_is_int(v.clone()) {
+                            if v.as_i64() is .Some(n) {
+                                if n >= 1 && n <= 8 {
+                                    bits_ok = true
+                                    bits_num = n
+                                }
+                            }
+                        }
+                    },
+                    .None => {},
+                }
+                if !bits_ok {
+                    errors.push("presence level ${py_repr(level)} bits must be an integer 1..8")
+                    continue
+                }
+                bounds.insert(level.clone(), bits_num)
+                let continuation: Option<std.json.Value> = match ov_get(node.clone(), "continuation") {
+                    .Some(v) => if v.is_null() { .None } else { .Some(v) },
+                    .None => .None,
+                }
+                let varint: bool = match ov_get(node.clone(), "varint") {
+                    .Some(v) => json_truthy(v),
+                    .None => false,
+                }
+                if continuation.is_some() && varint {
+                    errors.push("presence level ${py_repr(level)} cannot be both a continuation sequence and a prefix-varint bitmask")
+                }
+                let has_cont: bool = continuation.is_some()
+                sequences.insert(level.clone(), has_cont || varint)
+                if !has_cont { continue }
+                let cont_value: std.json.Value = continuation ?? .Null
+                if cont_value.is_bool() || !ov_is_int(cont_value.clone()) {
+                    errors.push("presence level ${py_repr(level)} continuation must be the continuation bit's value")
+                } else if bits_num >= 8 {
+                    errors.push("presence level ${py_repr(level)} uses all 8 bits, so no bit is left for a continuation")
+                } else {
+                    let cont_num: i64 = cont_value.as_i64() ?? 0
+                    let expected: i64 = 1
+                    let k: i64 = 0
+                    while k < bits_num {
+                        expected = expected * 2
+                        k += 1
+                    }
+                    if cont_num != expected {
+                        errors.push("presence level ${py_repr(level)} continuation ${cont_num} is not the bit above its ${bits_num} member bits (${expected})")
+                    }
+                }
+            },
+            .None => {
+                errors.push("presence level ${py_repr(level)} is missing")
+            },
+        }
+    }
+    let group_name: std.json.Value = names.get_cloned("group") ?? .Null
+    let member_name: std.json.Value = names.get_cloned("member") ?? .Null
+    if !group_name.is_null() && ov_value_eq(group_name, member_name) {
+        errors.push("the two presence levels cannot share one mask field name")
+    }
+    if fields.len() == 0 {
+        errors.push("a card declaring `presence` models no members")
+    }
+    let seen: Map<str, Option<std.json.Value>> = Map.new<str, Option<std.json.Value>>()
+    for field in fields {
+        let name: Option<std.json.Value> = ov_get(field.clone(), "name")
+        let is_wire: bool = true
+        match ov_get(field.clone(), "where") {
+            .Some(where_value) => {
+                is_wire = where_value.is_str() && where_value.as_str() == .Some("wire")
+            },
+            .None => {},
+        }
+        if !is_wire {
+            errors.push("field ${ov_name_opt_repr(name)} is a memory field, so it cannot carry wire presence coordinates")
+            continue
+        }
+        let coords_opt: Option<std.json.Value> = ov_get(field.clone(), "presence")
+        let coords_is_dict: bool = false
+        match coords_opt.clone() {
+            .Some(c) => coords_is_dict = c.is_object(),
+            .None => {},
+        }
+        if !coords_is_dict {
+            errors.push("field ${ov_name_opt_repr(name)} has no presence coordinates; every wire field of a masked card needs presence:{group,member}")
+            continue
+        }
+        let coords: std.json.Value = coords_opt ?? .Null
+        let group_value: std.json.Value = ov_get(coords.clone(), "group").unwrap_or(.Null)
+        let group_opt: Option<i64> = ov_get_coord(group_value)
+        let group: i64 = match group_opt {
+            .Some(n) => n,
+            .None => {
+                errors.push("field ${ov_name_opt_repr(name)} presence group must be a non-negative integer")
+                continue
+            },
+        }
+        let member_value: std.json.Value = ov_get(coords, "member").unwrap_or(.Null)
+        let member_opt: Option<i64> = ov_get_coord(member_value)
+        let member: i64 = match member_opt {
+            .Some(n) => n,
+            .None => {
+                errors.push("field ${ov_name_opt_repr(name)} presence member must be a non-negative integer")
+                continue
+            },
+        }
+        let group_sequence: bool = false
+        if sequences.contains("group") {
+            group_sequence = sequences.get_cloned("group") ?? false
+        }
+        if bounds.contains("group") && !group_sequence {
+            let bound: i64 = bounds.get_cloned("group") ?? 0
+            if group >= bound {
+                errors.push("field ${ov_name_opt_repr(name)} names group ${group}, which does not fit the ${bound}-bit group mask")
+            }
+        }
+        let member_sequence: bool = false
+        if sequences.contains("member") {
+            member_sequence = sequences.get_cloned("member") ?? false
+        }
+        if bounds.contains("member") && !member_sequence {
+            let bound: i64 = bounds.get_cloned("member") ?? 0
+            if member >= bound {
+                errors.push("field ${ov_name_opt_repr(name)} names member ${member}, which does not fit the ${bound}-bit member mask")
+            }
+        }
+        let key: str = "${group},${member}"
+        if seen.contains(key.clone()) {
+            let prev_opt: Option<std.json.Value> = seen.get_cloned(key.clone()) ?? .None
+            errors.push("field ${ov_name_opt_repr(name)} repeats the duplicate presence coordinates group ${group} member ${member} of field ${ov_name_opt_repr(prev_opt)}")
+        } else {
+            seen.insert(key, name)
+        }
+    }
+    errors
+}
+
+pub fn ov_reference_errors(concept: std.json.Value, cards_by_uid: Map<str, std.json.Value>) -> Vec<str> {
+    let errors: Vec<str> = []
+    for uid in ov_nested_references(concept) {
+        match cards_by_uid.get_cloned(uid.clone()) {
+            .None => errors.push("nested record names no card: ${uid}"),
+            .Some(target) => {
+                let kind_value: std.json.Value = ov_get(target.clone(), "kind").unwrap_or(.Null)
+                let is_codec: bool = kind_value.is_str() && kind_value.as_str() == .Some("codec")
+                if !is_codec {
+                    errors.push("nested record ${uid} is a ${ov_py_str(kind_value)} card, not a codec card")
+                } else if ov_fields(target.clone()).len() == 0 {
+                    errors.push("nested record ${uid} models no fields")
+                } else {
+                    let status_value: std.json.Value = ov_get(target, "status").unwrap_or(.Null)
+                    if status_value.is_str() && status_value.as_str() == .Some("unknown") {
+                        errors.push("nested record ${uid} has status unknown")
+                    }
+                }
+            },
+        }
+    }
+    errors
+}
+
+pub fn ov_card_is_ready(concept: std.json.Value) -> bool {
+    let fields: Vec<std.json.Value> = ov_fields(concept.clone())
+    if fields.len() == 0 { return false }
+    match ov_get(concept.clone(), "status") {
+        .Some(status) => if status.is_str() && status.as_str() == .Some("unknown") { return false },
+        .None => {},
+    }
+    for field in fields {
+        match ov_get(field.clone(), "where") {
+            .Some(where_value) => {
+                if !(where_value.is_str() && where_value.as_str() == .Some("wire")) {
+                    return false
+                }
+            },
+            .None => {},
+        }
+        let type_name: str = ov_field_type(field)
+        if type_name.starts_with("opaque(") { return false }
+    }
+    true
+}
+
+pub fn ov_modelling_errors(concept: std.json.Value) -> Vec<str> {
+    let errors: Vec<str> = []
+    for item in ov_prefixed_length_errors(concept.clone()) { errors.push(item.clone()) }
+    for item in ov_envelope_errors(concept.clone()) { errors.push(item.clone()) }
+    for item in ov_literal_count_errors(concept.clone()) { errors.push(item.clone()) }
+    for item in ov_presence_errors(concept.clone()) { errors.push(item.clone()) }
+    for item in ov_meaning_errors(concept.clone()) { errors.push(item.clone()) }
+    errors
+}
+
+pub fn ov_classify(
+    concept: std.json.Value,
+    schema: std.json.Value,
+    cards: Option<Map<str, std.json.Value>>,
+) -> (str, str) {
+    let modelling: Vec<str> = ov_modelling_errors(concept.clone())
+    match cards {
+        .Some(cards_by_uid) => {
+            for item in ov_reference_errors(concept.clone(), cards_by_uid) {
+                modelling.push(item.clone())
+            }
+        },
+        .None => {},
+    }
+    if modelling.len() > 0 {
+        return ("fail", std.text.join(modelling, "; "))
+    }
+    let legacy_value: std.json.Value = ov_get(concept.clone(), "legacy").unwrap_or(.Null)
+    if legacy_value.is_bool() && legacy_value.as_bool() == .Some(true) {
+        return ("legacy", "${ov_fields(concept).len()} fields unvalidated")
+    }
+    let fields: Vec<std.json.Value> = ov_fields(concept.clone())
+    if fields.len() == 0 {
+        return ("ok", "field-less")
+    }
+    let errors: Vec<str> = ov_validate_concept(concept.clone(), schema)
+    if errors.len() > 0 {
+        return ("fail", std.text.join(errors, "; "))
+    }
+    if ov_card_is_ready(concept.clone()) {
+        return ("ok", "ready")
+    }
+    ("ok", "not-ready (${ov_opaque_count(concept)} opaque)")
+}
+
+priv struct CardLoad {
+    stem: str,
+    value: std.json.Value,
+    display: str,
+    is_dict: bool,
+}
+
+priv fn ov_list_json_names(dir: str) -> Vec<str> needs { std.sys.Fs } fails { Failure } {
+    let entries: Vec<std.sys.DirEntry> = try {
+        std.sys.Fs.list(dir)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot list ${dir}" },
+    }
+    let names: Vec<str> = []
+    for entry in entries {
+        let name: str = entry.name.clone()
+        if name.ends_with(".json") {
+            names.push(name)
+        }
+    }
+    names.sort()
+    names
+}
+
+pub fn ov_fail_problems(
+    concept: std.json.Value,
+    schema: std.json.Value,
+    cards: Option<Map<str, std.json.Value>>,
+) -> Vec<str> {
+    let problems: Vec<str> = []
+    for item in ov_modelling_errors(concept.clone()) {
+        problems.push(item.clone())
+    }
+    match cards {
+        .Some(cards_by_uid) => {
+            for item in ov_reference_errors(concept.clone(), cards_by_uid) {
+                problems.push(item.clone())
+            }
+        },
+        .None => {},
+    }
+    if problems.len() > 0 { return problems }
+    let legacy_value: std.json.Value = ov_get(concept.clone(), "legacy").unwrap_or(.Null)
+    if legacy_value.is_bool() && legacy_value.as_bool() == .Some(true) {
+        return []
+    }
+    if ov_fields(concept.clone()).len() == 0 { return [] }
+    ov_validate_concept(concept, schema)
+}
+
+fn ov_problem_field(problem: str) -> str {
+    if problem.starts_with("concept") {
+        let colon: Option<u64> = try { .Some(problem.find(":")?) } catch { NotFound {} => .None }
+        match colon {
+            .Some(at) => return problem[0 .. at].clone(),
+            .None => {},
+        }
+    }
+    let field_at: Option<u64> = try { .Some(problem.find("field '")?) } catch { NotFound {} => .None }
+    match field_at {
+        .Some(at) => {
+            let start: u64 = at + 7
+            let end_at: Option<u64> = try { .Some(problem.find_from("'", start)?) } catch { NotFound {} => .None }
+            match end_at {
+                .Some(end) => return problem[start .. end].clone(),
+                .None => {},
+            }
+        },
+        .None => {},
+    }
+    let key_at: Option<u64> = try { .Some(problem.find("key '")?) } catch { NotFound {} => .None }
+    match key_at {
+        .Some(at) => {
+            let start: u64 = at + 5
+            let end_at: Option<u64> = try { .Some(problem.find_from("'", start)?) } catch { NotFound {} => .None }
+            match end_at {
+                .Some(end) => return problem[start .. end].clone(),
+                .None => {},
+            }
+        },
+        .None => {},
+    }
+    "(card)"
+}
+
+fn ov_fix_hint(problem: str) -> str {
+    if problem.contains("does not declare a meaning") {
+        return "add \"meaning\": \"known\" with a note, or \"layout-only\""
+    }
+    if problem.contains("placeholder name and must be layout-only") {
+        return "rename the field to describe what it carries, or set \"meaning\": \"layout-only\""
+    }
+    if problem.contains("claims meaning known but has no note") {
+        return "add a \"note\" saying what the field is, or set \"meaning\": \"layout-only\""
+    }
+    if problem.contains("is not one of ['known', 'layout-only']") {
+        return "set \"meaning\" to \"known\" or \"layout-only\""
+    }
+    if problem.contains("immediately after prefix_varint") {
+        return "remove the separate prefix_varint field; prefixed_bytes/prefixed_string already carry the length"
+    }
+    if problem.contains("models the record envelope") {
+        return "move the envelope text to the card-level \"envelope\" string and keep the envelope out of fields[]"
+    }
+    if problem.contains("literal count") {
+        return "put an integer \"count\" only on vec<T>/matrix<T>, with value >= 1"
+    }
+    if problem.contains("presence") {
+        return "declare card-level presence {group, member} and give every wire field valid presence:{group,member} coordinates within the mask bits"
+    }
+    if problem.contains("nested record names no card") {
+        return "add the referenced codec card or fix the nested(<uid>) type"
+    }
+    if problem.contains("card, not a codec card") {
+        return "point nested(<uid>) at a codec card"
+    }
+    if problem.contains("models no fields") {
+        return "add at least one field to the referenced codec card"
+    }
+    if problem.contains("has status unknown") {
+        return "verify the nested codec card and give it a known status"
+    }
+    if problem.contains("is not a codec vocabulary member") {
+        return "use a type from schema.json $$defs.codec, or opaque(id) for unknown bytes"
+    }
+    if problem.contains("is not allowed by schema.json") {
+        return "remove the key, or describe it in schema.json if it is intended"
+    }
+    if problem.contains("missing required key") {
+        return "add the required key named in schema.json"
+    }
+    if problem.contains("does not match") || problem.contains("not one of")
+        || problem.contains("expected ") || problem.contains("shorter than")
+        || problem.contains("below the minimum") || problem.contains("above the maximum") {
+        return "match the constraint in research/atlas/ontology/schema.json"
+    }
+    "fix the JSON and matching fields against research/atlas/ontology/schema.json"
+}
+
+pub fn validate_dir_report(
+    schema_path: str,
+    concepts_dir: str,
+) -> (Vec<str>, u8) needs { std.sys.Fs } fails { Failure } {
+    let schema_text: str = read_text(schema_path)?
+    let schema: std.json.Value = try {
+        std.json.Value.parse(schema_text)?
+    } catch {
+        e => fail Failure { message: e.format() },
+    }
+    let names: Vec<str> = ov_list_json_names(concepts_dir.clone())?
+    let cards: Vec<CardLoad> = []
+    let cards_by_uid: Map<str, std.json.Value> = Map.new<str, std.json.Value>()
+    for name in names.clone() {
+        let stem: str = name[0 .. name.len() - 5].clone()
+        let full: str = join_path(concepts_dir.clone(), name.clone())
+        let loaded: std.json.Value = .Null
+        let display: str = ""
+        let ok: bool = false
+        let read_ok: bool = true
+        let text_result: str = try {
+            std.sys.Fs.read_text(full.clone())?
+        } catch {
+            std.sys.IoError { .. } => {
+                read_ok = false
+                ""
+            },
+            std.Malformed { .. } => {
+                read_ok = false
+                ""
+            },
+        }
+        if !read_ok {
+            display = "cannot read ${full}"
+        } else {
+            let parsed: std.json.Value = .Null
+            let parsed_ok: bool = try {
+                parsed = std.json.Value.parse(text_result)?
+                true
+            } catch {
+                e => {
+                    display = e.format()
+                    false
+                },
+            }
+            if parsed_ok {
+                loaded = parsed
+                ok = true
+                display = ov_py_str(loaded.clone())
+                if loaded.is_object() {
+                    match ov_get(loaded.clone(), "uid") {
+                        .Some(uid_value) => {
+                            if uid_value.is_str() {
+                                cards_by_uid.insert(uid_value.as_str() ?? "", loaded.clone())
+                            }
+                        },
+                        .None => {},
+                    }
+                }
+            }
+        }
+        cards.push(CardLoad { stem, value: loaded, display, is_dict: ok && loaded.is_object() })
+    }
+    let lines: Vec<str> = []
+    let failed: bool = false
+    let fail_count: u64 = 0
+    let legacy_count: u64 = 0
+    let fielded: u64 = 0
+    let fieldless: u64 = 0
+    let ready: u64 = 0
+    let opaque_total: u64 = 0
+    let known_total: u64 = 0
+    let layout_only_total: u64 = 0
+    for card in cards {
+        let file: str = join_path(concepts_dir.clone(), "${card.stem}.json")
+        if !card.is_dict {
+            lines.push("FAIL ${file}  (card) ${card.display}  fix: make the file a JSON object matching research/atlas/ontology/schema.json")
+            failed = true
+            fail_count += 1
+            continue
+        }
+        let concept: std.json.Value = card.value.clone()
+        let fields: Vec<std.json.Value> = ov_fields(concept.clone())
+        let has_fields: bool = fields.len() > 0
+        if has_fields { fielded += 1 } else { fieldless += 1 }
+        let census_pair = ov_meaning_census(concept.clone())
+        known_total += census_pair.0
+        layout_only_total += census_pair.1
+        let census: str = "[meaning: ${census_pair.0} known, ${census_pair.1} layout-only]"
+        let classified = ov_classify(concept.clone(), schema.clone(), .Some(cards_by_uid.clone()))
+        let kind: str = classified.0
+        let detail: str = classified.1
+        if kind == "legacy" {
+            lines.push("LEGACY ${file} (${detail})  ${census}")
+            legacy_count += 1
+        } else if kind == "fail" {
+            let problems: Vec<str> = ov_fail_problems(concept.clone(), schema.clone(), .Some(cards_by_uid.clone()))
+            if problems.len() == 0 {
+                lines.push("FAIL ${file}  (card) ${detail}  fix: ${ov_fix_hint(detail)}")
+            } else {
+                for problem in problems {
+                    let field: str = ov_problem_field(problem.clone())
+                    let hint: str = ov_fix_hint(problem.clone())
+                    lines.push("FAIL ${file}  [${field}] ${problem}  fix: ${hint}")
+                }
+            }
+            failed = true
+            fail_count += 1
+        } else {
+            lines.push("OK ${file}  ${detail}  ${census}")
+            if has_fields && detail == "ready" {
+                ready += 1
+            }
+        }
+        opaque_total += ov_opaque_count(concept)
+    }
+    lines.push("summary: ${names.len()} cards (fielded ${fielded}, field-less ${fieldless}); fielded codegen-ready: ${ready}/${fielded}; ${opaque_total} opaque fields; fields: ${known_total} known, ${layout_only_total} layout-only")
+    let outcome: str = if failed { "FAILED" } else { "ok" }
+    lines.push("result: ${outcome} (${fail_count} FAIL, ${legacy_count} LEGACY of ${names.len()} cards)")
+    (lines, if failed { 1 } else { 0 })
+}
+
+pub fn ontology_validate(root: str) -> Outcome needs { std.sys.Fs } {
+    let schema_path: str = path_of(root, "research/atlas/ontology/schema.json")
+    let concepts_dir: str = path_of(root, "research/atlas/ontology/concepts")
+    if !is_file(schema_path) {
+        return outcome_err("ontology-validate: schema.json is missing")
+    }
+    if !is_dir(concepts_dir) {
+        return outcome_err("ontology-validate: concepts/ is missing")
+    }
+    let result = try {
+        validate_dir_report(schema_path, concepts_dir)?
+    } catch {
+        Failure { message } => return outcome_err("ontology-validate: ${message}"),
+    }
+    Outcome { passed: result.1 == 0, stdout: result.0, stderr: [] }
+}

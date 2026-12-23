@@ -1,0 +1,391 @@
+namespace everfall_checks;
+
+// Ported from reverse/tools/tests/test_ontology_validate.py.
+
+priv fn vf(name: str, type_name: str, meaning: str, extra: str) -> str {
+    let s: str = "{\"name\":\""
+    s.push(name)
+    s.push("\",\"type\":\"")
+    s.push(type_name)
+    s.push("\",\"evidence\":\"partial\",\"meaning\":\"")
+    s.push(meaning)
+    s.push("\"")
+    s.push(extra)
+    s.push("}")
+    s
+}
+
+priv fn vlist1(item: str) -> str {
+    let s: str = "["
+    s.push(item)
+    s.push("]")
+    s
+}
+
+priv fn vlist2(a: str, b: str) -> str {
+    let s: str = "["
+    s.push(a)
+    s.push(",")
+    s.push(b)
+    s.push("]")
+    s
+}
+
+priv fn vc(_uid: str, fields: str, extra: str) -> str {
+    let s: str = "{\"uid\":\"msg.example\",\"kind\":\"message\",\"name\":\"ExampleMsg\",\"summary\":\"a conforming card for the validator's own test\",\"confidence\":\"layout\",\"status\":\"candidate\",\"evidence\":[{\"type\":\"atlas\",\"ref\":\"test\"}],\"fields\":"
+    s.push(fields)
+    s.push(extra)
+    s.push("}")
+    s
+}
+
+priv fn v_schema() -> str needs { std.sys.Fs } fails { Failure } {
+    read_text("../../research/atlas/ontology/schema.json")?
+}
+
+priv fn v_run(cards: Vec<(str, str)>) -> (Vec<str>, u8) needs { std.sys.Fs, std.sys.Env } fails { Failure, std.sys.IoError } {
+    let t = std.test.TempDir.with_prefix("ontology-validate")?
+    defer std.test.TempDir.close_quiet(move t)
+    let root: str = std.test.TempDir.path(t)
+    let schema: str = v_schema()?
+    try { std.sys.Fs.make_dir_all(path_of(root, "research/atlas/ontology/concepts"))? } catch { std.sys.IoError { .. } => fail Failure { message: "fixture dir" } }
+    write_text(path_of(root, "research/atlas/ontology/schema.json"), schema)?
+    for pair in cards {
+        let path: str = "research/atlas/ontology/concepts/"
+        path.push(pair.0.clone())
+        path.push(".json")
+        write_text(path_of(root, path), pair.1.clone())?
+    }
+    validate_dir_report(
+        path_of(root, "research/atlas/ontology/schema.json"),
+        path_of(root, "research/atlas/ontology/concepts"),
+    )?
+}
+
+test "ontology validator conforming card is ready" {
+    provide { std.sys.Host } {
+        let single: Vec<(str, str)> = []
+        let f: str = vf("count", "u32be", "known", ",\"note\":\"the number of items\"")
+        single.push(("msg.conforming", vc("msg.conforming", vlist1(f), "")))
+        let result = v_run(single)?
+        assert result.1 == 0
+        assert result.0[0].starts_with("OK ") && result.0[0].contains("msg.conforming.json") && result.0[0].contains("  ready  [meaning: 1 known, 0 layout-only]")
+    }
+}
+
+test "ontology validator invented codec fails" {
+    provide { std.sys.Host } {
+        let cards: Vec<(str, str)> = []
+        cards.push(("msg.invented", vc("msg.invented", vlist1(vf("count", "string", "known", ",\"note\":\"the count\"")), "")))
+        let result = v_run(cards)?
+        assert result.1 == 1
+        assert result.0[0].starts_with("FAIL ") && result.0[0].contains("msg.invented.json")
+        assert result.0[0].contains("string")
+    }
+}
+
+test "ontology validator opaque codec is not ready but valid" {
+    provide { std.sys.Host } {
+        let cards: Vec<(str, str)> = []
+        cards.push(("msg.opaque", vc("msg.opaque", vlist1(vf("blob", "opaque(blob)", "layout-only", "")), "")))
+        let result = v_run(cards)?
+        assert result.1 == 0
+        assert result.0[0].starts_with("OK ") && result.0[0].contains("not-ready (1 opaque)  [meaning: 0 known, 1 layout-only]")
+    }
+}
+
+test "ontology validator legacy card is skipped not failed" {
+    provide { std.sys.Host } {
+        let cards: Vec<(str, str)> = []
+        cards.push(("msg.legacy", vc("msg.legacy", vlist1(vf("count", "string", "known", ",\"note\":\"the count\"")), ",\"legacy\":true")))
+        let result = v_run(cards)?
+        assert result.1 == 0
+        assert result.0[0].starts_with("LEGACY ") && result.0[0].contains("msg.legacy.json")
+    }
+}
+
+test "ontology validator prefixed codec and envelope rules" {
+    provide { std.sys.Host } {
+        let dbl: Vec<(str, str)> = []
+        let a: str = vf("length", "prefix_varint", "known", ",\"note\":\"the prefix length\"")
+        let b: str = vf("blob", "prefixed_bytes", "layout-only", "")
+        dbl.push(("msg.double_count", vc("msg.double_count", vlist2(a, b), "")))
+        let r1 = v_run(dbl)?
+        assert r1.1 == 1 && r1.0[0].contains("prefixed_bytes")
+
+        let only: Vec<(str, str)> = []
+        only.push(("msg.prefixed_only", vc("msg.prefixed_only", vlist1(vf("blob", "prefixed_bytes", "layout-only", ",\"max\":512")), "")))
+        let r2 = v_run(only)?
+        assert r2.1 == 0
+        assert r2.0[0].starts_with("OK ") && r2.0[0].contains("msg.prefixed_only.json") && r2.0[0].contains("  ready  [meaning: 0 known, 1 layout-only]")
+
+        let env1: Vec<(str, str)> = []
+        env1.push(("msg.envelope", vc("msg.envelope", vlist1(vf("typed_header", "opaque(typed_header)", "layout-only", "")), "")))
+        let r3 = v_run(env1)?
+        assert r3.1 == 1 && r3.0[0].starts_with("FAIL ") && r3.0[0].contains("msg.envelope.json") && r3.0[0].contains("envelope")
+
+        let env2: Vec<(str, str)> = []
+        env2.push(("msg.envelope_note", vc("msg.envelope_note", vlist1(vf("head", "opaque(head)", "layout-only", ",\"note\":\"Measured 00 01 a4 02: the typed envelope, the prefix varint 0xa4.\"")), "")))
+        let r4 = v_run(env2)?
+        assert r4.1 == 1 && r4.0[0].starts_with("FAIL ") && r4.0[0].contains("msg.envelope_note.json")
+
+        let env3: Vec<(str, str)> = []
+        env3.push(("msg.legacy_envelope", vc("msg.legacy_envelope", vlist1(vf("typed_header", "opaque(typed_header)", "layout-only", "")), ",\"legacy\":true")))
+        let r5 = v_run(env3)?
+        assert r5.1 == 1 && r5.0[0].starts_with("FAIL ") && r5.0[0].contains("msg.legacy_envelope.json")
+    }
+}
+
+test "ontology validator literal counts and fieldless" {
+    provide { std.sys.Host } {
+        let good: Vec<(str, str)> = []
+        good.push(("msg.bounds", vc("msg.bounds", vlist1(vf("bounds", "vec<f32be>", "known", ",\"count\":4,\"note\":\"four world bounds\"")), "")))
+        let r1 = v_run(good)?
+        assert r1.1 == 0
+        assert r1.0[0].starts_with("OK ") && r1.0[0].contains("msg.bounds.json") && r1.0[0].contains("  ready  [meaning: 1 known, 0 layout-only]")
+
+        let bad: Vec<(str, str)> = []
+        bad.push(("msg.bad_count", vc("msg.bad_count", vlist1(vf("n", "u32be", "known", ",\"count\":4,\"note\":\"the count\"")), "")))
+        let r2 = v_run(bad)?
+        assert r2.1 == 1 && r2.0[0].starts_with("FAIL ") && r2.0[0].contains("msg.bad_count.json")
+
+        let empty: Vec<(str, str)> = []
+        empty.push(("msg.fieldless", vc("msg.fieldless", "[]", "")))
+        let r3 = v_run(empty)?
+        assert r3.1 == 0
+        assert r3.0[0].starts_with("OK ") && r3.0[0].contains("msg.fieldless.json") && r3.0[0].contains("field-less  [meaning: 0 known, 0 layout-only]")
+    }
+}
+
+test "ontology validator summary splits fielded and fieldless" {
+    provide { std.sys.Host } {
+        let cards: Vec<(str, str)> = []
+        cards.push(("msg.fielded", vc("msg.fielded", vlist1(vf("count", "u32be", "known", ",\"note\":\"the number of items\"")), "")))
+        cards.push(("msg.fieldless", vc("msg.fieldless", "[]", "")))
+        let result = v_run(cards)?
+        assert result.1 == 0
+        assert result.0[result.0.len() - 2] == "summary: 2 cards (fielded 1, field-less 1); fielded codegen-ready: 1/1; 0 opaque fields; fields: 1 known, 0 layout-only"
+    }
+}
+
+test "ontology validator last line states outcome and counts legacy" {
+    provide { std.sys.Host } {
+        let good: Vec<(str, str)> = []
+        good.push(("msg.fine", vc("msg.fine", vlist1(vf("n", "u32be", "known", ",\"note\":\"x\"")), "")))
+        let ok = v_run(good)?
+        assert ok.0[ok.0.len() - 1] == "result: ok (0 FAIL, 0 LEGACY of 1 cards)"
+
+        let bad: Vec<(str, str)> = []
+        bad.push(("msg.broken", vc("msg.broken", "[{\"name\":\"n\",\"type\":\"u32be\",\"evidence\":\"partial\"}]", "")))
+        let bad_res = v_run(bad)?
+        assert bad_res.1 == 1
+        assert bad_res.0[bad_res.0.len() - 1] == "result: FAILED (1 FAIL, 0 LEGACY of 1 cards)"
+        assert bad_res.0[bad_res.0.len() - 2].starts_with("summary:")
+
+        let old: Vec<(str, str)> = []
+        old.push(("msg.old", "{\"uid\":\"msg.old\",\"kind\":\"msg\",\"legacy\":true,\"fields\":[]}"))
+        let old_res = v_run(old)?
+        assert old_res.1 == 0
+        assert old_res.0[0].starts_with("LEGACY ") && old_res.0[0].contains("msg.old.json") && old_res.0[0].contains("(0 fields unvalidated)")
+        assert old_res.0[old_res.0.len() - 1] == "result: ok (0 FAIL, 1 LEGACY of 1 cards)"
+    }
+}
+
+test "ontology validator meaning rule failures and layout-only visibility" {
+    provide { std.sys.Host } {
+        let no_meaning: Vec<(str, str)> = []
+        no_meaning.push(("msg.no_meaning", vc("msg.no_meaning", "[{\"name\":\"count\",\"type\":\"u32be\",\"evidence\":\"partial\"}]", "")))
+        let r1 = v_run(no_meaning)?
+        assert r1.1 == 1 && r1.0[0].contains("meaning")
+
+        let placeholder: Vec<(str, str)> = []
+        placeholder.push(("msg.placeholder", vc("msg.placeholder", vlist1(vf("field_a", "u64be", "known", ",\"note\":\"an actor id\"")), "")))
+        let r2 = v_run(placeholder)?
+        assert r2.1 == 1 && r2.0[0].contains("layout-only")
+
+        let no_note: Vec<(str, str)> = []
+        no_note.push(("msg.no_note", vc("msg.no_note", vlist1(vf("actor_id", "u64be", "known", ",\"note\":\"\"")), "")))
+        let r3 = v_run(no_note)?
+        assert r3.1 == 1 && r3.0[0].contains("note")
+
+        let visible: Vec<(str, str)> = []
+        visible.push(("msg.visible", vc("msg.visible", vlist1(vf("field_a", "u64be", "layout-only", "")), "")))
+        let r4 = v_run(visible)?
+        assert r4.1 == 0
+        assert r4.0[0].starts_with("OK ") && r4.0[0].contains("msg.visible.json") && r4.0[0].contains("  ready  [meaning: 0 known, 1 layout-only]")
+
+        let legacy_no_meaning: Vec<(str, str)> = []
+        legacy_no_meaning.push(("msg.legacy_no_meaning", vc("msg.legacy_no_meaning", "[{\"name\":\"first\",\"type\":\"u64be\",\"evidence\":\"unknown\"}]", ",\"legacy\":true")))
+        let r5 = v_run(legacy_no_meaning)?
+        assert r5.1 == 1 && r5.0[0].contains("meaning")
+    }
+}
+
+test "ontology validator presence and nested rules" {
+    provide { std.sys.Host } {
+        let item: str = "{\"uid\":\"codec.example-item\",\"kind\":\"codec\",\"name\":\"Item\",\"summary\":\"x\",\"confidence\":\"layout\",\"status\":\"candidate\",\"evidence\":[{\"type\":\"atlas\",\"ref\":\"test\"}],\"fields\":[{\"name\":\"item_id\",\"type\":\"u64be\",\"evidence\":\"partial\",\"meaning\":\"known\",\"note\":\"the item id\"}]}"
+        let pres: str = "{\"uid\":\"codec.example\",\"kind\":\"codec\",\"name\":\"Example\",\"summary\":\"x\",\"confidence\":\"layout\",\"status\":\"candidate\",\"evidence\":[{\"type\":\"atlas\",\"ref\":\"test\"}],\"presence\":{\"group\":{\"name\":\"group_mask\",\"bits\":8},\"member\":{\"name\":\"entry_mask\",\"bits\":7,\"continuation\":128}},\"fields\":[{\"name\":\"activeObjectives\",\"type\":\"nested(codec.example-item)\",\"evidence\":\"partial\",\"meaning\":\"known\",\"note\":\"the active set\",\"presence\":{\"group\":1,\"member\":3}}]}"
+        let ok_cards: Vec<(str, str)> = []
+        ok_cards.push(("codec.example", pres.clone()))
+        ok_cards.push(("codec.example-item", item))
+        let r = v_run(ok_cards)?
+        assert r.1 == 0
+        let joined: str = std.text.join(r.0.clone(), "\n")
+        assert joined.contains("OK ") && joined.contains("codec.example.json") && joined.contains("  ready  ")
+
+        let bad: Vec<(str, str)> = []
+        bad.push(("codec.bad", "{\"uid\":\"codec.bad\",\"kind\":\"codec\",\"name\":\"Bad\",\"summary\":\"x\",\"confidence\":\"layout\",\"status\":\"candidate\",\"evidence\":[{\"type\":\"atlas\",\"ref\":\"test\"}],\"presence\":{\"group\":{\"name\":\"group_mask\",\"bits\":8},\"member\":{\"name\":\"entry_mask\",\"bits\":7,\"continuation\":128}},\"fields\":[{\"name\":\"active\",\"type\":\"u64be\",\"evidence\":\"partial\",\"meaning\":\"known\",\"note\":\"x\"}]}"))
+        let rb = v_run(bad)?
+        assert rb.1 == 1 && rb.0[0].contains("presence")
+
+        let nomask: Vec<(str, str)> = []
+        nomask.push(("codec.bad", "{\"uid\":\"codec.bad\",\"kind\":\"codec\",\"name\":\"Bad\",\"summary\":\"x\",\"confidence\":\"layout\",\"status\":\"candidate\",\"evidence\":[{\"type\":\"atlas\",\"ref\":\"test\"}],\"fields\":[{\"name\":\"active\",\"type\":\"u64be\",\"evidence\":\"partial\",\"meaning\":\"known\",\"note\":\"x\",\"presence\":{\"group\":1,\"member\":3}}]}"))
+        let rn = v_run(nomask)?
+        assert rn.1 == 1 && rn.0[0].contains("presence")
+
+        let missing: Vec<(str, str)> = []
+        missing.push(("codec.example", pres))
+        let rm = v_run(missing)?
+        assert rm.1 == 1 && rm.0[0].contains("codec.example-item")
+    }
+}
+
+test "ontology validator placeholder names" {
+    let placeholder: Vec<str> = [
+        "field_a", "unresolved_u64", "unknown_thing", "raw_bytes", "blob_64",
+        "head", "head16", "flags_at_0x14", "tail_from_0x28", "u32_be_1",
+        "u8", "trailing_bool_0", "first", "second",
+    ]
+    for name in placeholder {
+        let value: std.json.Value = .Str { value: name.clone() }
+        assert ov_is_placeholder_name(value)
+    }
+    let plain: Vec<str> = ["actor_id", "level_name", "session_nonce", "points"]
+    for name in plain {
+        let value: std.json.Value = .Str { value: name.clone() }
+        assert !ov_is_placeholder_name(value)
+    }
+}
+
+test "ontology validator improved report lists file, field, fix and all problems" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("ontology-report")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        try { std.sys.Fs.make_dir_all(path_of(root, "research/atlas/ontology/concepts"))? } catch { std.sys.IoError { .. } => fail Failure { message: "fixture dir" } }
+        write_text(path_of(root, "research/atlas/ontology/schema.json"), v_schema()?)?
+        let bad_card = "{\"uid\":\"msg.bad\",\"kind\":\"message\",\"name\":\"Bad\",\"summary\":\"x\",\"confidence\":\"layout\",\"status\":\"candidate\",\"evidence\":[{\"type\":\"atlas\",\"ref\":\"test\"}],\"fields\":[{\"name\":\"field_a\",\"type\":\"string\",\"evidence\":\"partial\",\"meaning\":\"known\"}]}"
+        write_text(path_of(root, "research/atlas/ontology/concepts/msg.bad.json"), bad_card)?
+        let result = validate_dir_report(
+            path_of(root, "research/atlas/ontology/schema.json"),
+            path_of(root, "research/atlas/ontology/concepts"),
+        )?
+        assert result.1 == 1
+        let joined: str = std.text.join(result.0.clone(), "\n")
+        assert joined.contains("msg.bad.json")
+        assert joined.contains("field_a")
+        assert joined.contains("fix:")
+        assert joined.contains("placeholder name") || joined.contains("vocabulary")
+    }
+}
+
+priv fn v_presence_card(uid: str, fields: Vec<str>, extra: str) -> str {
+    let body: str = ""
+    for i in 0..fields.len() {
+        if i > 0 { body.push(",") }
+        body.push(fields[i].clone())
+    }
+    let list: str = "["
+    list.push(body)
+    list.push("]")
+    let s: str = "{\"uid\":\""
+    s.push(uid)
+    s.push("\",\"kind\":\"codec\",\"name\":\"Pres\",\"summary\":\"x\",\"confidence\":\"layout\",\"status\":\"candidate\",\"evidence\":[{\"type\":\"atlas\",\"ref\":\"test\"}],\"presence\":")
+    s.push(extra)
+    s.push(",\"fields\":")
+    s.push(list)
+    s.push("}")
+    s
+}
+
+test "ontology validator presence mask bounds and continuation rules" {
+    provide { std.sys.Host } {
+        let pres = "{\"group\":{\"name\":\"group_mask\",\"bits\":8},\"member\":{\"name\":\"entry_mask\",\"bits\":7,\"continuation\":128}}"
+        let no_cont = "{\"group\":{\"name\":\"group_mask\",\"bits\":8},\"member\":{\"name\":\"entry_mask\",\"bits\":7}}"
+        let f1: str = "{\"name\":\"active\",\"type\":\"u64be\",\"evidence\":\"partial\",\"meaning\":\"known\",\"note\":\"x\",\"presence\":{\"group\":1,\"member\":7}}"
+        let ok: Vec<(str, str)> = []
+        ok.push(("codec.example", v_presence_card("codec.example", [f1.clone()], pres)))
+        let r1 = v_run(ok)?
+        assert r1.1 == 0
+
+        let narrow: Vec<(str, str)> = []
+        narrow.push(("codec.example", v_presence_card("codec.example", [f1.clone()], no_cont)))
+        let r2 = v_run(narrow)?
+        assert r2.1 == 1 && r2.0[0].contains("member")
+
+        let bad_cont = "{\"group\":{\"name\":\"group_mask\",\"bits\":8},\"member\":{\"name\":\"entry_mask\",\"bits\":6,\"continuation\":128}}"
+        let bad: Vec<(str, str)> = []
+        bad.push(("codec.example", v_presence_card("codec.example", [f1.clone()], bad_cont)))
+        let r3 = v_run(bad)?
+        assert r3.1 == 1 && r3.0[0].contains("continuation")
+
+        let dup: Vec<(str, str)> = []
+        let f2: str = "{\"name\":\"other\",\"type\":\"u64be\",\"evidence\":\"partial\",\"meaning\":\"known\",\"note\":\"x\",\"presence\":{\"group\":1,\"member\":3}}"
+        let f3: str = "{\"name\":\"third\",\"type\":\"u64be\",\"evidence\":\"partial\",\"meaning\":\"known\",\"note\":\"x\",\"presence\":{\"group\":1,\"member\":3}}"
+        dup.push(("codec.example", v_presence_card("codec.example", [f2, f3], pres)))
+        let r4 = v_run(dup)?
+        assert r4.1 == 1 && r4.0[0].contains("duplicate")
+
+        let mem: Vec<(str, str)> = []
+        let mf: str = "{\"name\":\"active\",\"type\":\"u64be\",\"evidence\":\"partial\",\"meaning\":\"known\",\"note\":\"x\",\"where\":\"memory\",\"presence\":{\"group\":1,\"member\":3}}"
+        mem.push(("codec.example", v_presence_card("codec.example", [mf], pres)))
+        let r5 = v_run(mem)?
+        assert r5.1 == 1 && r5.0[0].contains("memory")
+    }
+}
+
+test "ontology validator counted and optional elements must be vocabulary members" {
+    provide { std.sys.Host } {
+        let counted: Vec<(str, str)> = []
+        counted.push(("codec.example", vc("codec.example", vlist1(vf("items", "counted(string)", "known", ",\"note\":\"a counted run\"")), "")))
+        let r1 = v_run(counted)?
+        assert r1.1 == 1
+
+        let optional: Vec<(str, str)> = []
+        optional.push(("codec.example", vc("codec.example", vlist1(vf("maybe", "optional(string)", "known", ",\"note\":\"an optional name\"")), "")))
+        let r2 = v_run(optional)?
+        assert r2.1 == 1
+    }
+}
+
+test "ontology validator nested target must be a usable codec card" {
+    provide { std.sys.Host } {
+        let pres = "{\"group\":{\"name\":\"group_mask\",\"bits\":8},\"member\":{\"name\":\"entry_mask\",\"bits\":7,\"continuation\":128}}"
+        let field = "{\"name\":\"active\",\"type\":\"nested(codec.target)\",\"evidence\":\"partial\",\"meaning\":\"known\",\"note\":\"x\",\"presence\":{\"group\":1,\"member\":3}}"
+        let base = "{\"uid\":\"codec.target\",\"kind\":\"%KIND%\",\"name\":\"T\",\"summary\":\"x\",\"confidence\":\"layout\",\"status\":\"%STATUS%\",\"evidence\":[{\"type\":\"atlas\",\"ref\":\"test\"}],\"fields\":%FIELDS%}"
+        let wrong_kind: str = base.replace("%KIND%", "message").replace("%STATUS%", "candidate").replace("%FIELDS%", "[]")
+        let c1: Vec<(str, str)> = []
+        c1.push(("codec.example", v_presence_card("codec.example", [field.clone()], pres.clone())))
+        c1.push(("codec.target", wrong_kind))
+        let r1 = v_run(c1)?
+        assert r1.1 == 1
+        let joined1: str = std.text.join(r1.0, "\n")
+        assert joined1.contains("not a codec card")
+
+        let empty: str = base.replace("%KIND%", "codec").replace("%STATUS%", "candidate").replace("%FIELDS%", "[]")
+        let c2: Vec<(str, str)> = []
+        c2.push(("codec.example", v_presence_card("codec.example", [field.clone()], pres.clone())))
+        c2.push(("codec.target", empty))
+        let r2 = v_run(c2)?
+        assert r2.1 == 1
+        assert std.text.join(r2.0, "\n").contains("models no fields")
+
+        let unknown: str = base.replace("%KIND%", "codec").replace("%STATUS%", "unknown").replace("%FIELDS%", "[{\"name\":\"id\",\"type\":\"u64be\",\"evidence\":\"partial\",\"meaning\":\"known\",\"note\":\"the id\"}]")
+        let c3: Vec<(str, str)> = []
+        c3.push(("codec.example", v_presence_card("codec.example", [field], pres)))
+        c3.push(("codec.target", unknown))
+        let r3 = v_run(c3)?
+        assert r3.1 == 1
+        assert std.text.join(r3.0, "\n").contains("status unknown")
+    }
+}

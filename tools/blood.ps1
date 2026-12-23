@@ -1,6 +1,6 @@
 # Runs Blood from Windows: tools\blood.ps1 check | test | lint | build ...
 #        and Everfall's tools: tools\blood.ps1 records check | report | pending | gaps | json | record <date> | search [--all] <text>
-#                               tools\blood.ps1 checks <name|all> [--root <dir>]
+#                               tools\blood.ps1 checks <name|all> [--root <dir>] | ontology-validate | ontology-gen [options] | gen-openapi [options]
 # Blood has no Windows package yet, so the compiler runs in WSL. See docs/blood.md.
 # The tools are Windows programs, .azoth\bin\records.exe and .azoth\bin\checks.exe.
 # They are rebuilt here when their source changes.
@@ -56,14 +56,18 @@ if ($args.Count -and $args[0] -eq 'records') {
     exit $LASTEXITCODE
 }
 
-if ($args.Count -and $args[0] -eq 'checks') {
+if ($args.Count -and ($args[0] -eq 'checks' -or $args[0] -eq 'ontology-validate' -or $args[0] -eq 'ontology-gen' -or $args[0] -eq 'gen-openapi')) {
     $newest = (Get-ChildItem $checksTool -File | Measure-Object LastWriteTimeUtc -Maximum).Maximum
     if (-not (Test-Path $checks) -or (Get-Item $checks).LastWriteTimeUtc -lt $newest) {
         [Console]::Error.WriteLine('building checks.exe ...')
         Build-Exe -Package 'tools/everfall-checks' -Entry 'everfall_checks.main' -Output $checks -Name 'checks'
     }
-    $rest = @($args | Select-Object -Skip 1)
-    & $checks @rest
+    if ($args[0] -eq 'checks') {
+        $rest = @($args | Select-Object -Skip 1)
+        & $checks @rest
+    } else {
+        & $checks @args
+    }
     exit $LASTEXITCODE
 }
 

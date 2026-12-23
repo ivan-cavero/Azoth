@@ -3,7 +3,7 @@ r"""Corpus namer v2 — turn strings + AZ reflection + the code corpus into
 candidate function names, so `decomp.py --symbol` replaces re-derivation.
 
 The layer-1 corpus is a search index of 423,579 anonymous `FUN_<va>` functions
-(DECOMP-BACKLOG 1.2). There is no PDB (1.3) and no vftable RTTI (`rtti.py`
+(DECOMP-BACKLOG 1.2). There is no PDB (1.3) and no vftable RTTI (`everfall-re rtti`
 measured the exe as `/GR-`), so names come from exactly two signals:
 
 1. **String references.** A distinctive string's VA is referenced from corpus

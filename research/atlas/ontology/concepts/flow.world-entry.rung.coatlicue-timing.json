@@ -68,7 +68,7 @@
   "evidence": [
     {
       "type": "capture",
-      "ref": "services/world/replay/messages-redacted.txt record 0x5_T0x1be_R.bin: 76 bytes, 72-byte body after the 4-byte typed header, extracted by scripts/export/export-wire-bodies.py into research/fixtures/wire/wire-bodies.json and round-tripped byte-for-byte by the generated codec (reverse/tools/tests/test_ontology_gen.py)"
+      "ref": "services/world/replay/messages-redacted.txt record 0x5_T0x1be_R.bin: 76 bytes, 72-byte body after the 4-byte typed header, extracted by scripts/export/export-wire-bodies.py into research/fixtures/wire/wire-bodies.json and round-tripped byte-for-byte by the generated codec (server/crates/everfall-wire/tests/generated_fixtures.rs)"
     },
     {
       "type": "atlas",

@@ -23,7 +23,7 @@
     },
     {
       "type": "atlas",
-      "ref": "reproduce with `python ef.py re message-names 0x1a59`; --check first proves the method on 0x663 and 0x65c"
+      "ref": "reproduce with `everfall-re message-names 0x1a59`; --check first proves the method on 0x663 and 0x65c"
     },
     {
       "type": "live",

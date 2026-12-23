@@ -89,11 +89,6 @@
       "kind": "gui",
       "file": "focus-window.py"
     },
-    "gen_openapi": {
-      "path": "ops/gen_openapi.py",
-      "kind": "ops",
-      "file": "gen_openapi.py"
-    },
     "hold-key": {
       "path": "gui/hold-key.py",
       "kind": "gui",
@@ -103,11 +98,6 @@
       "path": "measure/icon-timeline.py",
       "kind": "measure",
       "file": "icon-timeline.py"
-    },
-    "inbound-inventory": {
-      "path": "measure/inbound-inventory.py",
-      "kind": "measure",
-      "file": "inbound-inventory.py"
     },
     "logwire": {
       "path": "wire/logwire.py",

@@ -1,0 +1,65 @@
+namespace everfall_checks;
+
+// Text templates for the Blood ontology generator.
+
+pub const _RUST_RS_HEADER: str = r####"// GENERATED FILE -- do not edit by hand.
+//!
+//! Typed messages and nested sub-codecs derived from the Atlas cards.
+//!
+//! Produced by `tools\blood.ps1 ontology-gen` from
+//! `research/atlas/ontology/schema.json` and the Atlas concept cards.
+//! One struct per codegen-ready card: its fields are that card's
+//! body fields under the card's own names, and a raw byte run is an [`Opaque`]
+//! that carries its Atlas id.
+//!
+//! This exact text is written to
+//! `server/crates/everfall-wire/src/generated/mod.rs` and mirrored here for
+//! review. The record envelope (`00 01` plus the prefix-varint type) is framing
+//! owned by `crate::framing` and is never a field.
+
+use crate::framing::{Reader, Writer, WireError};
+use crate::opaque::Opaque;
+"####
+
+pub const _TRACKED_READ: str = r####"
+if count == 0 {
+    let counter = match reader.u8("counter_present")? {
+        0 => None,
+        1 => Some(reader.prefix_varint64("counter")?),
+        _ => return Err(WireError::Unexpected { field: "counter_present" }),
+    };
+    let length = reader.prefix_varint("objective_ids")?;
+    if length > 8 {
+        return Err(WireError::OutOfRange { field: "objective_ids", max: 8, value: length });
+    }
+    let mut ids = Vec::new();
+    for _ in 0..length {
+        ids.push(reader.u64be("objective_id")?);
+    }
+    return Ok(Self::Snapshot { counter, ids });
+}
+"####
+
+pub const _TRACKED_WRITE: str = r####"
+let elements = match self {
+    Self::Snapshot { counter, ids } => {
+        if ids.len() > 8 {
+            return Err(WireError::OutOfRange { field: "objective_ids", max: 8, value: ids.len() as u64 });
+        }
+        writer.prefix_varint(0)?;
+        writer.u8(u8::from(counter.is_some()));
+        if let Some(value) = counter {
+            writer.prefix_varint64(*value)?;
+        }
+        writer.prefix_varint(ids.len() as u64)?;
+        for id in ids {
+            writer.u64be(*id);
+        }
+        return Ok(());
+    }
+    Self::Changes { elements } if elements.is_empty() => {
+        return Err(WireError::Unexpected { field: "empty_changes" });
+    }
+    Self::Changes { elements } => elements,
+};
+"####

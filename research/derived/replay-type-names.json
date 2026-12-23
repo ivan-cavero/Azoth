@@ -1,5 +1,5 @@
 {
-  "$comment": "Every wire type that appears in the official 1.365 replay (services/world/replay/messages-redacted.txt), resolved to a name through the client's own registration hook on build 30fe6461. This is the message set a private server actually has to encode; the full 7052-entry type table is mostly irrelevant. Regenerate with: python ef.py re message-names <wires>. 'ambiguous' lists extra names the same GUID also resolved to, which means the walk found more than one hook record and the first is not necessarily the owner.",
+  "$comment": "Every wire type that appears in the official 1.365 replay (services/world/replay/messages-redacted.txt), resolved to a name through the client's own registration hook on build 30fe6461. This is the message set a private server actually has to encode; the full 7052-entry type table is mostly irrelevant. Regenerate with: everfall-re message-names <wires>. 'ambiguous' lists extra names the same GUID also resolved to, which means the walk found more than one hook record and the first is not necessarily the owner.",
   "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
   "replay_records": 177,
   "distinct_types": 40,

@@ -65,7 +65,7 @@
   "evidence": [
     {
       "type": "capture",
-      "ref": "The body parses and re-encodes byte-exactly: research/fixtures/wire/state-fragment-3857.hex holds the 1736 payload bytes, reproduced independently from five committed bundles of research/fixtures/wire/wire-fixtures.json (0x73_T0x8_R.bin at 5401, 0x98/0x9a/0x9c/0x9e_T0x8_R.bin at 5402), each preceded by the header `16 91 3c`. Also research/derived/state-bundle-fragments.json fragment index 7 of record 1. Tests: server/crates/everfall-wire/tests/objectives_state.rs (generated module) and reverse/tools/tests/test_ontology_gen.py."
+      "ref": "The body parses and re-encodes byte-exactly: research/fixtures/wire/state-fragment-3857.hex holds the 1736 payload bytes, reproduced independently from five committed bundles of research/fixtures/wire/wire-fixtures.json (0x73_T0x8_R.bin at 5401, 0x98/0x9a/0x9c/0x9e_T0x8_R.bin at 5402), each preceded by the header `16 91 3c`. Also research/derived/state-bundle-fragments.json fragment index 7 of record 1. Tests: server/crates/everfall-wire/tests/objectives_state.rs (generated module) and server/crates/everfall-wire/tests/state_bundle.rs."
     },
     {
       "type": "decompile",

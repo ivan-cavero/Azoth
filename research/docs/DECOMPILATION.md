@@ -45,14 +45,15 @@ python ef.py re decompile --range <start>-<end>
 ## The other direction: what the client sends, and what it expects back
 
 A layout cannot be confirmed from pseudocode alone, so the byte side needs its own tools.
-These answer "which message does this surface send" and "what shape is it on the wire":
+These answer "which message does this surface send" and "what shape is it on the wire".
+`everfall-re` is the binary of `reverse/everfall-re` (`cargo build --release` there):
 
 ```powershell
 python ef.py re input-contract --surfaces        # surface -> keys -> message families
 python ef.py re input-contract --check           # measured bindings, as a regression test
-python ef.py re segment-types --corpus <log> --segments <plan.json> --offset <N>
+everfall-re segment-types --corpus <log> --segments <plan.json> --offset <N>
 python ef.py run capture-segments --plan panels   # drive the panels, label the windows
-python ef.py re field-differential --type 0x5de --corpus <log> --segments <plan.json>
+everfall-re field-differential --type 0x5de --corpus <log> --segments <plan.json>
 ```
 
 `input-contract` derives its inventory from the shipped PAK profiles and joins it to
@@ -99,7 +100,7 @@ skipped ranges stay visible in `campaign status` for retry.
 ## When the pseudocode does not answer the question
 
 Ghidra output for this build has no game RTTI (`/GR-`, measured — see
-`reverse/tools/type/rtti.py`), so unknown structs appear as `undefined4` fields and
+`everfall-re rtti`), so unknown structs appear as `undefined4` fields and
 Ghidra will never recover them. That is expected, not a dead end. When a
 decompiled field or offset is the open question:
 

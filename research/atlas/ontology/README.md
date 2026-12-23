@@ -67,7 +67,7 @@ indexes/              # by-uid, by-wire, by-kind (stubs OK)
 - Each `fields` item is closed by `$defs.field`/`$defs.codec` in `schema.json`:
   `name`, `type` and `evidence` are required, `type` must be a frozen codec
   vocabulary member (or `opaque(id)`), and any other key is a defect. Run
-  `python reverse/tools/atlas/ontology-validate.py`; it prints one line per card
+  `tools\blood.ps1 ontology-validate`; it prints one line per problem
   (`OK … ready`, `OK … not-ready (n opaque)`, `OK … field-less`, `LEGACY …`,
   `FAIL …`) then a summary
   (`summary: N cards (fielded F, field-less L); fielded codegen-ready: R/F; M opaque fields`)

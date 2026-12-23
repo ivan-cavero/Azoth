@@ -47,7 +47,7 @@ shows the modal.
 The gateway appends request/response summaries to
 `.azoth/gateway/traffic.jsonl`; exact bodies are stored in ignored
 `traffic-payloads/` sidecars. Do not edit those files while the gateway is
-running. After a play session, `python ef.py doc` refreshes
+running. After a play session, `tools\blood.ps1 gen-openapi` refreshes
 `research/atlas/openapi.json` from the captured endpoint families.
 
 Unknown paths are logged and return 404. A newly requested endpoint is a

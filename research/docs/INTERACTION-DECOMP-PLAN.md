@@ -45,10 +45,10 @@ is how a layout ends up wrong in the atlas.
 | 1 | **Anchor the type** | `re pe str <MsgName>` → the registration lambda → the `lea` of the GUID → `typeIndex[n]` | Names the wire type *from the client's own registration*, not from an adjacency scan. Already done for the whole registry. |
 | 2 | **Find the writer/reader** | from the registration record's function pointer: `re xref <va>`, `re pe callers <va>` | The registration stores a thunk to the type record; the record carries the serializer. That chain, not a guess from the name. |
 | 3 | **Decompile it** | `re decompile --target <va>` (or `--symbol` if named) | Pseudocode gives the field ORDER and the codec call per field. |
-| 4 | **Confirm on bytes** | a live session that drives the surface, then `re segment-types --offset` to pull the record, then compare field by field | A layout that has not been matched against a real record is a guess. This step is the evidence word *measured*; without it the row is *partial*. |
+| 4 | **Confirm on bytes** | a live session that drives the surface, then `everfall-re segment-types --offset` to pull the record, then compare field by field | A layout that has not been matched against a real record is a guess. This step is the evidence word *measured*; without it the row is *partial*. |
 | 5 | **File it** | A finding in `research/findings/` (with build SHA-256 and the evidence word) + `client-functions.json` (the function) | The atlas is the contract. A function decompiled and not filed is not understanding. |
 
-The wire numbers in this plan are binary-verified with `re message-names`; four of the plan's labels were corrected on 2026-10-28 (see the wire-label audit table in `../findings/2026-10-28-wire-label-audit.md`).
+The wire numbers in this plan are binary-verified with `everfall-re message-names`; four of the plan's labels were corrected on 2026-10-28 (see the wire-label audit table in `../findings/2026-10-28-wire-label-audit.md`).
 
 The codec per field is the part that bites: each field goes through its own reader, and the
 prefix varint (`FUN_14087b760`, recorded as `prefix_varint_reader_1460`) is the marshalling
@@ -188,8 +188,8 @@ python ef.py re decompile --target <va>
 
 # the byte side of step 4
 python ef.py run capture-segments --plan interact --out .azoth/tmp/segments-interact.json
-python ef.py re segment-types --corpus .azoth/logs/world.log --segments .azoth/tmp/segments-interact.json --offset <N>
-python ef.py re field-differential --type 0x5de --corpus .azoth/logs/world.log --segments .azoth/tmp/segments-interact.json
+everfall-re segment-types --corpus .azoth/logs/world.log --segments .azoth/tmp/segments-interact.json --offset <N>
+everfall-re field-differential --type 0x5de --corpus .azoth/logs/world.log --segments .azoth/tmp/segments-interact.json
 ```
 
 Two measurement rules learned the hard way and worth repeating here, because both cost a

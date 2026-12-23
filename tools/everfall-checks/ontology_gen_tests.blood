@@ -1,0 +1,214 @@
+namespace everfall_checks;
+
+// Ported generator tests from reverse/tools/tests/test_ontology_gen.py that do
+// not execute the generated Python module itself.
+
+priv fn og_schema_path() -> str {
+    "../../research/atlas/ontology/schema.json"
+}
+
+priv fn og_concepts_path() -> str {
+    "../../research/atlas/ontology/concepts"
+}
+
+priv fn og_write_concept(root: str, stem: str, text: str) needs { std.sys.Fs } fails { Failure } {
+    try { std.sys.Fs.make_dir_all(path_of(root, "concepts"))? } catch { std.sys.IoError { .. } => fail Failure { message: "fixture dir" } }
+    write_text(path_of(root, "concepts/${stem}.json"), text)?
+}
+
+priv fn og_card(uid: str, kind: str, wire_id: str, fields: str, extra: str) -> str {
+    let s: str = "{\"uid\":\""
+    s.push(uid)
+    s.push("\",\"kind\":\"")
+    s.push(kind)
+    s.push("\",\"name\":\"Example\",\"summary\":\"x\",\"confidence\":\"layout\",\"status\":\"candidate\",\"evidence\":[{\"type\":\"atlas\",\"ref\":\"test\"}],\"fields\":")
+    s.push(fields)
+    s.push(extra)
+    if wire_id.len() > 0 {
+        s.push(",\"wire\":{\"id\":\"")
+        s.push(wire_id)
+        s.push("\",\"direction\":\"S2C\",\"transport\":\"rep\"}")
+    }
+    s.push("}")
+    s
+}
+
+test "ontology generator emits deterministic artifacts and crate copy" {
+    provide { std.sys.Host } {
+        let t1 = std.test.TempDir.with_prefix("ontology-gen")?
+        defer std.test.TempDir.close_quiet(move t1)
+        let t2 = std.test.TempDir.with_prefix("ontology-gen")?
+        defer std.test.TempDir.close_quiet(move t2)
+        let out1: str = path_of(std.test.TempDir.path(t1), "out")
+        let out2: str = path_of(std.test.TempDir.path(t2), "out")
+        let crate1: str = path_of(std.test.TempDir.path(t1), "crate/mod.rs")
+        let r1 = og_generate(og_schema_path(), og_concepts_path(), out1.clone(), .Some(crate1.clone()), false)?
+        let r2 = og_generate(og_schema_path(), og_concepts_path(), out2.clone(), .None, false)?
+        assert r1.emitted.len() == 37
+        assert r1.artifacts.len() == 2
+        for name in ["wire.rs", "meanings-table.md"] {
+            let p1: str = join_path(out1.clone(), name)
+            let p2: str = join_path(out2.clone(), name)
+            assert read_text(p1)? == read_text(p2)?
+            assert read_text(p1)?.len() > 0
+        }
+        let wire_rs: str = read_text(join_path(out1.clone(), "wire.rs"))?
+        assert wire_rs == read_text(crate1.clone())?
+        assert wire_rs.contains("pub fn decode")
+        assert wire_rs.contains("pub fn encode")
+        assert wire_rs.contains("pub struct")
+        assert !wire_rs.contains("pub bytes: Vec<u8>")
+        let _ = r2
+    }
+}
+
+test "ontology generator gate refuses not-ready cards and separates codecs" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("ontology-gen")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let opaque = og_card("msg.opaque", "message", "0x10", "[{\"name\":\"blob\",\"type\":\"opaque(blob)\",\"evidence\":\"measured\"}]", "")
+        og_write_concept(root.clone(), "msg.opaque", opaque)?
+        let unknown = og_card("msg.unknown-evidence", "message", "0x11", "[{\"name\":\"first\",\"type\":\"u64be\",\"evidence\":\"unknown\"}]", "")
+        og_write_concept(root.clone(), "msg.unknown-evidence", unknown)?
+        let fieldless = og_card("msg.fieldless", "message", "0x12", "[]", "")
+        og_write_concept(root.clone(), "msg.fieldless", fieldless)?
+        let codec = og_card("codec.example", "codec", "", "[{\"name\":\"blob\",\"type\":\"prefixed_bytes\",\"evidence\":\"partial\",\"max\":8}]", "")
+        og_write_concept(root.clone(), "codec.example", codec)?
+        let out: str = path_of(root.clone(), "out")
+        let report = og_generate(og_schema_path(), path_of(root, "concepts"), out.clone(), .None, false)?
+        assert report.refused.len() == 2
+        assert report.emitted.len() == 0
+        assert report.fieldless.len() == 1
+        assert report.fieldless[0] == "msg.fieldless"
+        assert report.codecs.len() == 1
+        assert report.codecs[0].uid == "codec.example"
+        let wire_rs: str = read_text(join_path(out.clone(), "wire.rs"))?
+        assert !wire_rs.contains("msg.opaque")
+        assert wire_rs.contains("codec.example")
+        let md: str = read_text(join_path(out.clone(), "meanings-table.md"))?
+        assert md.contains("msg.opaque")
+        assert md.contains("msg.unknown-evidence")
+    }
+}
+
+test "ontology generator literal count and presence constructs render" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("ontology-gen")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let bounds = og_card("msg.bounds", "message", "0x663", "[{\"name\":\"bounds\",\"type\":\"vec<f32be>\",\"count\":4,\"evidence\":\"measured\"}]", "")
+        og_write_concept(root.clone(), "msg.bounds", bounds)?
+        let item = og_card("codec.example-item", "codec", "", "[{\"name\":\"item_id\",\"type\":\"u64be\",\"evidence\":\"measured\"}]", "")
+        og_write_concept(root.clone(), "codec.example-item", item)?
+        let pres = og_card("codec.example-presence", "codec", "", "[{\"name\":\"leader\",\"type\":\"u32be\",\"evidence\":\"measured\",\"presence\":{\"group\":2,\"member\":0}},{\"name\":\"items\",\"type\":\"counted(nested(codec.example-item))\",\"evidence\":\"measured\",\"presence\":{\"group\":2,\"member\":5}}]", ",\"presence\":{\"group\":{\"name\":\"group_mask\",\"bits\":8},\"member\":{\"name\":\"entry_mask\",\"bits\":7,\"continuation\":128}}")
+        og_write_concept(root.clone(), "codec.example-presence", pres)?
+        let out: str = path_of(root.clone(), "out")
+        let report = og_generate(og_schema_path(), path_of(root, "concepts"), out.clone(), .None, false)?
+        assert report.refused.len() == 0
+        let wire_rs: str = read_text(join_path(out.clone(), "wire.rs"))?
+        assert wire_rs.contains("pub bounds: [f32; 4],")
+        assert wire_rs.contains("Vec<CodecExampleItem>")
+        assert wire_rs.contains("pub struct CodecExamplePresenceGroup")
+        assert wire_rs.contains("pub enum CodecExamplePresenceEntry")
+        assert wire_rs.contains("Group 2 member 5")
+    }
+}
+
+test "ontology generator meaning split is carried into artifacts" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("ontology-gen")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let card = og_card("msg.example", "message", "0x123", "[{\"name\":\"actor_id\",\"type\":\"u64be\",\"evidence\":\"measured\",\"meaning\":\"known\",\"note\":\"the actor id\"},{\"name\":\"field_a\",\"type\":\"u64be\",\"evidence\":\"measured\",\"meaning\":\"layout-only\",\"note\":\"shared head; meaning unnamed\"}]", "")
+        og_write_concept(root.clone(), "msg.example", card)?
+        let out: str = path_of(root.clone(), "out")
+        og_generate(og_schema_path(), path_of(root, "concepts"), out.clone(), .None, false)?
+        let md: str = read_text(join_path(out.clone(), "meanings-table.md"))?
+        assert md.contains("| field | type | offset | evidence | meaning | note |")
+        assert md.contains("| known |")
+        assert md.contains("| layout-only |")
+        let rs: str = read_text(join_path(out.clone(), "wire.rs"))?
+        assert rs.contains("Body field `field_a` (`u64be`); meaning unnamed.")
+        assert !rs.contains("Body field `actor_id` (`u64be`); meaning unnamed.")
+        assert rs.contains("pub field_a: u64,")
+        assert rs.contains("pub actor_id: u64,")
+    }
+}
+
+test "ontology generator writes only changed files and supports check mode" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("ontology-gen")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let card = og_card("msg.example", "message", "0x123", "[{\"name\":\"n\",\"type\":\"u32be\",\"evidence\":\"measured\"}]", "")
+        og_write_concept(root.clone(), "msg.example", card)?
+        let concepts: str = path_of(root.clone(), "concepts")
+        let out: str = path_of(root.clone(), "out")
+        let crate_path: str = path_of(root.clone(), "crate/mod.rs")
+        let r1 = og_generate(og_schema_path(), concepts.clone(), out.clone(), .Some(crate_path.clone()), false)?
+        assert r1.changed_files.len() == 3
+        let rs_before: str = read_text(join_path(out.clone(), "wire.rs"))?
+        let r2 = og_generate(og_schema_path(), concepts.clone(), out.clone(), .Some(crate_path.clone()), false)?
+        assert r2.changed_files.len() == 0
+        // Change the card, then --check must report stale without writing.
+        let changed = og_card("msg.example", "message", "0x124", "[{\"name\":\"n\",\"type\":\"u32be\",\"evidence\":\"measured\"}]", "")
+        og_write_concept(root.clone(), "msg.example", changed)?
+        let r3 = og_generate(og_schema_path(), concepts.clone(), out.clone(), .Some(crate_path.clone()), true)?
+        assert r3.changed_files.len() == 3
+        assert read_text(join_path(out.clone(), "wire.rs"))? == rs_before
+        let args: Vec<str> = []
+        args.push("--schema")
+        args.push(og_schema_path())
+        args.push("--concepts")
+        args.push(concepts.clone())
+        args.push("--out")
+        args.push(out.clone())
+        args.push("--crate-out")
+        args.push(crate_path.clone())
+        args.push("--check")
+        let stale = ontology_gen_cli(root.clone(), args.clone())
+        assert !stale.passed
+        assert stale.stdout[0].contains("out of date")
+        // Regenerate and verify --check now passes.
+        let r4 = og_generate(og_schema_path(), concepts, out.clone(), .Some(crate_path.clone()), false)?
+        assert r4.changed_files.len() == 3
+        let fresh = ontology_gen_cli(root, args)
+        assert fresh.passed
+        assert fresh.stdout[0].contains("up to date")
+    }
+}
+
+test "ontology generator real artifacts include seeded spend layout" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("ontology-gen")?
+        defer std.test.TempDir.close_quiet(move t)
+        let out: str = path_of(std.test.TempDir.path(t), "out")
+        let report = og_generate(og_schema_path(), og_concepts_path(), out.clone(), .None, false)?
+        assert report.emitted.len() == 37
+        let wire_rs: str = read_text(join_path(out, "wire.rs"))?
+        assert wire_rs.contains("WIRE_ID: u32 = 1502")
+        assert wire_rs.contains("msg.request-spend-attribute-points")
+        let records: std.json.Value = std.json.Value.parse(read_text("../../research/fixtures/wire/wire-bodies.json")?)?
+        match ov_get(records, "records") {
+            .Some(list) => {
+                for record in json_list_items(list) {
+                    match ov_get(record, "wire_id") {
+                        .Some(id) => {
+                            if id.is_number() {
+                                let value: i64 = id.as_i64() ?? 0
+                                assert value != 1502
+                            } else if id.is_str() {
+                                let text: str = id.as_str() ?? ""
+                                assert text != "1502" && text != "0x5de" && text != "0x5DE"
+                            }
+                        },
+                        .None => {},
+                    }
+                }
+            },
+            .None => {},
+        }
+        assert wire_rs.contains("WIRE_ID: u32 = 1502")
+    }
+}

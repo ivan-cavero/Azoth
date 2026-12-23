@@ -1,4 +1,4 @@
-//! Labelled input segments for `field-differential --segments`, driven through a managed client.
+//! Labelled input segments for `everfall-re field-differential --segments`, driven through a managed client.
 use crate::{
     client::{self, Result, Slot},
     control::now_ms,

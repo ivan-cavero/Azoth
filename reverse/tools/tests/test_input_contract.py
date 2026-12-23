@@ -2,7 +2,7 @@
 
 `re input-contract` joins the client's input bindings to the message registry, and it
 used to read `research/derived/wire-type-names.json` for the wire -> name mapping. That
-table is produced by the adjacency heuristic `scan-wire-names.py`, which
+table is produced by the adjacency heuristic `everfall-re wire-names`, which
 `research/findings/2026-10-28-wire-label-audit.md` documents as disproven: of the wires both it and the client
 hook table name, 620 disagree. The verified table `research/derived/message-names.json`
 carries the client's own hook-record name, so the registry must read THAT, keeping the

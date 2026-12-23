@@ -3,7 +3,7 @@
 
 WHY THIS EXISTS
 ===============
-`field-differential.py` answers "which byte offsets change across a set of bodies". On a
+`everfall-re field-differential` answers "which byte offsets change across a set of bodies". On a
 live session most offsets change, because the player is moving continuously -- so the map
 says where *something* varies but not what each field MEANS. Naming a field needs one
 thing varied at a time.
@@ -13,7 +13,7 @@ An offset that is constant WITHIN every segment but differs BETWEEN two segments
 correlated with the action that separates them. An offset that wobbles inside a segment
 is noise from continuous motion, whatever it is.
 
-So this script produces the labels, and `field-differential --segments` consumes them.
+So this script produces the labels, and `everfall-re field-differential --segments` consumes them.
 The two are separate on purpose: recording is timing-sensitive and needs the live client,
 while the analysis is offline and repeatable.
 
@@ -260,7 +260,7 @@ def main() -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(f"\nwrote {out}")
-    print("next: python ef.py re field-differential --type 0x635 "
+    print("next: everfall-re field-differential --type 0x635 "
           f"--corpus {args.corpus} --length <N> --segments {args.out}")
     return 0
 

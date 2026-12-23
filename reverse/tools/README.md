@@ -7,10 +7,30 @@ python ef.py re list
 python ef.py re <workflow> …
 ```
 
-Layout is by kind (`corpus/`, `pe/`, `type/`, `pak/`, `wire/`).
+Layout is by kind (`corpus/`, `pe/`, `type/`, `pak/`, `wire/`). The type scanners, the
+message names and the log analysis are Rust: `reverse/everfall-re`.
 Shared helpers live in `common.py`. Workflows are declared in `catalog.json`.
 
 Do not commit build output; write under `reverse/builds/<sha256>/`.
+
+## Replaced by `reverse/everfall-re`
+
+Deleted on 2026-12-23. Build with `cargo build --release` in `reverse/everfall-re`, then run
+`reverse/everfall-re/target/release/everfall-re <command>` from the checkout. The old code is in git:
+`git show 709b46af:<path>`.
+
+| Old path | Command |
+| --- | --- |
+| `reverse/tools/type/scan-az-types.py` | `az-types` |
+| `reverse/tools/type/scan-trait-registry.py` | `traits` |
+| `reverse/tools/type/scan-message-registry.py` | `messages` |
+| `reverse/tools/type/scan-wire-names.py` | `wire-names` |
+| `reverse/tools/type/scan-client-facets.py` | `facets` |
+| `reverse/tools/type/rtti.py` | `rtti`, `rtti find <text>` |
+| `reverse/tools/type/message-names.py` | `message-names` |
+| `reverse/tools/type/field-differential.py` | `field-differential` |
+| `reverse/tools/type/segment-types.py` | `segment-types` |
+| `scripts/measure/inbound-inventory.py` | `inbound` |
 
 ## Retired tools
 
@@ -29,7 +49,7 @@ The fixed addresses were not checked against the current build.
 | `pe/mgr-storage-refs.py` | Listed the code that uses the manager's storage at `0x14A2FB9F0` | Zword `xrefs` |
 | `pe/fsmmap.py` | Read the jump table of the connection state machine: states from 10, index at `0x14644EAB4`, offsets at `0x14644EA94` | Rewrite if needed |
 | `pe/gamesec.py` | Listed the configuration keys read near each use of `game-security` (`0x1484CB2F0`) | Zword `xrefs`, then `decompile` |
-| `type/dump-type-table.py` | Printed the message type table at `0x14860AFD8` | `type/scan-message-registry.py` |
+| `type/dump-type-table.py` | Printed the message type table at `0x14860AFD8` | `everfall-re messages` |
 | `eac/eac.py` | Read the anti-cheat's `Settings.json` and listed its logs, from disk only | `research/docs/EAC.md` |
 | `ops/_fetch_cms.py` | Downloaded the public channel, news and tiles JSON that the client asks for | Rewrite if needed, before the official service closes |
 

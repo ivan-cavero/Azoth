@@ -13,13 +13,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
-      # The closed-field validator lives under reverse/tools because it reads
-      # schema.json's $defs, not because it is optional. It FAILs a card whose
-      # field double-counts a length prefix, carries the record envelope, or
-      # breaks the meaning rule. MEASURED 2026-11-09: two such FAILs shipped
-      # green because this workflow never invoked it.
-      - name: Atlas closed-field validator
-        run: python reverse/tools/atlas/ontology-validate.py
       - name: Atlas tool tests
         run: python -m unittest discover -s reverse/tools/tests
 
@@ -62,6 +55,19 @@ jobs:
       # That test captures a window it creates, which needs desktop composition.
       - run: cargo test --locked -- --skip capture_offscreen_test_window
 
+  # The scanners read the game's executable, which CI does not have; their tests
+  # use synthetic files.
+  everfall-re:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: reverse/everfall-re
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --locked
+
   # The release is pinned here and in the package.blood of each tool.
   records:
     runs-on: ubuntu-latest
@@ -88,6 +94,10 @@ jobs:
         run: |
           (cd tools/everfall-checks && blood build everfall_checks.main -o "$RUNNER_TEMP/checks")
           "$RUNNER_TEMP/checks" all --root "$GITHUB_WORKSPACE"
+      - name: Validate the Atlas cards and check generated codec
+        run: |
+          "$RUNNER_TEMP/checks" ontology-validate --root "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/checks" ontology-gen --check --root "$GITHUB_WORKSPACE"
       - name: Check the knowledge records
         run: |
           (cd tools/everfall-knowledge && blood build everfall_knowledge.main -o "$RUNNER_TEMP/records")

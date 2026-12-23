@@ -1,6 +1,6 @@
 namespace everfall_checks;
 
-const USAGE: str = "usage: everfall-checks all | check-docs | check-paths | check-scripts | check-atlas | check-launcher-paths | check-rust-boundaries | index-atlas [--check]"
+const USAGE: str = "usage: everfall-checks all | check-docs | check-paths | check-scripts | check-atlas | check-launcher-paths | check-rust-boundaries | index-atlas [--check] | ontology-validate | ontology-gen [options] | gen-openapi [options]"
 
 pub fn repository_root() -> str needs { std.sys.Fs, std.sys.Process } fails { Failure } {
     let self_path: str = try {
@@ -54,7 +54,7 @@ priv fn run_check_paths(root: str) -> Outcome needs { std.sys.Fs, std.sys.Proces
     check_paths(root, tracked)
 }
 
-priv fn run(arguments: Vec<str>) -> Outcome needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failure } {
+priv fn run(arguments: Vec<str>) -> Outcome needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { Failure } {
     if arguments.len() < 1 {
         fail Failure { message: USAGE }
     }
@@ -83,6 +83,16 @@ priv fn run(arguments: Vec<str>) -> Outcome needs { std.sys.Fs, std.sys.Process,
         .None => repository_root()?,
     }
 
+    if command == "ontology-validate" {
+        if rest.len() != 0 { fail Failure { message: USAGE } }
+        return ontology_validate(root)
+    }
+    if command == "ontology-gen" {
+        return ontology_gen_cli(root, rest)
+    }
+    if command == "gen-openapi" {
+        return gen_openapi_cli(root, rest)
+    }
     if command == "check-docs" {
         if rest.len() != 0 { fail Failure { message: USAGE } }
         return check_docs(root)

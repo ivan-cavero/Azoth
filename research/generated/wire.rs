@@ -2,9 +2,9 @@
 //!
 //! Typed messages and nested sub-codecs derived from the Atlas cards.
 //!
-//! Produced by `reverse/tools/atlas/ontology-gen.py` (`python ef.py re
-//! ontology-gen`) from `research/atlas/ontology/schema.json` and the Atlas
-//! concept cards. One struct per codegen-ready card: its fields are that card's
+//! Produced by `tools\blood.ps1 ontology-gen` from
+//! `research/atlas/ontology/schema.json` and the Atlas concept cards.
+//! One struct per codegen-ready card: its fields are that card's
 //! body fields under the card's own names, and a raw byte run is an [`Opaque`]
 //! that carries its Atlas id.
 //!

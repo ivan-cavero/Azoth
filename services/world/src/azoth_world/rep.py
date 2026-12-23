@@ -684,7 +684,7 @@ DEFER_DECISION_TIMEOUT_S = float(os.environ.get("AZOTH_REPLAY_DEFER_TIMEOUT_S", 
 #   * ORDERING: in the capture the response follows its request. Contracts seq 59 -> 67,
 #     VoiceChat seq 100 -> 101, the input burst seq 110-114 -> the time pair 117/118.
 #   * NAMING: `XComponentServerFacet_M` / `XComponentClientFacet_OnM` in the same component
-#     family (regenerate the name table with reverse/tools/scan-wire-names.py).
+#     family (regenerate the name table with `everfall-re wire-names`).
 #
 # An EMPTY tuple means the response has no identifiable request in the capture: it is an
 # unsolicited server push, and it is handled by ABSENT_FACET_RESPONSES instead.
@@ -748,7 +748,7 @@ DEFERRED_RESPONSE_TYPES: dict[int, str] = {
 # ---------------------------------------------------------------------------------------------
 # MEASURED 2026-10-14. Until now the server had NO inbound typed dispatcher at all: every typed
 # request the client made was acknowledged at the transport level and then ignored. Measured with
-# scripts/inbound-inventory.py: 19 requests in a short session, 29 in one that exercises more UI.
+# `everfall-re inbound`: 19 requests in a short session, 29 in one that exercises more UI.
 #
 # The shape is uniform and was measured, not guessed. Every client->server typed request is
 #
@@ -787,7 +787,7 @@ INBOUND_KNOWN_REQUESTS: dict[int, str] = {
     # committed capture - the capture has no gathering in it - so they are listed to make a live
     # session NAME what the player's interaction actually sends instead of logging an unknown type.
     # That naming is the measurement the roadmap item needs before any reply can be designed:
-    # `python ef.py doc`/the coverage line will show which of these the client really emits when a
+    # `tools\blood.ps1 gen-openapi`/the coverage line will show which of these the client really emits when a
     # tree is chopped, and their bodies can then be decoded with `parse_inbound_request`.
     #
     # Direction matters and is easy to get wrong: a `*ClientFacet_*` name is the SERVER calling the
@@ -3766,7 +3766,7 @@ class PeerSession:
         (channel, type) pair makes that visible in every future session at a cost of at most a
         few dozen lines, without flooding the log with the 14k channel-1 input records.
 
-        The type id is logged raw; `scripts/inbound-inventory.py` names them from the same
+        The type id is logged raw; `everfall-re inbound` names them from the same
         derived table the analysis uses, so the server does not need to carry a name table.
         """
         seen = getattr(self, "inbound_types_seen", None)

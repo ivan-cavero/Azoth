@@ -1,0 +1,896 @@
+namespace everfall_checks;
+
+// Generate the observed-endpoints OpenAPI document from gateway traffic JSONL.
+// Streaming, privacy-safe, multi-sample schemas, deterministic output and --check.
+
+fn openapi_obj() -> std.json.ObjectBuilder {
+    std.json.object()
+}
+
+fn openapi_string(text: str) -> std.json.Value {
+    .Str { value: text.clone() }
+}
+
+fn openapi_i64(value: i64) -> std.json.Value {
+    std.json.Value.from_i64(value)
+}
+
+fn openapi_list(values: Vec<std.json.Value>) -> std.json.Value {
+    let items: buf<std.json.Value> = std.buf.new<std.json.Value>()
+    for v in values {
+        items.push(v.clone())
+    }
+    .List { items }
+}
+
+fn openapi_trim_slashes(text: str) -> str {
+    let start: u64 = 0
+    while start < text.len() && text.byte(start) == '/' { start += 1 }
+    let end: u64 = text.len()
+    while end > start && text.byte(end - 1) == '/' { end -= 1 }
+    text[start .. end].clone()
+}
+
+fn openapi_escape_ascii(s: str) -> str {
+    let out: str = ""
+    out.push("\"")
+    for c in s.chars() {
+        if c == 0x22 {
+            out.push("\\\"")
+        } else if c == 0x5c {
+            out.push("\\\\")
+        } else if c == 0x08 {
+            out.push("\\b")
+        } else if c == 0x09 {
+            out.push("\\t")
+        } else if c == 0x0a {
+            out.push("\\n")
+        } else if c == 0x0c {
+            out.push("\\f")
+        } else if c == 0x0d {
+            out.push("\\r")
+        } else if c < 0x20 {
+            let v: u32 = c
+            let hex: str = "0123456789abcdef"
+            out.push("\\u00")
+            out.push(hex[v / 16 .. v / 16 + 1])
+            out.push(hex[v % 16 .. v % 16 + 1])
+        } else if c < 0x7f {
+            out.push(std.text.from_scalar(c))
+        } else if c <= 0xffff {
+            let v: u32 = c
+            let hex: str = "0123456789abcdef"
+            out.push("\\u")
+            out.push(hex[v / 4096 .. v / 4096 + 1])
+            out.push(hex[(v / 256) % 16 .. (v / 256) % 16 + 1])
+            out.push(hex[(v / 16) % 16 .. (v / 16) % 16 + 1])
+            out.push(hex[v % 16 .. v % 16 + 1])
+        } else {
+            let v: u32 = c - 0x10000
+            let hi: u32 = 0xd800 + (v / 1024)
+            let lo: u32 = 0xdc00 + (v % 1024)
+            let hex: str = "0123456789abcdef"
+            for part in [hi, lo] {
+                out.push("\\u")
+                out.push(hex[part / 4096 .. part / 4096 + 1])
+                out.push(hex[(part / 256) % 16 .. (part / 256) % 16 + 1])
+                out.push(hex[(part / 16) % 16 .. (part / 16) % 16 + 1])
+                out.push(hex[part % 16 .. part % 16 + 1])
+            }
+        }
+    }
+    out.push("\"")
+    out
+}
+
+fn openapi_indent(level: u64) -> str {
+    let out: str = ""
+    for _ in 0..level * 2 {
+        out.push(" ")
+    }
+    out
+}
+
+fn openapi_dump_value(value: std.json.Value, level: u64, mut out: str) {
+    match value {
+        .Null => out.push("null"),
+        .Bool { value: b } => out.push(if b { "true" } else { "false" }),
+        .Number { value: number } => out.push(number.text.clone()),
+        .Str { value: text } => out.push(openapi_escape_ascii(text)),
+        .List { items } => {
+            if items.len() == 0 {
+                out.push("[]")
+                return
+            }
+            out.push("[\n")
+            for i in 0..items.len() {
+                out.push(openapi_indent(level + 1))
+                openapi_dump_value(items.get(i).clone(), level + 1, mut out)
+                if i + 1 < items.len() { out.push(",") }
+                out.push("\n")
+            }
+            out.push(openapi_indent(level))
+            out.push("]")
+        },
+        .Object { keys, values } => {
+            let n: u64 = std.num.min<u64>(keys.len(), values.len())
+            if n == 0 {
+                out.push("{}")
+                return
+            }
+            out.push("{\n")
+            for i in 0..n {
+                out.push(openapi_indent(level + 1))
+                out.push(openapi_escape_ascii(keys.get(i).clone()))
+                out.push(": ")
+                openapi_dump_value(values.get(i).clone(), level + 1, mut out)
+                if i + 1 < n { out.push(",") }
+                out.push("\n")
+            }
+            out.push(openapi_indent(level))
+            out.push("}")
+        },
+    }
+}
+
+pub struct OpenApiSchema {
+    pub types_mask: u8,
+    pub object_samples: u64,
+    pub fields: Vec<OpenApiField>,
+    pub array_samples: u64,
+    pub items: Vec<OpenApiSchema>,
+}
+
+pub struct OpenApiField {
+    pub name: str,
+    pub present: u64,
+    pub schema: OpenApiSchema,
+}
+
+pub struct OpenApiOperation {
+    pub norm: str,
+    pub method: str,
+    pub statuses: Vec<i64>,
+    pub records: u64,
+    pub req_seen: bool,
+    pub req_samples: u64,
+    pub req_schema: OpenApiSchema,
+    pub resp_seen: bool,
+    pub resp_samples: u64,
+    pub resp_schema: OpenApiSchema,
+}
+
+fn openapi_schema_new() -> OpenApiSchema {
+    OpenApiSchema {
+        types_mask: 0,
+        object_samples: 0,
+        fields: [],
+        array_samples: 0,
+        items: [],
+    }
+}
+
+fn openapi_observe_value(value: std.json.Value, mut acc: OpenApiSchema) {
+    match value.clone() {
+        .Null => acc.types_mask = acc.types_mask | 32,
+        .Bool { .. } => acc.types_mask = acc.types_mask | 1,
+        .Number { .. } => acc.types_mask = acc.types_mask | 2,
+        .Str { .. } => acc.types_mask = acc.types_mask | 4,
+        .List { items } => {
+            acc.types_mask = acc.types_mask | 8
+            acc.array_samples += 1
+            if items.len() > 0 {
+                if acc.items.len() == 0 {
+                    acc.items.push(openapi_schema_new())
+                }
+                for j in 0..items.len() {
+                    let updated: OpenApiSchema = acc.items[0].clone()
+                    openapi_observe_value(items.get(j).clone(), mut updated)
+                    acc.items[0] = updated
+                }
+            }
+        },
+        .Object { keys, values } => {
+            acc.types_mask = acc.types_mask | 16
+            acc.object_samples += 1
+            let n: u64 = std.num.min<u64>(keys.len(), values.len())
+            for i in 0..n {
+                let key: str = keys.get(i).clone()
+                let member: std.json.Value = values.get(i).clone()
+                let found: Option<u64> = .None
+                for j in 0..acc.fields.len() {
+                    if acc.fields[j].name == key {
+                        found = .Some(j)
+                        break
+                    }
+                }
+                match found {
+                    .Some(j) => {
+                        let updated: OpenApiSchema = acc.fields[j].schema.clone()
+                        openapi_observe_value(member, mut updated)
+                        acc.fields[j].schema = updated
+                        acc.fields[j].present += 1
+                    },
+                    .None => {
+                        let created: OpenApiSchema = openapi_schema_new()
+                        openapi_observe_value(member, mut created)
+                        acc.fields.push(OpenApiField { name: key, present: 1, schema: created })
+                    },
+                }
+            }
+        },
+    }
+}
+
+fn openapi_observe_body(
+    rec: std.json.Value,
+    key: str,
+    seen_in: bool,
+    samples_in: u64,
+    schema_in: OpenApiSchema,
+) -> (bool, u64, OpenApiSchema) {
+    let seen: bool = seen_in
+    let samples: u64 = samples_in
+    let schema: OpenApiSchema = schema_in.clone()
+    match ov_get(rec, key) {
+        .Some(body) => {
+            if json_truthy(body.clone()) && body.is_object() {
+                if ov_has(body.clone(), "json") {
+                    let sample: std.json.Value = ov_get(body.clone(), "json").unwrap_or(.Null)
+                    openapi_observe_value(sample, mut schema)
+                    samples += 1
+                    seen = true
+                } else if ov_has(body, "text") {
+                    let placeholder: std.json.Value = .Str { value: "text" }
+                    openapi_observe_value(placeholder, mut schema)
+                    samples += 1
+                    seen = true
+                }
+            }
+        },
+        .None => {},
+    }
+    (seen, samples, schema)
+}
+
+fn openapi_type_list(mask: u8) -> Vec<str> {
+    let out: Vec<str> = []
+    if mask & 1 != 0 { out.push("boolean") }
+    if mask & 2 != 0 { out.push("number") }
+    if mask & 4 != 0 { out.push("string") }
+    if mask & 8 != 0 { out.push("array") }
+    if mask & 16 != 0 { out.push("object") }
+    if mask & 32 != 0 { out.push("null") }
+    out
+}
+
+fn openapi_schema_value(acc: OpenApiSchema) -> std.json.Value {
+    let ob: std.json.ObjectBuilder = std.json.object()
+    let types: Vec<str> = openapi_type_list(acc.types_mask)
+    if types.len() == 1 {
+        ob.push("type", .Str { value: types[0].clone() })
+    } else if types.len() > 1 {
+        let values: Vec<std.json.Value> = []
+        for t in types.clone() {
+            values.push(.Str { value: t.clone() })
+        }
+        ob.push("type", openapi_list(values))
+    }
+    if acc.types_mask & 32 != 0 && (acc.types_mask & 31) != 0 {
+        ob.push("nullable", .Bool { value: true })
+    }
+    if acc.object_samples > 0 && acc.types_mask & 16 != 0 {
+        let fields: Vec<OpenApiField> = acc.fields.clone()
+        fields.sort_by(|a: OpenApiField, b: OpenApiField| -> Ordering { std.text.cmp(a.name, b.name) })
+        let props: std.json.ObjectBuilder = std.json.object()
+        let required: Vec<std.json.Value> = []
+        for field in fields {
+            props.push(field.name.clone(), openapi_schema_value(field.schema))
+            if acc.object_samples > 0 && field.present == acc.object_samples {
+                required.push(.Str { value: field.name.clone() })
+            }
+        }
+        ob.push("properties", props.finish())
+        if required.len() > 0 {
+            ob.push("required", openapi_list(required))
+        }
+    }
+    if acc.array_samples > 0 && acc.types_mask & 8 != 0 && acc.items.len() > 0 {
+        ob.push("items", openapi_schema_value(acc.items[0].clone()))
+    }
+    ob.finish()
+}
+
+// --- privacy: sanitize path shapes -------------------------------------------
+
+fn openapi_is_digit(c: u8) -> bool {
+    c >= '0' && c <= '9'
+}
+
+fn openapi_is_hex(c: u8) -> bool {
+    (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+}
+
+fn openapi_is_uuid(text: str) -> bool {
+    if text.len() != 36 { return false }
+    for i in 0..text.len() {
+        let c: u8 = text.byte(i)
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if c != '-' { return false }
+        } else if !openapi_is_hex(c) {
+            return false
+        }
+    }
+    true
+}
+
+fn openapi_sensitive_prev(prev: str) -> bool {
+    let words: str = "characters character worlds world players player accounts account identities identity persons persona"
+    for w in words.split(" ") {
+        if w == prev { return true }
+    }
+    false
+}
+
+fn openapi_segment_sensitive(seg: str, prev: str) -> bool {
+    if seg.len() == 0 { return false }
+    if seg.starts_with("{") && seg.ends_with("}") { return false }
+    if seg == "." || seg == ".." { return false }
+    if seg.contains("@") || seg.contains(":") || seg.contains("%") || seg.contains(";") { return true }
+    if seg.starts_with("eyJ") || seg.starts_with("amzn1.") || seg.starts_with("Bearer") { return true }
+    if openapi_text_lower(seg.clone()).contains("secret") || openapi_text_lower(seg.clone()).contains("password") { return true }
+    let all_digits: bool = true
+    let all_hex: bool = true
+    let has_upper: bool = false
+    let has_lower: bool = false
+    let has_digit: bool = false
+    for i in 0..seg.len() {
+        let c: u8 = seg.byte(i)
+        if !openapi_is_digit(c) { all_digits = false }
+        if !openapi_is_hex(c) { all_hex = false }
+        if c >= 'A' && c <= 'Z' { has_upper = true }
+        if c >= 'a' && c <= 'z' { has_lower = true }
+        if openapi_is_digit(c) { has_digit = true }
+    }
+    if all_digits { return true }
+    if openapi_is_uuid(seg) { return true }
+    if seg.len() >= 8 && all_hex { return true }
+    if seg.len() >= 8 && has_upper && has_lower && has_digit { return true }
+    if seg.len() >= 16 && has_digit && (seg.contains("-") || seg.contains("_") || seg.contains(".")) { return true }
+    if openapi_sensitive_prev(prev.clone()) {
+        if (prev == "worlds" || prev == "world") && seg == "list" { return false }
+        if (prev == "characters" || prev == "character") && seg == "validator" { return false }
+        return true
+    }
+    false
+}
+
+pub fn openapi_sanitize_path(raw: str) -> str {
+    // Strip query and fragment before splitting the path.
+    let end: u64 = raw.len()
+    for i in 0..raw.len() {
+        let c: u8 = raw.byte(i)
+        if c == '?' || c == '#' {
+            end = i
+            break
+        }
+    }
+    let clean: str = raw[0 .. end].clone()
+    if clean.len() == 0 { return "/" }
+    let out: str = ""
+    let prev: str = ""
+    let parts: Vec<str> = clean.split("/")
+    for i in 0..parts.len() {
+        let seg: str = parts[i].clone()
+        if i > 0 { out.push("/") }
+        if openapi_segment_sensitive(seg.clone(), prev.clone()) {
+            out.push("{id}")
+            prev = "{id}"
+        } else {
+            out.push(seg.clone())
+            if seg.len() > 0 { prev = seg.clone() }
+        }
+    }
+    out
+}
+
+fn openapi_operation_key(path: str, method: str) -> str {
+    "${path}|${method}"
+}
+
+fn openapi_process_record(rec: std.json.Value, mut ops: Map<str, OpenApiOperation>) {
+    if !rec.is_object() { return }
+    let norm_value: Option<std.json.Value> = match ov_get(rec.clone(), "norm") {
+        .Some(v) => if json_truthy(v.clone()) { .Some(v) } else { .None },
+        .None => .None,
+    }
+    let raw_norm: str = match norm_value {
+        .Some(v) => if v.is_str() { v.as_str() ?? "" } else { ov_py_str(v) },
+        .None => match ov_get(rec.clone(), "path") {
+            .Some(v) => if v.is_str() { v.as_str() ?? "" } else { ov_py_str(v) },
+            .None => "/",
+        },
+    }
+    let method: str = match ov_get(rec.clone(), "method") {
+        .Some(v) => if v.is_str() { v.as_str() ?? "" } else { ov_py_str(v) },
+        .None => "GET",
+    }
+    let status: i64 = match ov_get(rec.clone(), "status") {
+        .Some(v) => v.as_i64() ?? 0,
+        .None => 0,
+    }
+    let safe_norm: str = openapi_sanitize_path(raw_norm.clone())
+    let key: str = openapi_operation_key(safe_norm.clone(), method.clone())
+    let existing: Option<OpenApiOperation> = ops.get_cloned(key.clone())
+    let op: OpenApiOperation = match existing.clone() {
+        .Some(e) => e,
+        .None => OpenApiOperation {
+            norm: safe_norm.clone(),
+            method: method.clone(),
+            statuses: [],
+            records: 0,
+            req_seen: false,
+            req_samples: 0,
+            req_schema: openapi_schema_new(),
+            resp_seen: false,
+            resp_samples: 0,
+            resp_schema: openapi_schema_new(),
+        },
+    }
+    op.records += 1
+    if !openapi_has_i64(op.statuses.clone(), status) {
+        op.statuses.push(status)
+    }
+    let req = openapi_observe_body(rec.clone(), "req_body", op.req_seen, op.req_samples, op.req_schema.clone())
+    op.req_seen = req.0
+    op.req_samples = req.1
+    op.req_schema = req.2
+    let resp = openapi_observe_body(rec.clone(), "resp_body", op.resp_seen, op.resp_samples, op.resp_schema.clone())
+    op.resp_seen = resp.0
+    op.resp_samples = resp.1
+    op.resp_schema = resp.2
+    ops.insert(key, op)
+}
+
+fn openapi_process_line(line: str, mut ops: Map<str, OpenApiOperation>) {
+    let trimmed: str = line.trim().clone()
+    if trimmed.len() == 0 { return }
+    let rec: std.json.Value = try {
+        std.json.Value.parse(trimmed)?
+    } catch {
+        std.json.Bad { .. } => return,
+    }
+    openapi_process_record(rec, mut ops)
+}
+
+fn openapi_stream_log(path: str, mut ops: Map<str, OpenApiOperation>) needs { std.sys.Fs } fails { Failure } {
+    if !is_file(path.clone()) { return }
+    let fd: std.os.Fd = try {
+        std.sys.Fs.open(path.clone(), std.sys.OpenHow.Read)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot open traffic log ${path}" },
+    }
+    defer std.sys.Fs.close_quiet(fd)
+    let pending: Vec<u8> = []
+    loop {
+        let chunk: std.bytes.Bytes = std.bytes.Bytes.with_capacity(65536)
+        let n: u64 = try {
+            std.sys.Fs.read_some_max(fd, mut chunk, 65536)?
+        } catch {
+            std.sys.IoError { .. } => fail Failure { message: "cannot read traffic log ${path}" },
+        }
+        if n == 0 { break }
+        for b in chunk.view_of() {
+            pending.push(b)
+        }
+        let start: u64 = 0
+        let i: u64 = 0
+        while i < pending.len() {
+            if pending[i] == 10 {
+                let line_bytes: Vec<u8> = []
+                for j in start..i {
+                    line_bytes.push(pending[j])
+                }
+                let line: str = std.text.from_utf8_lossy(line_bytes)
+                openapi_process_line(line, mut ops)
+                start = i + 1
+            }
+            i += 1
+        }
+        if start > 0 {
+            let rest: Vec<u8> = []
+            for j in start..pending.len() {
+                rest.push(pending[j])
+            }
+            pending.clear()
+            for b in rest { pending.push(b) }
+        }
+    }
+    // A truncated last line without a newline is parsed only if it is a complete record;
+    // an incomplete tail is silently skipped.
+    if pending.len() > 0 {
+        let line: str = std.text.from_utf8_lossy(pending)
+        openapi_process_line(line, mut ops)
+    }
+}
+
+// --- deterministic document rendering ----------------------------------------
+
+fn openapi_statuses_sorted(values: Vec<i64>) -> Vec<i64> {
+    let out: Vec<i64> = []
+    for v in values {
+        if !openapi_has_i64(out.clone(), v) { out.push(v) }
+    }
+    out.sort()
+    out
+}
+
+fn openapi_has_i64(values: Vec<i64>, value: i64) -> bool {
+    for v in values {
+        if v == value { return true }
+    }
+    false
+}
+
+fn openapi_methods_for_path(ops: Map<str, OpenApiOperation>, norm: str) -> Vec<str> {
+    let methods: Vec<str> = []
+    for key in sorted_keys(ops.clone()) {
+        let op: OpenApiOperation = ops.get_cloned(key) ?? OpenApiOperation {
+            norm: "", method: "", statuses: [], records: 0,
+            req_seen: false, req_samples: 0, req_schema: openapi_schema_new(),
+            resp_seen: false, resp_samples: 0, resp_schema: openapi_schema_new(),
+        }
+        if op.norm == norm {
+            methods.push(op.method)
+        }
+    }
+    methods.sort()
+    methods
+}
+
+fn openapi_text_lower(text: str) -> str {
+    let out: str = ""
+    for i in 0..text.len() {
+        let c: u8 = text.byte(i)
+        if c >= 'A' && c <= 'Z' {
+            out.push(std.text.from_scalar((c + 32).to_u32()))
+        } else {
+            out.push(std.text.from_scalar(c.to_u32()))
+        }
+    }
+    out
+}
+
+fn openapi_build_operation(op: OpenApiOperation) -> std.json.Value {
+    let ob: std.json.ObjectBuilder = std.json.object()
+    ob.push("summary", openapi_string(openapi_trim_slashes(op.norm.clone())))
+    ob.push("tags", openapi_list([openapi_string("observed")]))
+    let observed_statuses: Vec<std.json.Value> = []
+    let statuses: Vec<i64> = openapi_statuses_sorted(op.statuses.clone())
+    for s in statuses.clone() {
+        if s != 0 {
+            observed_statuses.push(openapi_i64(s))
+        }
+    }
+    ob.push("x-observed-status", openapi_list(observed_statuses))
+    ob.push("x-samples", std.json.Value.from_u64(op.records))
+    if op.req_seen && (op.method == "POST" || op.method == "PUT" || op.method == "PATCH") {
+        let app: std.json.ObjectBuilder = std.json.object()
+        app.push("schema", openapi_schema_value(op.req_schema.clone()))
+        app.push("x-samples", std.json.Value.from_u64(op.req_samples))
+        let content: std.json.ObjectBuilder = std.json.object()
+        content.push("application/json", app.finish())
+        let rb: std.json.ObjectBuilder = std.json.object()
+        rb.push("content", content.finish())
+        ob.push("requestBody", rb.finish())
+    }
+    if op.resp_seen {
+        let first_status: i64 = if statuses.len() > 0 { statuses[0] } else { 0 }
+        let status: i64 = if first_status != 0 { first_status } else { 200 }
+        let app: std.json.ObjectBuilder = std.json.object()
+        app.push("schema", openapi_schema_value(op.resp_schema.clone()))
+        app.push("x-samples", std.json.Value.from_u64(op.resp_samples))
+        let content: std.json.ObjectBuilder = std.json.object()
+        content.push("application/json", app.finish())
+        let resp: std.json.ObjectBuilder = std.json.object()
+        resp.push("content", content.finish())
+        let responses: std.json.ObjectBuilder = std.json.object()
+        let status_key: str = ""
+        status_key.push_i64(status)
+        responses.push(status_key, resp.finish())
+        ob.push("responses", responses.finish())
+    } else {
+        let responses: std.json.ObjectBuilder = std.json.object()
+        responses.push("200", openapi_obj().finish())
+        ob.push("responses", responses.finish())
+    }
+    ob.finish()
+}
+
+pub struct OpenApiReport {
+    pub families: u64,
+    pub operations: u64,
+    pub new_ops: Vec<str>,
+    pub changed_responses: Vec<str>,
+}
+
+
+fn openapi_strip_examples(value: std.json.Value) -> std.json.Value {
+    match value {
+        .Object { keys, values } => {
+            let ob: std.json.ObjectBuilder = std.json.object()
+            let n: u64 = std.num.min<u64>(keys.len(), values.len())
+            for i in 0..n {
+                let key: str = keys.get(i).clone()
+                if key == "example" { continue }
+                ob.push(key, openapi_strip_examples(values.get(i).clone()))
+            }
+            ob.finish()
+        },
+        .List { items } => {
+            let out: Vec<std.json.Value> = []
+            for i in 0..items.len() {
+                out.push(openapi_strip_examples(items.get(i).clone()))
+            }
+            openapi_list(out)
+        },
+        _ => value,
+    }
+}
+
+fn openapi_sanitize_known_paths(paths: std.json.Value) -> std.json.Value {
+    let by_path: Map<str, Map<str, std.json.Value>> = Map.new<str, Map<str, std.json.Value>>()
+    if !paths.is_object() {
+        return .Object { keys: std.buf.new<str>(), values: std.buf.new<std.json.Value>() }
+    }
+    let pairs: Vec<(str, std.json.Value)> = json_object_pairs(paths)
+    for pair in pairs {
+        let safe: str = openapi_sanitize_path(pair.0.clone())
+        let item: std.json.Value = pair.1.clone()
+        let methods: Map<str, std.json.Value> = by_path.get_cloned(safe.clone()) ?? Map.new<str, std.json.Value>()
+        if item.is_object() {
+            let method_names: Vec<str> = json_object_keys(item.clone())
+            for method in method_names {
+                if !methods.contains(method.clone()) {
+                    let value: std.json.Value = ov_get(item.clone(), method.clone()).unwrap_or(.Null)
+                    methods.insert(method.clone(), value)
+                }
+            }
+        }
+        by_path.insert(safe, methods)
+    }
+    let ob: std.json.ObjectBuilder = std.json.object()
+    for path in sorted_keys(by_path.clone()) {
+        let methods: Map<str, std.json.Value> = by_path.get_cloned(path.clone()) ?? Map.new<str, std.json.Value>()
+        let item: std.json.ObjectBuilder = std.json.object()
+        for method in sorted_keys(methods.clone()) {
+            let value: std.json.Value = methods.get_cloned(method.clone()) ?? .Null
+            item.push(method, value)
+        }
+        ob.push(path, item.finish())
+    }
+    ob.finish()
+}
+
+fn openapi_build_document(
+    ops: Map<str, OpenApiOperation>,
+    known: std.json.Value,
+) -> (std.json.Value, OpenApiReport) {
+    let keys: Vec<str> = sorted_keys(ops.clone())
+    let norms: Vec<str> = []
+    for key in keys.clone() {
+        let op: OpenApiOperation = ops.get_cloned(key) ?? OpenApiOperation {
+            norm: "", method: "", statuses: [], records: 0,
+            req_seen: false, req_samples: 0, req_schema: openapi_schema_new(),
+            resp_seen: false, resp_samples: 0, resp_schema: openapi_schema_new(),
+        }
+        if !has_str(norms.clone(), op.norm.clone()) { norms.push(op.norm) }
+    }
+    norms.sort()
+    let new_ops: Vec<str> = []
+    let changed_responses: Vec<str> = []
+    let new_paths: Map<str, std.json.Value> = Map.new<str, std.json.Value>()
+    for norm in norms {
+        let item: std.json.ObjectBuilder = std.json.object()
+        let methods: Vec<str> = openapi_methods_for_path(ops.clone(), norm.clone())
+        for method in methods {
+            let key: str = openapi_operation_key(norm.clone(), method.clone())
+            let op: OpenApiOperation = ops.get_cloned(key) ?? OpenApiOperation {
+                norm: "", method: "", statuses: [], records: 0,
+                req_seen: false, req_samples: 0, req_schema: openapi_schema_new(),
+                resp_seen: false, resp_samples: 0, resp_schema: openapi_schema_new(),
+            }
+            let op_value: std.json.Value = openapi_build_operation(op.clone())
+            let display: str = "${op.method} ${op.norm}"
+            let old_path: Option<std.json.Value> = ov_get(known.clone(), norm.clone())
+            let old_op: Option<std.json.Value> = match old_path.clone() {
+                .Some(path_val) => ov_get(path_val, openapi_text_lower(method.clone())),
+                .None => .None,
+            }
+            match old_op.clone() {
+                .None => new_ops.push(display.clone()),
+                .Some(old) => {
+                    let old_resp: std.json.Value = ov_get(old.clone(), "responses").unwrap_or(.Null)
+                    let new_resp: std.json.Value = match ov_get(op_value.clone(), "responses") {
+                        .Some(v) => v,
+                        .None => .Null,
+                    }
+                    if old_resp != new_resp {
+                        changed_responses.push(display.clone())
+                    }
+                },
+            }
+            item.push(openapi_text_lower(method), op_value)
+        }
+        new_paths.insert(norm.clone(), item.finish())
+    }
+    // Merge known then new paths, sorted. Known paths were already sanitized and had
+    // raw examples stripped before this function.
+    let merged_keys: Vec<str> = []
+    for key in json_object_keys(known.clone()) {
+        if !has_str(merged_keys.clone(), key.clone()) { merged_keys.push(key.clone()) }
+    }
+    for key in sorted_keys(new_paths.clone()) {
+        if !has_str(merged_keys.clone(), key.clone()) { merged_keys.push(key.clone()) }
+    }
+    merged_keys.sort()
+    let merged_paths: std.json.ObjectBuilder = std.json.object()
+    for key in merged_keys.clone() {
+        match new_paths.get_cloned(key.clone()) {
+            .Some(v) => merged_paths.push(key, v),
+            .None => {
+                let old_item: std.json.Value = match ov_get(known.clone(), key.clone()) {
+                    .Some(kv) => kv,
+                    .None => .Null,
+                }
+                merged_paths.push(key, old_item)
+            },
+        }
+    }
+    let merged_value: std.json.Value = merged_paths.finish()
+    // Totals over the whole merged document.
+    let operations: u64 = 0
+    let pairs: Vec<(str, std.json.Value)> = json_object_pairs(merged_value.clone())
+    for pair in pairs {
+        let item: std.json.Value = pair.1.clone()
+        if !item.is_object() { continue }
+        let method_names: Vec<str> = json_object_keys(item.clone())
+        for method in method_names {
+            let op_value: std.json.Value = ov_get(item.clone(), method).unwrap_or(.Null)
+            if op_value.is_object() { operations += 1 }
+        }
+    }
+    let info: std.json.ObjectBuilder = std.json.object()
+    info.push("title", openapi_string("Azoth — observed New World client traffic"))
+    info.push("version", openapi_string("0.1.0"))
+    info.push("description", openapi_string("Auto-generated from gateway captures (.azoth/gateway/traffic.jsonl). Paths are endpoint families: volatile ids collapsed to {id}. Shapes are inferred from recorded samples; raw values, headers, queries and identifiers are never written."))
+    let doc: std.json.ObjectBuilder = std.json.object()
+    doc.push("openapi", openapi_string("3.1.0"))
+    doc.push("info", info.finish())
+    doc.push("paths", merged_value)
+    (doc.finish(), OpenApiReport {
+        families: merged_keys.len(),
+        operations,
+        new_ops,
+        changed_responses,
+    })
+}
+
+fn openapi_report_lines(report: OpenApiReport) -> Vec<str> {
+    let lines: Vec<str> = []
+    lines.push("openapi report: ${report.operations} operations in ${report.families} endpoint families")
+    lines.push("  operations new since tracked document: ${report.new_ops.len()}")
+    for item in report.new_ops.clone() {
+        lines.push("    - ${item}")
+    }
+    lines.push("  response shapes changed: ${report.changed_responses.len()}")
+    for item in report.changed_responses.clone() {
+        lines.push("    - ${item}")
+    }
+    lines
+}
+
+fn openapi_render_document(doc: std.json.Value) -> str {
+    let out: str = ""
+    openapi_dump_value(doc, 0, mut out)
+    out.push("\n")
+    out
+}
+
+pub fn gen_openapi(
+    traffic_path: str,
+    out_path: str,
+    check_only: bool,
+) -> Outcome needs { std.sys.Fs } {
+    let rotated: str = "${traffic_path}.1"
+    if !is_file(traffic_path.clone()) && !is_file(rotated.clone()) {
+        let message: str = if check_only {
+            "gen-openapi: --check needs local traffic, but no traffic log exists at ${traffic_path} (and no rotated ${rotated}); run the gateway first"
+        } else {
+            "no traffic log at ${traffic_path} — run the gateway and use the game first"
+        }
+        return Outcome { passed: false, stdout: [message], stderr: [] }
+    }
+    let ops: Map<str, OpenApiOperation> = Map.new<str, OpenApiOperation>()
+    try {
+        if is_file(rotated.clone()) {
+            openapi_stream_log(rotated.clone(), mut ops)?
+        }
+        if is_file(traffic_path.clone()) {
+            openapi_stream_log(traffic_path.clone(), mut ops)?
+        }
+    } catch {
+        Failure { message } => return outcome_err("gen-openapi: ${message}"),
+    }
+    let known: std.json.Value = if is_file(out_path.clone()) {
+        let out_text: str = try {
+            read_text(out_path.clone())?
+        } catch {
+            Failure { message } => return outcome_err("gen-openapi: ${message}"),
+        }
+        let doc: std.json.Value = try {
+            std.json.Value.parse(out_text)?
+        } catch {
+            e => return outcome_err("gen-openapi: ${e.format()}"),
+        }
+        match ov_get(doc, "paths") {
+            .Some(paths) => openapi_sanitize_known_paths(openapi_strip_examples(paths)),
+            .None => return outcome_err("gen-openapi: tracked document has no paths"),
+        }
+    } else {
+        .Object { keys: std.buf.new<str>(), values: std.buf.new<std.json.Value>() }
+    }
+    let built = openapi_build_document(ops, known)
+    let doc: std.json.Value = built.0
+    let report: OpenApiReport = built.1
+    let rendered: str = openapi_render_document(doc)
+    let new_bytes: Vec<u8> = std.bytes.of_str(rendered)
+    let old_bytes: Vec<u8> = if is_file(out_path.clone()) {
+        try { std.sys.Fs.read(out_path.clone())? } catch { std.sys.IoError { .. } => [] }
+    } else {
+        []
+    }
+    let up_to_date: bool = is_file(out_path.clone()) && old_bytes == new_bytes
+    let lines: Vec<str> = []
+    lines.push("${report.families} endpoint families -> ${out_path}")
+    for line in openapi_report_lines(report) {
+        lines.push(line.clone())
+    }
+    if check_only {
+        if up_to_date {
+            lines.push("openapi: up to date")
+            return Outcome { passed: true, stdout: lines, stderr: [] }
+        }
+        lines.push("openapi: out of date — regenerate with gen-openapi (no file written)")
+        return Outcome { passed: false, stdout: lines, stderr: [] }
+    }
+    if !up_to_date {
+        try {
+            std.sys.Fs.write(out_path.clone(), new_bytes)?
+        } catch {
+            std.sys.IoError { .. } => return outcome_err("gen-openapi: cannot write ${out_path}"),
+        }
+    }
+    Outcome { passed: true, stdout: lines, stderr: [] }
+}pub fn gen_openapi_cli(root: str, arguments: Vec<str>) -> Outcome needs { std.sys.Fs } {
+    let traffic_path: str = path_of(root, ".azoth/gateway/traffic.jsonl")
+    let out_path: str = path_of(root, "research/atlas/openapi.json")
+    let check_only: bool = false
+    let i: u64 = 0
+    while i < arguments.len() {
+        let arg: str = arguments[i].clone()
+        if arg == "--traffic" && i + 1 < arguments.len() {
+            traffic_path = arguments[i + 1].clone()
+            i += 2
+        } else if arg == "--out" && i + 1 < arguments.len() {
+            out_path = arguments[i + 1].clone()
+            i += 2
+        } else if arg == "--check" {
+            check_only = true
+            i += 1
+        } else {
+            return outcome_err("gen-openapi: unrecognized argument ${arg}")
+        }
+    }
+    gen_openapi(traffic_path, out_path, check_only)
+}

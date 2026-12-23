@@ -1,0 +1,2460 @@
+namespace everfall_checks;
+
+// Generator for research/generated/wire.rs, meanings-table.md and the
+// everfall-wire crate copy.
+
+pub struct GenField {
+    pub name: str,
+    pub codec: str,
+    pub id: str,
+    pub max: Option<i64>,
+    pub meaning: str,
+    pub coord_group: i64,
+    pub coord_member: i64,
+}
+
+pub struct GenSpec {
+    pub uid: str,
+    pub name: str,
+    pub fields: Vec<GenField>,
+    pub presence: Option<PresenceSpec>,
+    pub wire_id: u64,
+    pub has_wire: bool,
+    pub direction: str,
+    pub wire_id_text: str,
+}
+
+pub struct PresenceLevel {
+    pub name: str,
+    pub bits: i64,
+    pub continuation: Option<i64>,
+    pub varint: bool,
+}
+
+pub struct PresenceMember {
+    pub index: i64,
+    pub bit: u64,
+    pub name: str,
+    pub codec: str,
+    pub id: str,
+    pub max: Option<i64>,
+    pub meaning: str,
+}
+
+pub struct PresenceGroup {
+    pub index: i64,
+    pub bit: u64,
+    pub members: Vec<PresenceMember>,
+}
+
+pub struct PresenceSpec {
+    pub group: PresenceLevel,
+    pub member: PresenceLevel,
+    pub groups: Vec<PresenceGroup>,
+}
+
+pub struct GenClass {
+    pub kind: str,
+    pub reasons: Vec<str>,
+}
+
+pub struct GenClassification {
+    pub card: std.json.Value,
+    pub kind: str,
+    pub reasons: Vec<str>,
+}
+
+pub struct GenReport {
+    pub emitted: Vec<str>,
+    pub codecs: Vec<GenSpec>,
+    pub refused: Vec<(str, str)>,
+    pub fieldless: Vec<str>,
+    pub artifacts: Vec<str>,
+    pub crate_artifact: Option<str>,
+    pub changed_files: Vec<str>,
+}
+
+pub const ONTOLOGY_GEN_ARTIFACTS: [str; 2] = ["wire.rs", "meanings-table.md"]
+
+// --- closed vocabulary --------------------------------------------------------
+
+pub fn og_load_vocabulary(schema: std.json.Value) -> (Vec<str>, Vec<str>) {
+    let members: Vec<str> = []
+    let patterns: Vec<str> = []
+    let codec: std.json.Value = match ov_get(schema, "$$defs") {
+        .Some(defs) => ov_get(defs, "codec").unwrap_or(.Null),
+        .None => .Null,
+    }
+    match ov_get(codec, "oneOf") {
+        .Some(alternatives) => {
+            for alt in json_list_items(alternatives) {
+                match ov_get(alt.clone(), "enum") {
+                    .Some(enum_list) => {
+                        for member in json_list_items(enum_list) {
+                            if member.is_str() {
+                                let text: str = member.as_str() ?? ""
+                                if !has_str(members.clone(), text.clone()) {
+                                    members.push(text)
+                                }
+                            }
+                        }
+                    },
+                    .None => {
+                        match ov_get(alt, "pattern") {
+                            .Some(pat) => {
+                                if pat.is_str() {
+                                    patterns.push(pat.as_str() ?? "")
+                                }
+                            },
+                            .None => {},
+                        }
+                    },
+                }
+            }
+        },
+        .None => {},
+    }
+    (members, patterns)
+}
+
+pub fn og_is_vocabulary(type_name: Option<std.json.Value>, members: Vec<str>, patterns: Vec<str>) -> bool {
+    match type_name {
+        .Some(value) => {
+            if !value.is_str() { return false }
+            let text: str = value.as_str() ?? ""
+            if has_str(members, text.clone()) { return true }
+            for pattern in patterns {
+                if regex_fullmatch(pattern.clone(), text.clone()) { return true }
+            }
+            false
+        },
+        .None => false,
+    }
+}
+
+fn og_is_vec_type(type_name: str) -> bool {
+    type_name.starts_with("vec<") && type_name.ends_with(">") && type_name.len() > 5
+}
+
+fn og_nested_refs(type_name: str) -> Vec<str> {
+    let refs: Vec<str> = []
+    loop (i: u64 = 0) {
+        if i >= type_name.len() { break }
+        if matches_at(type_name.clone(), i, "nested(") {
+            let j: u64 = loop (k: u64 = i + 7) {
+                if k >= type_name.len() || type_name.byte(k) == '(' || type_name.byte(k) == ')' {
+                    break k
+                }
+                continue(k + 1)
+            }
+            if j < type_name.len() && type_name.byte(j) == ')' {
+                refs.push(type_name[i + 7 .. j].clone())
+                continue(j + 1)
+            }
+        }
+        continue(i + 1)
+    }
+    refs
+}
+
+fn og_inside_parens(type_name: str, prefix: str) -> Option<str> {
+    if type_name.starts_with(prefix.clone()) && type_name.ends_with(")") && type_name.len() > prefix.len() + 1 {
+        let end: u64 = type_name.len() - 1
+        return .Some(type_name[prefix.len() .. end].clone())
+    }
+    .None
+}
+
+fn og_container_element(type_name: str) -> Option<str> {
+    let prefixes: Vec<str> = ["counted(", "optional(", "tracked_list(", "masked_counted("]
+    for prefix in prefixes {
+        match og_inside_parens(type_name.clone(), prefix.clone()) {
+            .Some(element) => return .Some(element),
+            .None => {},
+        }
+    }
+    .None
+}
+
+fn og_field_codec(field: std.json.Value) -> str {
+    let type_name: str = match ov_get(field.clone(), "type") {
+        .Some(v) => if v.is_str() { v.as_str() ?? "" } else { ov_py_str(v) },
+        .None => "",
+    }
+    match ov_get(field, "count") {
+        .Some(count) => {
+            if ov_is_int(count.clone()) && og_is_vec_type(type_name.clone()) {
+                return "${type_name}[${ov_num_text(count)}]"
+            }
+        },
+        .None => {},
+    }
+    type_name
+}
+
+fn og_join_reasons(reasons: Vec<str>) -> str {
+    let out: str = ""
+    let first: bool = true
+    for item in reasons {
+        if !first { out.push("; ") }
+        first = false
+        out.push(item.clone())
+    }
+    out
+}
+
+fn og_name_list(names: Vec<str>, cap: u64) -> str {
+    let out: str = ""
+    let n: u64 = std.num.min<u64>(cap, names.len())
+    for i in 0..n {
+        if i > 0 { out.push(", ") }
+        out.push(names[i].clone())
+    }
+    if names.len() > cap {
+        out.push(" (+${names.len() - cap} more)")
+    }
+    out
+}
+
+// --- Rust type and element helpers --------------------------------------------
+
+pub struct RustElement {
+    pub rust_type: str,
+    pub read: str,
+    pub write: str,
+    pub deref: bool,
+}
+
+pub struct ScalarInfo {
+    pub rust_type: str,
+    pub read: str,
+    pub write: str,
+    pub zero: str,
+    pub fallible: bool,
+    pub is_float: bool,
+}
+
+fn og_scalar(codec: str) -> Option<ScalarInfo> {
+    if codec == "u8" { return .Some(ScalarInfo { rust_type: "u8", read: "u8", write: "u8", zero: "0", fallible: false, is_float: false }) }
+    if codec == "i8" { return .Some(ScalarInfo { rust_type: "i8", read: "i8", write: "i8", zero: "0", fallible: false, is_float: false }) }
+    if codec == "u16be" { return .Some(ScalarInfo { rust_type: "u16", read: "u16be", write: "u16be", zero: "0", fallible: false, is_float: false }) }
+    if codec == "u16le" { return .Some(ScalarInfo { rust_type: "u16", read: "u16le", write: "u16le", zero: "0", fallible: false, is_float: false }) }
+    if codec == "i16be" { return .Some(ScalarInfo { rust_type: "i16", read: "i16be", write: "i16be", zero: "0", fallible: false, is_float: false }) }
+    if codec == "u32be" { return .Some(ScalarInfo { rust_type: "u32", read: "u32be", write: "u32be", zero: "0", fallible: false, is_float: false }) }
+    if codec == "u32le" { return .Some(ScalarInfo { rust_type: "u32", read: "u32le", write: "u32le", zero: "0", fallible: false, is_float: false }) }
+    if codec == "i32be" { return .Some(ScalarInfo { rust_type: "i32", read: "i32be", write: "i32be", zero: "0", fallible: false, is_float: false }) }
+    if codec == "u64be" { return .Some(ScalarInfo { rust_type: "u64", read: "u64be", write: "u64be", zero: "0", fallible: false, is_float: false }) }
+    if codec == "u64le" { return .Some(ScalarInfo { rust_type: "u64", read: "u64le", write: "u64le", zero: "0", fallible: false, is_float: false }) }
+    if codec == "i64be" { return .Some(ScalarInfo { rust_type: "i64", read: "i64be", write: "i64be", zero: "0", fallible: false, is_float: false }) }
+    if codec == "f32be" { return .Some(ScalarInfo { rust_type: "f32", read: "f32be", write: "f32be", zero: "0.0", fallible: false, is_float: true }) }
+    if codec == "f32le" { return .Some(ScalarInfo { rust_type: "f32", read: "f32le", write: "f32le", zero: "0.0", fallible: false, is_float: true }) }
+    if codec == "f64be" { return .Some(ScalarInfo { rust_type: "f64", read: "f64be", write: "f64be", zero: "0.0", fallible: false, is_float: true }) }
+    if codec == "f64le" { return .Some(ScalarInfo { rust_type: "f64", read: "f64le", write: "f64le", zero: "0.0", fallible: false, is_float: true }) }
+    if codec == "enum8" { return .Some(ScalarInfo { rust_type: "u8", read: "u8", write: "u8", zero: "0", fallible: false, is_float: false }) }
+    if codec == "enum16be" { return .Some(ScalarInfo { rust_type: "u16", read: "u16be", write: "u16be", zero: "0", fallible: false, is_float: false }) }
+    if codec == "enum32be" { return .Some(ScalarInfo { rust_type: "u32", read: "u32be", write: "u32be", zero: "0", fallible: false, is_float: false }) }
+    if codec == "bitset8" { return .Some(ScalarInfo { rust_type: "u8", read: "u8", write: "u8", zero: "0", fallible: false, is_float: false }) }
+    if codec == "bitset16" { return .Some(ScalarInfo { rust_type: "u16", read: "u16be", write: "u16be", zero: "0", fallible: false, is_float: false }) }
+    if codec == "bitset32be" { return .Some(ScalarInfo { rust_type: "u32", read: "u32be", write: "u32be", zero: "0", fallible: false, is_float: false }) }
+    if codec == "prefix_varint64" { return .Some(ScalarInfo { rust_type: "u64", read: "prefix_varint64", write: "prefix_varint64", zero: "0", fallible: true, is_float: false }) }
+    if codec == "prefix_varint" { return .Some(ScalarInfo { rust_type: "u64", read: "prefix_varint", write: "prefix_varint", zero: "0", fallible: true, is_float: false }) }
+    if codec == "varint" { return .Some(ScalarInfo { rust_type: "u64", read: "varint", write: "varint", zero: "0", fallible: false, is_float: false }) }
+    if codec == "bool_byte" { return .Some(ScalarInfo { rust_type: "u8", read: "bool_byte", write: "u8", zero: "false", fallible: false, is_float: false }) }
+    .None
+}
+
+fn og_capitalize(part: str) -> str {
+    if part.len() == 0 { return "" }
+    let out: str = ""
+    let first: u8 = part.byte(0)
+    if first >= 'a' && first <= 'z' {
+        out.push(std.text.from_scalar((first - 32).to_u32()))
+    } else {
+        out.push(part[0 .. 1].clone())
+    }
+    out.push(part[1 .. part.len()].clone())
+    out
+}
+
+pub fn og_rust_type_name(uid: str) -> str {
+    let name: str = ""
+    let part: str = ""
+    for i in 0..uid.len() {
+        let c: u8 = uid.byte(i)
+        if c == '.' || c == '-' {
+            if part.len() > 0 { name.push(og_capitalize(part.clone())) }
+            part = ""
+        } else {
+            part.push(std.text.from_scalar(c.to_u32()))
+        }
+    }
+    if part.len() > 0 { name.push(og_capitalize(part.clone())) }
+    if name.len() == 0 || (name.byte(0) >= '0' && name.byte(0) <= '9') {
+        return "Card${name}"
+    }
+    if og_is_rust_keyword(name.clone()) {
+        return "${name}Msg"
+    }
+    name
+}
+
+fn og_is_rust_keyword(word: str) -> bool {
+    let words: str = "as break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while async await"
+    for item in words.split(" ") {
+        if item == word { return true }
+    }
+    false
+}
+
+pub fn og_rust_field_name(name: str) -> str {
+    let ident: str = ""
+    for i in 0..name.len() {
+        let c: u8 = name.byte(i)
+        let ok: bool = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'
+        if ok {
+            ident.push(std.text.from_scalar(c.to_u32()))
+        } else {
+            ident.push("_")
+        }
+    }
+    let spaced: str = ""
+    for i in 0..ident.len() {
+        let c: u8 = ident.byte(i)
+        if c >= 'A' && c <= 'Z' && i > 0 {
+            let prev: u8 = ident.byte(i - 1)
+            if (prev >= 'a' && prev <= 'z') || (prev >= '0' && prev <= '9') {
+                spaced.push("_")
+            }
+        }
+        spaced.push(std.text.from_scalar(c.to_u32()))
+    }
+    let lower: str = ""
+    for i in 0..spaced.len() {
+        let c: u8 = spaced.byte(i)
+        if c >= 'A' && c <= 'Z' {
+            lower.push(std.text.from_scalar((c + 32).to_u32()))
+        } else {
+            lower.push(std.text.from_scalar(c.to_u32()))
+        }
+    }
+    let result: str = lower
+    if result.len() == 0 || (result.byte(0) >= '0' && result.byte(0) <= '9') {
+        result = "f_${result}"
+    }
+    if og_is_rust_keyword(result.clone()) {
+        result = "${result}_"
+    }
+    result
+}
+
+pub fn og_rust_variant_name(name: str) -> str {
+    let variant: str = ""
+    let part: str = ""
+    for i in 0..name.len() {
+        let c: u8 = name.byte(i)
+        let ok: bool = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+        if ok {
+            part.push(std.text.from_scalar(c.to_u32()))
+        } else {
+            if part.len() > 0 { variant.push(og_capitalize(part.clone())) }
+            part = ""
+        }
+    }
+    if part.len() > 0 { variant.push(og_capitalize(part.clone())) }
+    if variant.len() == 0 || (variant.byte(0) >= '0' && variant.byte(0) <= '9') {
+        return "Member${variant}"
+    }
+    if og_is_rust_keyword(variant.clone()) {
+        return "${variant}Member"
+    }
+    variant
+}
+
+pub fn og_rust_int_literal(value: i64) -> str {
+    let negative: bool = value < 0
+    let abs_text: str = ""
+    if negative {
+        abs_text.push_i64(-value)
+    } else {
+        abs_text.push_i64(value)
+    }
+    let out: str = ""
+    if negative { out.push("-") }
+    let n: u64 = abs_text.len()
+    for i in 0..n {
+        if i > 0 && (n - i) % 3 == 0 { out.push("_") }
+        out.push(abs_text[i .. i + 1].clone())
+    }
+    out
+}
+
+fn og_subst(template: str, argument: str) -> str {
+    let found: Option<u64> = try {
+        .Some(template.find("{}")?)
+    } catch {
+        NotFound {} => .None
+    }
+    match found {
+        .Some(at) => {
+            let out: str = template[0 .. at].clone()
+            out.push(argument)
+            out.push(template[at + 2 ..].clone())
+            out
+        },
+        .None => template.clone(),
+    }
+}
+
+fn og_rust_write(write: str, expr: str, fallible: bool, element: str) -> str {
+    let arg: str = expr.clone()
+    if element == "bool_byte" {
+        arg = "u8::from(${arg})"
+    }
+    let call: str = "writer.${write}(${arg})"
+    if fallible { "${call}?;" } else { "${call};" }
+}
+
+fn og_fixed_width(suffix: str) -> u64 {
+    let value: u64 = 0
+    for i in 0..suffix.len() {
+        let c: u8 = suffix.byte(i)
+        if c >= '0' && c <= '9' {
+            value = value * 10 + (c - '0').to_u64()
+        }
+    }
+    value
+}
+
+pub fn og_rust_element(codec: str, name: str, atlas_id: str) -> Option<RustElement> {
+    if codec == "bool_byte" {
+        return .Some(RustElement {
+            rust_type: "bool",
+            read: "reader.bool_byte(\"${name}\")?",
+            write: "writer.u8(u8::from({}));",
+            deref: true,
+        })
+    }
+    match og_scalar(codec.clone()) {
+        .Some(info) => {
+            let suffix: str = if info.fallible { "?;" } else { ";" }
+            return .Some(RustElement {
+                rust_type: info.rust_type,
+                read: "reader.${info.read}(\"${name}\")?",
+                write: "writer.${info.write}({})${suffix}",
+                deref: true,
+            })
+        },
+        .None => {},
+    }
+    if codec.starts_with("nested(") && codec.ends_with(")") {
+        let inner: str = codec[7 .. codec.len() - 1].clone()
+        let nested: str = og_rust_type_name(inner)
+        return .Some(RustElement {
+            rust_type: nested.clone(),
+            read: "${nested}::read_from(reader)?",
+            write: "{}.write_to(writer)?;",
+            deref: false,
+        })
+    }
+    let fixed: bool = (codec.starts_with("bytes(") || codec.starts_with("fixed_string(")) && codec.ends_with(")")
+    if fixed {
+        let is_bytes: bool = codec.starts_with("bytes(")
+        let prefix_len: u64 = if is_bytes { 6 } else { 13 }
+        let width_text: str = codec[prefix_len .. codec.len() - 1].clone()
+        let width: u64 = og_fixed_width(width_text.clone())
+        if is_bytes {
+            return .Some(RustElement {
+                rust_type: "Opaque",
+                read: "reader.opaque(\"${name}\", \"${atlas_id}\", ${width})?",
+                write: "writer.opaque({});",
+                deref: false,
+            })
+        }
+        return .Some(RustElement {
+            rust_type: "String",
+            read: "reader.fixed_string(\"${name}\", ${width})?",
+            write: "writer.fixed_string({}, ${width})?;",
+            deref: false,
+        })
+    }
+    if codec == "guid16" {
+        return .Some(RustElement {
+            rust_type: "Opaque",
+            read: "reader.opaque(\"${name}\", \"${atlas_id}\", 16)?",
+            write: "writer.opaque({});",
+            deref: false,
+        })
+    }
+    if codec == "prefixed_string" {
+        return .Some(RustElement {
+            rust_type: "String",
+            read: "reader.prefixed_string(\"${name}\")?",
+            write: "writer.prefixed_string({})?;",
+            deref: false,
+        })
+    }
+    if codec == "prefixed_bytes" {
+        return .Some(RustElement {
+            rust_type: "Opaque",
+            read: "reader.prefixed_opaque(\"${name}\", \"${atlas_id}\")?",
+            write: "writer.prefixed_opaque({})?;",
+            deref: false,
+        })
+    }
+    .None
+}
+
+fn og_element_ok(codec: str) -> bool {
+    match og_rust_element(codec, "x", "x.x") {
+        .Some(_) => true,
+        .None => false,
+    }
+}
+
+pub struct RustMember {
+    pub rust_type: str,
+    pub decode: Vec<str>,
+    pub encode: Vec<str>,
+}
+
+fn og_rust_member(codec: str, name: str, atlas_id: str, maximum: Option<i64>) -> Option<RustMember> {
+    match og_inside_parens(codec.clone(), "counted(") {
+        .Some(element) => {
+            match og_rust_element(element.clone(), name.clone(), atlas_id.clone()) {
+                .Some(info) => {
+                    let decode: Vec<str> = []
+                    decode.push("let count = reader.prefix_varint(\"${name}\")?;")
+                    if maximum is .Some(lit_val) {
+                        let lit: str = og_rust_int_literal(lit_val)
+                        decode.push("if count > ${lit} { return Err(WireError::OutOfRange { field: \"${name}\", max: ${lit}, value: count }); }")
+                    }
+                    decode.push("let mut value = Vec::new();")
+                    decode.push("for _ in 0..count {")
+                    decode.push("    value.push(${info.read});")
+                    decode.push("}")
+                    let encode: Vec<str> = []
+                    encode.push("writer.prefix_varint(value.len() as u64)?;")
+                    encode.push("for item in value {")
+                    let arg: str = if info.deref { "*item" } else { "item" }
+                    encode.push("    ${og_subst(info.write.clone(), arg)}")
+                    encode.push("}")
+                    return .Some(RustMember { rust_type: "Vec<${info.rust_type}>", decode, encode })
+                },
+                .None => return .None,
+            }
+        },
+        .None => {},
+    }
+    if og_is_vec_type(codec.clone()) {
+        let element: str = codec[4 .. codec.len() - 1].clone()
+        match og_rust_element(element.clone(), name.clone(), atlas_id.clone()) {
+            .Some(info) => {
+                let decode: Vec<str> = []
+                decode.push("let count = reader.prefix_varint(\"${name}\")?;")
+                if maximum is .Some(lit_val) {
+                    let lit: str = og_rust_int_literal(lit_val)
+                    decode.push("if count > ${lit} { return Err(WireError::OutOfRange { field: \"${name}\", max: ${lit}, value: count }); }")
+                }
+                decode.push("let mut value = Vec::new();")
+                decode.push("for _ in 0..count {")
+                decode.push("    value.push(${info.read});")
+                decode.push("}")
+                let encode: Vec<str> = []
+                encode.push("writer.prefix_varint(value.len() as u64)?;")
+                encode.push("for item in value {")
+                let arg: str = if info.deref { "*item" } else { "item" }
+                encode.push("    ${og_subst(info.write.clone(), arg)}")
+                encode.push("}")
+                return .Some(RustMember { rust_type: "Vec<${info.rust_type}>", decode, encode })
+            },
+            .None => return .None,
+        }
+    }
+    match og_inside_parens(codec.clone(), "optional(") {
+        .Some(element) => {
+            match og_rust_element(element.clone(), name.clone(), atlas_id.clone()) {
+                .Some(info) => {
+                    let decode: Vec<str> = []
+                    decode.push("let flag = reader.u8(\"${name}\")?;")
+                    decode.push("if flag > 1 {")
+                    decode.push("    return Err(WireError::NotBoolean { field: \"${name}\", value: flag });")
+                    decode.push("}")
+                    decode.push("let value = if flag == 1 {")
+                    decode.push("    Some(${info.read})")
+                    decode.push("} else {")
+                    decode.push("    None")
+                    decode.push("};")
+                    let encode: Vec<str> = []
+                    encode.push("match value {")
+                    encode.push("    Some(inner) => {")
+                    encode.push("        writer.u8(1);")
+                    let arg: str = if info.deref { "*inner" } else { "inner" }
+                    encode.push("        ${og_subst(info.write.clone(), arg)}")
+                    encode.push("    }")
+                    encode.push("    None => {")
+                    encode.push("        writer.u8(0);")
+                    encode.push("    }")
+                    encode.push("}")
+                    return .Some(RustMember { rust_type: "Option<${info.rust_type}>", decode, encode })
+                },
+                .None => return .None,
+            }
+        },
+        .None => {},
+    }
+    match og_rust_element(codec, name, atlas_id) {
+        .Some(info) => {
+            let decode: Vec<str> = ["let value = ${info.read};"]
+            let arg: str = if info.deref { "*value" } else { "value" }
+            let encode: Vec<str> = [og_subst(info.write, arg)]
+            .Some(RustMember { rust_type: info.rust_type, decode, encode })
+        },
+        .None => .None,
+    }
+}
+
+
+pub struct RustField {
+    pub name: str,
+    pub codec: str,
+    pub ident: str,
+    pub meaning: str,
+    pub rust_type: str,
+    pub decode: Vec<str>,
+    pub encode: Vec<str>,
+    pub is_float: bool,
+}
+
+pub fn og_rust_field(field: GenField) -> RustField {
+    let name: str = field.name.clone()
+    let codec: str = field.codec.clone()
+    let ident: str = og_rust_field_name(name.clone())
+    let atlas_id: str = field.id.clone()
+    let maximum: Option<i64> = field.max
+    let result = RustField {
+        name: name.clone(),
+        codec: codec.clone(),
+        ident,
+        meaning: field.meaning.clone(),
+        rust_type: "",
+        decode: [],
+        encode: [],
+        is_float: false,
+    }
+    if codec == "bool_byte" {
+        result.rust_type = "bool"
+        result.decode = ["reader.bool_byte(\"${name}\")?"]
+        result.encode = ["writer.u8(u8::from(self.${result.ident}));"]
+        return result
+    }
+    match og_scalar(codec.clone()) {
+        .Some(info) => {
+            result.rust_type = info.rust_type.clone()
+            result.is_float = info.is_float
+            if maximum is .Some(maximum_value) && codec == "prefix_varint" {
+                let lit: str = og_rust_int_literal(maximum_value)
+                result.decode = [
+                    "let value = reader.prefix_varint(\"${name}\")?;",
+                    "if value > ${lit} {",
+                    "    return Err(WireError::OutOfRange {",
+                    "        field: \"${name}\",",
+                    "        max: ${lit},",
+                    "        value,",
+                    "    });",
+                    "}",
+                    "value",
+                ]
+            } else {
+                result.decode = ["reader.${info.read}(\"${name}\")?"]
+            }
+            result.encode = [og_rust_write(info.write.clone(), "self.${result.ident}", info.fallible, codec.clone())]
+            return result
+        },
+        .None => {},
+    }
+    if codec == "prefixed_string" {
+        result.rust_type = "String"
+        result.decode = ["reader.prefixed_string(\"${name}\")?"]
+        result.encode = ["writer.prefixed_string(&self.${result.ident})?;"]
+        return result
+    }
+    if (codec.starts_with("bytes(") || codec.starts_with("fixed_string(")) && codec.ends_with(")") {
+        let is_bytes: bool = codec.starts_with("bytes(")
+        let width: u64 = oe_fixed_width(codec.clone())
+        if is_bytes {
+            result.rust_type = "Opaque"
+            result.decode = ["reader.opaque(\"${name}\", \"${atlas_id}\", ${width})?"]
+            result.encode = ["writer.opaque(&self.${result.ident});"]
+        } else {
+            result.rust_type = "String"
+            result.decode = ["reader.fixed_string(\"${name}\", ${width})?"]
+            result.encode = ["writer.fixed_string(&self.${result.ident}, ${width})?;"]
+        }
+        return result
+    }
+    if codec == "prefixed_bytes" {
+        result.rust_type = "Opaque"
+        result.decode = ["reader.prefixed_opaque(\"${name}\", \"${atlas_id}\")?"]
+        if maximum is .Some(maximum_value) {
+            let lit: str = og_rust_int_literal(maximum_value)
+            result.decode = [
+                "let value = reader.prefixed_opaque(\"${name}\", \"${atlas_id}\")?;",
+                "if value.len() as u64 > ${lit} {",
+                "    return Err(WireError::OutOfRange {",
+                "        field: \"${name}\",",
+                "        max: ${lit},",
+                "        value: value.len() as u64,",
+                "    });",
+                "}",
+                "value",
+            ]
+        }
+        result.encode = ["writer.prefixed_opaque(&self.${result.ident})?;"]
+        return result
+    }
+    if codec == "guid16" {
+        result.rust_type = "Opaque"
+        result.decode = ["reader.opaque(\"${name}\", \"${atlas_id}\", 16)?"]
+        result.encode = ["writer.opaque(&self.${result.ident});"]
+        return result
+    }
+    if codec.starts_with("nested(") && codec.ends_with(")") {
+        let inner: str = codec[7 .. codec.len() - 1].clone()
+        let nested: str = og_rust_type_name(inner)
+        result.rust_type = nested.clone()
+        result.decode = ["${nested}::read_from(reader)?"]
+        result.encode = ["self.${result.ident}.write_to(writer)?;"]
+        return result
+    }
+    match oe_inside(codec.clone(), "counted(") {
+        .Some(element) => {
+            return oe_render_counted_field(move result, element, name, atlas_id, maximum, false)
+        },
+        .None => {},
+    }
+    if og_is_vec_type(codec.clone()) {
+        let element: str = codec[4 .. codec.len() - 1].clone()
+        return oe_render_counted_field(result, element, name, atlas_id, maximum, false)
+    }
+    match oe_masked_element(codec.clone()) {
+        .Some(element) => {
+            return oe_render_counted_field(result, element, name, atlas_id, maximum, true)
+        },
+        .None => {},
+    }
+    match oe_inside(codec.clone(), "optional(") {
+        .Some(element) => {
+            match og_rust_element(element.clone(), name.clone(), atlas_id.clone()) {
+                .Some(info) => {
+                    result.rust_type = "Option<${info.rust_type}>"
+                    result.decode = [
+                        "let flag = reader.u8(\"${name}\")?;",
+                        "if flag > 1 {",
+                        "    return Err(WireError::NotBoolean {",
+                        "        field: \"${name}\",",
+                        "        value: flag,",
+                        "    });",
+                        "}",
+                        "if flag == 1 {",
+                        "    Some(${info.read})",
+                        "} else {",
+                        "    None",
+                        "}",
+                    ]
+                    let arg: str = if info.deref { "*value" } else { "value" }
+                    result.encode = [
+                        "match &self.${result.ident} {",
+                        "    Some(value) => {",
+                        "        writer.u8(1);",
+                        "        ${og_subst(info.write.clone(), arg)}",
+                        "    }",
+                        "    None => {",
+                        "        writer.u8(0);",
+                        "    }",
+                        "}",
+                    ]
+                    return result
+                },
+                .None => {},
+            }
+        },
+        .None => {},
+    }
+    match oe_vec_literal(codec.clone()) {
+        .Some(parts) => {
+            let element: str = parts.0.clone()
+            let count: u64 = oe_parse_u64(parts.1.clone())
+            match og_scalar(element.clone()) {
+                .Some(info) => {
+                    result.rust_type = "[${info.rust_type}; ${count}]"
+                    result.is_float = info.is_float
+                    result.decode = [
+                        "let mut value = [${info.zero}; ${count}];",
+                        "for slot in &mut value {",
+                        "    *slot = reader.${info.read}(\"${name}\")?;",
+                        "}",
+                        "value",
+                    ]
+                    result.encode = [
+                        "for value in &self.${result.ident} {",
+                        "    ${og_rust_write(info.write.clone(), "*value", info.fallible, element)}",
+                        "}",
+                    ]
+                    return result
+                },
+                .None => {},
+            }
+        },
+        .None => {},
+    }
+    if codec.starts_with("matrix<") && codec.ends_with(">") {
+        let element: str = codec[7 .. codec.len() - 1].clone()
+        match og_scalar(element.clone()) {
+            .Some(info) => {
+                result.rust_type = "Vec<Vec<${info.rust_type}>>"
+                result.is_float = info.is_float
+                let decode: Vec<str> = []
+                decode.push("let rows = reader.prefix_varint(\"${name}\")?;")
+                if maximum is .Some(maximum_value) {
+                    let lit: str = og_rust_int_literal(maximum_value)
+                    decode.push("if rows > ${lit} { return Err(WireError::OutOfRange { field: \"${name}\", max: ${lit}, value: rows }); }")
+                }
+                decode.push("let cols = reader.prefix_varint(\"${name}\")?;")
+                decode.push("let mut value = Vec::new();")
+                decode.push("for _ in 0..rows {")
+                decode.push("    let mut row = Vec::new();")
+                decode.push("    for _ in 0..cols {")
+                decode.push("        row.push(reader.${info.read}(\"${name}\")?);")
+                decode.push("    }")
+                decode.push("    value.push(row);")
+                decode.push("}")
+                decode.push("value")
+                result.decode = decode
+                result.encode = [
+                    "writer.prefix_varint(self.${result.ident}.len() as u64)?;",
+                    "let cols = self.${result.ident}.first().map_or(0, Vec::len);",
+                    "writer.prefix_varint(cols as u64)?;",
+                    "for row in &self.${result.ident} {",
+                    "    for value in row {",
+                    "        ${og_rust_write(info.write.clone(), "*value", info.fallible, element)}",
+                    "    }",
+                    "}",
+                ]
+                return result
+            },
+            .None => {},
+        }
+    }
+    result
+}
+
+fn oe_fixed_width(codec: str) -> u64 {
+    let prefix_len: u64 = if codec.starts_with("bytes(") { 6 } else { 13 }
+    let end: u64 = codec.len() - 1
+    oe_parse_u64(codec[prefix_len .. end].clone())
+}
+
+fn oe_inside(codec: str, prefix: str) -> Option<str> {
+    if codec.starts_with(prefix.clone()) && codec.ends_with(")") && codec.len() > prefix.len() + 1 {
+        let end: u64 = codec.len() - 1
+        return .Some(codec[prefix.len() .. end].clone())
+    }
+    .None
+}
+
+fn oe_masked_element(codec: str) -> Option<str> {
+    match oe_inside(codec.clone(), "masked_counted(") {
+        .Some(v) => return .Some(v),
+        .None => {},
+    }
+    oe_inside(codec, "tracked_list(")
+}
+
+fn oe_vec_literal(codec: str) -> Option<(str, str)> {
+    if !codec.starts_with("vec<") || !codec.ends_with("]") { return .None }
+    let at: Option<u64> = .None
+    let i: u64 = 4
+    while i + 1 < codec.len() {
+        if codec.byte(i) == '>' && codec.byte(i + 1) == '[' {
+            at = .Some(i)
+            break
+        }
+        i += 1
+    }
+    match at {
+        .Some(pos) => {
+            let end: u64 = codec.len() - 1
+            let element: str = codec[4 .. pos].clone()
+            let count: str = codec[pos + 2 .. end].clone()
+            if element.len() > 0 && count.len() > 0 {
+                let digits: bool = true
+                for j in 0..count.len() {
+                    let c: u8 = count.byte(j)
+                    if c < '0' || c > '9' {
+                        digits = false
+                        break
+                    }
+                }
+                if digits { return .Some((element, count)) }
+            }
+        },
+        .None => {},
+    }
+    .None
+}
+
+fn oe_parse_u64(text: str) -> u64 {
+    let value: u64 = 0
+    for i in 0..text.len() {
+        let c: u8 = text.byte(i)
+        if c >= '0' && c <= '9' {
+            value = value * 10 + (c - '0').to_u64()
+        }
+    }
+    value
+}
+
+fn oe_render_counted_field(
+    move result: RustField,
+    element: str,
+    name: str,
+    atlas_id: str,
+    maximum: Option<i64>,
+    masked: bool,
+) -> RustField {
+    match og_rust_element(element.clone(), name.clone(), atlas_id.clone()) {
+        .Some(info) => {
+            result.rust_type = "Vec<${info.rust_type}>"
+            result.is_float = element == "f32be" || element == "f32le" || element == "f64be"
+            let decode: Vec<str> = []
+            decode.push("let count = reader.prefix_varint(\"${name}\")?;")
+            if maximum is .Some(maximum_value) {
+                let lit: str = og_rust_int_literal(maximum_value)
+                decode.push("if count > ${lit} {")
+                decode.push("    return Err(WireError::OutOfRange {")
+                decode.push("        field: \"${name}\",")
+                decode.push("        max: ${lit},")
+                decode.push("        value: count,")
+                decode.push("    });")
+                decode.push("}")
+            }
+            if masked {
+                decode.push("let mut value = Vec::new();")
+                decode.push("let mut index = 0_u64;")
+                decode.push("while index < count {")
+                decode.push("    let chunk = (count - index).min(8);")
+                decode.push("    let mask = reader.u8(\"${name}\")?;")
+                decode.push("    let wanted = u8::MAX >> (8 - chunk);")
+                decode.push("    if mask != wanted {")
+                decode.push("        return Err(WireError::UnknownPresence {")
+                decode.push("            what: \"${name}\",")
+                decode.push("            index: index + u64::from((mask ^ wanted).trailing_zeros()),")
+                decode.push("        });")
+                decode.push("    }")
+                decode.push("    for _ in 0..chunk {")
+                decode.push("        value.push(${info.read});")
+                decode.push("    }")
+                decode.push("    index += chunk;")
+                decode.push("}")
+                decode.push("value")
+            } else {
+                decode.push("let mut value = Vec::new();")
+                decode.push("for _ in 0..count {")
+                decode.push("    value.push(${info.read});")
+                decode.push("}")
+                decode.push("value")
+            }
+            result.decode = decode
+            if masked {
+                let arg: str = if info.deref { "*item" } else { "item" }
+                result.encode = [
+                    "writer.prefix_varint(self.${result.ident}.len() as u64)?;",
+                    "let mut index = 0;",
+                    "while index < self.${result.ident}.len() {",
+                    "    let chunk = (self.${result.ident}.len() - index).min(8);",
+                    "    writer.u8(u8::MAX >> (8 - chunk));",
+                    "    for item in &self.${result.ident}[index..index + chunk] {",
+                    "        ${og_subst(info.write.clone(), arg)}",
+                    "    }",
+                    "    index += chunk;",
+                    "}",
+                ]
+            } else {
+                let arg: str = if info.deref { "*value" } else { "value" }
+                result.encode = [
+                    "writer.prefix_varint(self.${result.ident}.len() as u64)?;",
+                    "for value in &self.${result.ident} {",
+                    "    ${og_subst(info.write.clone(), arg)}",
+                    "}",
+                ]
+            }
+        },
+        .None => {},
+    }
+    result
+}
+
+fn og_splitlines(text: str) -> Vec<str> {
+    let lines: Vec<str> = []
+    let current: str = ""
+    let i: u64 = 0
+    while i < text.len() {
+        let c: u8 = text.byte(i)
+        if c == '\n' || c == '\r' {
+            lines.push(current.clone())
+            current = ""
+            if c == '\r' && i + 1 < text.len() && text.byte(i + 1) == '\n' {
+                i += 1
+            }
+        } else {
+            current.push(std.text.from_scalar(c.to_u32()))
+        }
+        i += 1
+    }
+    if current.len() > 0 {
+        lines.push(current)
+    }
+    lines
+}
+
+fn og_replace_all(text: str, from: str, to: str) -> str {
+    text.replace(from, to)
+}
+
+// --- rendering Rust cards ------------------------------------------------------
+
+fn og_render_card(spec: GenSpec, wire: bool) -> Vec<str> {
+    match spec.presence.clone() {
+        .Some(presence) => return og_render_presence_card(spec, presence, wire),
+        .None => {},
+    }
+    let uid: str = spec.uid.clone()
+    let type_name: str = og_rust_type_name(uid.clone())
+    let fields: Vec<RustField> = []
+    for field in spec.fields.clone() {
+        fields.push(og_rust_field(field))
+    }
+    let tracked: bool = fields.len() == 1 && fields[0].codec.starts_with("tracked_list(")
+    if tracked {
+        let original: RustField = fields[0].clone()
+        let new_decode: Vec<str> = []
+        new_decode.push(original.decode[0].clone())
+        for line in og_splitlines(_TRACKED_READ) {
+            new_decode.push(line.clone())
+        }
+        for i in 1..original.decode.len() {
+            new_decode.push(original.decode[i].clone())
+        }
+        fields[0].decode = new_decode
+        let new_encode: Vec<str> = []
+        for line in og_splitlines(_TRACKED_WRITE) {
+            new_encode.push(line.clone())
+        }
+        for line in original.encode {
+            new_encode.push(og_replace_all(line, "self.elements", "elements"))
+        }
+        fields[0].encode = new_encode
+    }
+    let bool_fields: u64 = 0
+    let any_float: bool = false
+    for field in fields.clone() {
+        if field.rust_type == "bool" { bool_fields += 1 }
+        if field.is_float { any_float = true }
+    }
+    let lines: Vec<str> = []
+    lines.push("/// `${uid}` — one Atlas card.")
+    lines.push("///")
+    if wire {
+        lines.push("/// Message card, wire id `${spec.wire_id_text}`.")
+    } else {
+        lines.push("/// Nested sub-codec card (no wire id).")
+    }
+    if bool_fields > 3 {
+        lines.push("#[expect(clippy::struct_excessive_bools, reason = \"the card models one bool byte per trailing flag\")]")
+    }
+    let derive: str = if any_float { "Debug, Clone, PartialEq" } else { "Debug, Clone, PartialEq, Eq" }
+    lines.push("#[derive(${derive})]")
+    if tracked {
+        lines.push("pub enum ${type_name} {")
+        lines.push("/// Replace the entire selection, including an explicit clear.")
+        lines.push("Snapshot {")
+        lines.push("/// Optional member counter; absence leaves it unchanged.")
+        lines.push("counter: Option<u64>,")
+        lines.push("/// Complete ordered selection, at most eight IDs.")
+        lines.push("ids: Vec<u64>,")
+        lines.push("},")
+        lines.push("/// Apply a non-empty run of positional changes.")
+        lines.push("Changes {")
+    } else {
+        lines.push("pub struct ${type_name} {")
+    }
+    for field in fields.clone() {
+        let doc: str = "Body field `${field.name}` (`${field.codec}`)"
+        if field.meaning == "layout-only" {
+            doc.push("; meaning unnamed.")
+        } else {
+            doc.push(".")
+        }
+        lines.push("    /// ${doc}")
+        let visibility: str = if tracked { "" } else { "pub " }
+        lines.push("    ${visibility}${field.ident}: ${field.rust_type},")
+    }
+    if tracked {
+        lines.push("}")
+    }
+    lines.push("}")
+    lines.push("")
+    lines.push("impl ${type_name} {")
+    lines.push("    /// The Atlas card id.")
+    lines.push("    pub const UID: &'static str = \"${uid}\";")
+    if wire {
+        lines.push("    /// The card wire id.")
+        lines.push("    pub const WIRE_ID: u32 = ${spec.wire_id};")
+    }
+    lines.push("")
+    lines.push("    /// Decode one `${uid}` body.")
+    lines.push("    ///")
+    lines.push("    /// # Errors")
+    lines.push("    /// Returns [`WireError`] when the body is shorter, longer, or outside")
+    lines.push("    /// a bound the card states.")
+    lines.push("    pub fn decode(body: &[u8]) -> Result<Self, WireError> {")
+    lines.push("        let mut reader = Reader::new(body);")
+    lines.push("        let value = Self::read_from(&mut reader)?;")
+    lines.push("        reader.finish()?;")
+    lines.push("        Ok(value)")
+    lines.push("    }")
+    lines.push("")
+    lines.push("    /// Read one body from the middle of a larger record.")
+    lines.push("    ///")
+    lines.push("    /// # Errors")
+    lines.push("    /// Returns [`WireError`] when a field is truncated or outside a bound the")
+    lines.push("    /// card states.")
+    lines.push("    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {")
+    if tracked {
+        lines.push("        Ok(Self::Changes {")
+    } else {
+        lines.push("        Ok(Self {")
+    }
+    for field in fields.clone() {
+        let values: Vec<str> = field.decode
+        if values.len() == 1 {
+            lines.push("            ${field.ident}: ${values[0]},")
+        } else {
+            lines.push("            ${field.ident}: {")
+            for line in values {
+                lines.push("                ${line}")
+            }
+            lines.push("            },")
+        }
+    }
+    lines.push("        })")
+    lines.push("    }")
+    lines.push("")
+    lines.push("    /// Encode one `${uid}` body, appending to `out`.")
+    lines.push("    ///")
+    lines.push("    /// # Errors")
+    lines.push("    /// Returns [`WireError`] when a value exceeds a width the card states.")
+    lines.push("    pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {")
+    lines.push("        let mut writer = Writer::new(out);")
+    lines.push("        self.write_to(&mut writer)")
+    lines.push("    }")
+    lines.push("")
+    lines.push("    /// Write one body into the middle of a larger record.")
+    lines.push("    ///")
+    lines.push("    /// # Errors")
+    lines.push("    /// Returns [`WireError`] when a value exceeds a width the card states.")
+    lines.push("    pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {")
+    for field in fields {
+        for line in field.encode {
+            lines.push("        ${line}")
+        }
+    }
+    lines.push("        Ok(())")
+    lines.push("    }")
+    lines.push("}")
+    lines
+}
+
+fn og_hex_literal(value: u64) -> str {
+    if value == 0 { return "0x0" }
+    let digits: str = ""
+    let v: u64 = value
+    let hexchars: str = "0123456789abcdef"
+    while v > 0 {
+        let rem: u64 = v % 16
+        digits = "${hexchars[rem .. rem + 1]}${digits}"
+        v = v / 16
+    }
+    "0x${digits}"
+}
+
+fn og_mask_literal(value: u64) -> str {
+    let digits: str = ""
+    if value == 0 {
+        digits = "0"
+    } else {
+        let v: u64 = value
+        while v > 0 {
+            if v % 2 == 0 { digits = "0${digits}" } else { digits = "1${digits}" }
+            v = v / 2
+        }
+    }
+    let groups: Vec<str> = []
+    let remaining: str = digits
+    while remaining.len() > 4 {
+        let at: u64 = remaining.len() - 4
+        groups.push(remaining[at .. remaining.len()].clone())
+        remaining = remaining[0 .. at].clone()
+    }
+    groups.push(remaining)
+    let out: str = "0b"
+    let first: bool = true
+    for i in 0..groups.len() {
+        let g: str = groups[groups.len() - 1 - i].clone()
+        if !first { out.push("_") }
+        first = false
+        out.push(g)
+    }
+    out
+}
+
+fn og_pow2(n: u64) -> u64 {
+    let out: u64 = 1
+    for _ in 0..n {
+        out = out * 2
+    }
+    out
+}
+
+fn og_py_bool(value: bool) -> str {
+    if value { "True" } else { "False" }
+}
+
+fn og_opt_i64_text(value: Option<i64>) -> str {
+    match value {
+        .Some(n) => {
+            let s: str = ""
+            s.push_i64(n)
+            s
+        },
+        .None => "None",
+    }
+}
+
+fn og_rust_read_mask_lines(
+    ident: str,
+    name: str,
+    bits: i64,
+    continuation: Option<i64>,
+    varint: bool,
+) -> Vec<str> {
+    let lines: Vec<str> = []
+    if varint {
+        lines.push("let ${ident} = reader.mask_varint(\"${name}\")?;")
+        return lines
+    }
+    let mask_value: u64 = if bits >= 1 && bits <= 62 { og_pow2(bits.to_u64()) - 1 } else { 0 }
+    let mask_lit: str = og_hex_literal(mask_value)
+    match continuation {
+        .None => {
+            lines.push("let ${ident} = u64::from(reader.u8(\"${name}\")?);")
+            lines
+        },
+        .Some(cont) => {
+            let cont_lit: str = og_hex_literal(cont.to_u64())
+            lines.push("let mut ${ident} = 0_u64;")
+            lines.push("let mut shift = 0_u32;")
+            lines.push("loop {")
+            lines.push("    let byte = reader.u8(\"${name}\")?;")
+            lines.push("    ${ident} |= u64::from(byte & ${mask_lit}) << shift;")
+            lines.push("    if byte & ${cont_lit} == 0 {")
+            lines.push("        break;")
+            lines.push("    }")
+            lines.push("    shift += ${bits};")
+            lines.push("}")
+            lines
+        },
+    }
+}
+
+fn og_rust_write_mask_lines(
+    expr: str,
+    bits: i64,
+    continuation: Option<i64>,
+    varint: bool,
+) -> Vec<str> {
+    let lines: Vec<str> = []
+    if varint {
+        lines.push("writer.mask_varint(${expr})?;")
+        return lines
+    }
+    let mask_value: u64 = if bits >= 1 && bits <= 62 { og_pow2(bits.to_u64()) - 1 } else { 0 }
+    let mask_lit: str = og_hex_literal(mask_value)
+    match continuation {
+        .None => {
+            lines.push("writer.u8(${expr} as u8);")
+            lines
+        },
+        .Some(cont) => {
+            let cont_lit: str = og_hex_literal(cont.to_u64())
+            lines.push("let mut rest = ${expr};")
+            lines.push("loop {")
+            lines.push("    let byte = (rest & ${mask_lit}) as u8;")
+            lines.push("    rest >>= ${bits};")
+            lines.push("    if rest != 0 {")
+            lines.push("        writer.u8(byte | ${cont_lit});")
+            lines.push("    } else {")
+            lines.push("        writer.u8(byte);")
+            lines.push("    }")
+            lines.push("    if rest == 0 {")
+            lines.push("        break;")
+            lines.push("    }")
+            lines.push("}")
+            lines
+        },
+    }
+}
+
+fn og_maybe_expect_too_many_lines(move lines: Vec<str>, marker: str) -> Vec<str> {
+    let index: Option<u64> = .None
+    let i: u64 = lines.len()
+    while i > 0 {
+        i -= 1
+        if lines[i].contains(marker.clone()) {
+            index = .Some(i)
+            break
+        }
+    }
+    match index {
+        .Some(at) => {
+            if lines.len() - at > 100 {
+                try {
+                    lines.insert(at, "    #[expect(clippy::too_many_lines, reason = \"one arm per declared member\")]")?
+                } catch {
+                    NotFound {} => {},
+                }
+            }
+        },
+        .None => {},
+    }
+    lines
+}
+
+fn og_render_presence_card(spec: GenSpec, presence: PresenceSpec, wire: bool) -> Vec<str> {
+    let uid: str = spec.uid.clone()
+    let base: str = og_rust_type_name(uid.clone())
+    let group_type: str = "${base}Group"
+    let entry_type: str = "${base}Entry"
+    let group_mask_ident: str = og_rust_field_name(presence.group.name.clone())
+    let member_mask_ident: str = og_rust_field_name(presence.member.name.clone())
+    let groups: Vec<PresenceGroup> = presence.groups.clone()
+    let declared_groups: u64 = 0
+    for declared in groups.clone() {
+        declared_groups |= declared.bit
+    }
+    let members: Vec<PresenceRendered> = []
+    for declared in groups.clone() {
+        for field in declared.members {
+            let info: Option<RustMember> = og_rust_member(field.codec.clone(), field.name.clone(), field.id.clone(), field.max)
+            let rust_type: str = match info.clone() { .Some(m) => m.rust_type, .None => "" }
+            let decode: Vec<str> = match info.clone() { .Some(m) => m.decode, .None => [] }
+            let encode: Vec<str> = match info { .Some(m) => m.encode, .None => [] }
+            let item = PresenceRendered {
+                group: declared.index,
+                index: field.index,
+                name: field.name.clone(),
+                codec: field.codec.clone(),
+                meaning: field.meaning.clone(),
+                variant: og_rust_variant_name(field.name.clone()),
+                rust_type,
+                decode,
+                encode,
+            }
+            members.push(item)
+        }
+    }
+    let has_float: bool = false
+    for field in members.clone() {
+        if field.codec == "f32be" || field.codec == "f32le" || field.codec == "f64be" {
+            has_float = true
+        }
+    }
+    let lines: Vec<str> = []
+    lines.push("/// `${uid}` — one Atlas card.")
+    lines.push("///")
+    if wire {
+        lines.push("/// Message card, wire id `${spec.wire_id_text}`.")
+    } else {
+        lines.push("/// Presence-masked sub-codec card (no wire id).")
+    }
+    lines.push("/// Its body is a two-level presence mask: one group mask byte, then for")
+    lines.push("/// each present group a member mask, then the present members' bodies in")
+    lines.push("/// ascending member order. A member level whose members do not fit one")
+    lines.push("/// seven-bit byte is read as a continuation sequence: its top bit asks for")
+    lines.push("/// a further mask byte.")
+    let derive: str = if has_float { "Debug, Clone, PartialEq" } else { "Debug, Clone, PartialEq, Eq" }
+    lines.push("#[derive(${derive})]")
+    lines.push("pub struct ${base} {")
+    lines.push("    /// The `${presence.group.name}` mask: bit i set means group i is")
+    lines.push("    /// on the wire.")
+    lines.push("    pub ${group_mask_ident}: u64,")
+    lines.push("    /// The present groups, ascending by group index.")
+    lines.push("    pub groups: Vec<${group_type}>,")
+    lines.push("}")
+    lines.push("")
+    lines.push("/// One present group of [`${base}`].")
+    lines.push("#[derive(${derive})]")
+    lines.push("pub struct ${group_type} {")
+    lines.push("    /// The `${presence.member.name}` mask: bit i set means member i is")
+    lines.push("    /// on the wire. A level that needs more than one byte accumulates its")
+    lines.push("    /// members across the sequence, low-first.")
+    lines.push("    pub ${member_mask_ident}: u64,")
+    lines.push("    /// The present members, ascending by member index.")
+    lines.push("    pub entries: Vec<${entry_type}>,")
+    lines.push("}")
+    lines.push("")
+    lines.push("/// One present member of a [`${group_type}`].")
+    lines.push("#[derive(${derive})]")
+    lines.push("pub enum ${entry_type} {")
+    for field in members.clone() {
+        let doc: str = "Group ${field.group} member ${field.index}, `${field.name}`"
+        if field.meaning == "layout-only" {
+            doc.push(" (meaning unnamed).")
+        } else {
+            doc.push(".")
+        }
+        lines.push("    /// ${doc}")
+        lines.push("    ${field.variant}(${field.rust_type}),")
+    }
+    lines.push("}")
+    lines.push("")
+    lines.push("impl ${base} {")
+    lines.push("    /// The Atlas card id.")
+    lines.push("    pub const UID: &'static str = \"${uid}\";")
+    if wire {
+        lines.push("    /// The card wire id.")
+        lines.push("    pub const WIRE_ID: u32 = ${spec.wire_id};")
+    }
+    lines.push("")
+    lines.push("    /// Decode one `${uid}` body.")
+    lines.push("    ///")
+    lines.push("    /// # Errors")
+    lines.push("    /// Returns [`WireError`] when the body is shorter, longer, outside a bound")
+    lines.push("    /// the card states, or its mask selects a group or member the card does")
+    lines.push("    /// not declare.")
+    lines.push("    pub fn decode(body: &[u8]) -> Result<Self, WireError> {")
+    lines.push("        let mut reader = Reader::new(body);")
+    lines.push("        let value = Self::read_from(&mut reader)?;")
+    lines.push("        reader.finish()?;")
+    lines.push("        Ok(value)")
+    lines.push("    }")
+    lines.push("")
+    lines.push("    /// Read one body from the middle of a larger record.")
+    lines.push("    ///")
+    lines.push("    /// # Errors")
+    lines.push("    /// Returns [`WireError`] when the body is shorter, or a mask selects a group")
+    lines.push("    /// or member the card does not declare.")
+    lines.push("    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {")
+    let group_level: PresenceLevel = presence.group.clone()
+    let member_level: PresenceLevel = presence.member.clone()
+    for line in og_rust_read_mask_lines(group_mask_ident.clone(), group_level.name.clone(), group_level.bits, group_level.continuation, group_level.varint) {
+        lines.push("        ${line}")
+    }
+    lines.push("        let unknown = ${group_mask_ident} & !${og_mask_literal(declared_groups)};")
+    lines.push("        if unknown != 0 {")
+    lines.push("            return Err(WireError::UnknownPresence {")
+    lines.push("                what: \"group\",")
+    lines.push("                index: u64::from(unknown.trailing_zeros()),")
+    lines.push("            });")
+    lines.push("        }")
+    lines.push("        let mut groups = Vec::new();")
+    for declared in groups.clone() {
+        let declared_members: u64 = 0
+        for field in declared.members.clone() {
+            declared_members |= field.bit
+        }
+        lines.push("        if ${group_mask_ident} & ${og_mask_literal(declared.bit)} != 0 {")
+        for line in og_rust_read_mask_lines(member_mask_ident.clone(), member_level.name.clone(), member_level.bits, member_level.continuation, member_level.varint) {
+            lines.push("            ${line}")
+        }
+        lines.push("            let unknown = ${member_mask_ident} & !${og_mask_literal(declared_members)};")
+        lines.push("            if unknown != 0 {")
+        lines.push("                return Err(WireError::UnknownPresence {")
+        lines.push("                    what: \"member\",")
+        lines.push("                    index: u64::from(unknown.trailing_zeros()),")
+        lines.push("                });")
+        lines.push("            }")
+        lines.push("            let mut entries = Vec::new();")
+        for field in members.clone() {
+            if field.group != declared.index { continue }
+            lines.push("            if ${member_mask_ident} & (1_u64 << ${field.index}) != 0 {")
+            for line in field.decode.clone() {
+                lines.push("                ${line}")
+            }
+            lines.push("                entries.push(${entry_type}::${field.variant}(value));")
+            lines.push("            }")
+        }
+        lines.push("            groups.push(${group_type} {")
+        lines.push("                ${member_mask_ident},")
+        lines.push("                entries,")
+        lines.push("            });")
+        lines.push("        }")
+    }
+    lines.push("        Ok(Self { ${group_mask_ident}, groups })")
+    lines.push("    }")
+    let lines: Vec<str> = og_maybe_expect_too_many_lines(move lines, "pub fn read_from")
+    lines.push("")
+    lines.push("    /// Encode one `${uid}` body, appending to `out`.")
+    lines.push("    ///")
+    lines.push("    /// # Errors")
+    lines.push("    /// Returns [`WireError`] when a value exceeds a width the card states.")
+    lines.push("    pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {")
+    lines.push("        let mut writer = Writer::new(out);")
+    lines.push("        self.write_to(&mut writer)")
+    lines.push("    }")
+    lines.push("")
+    lines.push("    /// Write one body into the middle of a larger record.")
+    lines.push("    ///")
+    lines.push("    /// # Errors")
+    lines.push("    /// Returns [`WireError`] when a value exceeds a width the card states.")
+    lines.push("    pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {")
+    for line in og_rust_write_mask_lines("self.${group_mask_ident}", group_level.bits, group_level.continuation, group_level.varint) {
+        lines.push("        ${line}")
+    }
+    lines.push("        for group in &self.groups {")
+    for line in og_rust_write_mask_lines("group.${member_mask_ident}", member_level.bits, member_level.continuation, member_level.varint) {
+        lines.push("            ${line}")
+    }
+    lines.push("            for entry in &group.entries {")
+    lines.push("                match entry {")
+    // grouped arms: preserve first key order, append variants
+    let keys: Vec<(str, Vec<str>, Vec<str>)> = []
+    for field in members.clone() {
+        let found: bool = false
+        for i in 0..keys.len() {
+            if keys[i].0 == field.rust_type && keys[i].1 == field.encode {
+                keys[i].2.push(field.variant.clone())
+                found = true
+                break
+            }
+        }
+        if !found {
+            keys.push((field.rust_type.clone(), field.encode.clone(), [field.variant.clone()]))
+        }
+    }
+    for key in keys {
+        let pattern: str = ""
+        let first: bool = true
+        for variant in key.2 {
+            if !first { pattern.push(" | ") }
+            first = false
+            pattern.push("${entry_type}::${variant}(value)")
+        }
+        lines.push("                    ${pattern} => {")
+        for line in key.1 {
+            lines.push("                        ${line}")
+        }
+        lines.push("                    }")
+    }
+    lines.push("                }")
+    lines.push("            }")
+    lines.push("        }")
+    lines.push("        Ok(())")
+    lines.push("    }")
+    let lines: Vec<str> = og_maybe_expect_too_many_lines(move lines, "pub fn write_to")
+    lines.push("}")
+    lines
+}
+
+pub struct GroupedArm {
+    pub rust_type: str
+    pub encode: Vec<str>
+    pub variants: Vec<str>
+}
+
+pub struct PresenceRendered {
+    pub group: i64,
+    pub index: i64,
+    pub name: str,
+    pub codec: str,
+    pub meaning: str,
+    pub variant: str,
+    pub rust_type: str,
+    pub decode: Vec<str>,
+    pub encode: Vec<str>,
+}
+
+pub fn og_render_wire_rs(
+    members: Vec<str>,
+    patterns: Vec<str>,
+    messages: Vec<GenSpec>,
+    codecs: Vec<GenSpec>,
+) -> str {
+    let lines: Vec<str> = [_RUST_RS_HEADER.clone()]
+    for spec in messages {
+        lines.push("")
+        for line in og_render_card(spec, true) { lines.push(line.clone()) }
+    }
+    for spec in codecs {
+        lines.push("")
+        for line in og_render_card(spec, false) { lines.push(line.clone()) }
+    }
+    let out: str = ""
+    for i in 0..lines.len() {
+        if i > 0 { out.push("\n") }
+        out.push(lines[i].clone())
+    }
+    out.push("\n")
+    out
+}
+
+// --- meanings table ------------------------------------------------------------
+
+fn og_cell(text: str) -> str {
+    text.replace("|", "\\|").replace("\n", " ")
+}
+
+fn og_field_opt_text(field: std.json.Value, key: str, default: str) -> str {
+    match ov_get(field, key) {
+        .Some(v) => if v.is_null() { "None" } else { ov_py_str(v) },
+        .None => default.clone(),
+    }
+}
+
+pub fn og_render_meanings_md(classifications: Vec<GenClassification>) -> str {
+    let lines: Vec<str> = []
+    lines.push("# Meanings table (generated)")
+    lines.push("")
+    lines.push("> Generated by `tools\\blood.ps1 ontology-gen` from `research/atlas/ontology/schema.json` and the concept cards.")
+    lines.push("> One section per card, one row per field. Do not edit by hand; read `research/findings/` for the evidence behind each row.")
+    lines.push("")
+    for classification in classifications {
+        let card: std.json.Value = classification.card.clone()
+                let uid_text: str = match ov_get(card.clone(), "uid") {
+            .Some(v) => ov_py_str(v),
+            .None => "",
+        }
+        let name_text: str = match ov_get(card.clone(), "name") {
+            .Some(v) => if v.is_null() { "None" } else { ov_py_str(v) },
+            .None => "",
+        }
+        lines.push("## ${uid_text} — ${name_text}")
+        lines.push("")
+        let identity: Vec<str> = []
+        let wire_obj: std.json.Value = match ov_get(card.clone(), "wire") {
+            .Some(v) => if json_truthy(v.clone()) { v } else { .Null },
+            .None => .Null,
+        }
+        if wire_obj.is_object() {
+            match ov_get(wire_obj.clone(), "id") {
+                .Some(idv) => {
+                    if !idv.is_null() {
+                        identity.push("wire ${ov_py_str(idv)}")
+                    }
+                },
+                .None => {},
+            }
+            match ov_get(wire_obj, "direction") {
+                .Some(dirv) => {
+                    if json_truthy(dirv.clone()) {
+                        identity.push(ov_py_str(dirv))
+                    }
+                },
+                .None => {},
+            }
+        }
+        if identity.len() > 0 {
+            lines.push("- ${std.text.join(identity, ", ")}")
+        }
+        let kind_text: str = og_card_field_text(card.clone(), "kind", "None")
+        let status_text: str = og_card_field_text(card.clone(), "status", "None")
+        let confidence_text: str = og_card_field_text(card.clone(), "confidence", "None")
+        lines.push("- kind: ${kind_text}; status: ${status_text}; confidence: ${confidence_text}")
+        match ov_get(card.clone(), "presence") {
+            .Some(presence_value) => {
+                if presence_value.is_object() {
+                    let group: std.json.Value = ov_get(presence_value.clone(), "group").unwrap_or(.Null)
+                    let member: std.json.Value = ov_get(presence_value.clone(), "member").unwrap_or(.Null)
+                    let group_name: str = og_json_text(group.clone(), "name")
+                    let member_name: str = og_json_text(member.clone(), "name")
+                    let group_bits: str = og_json_text(group, "bits")
+                    let member_bits: str = og_json_text(member.clone(), "bits")
+                    let continuation: Option<str> = match ov_get(member.clone(), "continuation") {
+                        .Some(v) => if v.is_null() { .None } else { .Some(ov_py_str(v)) },
+                        .None => .None,
+                    }
+                    let extra: str = match continuation {
+                        .Some(text) => ", continuation ${text}".clone(),
+                        .None => "",
+                    }
+                    lines.push("- presence: two-level mask — group `${group_name}` (${group_bits} bits), member `${member_name}` (${member_bits} bits${extra})")
+                    for field in ov_fields(card.clone()) {
+                        let coords: std.json.Value = match ov_get(field.clone(), "presence") {
+                            .Some(v) => if json_truthy(v.clone()) { v } else { .Null },
+                            .None => .Null,
+                        }
+                        let group_text: str = if coords.is_object() { og_json_text(coords.clone(), "group") } else { "None" }
+                        let member_text: str = if coords.is_object() { og_json_text(coords, "member") } else { "None" }
+                        let field_name: str = og_raw_get_text(field.clone(), "name")
+                        let field_type: str = og_raw_get_text(field, "type")
+                        lines.push("  - group ${group_text} member ${member_text}: `${field_name}` (`${field_type}`)")
+                    }
+                }
+            },
+            .None => {},
+        }
+        if classification.kind == "ready" {
+            lines.push("- codegen: **ready** — wire code emitted")
+        } else if classification.kind == "refused" {
+            lines.push("- codegen: **refused** — ${og_join_reasons(classification.reasons)}")
+        } else {
+            lines.push("- codegen: field-less — neither emitted nor refused")
+        }
+        lines.push("")
+        let fields: Vec<std.json.Value> = ov_fields(card)
+        if fields.len() > 0 {
+            lines.push("| field | type | offset | evidence | meaning | note |")
+            lines.push("| --- | --- | --- | --- | --- | --- |")
+            for field in fields {
+                let name_text: str = og_cell(og_raw_get_text(field.clone(), "name"))
+                let type_text: str = og_cell(og_raw_get_text(field.clone(), "type"))
+                let offset_text: str = og_cell(og_field_opt_text(field.clone(), "offset", "—"))
+                let evidence_text: str = og_cell(og_raw_get_text(field.clone(), "evidence"))
+                let meaning_text: str = og_cell(og_field_opt_text(field.clone(), "meaning", "—"))
+                let note_text: str = og_cell(og_field_opt_text(field, "note", ""))
+                lines.push("| ${name_text} | ${type_text} | ${offset_text} | ${evidence_text} | ${meaning_text} | ${note_text} |")
+            }
+            lines.push("")
+        }
+    }
+    let out: str = ""
+    for i in 0..lines.len() {
+        if i > 0 { out.push("\n") }
+        out.push(lines[i].clone())
+    }
+    out.push("\n")
+    out
+}
+
+fn og_card_field_text(card: std.json.Value, key: str, default: str) -> str {
+    match ov_get(card, key) {
+        .Some(v) => if v.is_null() { "None" } else { ov_py_str(v) },
+        .None => default.clone(),
+    }
+}
+
+fn og_json_text(obj: std.json.Value, key: str) -> str {
+    match ov_get(obj, key) {
+        .Some(v) => if v.is_null() { "None" } else { ov_py_str(v) },
+        .None => "None",
+    }
+}
+
+fn og_raw_get_text(obj: std.json.Value, key: str) -> str {
+    match ov_get(obj, key) {
+        .Some(v) => if v.is_null() { "None" } else { ov_py_str(v) },
+        .None => "None",
+    }
+}
+
+// --- driver --------------------------------------------------------------------
+
+fn og_presence_level(node: std.json.Value) -> PresenceLevel {
+    let name: str = og_json_text(node.clone(), "name")
+    let bits: i64 = match ov_get(node.clone(), "bits") { .Some(v) => v.as_i64() ?? 0, .None => 0 }
+    let continuation: Option<i64> = match ov_get(node.clone(), "continuation") {
+        .Some(v) => if v.is_null() { .None } else { match v.as_i64() { .Some(n) => .Some(n), .None => .None } },
+        .None => .None,
+    }
+    let varint: bool = match ov_get(node, "varint") {
+        .Some(v) => json_truthy(v),
+        .None => false,
+    }
+    PresenceLevel { name, bits, continuation, varint }
+}
+
+fn og_presence_spec(card: std.json.Value, fields: Vec<GenField>) -> Option<PresenceSpec> {
+    let declared: std.json.Value = match ov_get(card, "presence") {
+        .Some(v) => {
+            if !v.is_object() { return .None }
+            v
+        },
+        .None => return .None,
+    }
+    let group_node: std.json.Value = ov_get(declared.clone(), "group").unwrap_or(.Null)
+    let member_node: std.json.Value = ov_get(declared, "member").unwrap_or(.Null)
+    let group_fields: Vec<(i64, Vec<GenField>)> = []
+    for field in fields {
+        let found: bool = false
+        for i in 0..group_fields.len() {
+            if group_fields[i].0 == field.coord_group {
+                group_fields[i].1.push(field.clone())
+                found = true
+                break
+            }
+        }
+        if !found {
+            group_fields.push((field.coord_group, [field.clone()]))
+        }
+    }
+    group_fields.sort_by(|a: (i64, Vec<GenField>), b: (i64, Vec<GenField>)| -> Ordering {
+        a.0.cmp(b.0)
+    })
+    let groups: Vec<PresenceGroup> = []
+    for entry in group_fields {
+        let index: i64 = entry.0
+        let members_fields: Vec<GenField> = entry.1.clone()
+        members_fields.sort_by(|a: GenField, b: GenField| -> Ordering {
+            a.coord_member.cmp(b.coord_member)
+        })
+        let members: Vec<PresenceMember> = []
+        for field in members_fields {
+            let bit: u64 = if field.coord_member >= 0 && field.coord_member < 64 { og_pow2(field.coord_member.to_u64()) } else { 0 }
+            members.push(PresenceMember {
+                index: field.coord_member,
+                bit,
+                name: field.name.clone(),
+                codec: field.codec.clone(),
+                id: field.id.clone(),
+                max: field.max,
+                meaning: field.meaning.clone(),
+            })
+        }
+        let group_bit: u64 = if index >= 0 && index < 64 { og_pow2(index.to_u64()) } else { 0 }
+        groups.push(PresenceGroup { index, bit: group_bit, members })
+    }
+    return .Some(PresenceSpec {
+        group: og_presence_level(group_node),
+        member: og_presence_level(member_node),
+        groups: groups,
+    })
+}
+
+fn og_parse_wire_id(value: std.json.Value) -> u64 {
+    let text: str = if value.is_str() { value.as_str() ?? "" } else { ov_num_text(value) }
+    let trimmed: str = text.trim().clone()
+    if trimmed.starts_with("0x") || trimmed.starts_with("0X") {
+        let out: u64 = 0
+        for i in 2..trimmed.len() {
+            let c: u8 = trimmed.byte(i)
+            let d: u64 = if c >= '0' && c <= '9' { (c - '0').to_u64() }
+                else if c >= 'a' && c <= 'f' { (c - 'a' + 10).to_u64() }
+                else if c >= 'A' && c <= 'F' { (c - 'A' + 10).to_u64() }
+                else { 0 }
+            out = out * 16 + d
+        }
+        return out
+    }
+    let out: u64 = 0
+    for i in 0..trimmed.len() {
+        let c: u8 = trimmed.byte(i)
+        if c == '_' { continue }
+        if c >= '0' && c <= '9' {
+            out = out * 10 + (c - '0').to_u64()
+        }
+    }
+    out
+}
+
+fn og_classify_card(
+    card: std.json.Value,
+    vocabulary: (Vec<str>, Vec<str>),
+    codecs: Set<str>,
+) -> GenClass {
+    let fields: Vec<std.json.Value> = ov_fields(card.clone())
+    if fields.len() == 0 {
+        return GenClass { kind: "field-less", reasons: [] }
+    }
+    let members: Vec<str> = vocabulary.0
+    let patterns: Vec<str> = vocabulary.1
+    let opaque: Vec<str> = []
+    let memory: Vec<str> = []
+    let unknown_evidence: Vec<str> = []
+    let off_vocabulary: Vec<str> = []
+    let unmasked: Vec<str> = []
+    let unresolved: Vec<str> = []
+    let bad_element: Vec<str> = []
+    let bad_member: Vec<str> = []
+    let reasons: Vec<str> = []
+    match ov_get(card.clone(), "status") {
+        .Some(status) => {
+            if status.is_str() && status.as_str() == .Some("unknown") {
+                reasons.push("card status is 'unknown'")
+            }
+        },
+        .None => {},
+    }
+    let presence_value: Option<std.json.Value> = ov_get(card, "presence")
+    let masked: bool = match presence_value.clone() {
+        .Some(v) => v.is_object(),
+        .None => false,
+    }
+    for field in fields {
+        let name: str = match ov_get(field.clone(), "name") {
+            .Some(v) => if v.is_str() { v.as_str() ?? "" } else { ov_py_str(v) },
+            .None => "None",
+        }
+        let type_value: Option<std.json.Value> = ov_get(field.clone(), "type")
+        let type_text: str = match type_value.clone() {
+            .Some(v) => if v.is_str() { v.as_str() ?? "" } else { ov_py_str(v) },
+            .None => "None",
+        }
+        let where_is_wire: bool = true
+        match ov_get(field.clone(), "where") {
+            .Some(v) => where_is_wire = v.is_str() && v.as_str() == .Some("wire"),
+            .None => {},
+        }
+        if !where_is_wire {
+            memory.push(name.clone())
+        }
+        let is_opaque: bool = match type_value.clone() {
+            .Some(v) => v.is_str() && (v.as_str() ?? "").starts_with("opaque("),
+            .None => false,
+        }
+        if is_opaque {
+            opaque.push(name.clone())
+        } else if !og_is_vocabulary(type_value.clone(), members.clone(), patterns.clone()) {
+            off_vocabulary.push("${name} (${type_text})")
+        }
+        match ov_get(field.clone(), "evidence") {
+            .Some(v) => {
+                if v.is_str() && v.as_str() == .Some("unknown") {
+                    unknown_evidence.push(name.clone())
+                }
+            },
+            .None => {},
+        }
+        if ov_has(field.clone(), "presence") && !masked {
+            unmasked.push(name.clone())
+        }
+        if masked && ov_has(field.clone(), "presence") && !og_member_ok(type_text.clone()) {
+            bad_member.push("${name} (${type_text})")
+        }
+        match og_container_element(type_text.clone()) {
+            .Some(element) => {
+                if !og_element_ok(element.clone()) {
+                    bad_element.push("${name} (${type_text})")
+                }
+            },
+            .None => {},
+        }
+        for uid in og_nested_refs(type_text) {
+            if !codecs.contains(uid.clone()) {
+                unresolved.push(uid.clone())
+            }
+        }
+    }
+    if opaque.len() > 0 { reasons.push("opaque fields: ${og_name_list(opaque, 4)}") }
+    if memory.len() > 0 { reasons.push("memory (decoded-struct) fields: ${og_name_list(memory, 4)}") }
+    if unknown_evidence.len() > 0 { reasons.push("unknown field evidence: ${og_name_list(unknown_evidence, 4)}") }
+    if off_vocabulary.len() > 0 { reasons.push("types outside the closed vocabulary: ${og_name_list(off_vocabulary, 4)}") }
+    if unmasked.len() > 0 { reasons.push("presence coordinates on a card with no two-level mask: ${og_name_list(unmasked, 4)}") }
+    if unresolved.len() > 0 { reasons.push("unresolved nested records: ${og_name_list(unresolved, 4)}") }
+    if bad_element.len() > 0 { reasons.push("counted/optional elements with no element layout: ${og_name_list(bad_element, 4)}") }
+    if bad_member.len() > 0 { reasons.push("masked members with no member layout: ${og_name_list(bad_member, 4)}") }
+    if reasons.len() > 0 {
+        return GenClass { kind: "refused", reasons }
+    }
+    GenClass { kind: "ready", reasons: [] }
+}
+
+fn og_member_ok(codec: str) -> bool {
+    match og_rust_member(codec, "x", "x.x", .None) {
+        .Some(_) => true,
+        .None => false,
+    }
+}
+
+fn og_current_dir_or(path: str) -> str {
+    let cut: Option<u64> = .None
+    for i in 0..path.len() {
+        if path.byte(i) == '/' || path.byte(i) == '\\' {
+            cut = .Some(i)
+        }
+    }
+    match cut {
+        .Some(at) => if at == 0 { path[0 .. 1].clone() } else { path[0 .. at].clone() },
+        .None => ".",
+    }
+}
+
+fn og_format_rust(rendered: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Failure } {
+    let seed = std.sys.Fs.temp_seed("ontology-gen")
+    let base: str = std.sys.temp_dir()
+    if !std.os.windows() && base.starts_with("/tmp") && std.sys.Env.var("WSL_INTEROP") is .Some(_) {
+        base = try { std.sys.Fs.resolve(".")? } catch { std.sys.IoError { .. } => base }
+    }
+    let dir: str = join_path(base, "everfall-ontology-gen-${seed.0}-${seed.1}")
+    try {
+        std.sys.Fs.make_dir_all(dir.clone())?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot create temporary directory" },
+    }
+    let path: str = join_path(dir.clone(), "wire.rs")
+    write_text(path.clone(), rendered)?
+    rustfmt_path(path.clone())?
+    let formatted: str = try {
+        read_text(path)?
+    } catch {
+        Failure { message } => {
+            try { std.sys.Fs.remove_tree(dir)? } catch { std.sys.IoError { .. } => {} }
+            fail Failure { message }
+        },
+    }
+    try { std.sys.Fs.remove_tree(dir)? } catch { std.sys.IoError { .. } => {} }
+    formatted
+}
+
+fn og_path_changed(path: str, text: str) -> bool needs { std.sys.Fs } {
+    if !is_file(path.clone()) { return true }
+    let old_bytes: Vec<u8> = try {
+        std.sys.Fs.read(path.clone())?
+    } catch {
+        std.sys.IoError { .. } => return true,
+    }
+    let new_bytes: Vec<u8> = std.bytes.of_str(text)
+    old_bytes != new_bytes
+}
+
+fn og_ensure_parent(path: str) needs { std.sys.Fs } fails { Failure } {
+    let parent: str = og_current_dir_or(path.clone())
+    if parent != "." {
+        try {
+            std.sys.Fs.make_dir_all(parent)?
+        } catch {
+            std.sys.IoError { .. } => fail Failure { message: "cannot create ${parent}" },
+        }
+    }
+}
+
+pub fn og_generate(
+    schema_path: str,
+    concepts_dir: str,
+    out_dir: str,
+    crate_out: Option<str>,
+    check_only: bool,
+) -> GenReport needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Failure } {
+    let schema_text: str = read_text(schema_path)?
+    let schema: std.json.Value = try {
+        std.json.Value.parse(schema_text)?
+    } catch {
+        e => fail Failure { message: e.format() },
+    }
+    let vocabulary = og_load_vocabulary(schema)
+    let names: Vec<str> = og_list_json_names(concepts_dir)?
+    let cards: Vec<std.json.Value> = []
+    for name in names {
+        let full: str = join_path(concepts_dir, name)
+        let text: str = read_text(full)?
+        let card: std.json.Value = try {
+            std.json.Value.parse(text)?
+        } catch {
+            e => fail Failure { message: e.format() },
+        }
+        cards.push(card)
+    }
+    let statuses: Map<str, GenClass> = Map.new<str, GenClass>()
+    let status_keys: Map<str, str> = Map.new<str, str>()
+    let codecs_ready: Set<str> = Set.new<str>()
+    loop {
+        let new_statuses: Map<str, GenClass> = Map.new<str, GenClass>()
+        let new_keys: Map<str, str> = Map.new<str, str>()
+        for card in cards.clone() {
+            let uid: str = og_card_uid(card.clone())
+            let class: GenClass = og_classify_card(card, vocabulary.clone(), codecs_ready.clone())
+            let key: str = "${class.kind}|${og_join_reasons(class.reasons.clone())}"
+            new_keys.insert(uid.clone(), key)
+            new_statuses.insert(uid, class)
+        }
+        let new_ready: Set<str> = Set.new<str>()
+        for card in cards.clone() {
+            let uid: str = og_card_uid(card.clone())
+            match new_statuses.get_view(uid.clone()) {
+                .Some(class) => {
+                    if class.kind == "ready" && !og_card_has_wire_id(card) {
+                        new_ready.insert(uid)
+                    }
+                },
+                .None => {},
+            }
+        }
+        let same: bool = og_maps_equal_str(statuses, status_keys, new_keys)
+        statuses = new_statuses
+        status_keys = new_keys
+        codecs_ready = new_ready
+        if same { break }
+    }
+    let classifications: Vec<GenClassification> = []
+    let emitted: Vec<str> = []
+    let refused: Vec<(str, str)> = []
+    let fieldless: Vec<str> = []
+    let messages: Vec<GenSpec> = []
+    let codecs: Vec<GenSpec> = []
+    for card in cards.clone() {
+        let uid: str = og_card_uid(card.clone())
+        let class: GenClass = statuses.get_cloned(uid.clone()) ?? GenClass { kind: "", reasons: [] }
+        classifications.push(GenClassification { card: card.clone(), kind: class.kind.clone(), reasons: class.reasons.clone() })
+        if class.kind == "ready" {
+            let wire_obj: std.json.Value = match ov_get(card.clone(), "wire") {
+                .Some(v) => if v.is_object() { v } else { .Null },
+                .None => .Null,
+            }
+            let fields: Vec<GenField> = []
+            for f in ov_fields(card.clone()) {
+                let name: str = match ov_get(f.clone(), "name") {
+                    .Some(v) => if v.is_str() { v.as_str() ?? "" } else { ov_py_str(v) },
+                    .None => "",
+                }
+                let max: Option<i64> = match ov_get(f.clone(), "max") {
+                    .Some(v) => if ov_is_int(v.clone()) { v.as_i64() } else { .None },
+                    .None => .None,
+                }
+                let meaning: str = match ov_get(f.clone(), "meaning") {
+                    .Some(v) => if v.is_str() { v.as_str() ?? "" } else { "" },
+                    .None => "known",
+                }
+                let coord_group: i64 = 0
+                let coord_member: i64 = 0
+                match ov_get(f.clone(), "presence") {
+                    .Some(coords) => {
+                        if coords.is_object() {
+                            match ov_get(coords.clone(), "group") {
+                                .Some(v) => coord_group = v.as_i64() ?? 0,
+                                .None => {},
+                            }
+                            match ov_get(coords, "member") {
+                                .Some(v) => coord_member = v.as_i64() ?? 0,
+                                .None => {},
+                            }
+                        }
+                    },
+                    .None => {},
+                }
+                fields.push(GenField {
+                    name: name.clone(),
+                    codec: og_field_codec(f.clone()),
+                    id: "${uid}.${name}",
+                    max,
+                    meaning,
+                    coord_group,
+                    coord_member,
+                })
+            }
+            let presence: Option<PresenceSpec> = og_presence_spec(card.clone(), fields.clone())
+            let name: str = match ov_get(card.clone(), "name") {
+                .Some(v) => if v.is_null() { "None" } else { ov_py_str(v) },
+                .None => "",
+            }
+            let wire_id_value: Option<std.json.Value> = match ov_get(wire_obj.clone(), "id") {
+                .Some(v) => if v.is_null() { .None } else { .Some(v) },
+                .None => .None,
+            }
+            let direction: str = match ov_get(wire_obj, "direction") {
+                .Some(v) => if v.is_null() { "None" } else if v.is_str() { v.as_str() ?? "" } else { ov_py_str(v) },
+                .None => "",
+            }
+            match wire_id_value {
+                .Some(idv) => {
+                    let wire_id: u64 = og_parse_wire_id(idv)
+                    emitted.push(uid.clone())
+                    let wire_id_text: str = ""
+                    wire_id_text.push_u64(wire_id)
+                    messages.push(GenSpec {
+                        uid,
+                        name,
+                        fields,
+                        presence,
+                        wire_id,
+                        has_wire: true,
+                        direction,
+                        wire_id_text,
+                    })
+                },
+                .None => {
+                    codecs.push(GenSpec {
+                        uid,
+                        name,
+                        fields,
+                        presence,
+                        wire_id: 0,
+                        has_wire: false,
+                        direction,
+                        wire_id_text: "0",
+                    })
+                },
+            }
+        } else if class.kind == "refused" {
+            refused.push((uid, og_join_reasons(class.reasons)))
+        } else {
+            fieldless.push(uid)
+        }
+    }
+    messages.sort_by(|a: GenSpec, b: GenSpec| -> Ordering {
+        let order: Ordering = a.wire_id.cmp(b.wire_id)
+        if order is .Equal {
+            std.text.cmp(a.uid, b.uid)
+        } else {
+            order
+        }
+    })
+    codecs.sort_by(|a: GenSpec, b: GenSpec| -> Ordering {
+        std.text.cmp(a.uid, b.uid)
+    })
+    let rendered_rs: str = og_render_wire_rs(vocabulary.0.clone(), vocabulary.1.clone(), messages.clone(), codecs.clone())
+    let formatted_rs: str = og_format_rust(rendered_rs)?
+    let rendered_md: str = og_render_meanings_md(classifications)
+    let rs_path: str = join_path(out_dir.clone(), "wire.rs")
+    let md_path: str = join_path(out_dir.clone(), "meanings-table.md")
+    let changed_files: Vec<str> = []
+    if og_path_changed(rs_path.clone(), formatted_rs.clone()) {
+        changed_files.push(rs_path.clone())
+        if !check_only {
+            og_ensure_parent(rs_path.clone())?
+            write_text(rs_path.clone(), formatted_rs)?
+        }
+    }
+    if og_path_changed(md_path.clone(), rendered_md.clone()) {
+        changed_files.push(md_path.clone())
+        if !check_only {
+            og_ensure_parent(md_path.clone())?
+            write_text(md_path.clone(), rendered_md)?
+        }
+    }
+    let crate_artifact: Option<str> = match crate_out {
+        .Some(crate_path) => {
+            let path_owned: str = crate_path.clone()
+            if og_path_changed(path_owned.clone(), formatted_rs.clone()) {
+                changed_files.push(path_owned.clone())
+                if !check_only {
+                    og_ensure_parent(path_owned.clone())?
+                    write_text(path_owned.clone(), formatted_rs)?
+                }
+            }
+            .Some(path_owned)
+        },
+        .None => .None,
+    }
+    GenReport {
+        emitted,
+        codecs,
+        refused,
+        fieldless,
+        artifacts: [rs_path, md_path],
+        crate_artifact,
+        changed_files,
+    }
+}
+
+fn og_maps_equal_str(old: Map<str, GenClass>, old_keys: Map<str, str>, new_keys: Map<str, str>) -> bool {
+    let _ = old
+    let old_k: Vec<str> = sorted_keys(old_keys.clone())
+    let new_k: Vec<str> = sorted_keys(new_keys.clone())
+    if old_k.len() != new_k.len() { return false }
+    for i in 0..old_k.len() {
+        let key: str = old_k[i].clone()
+        if key != new_k[i].clone() { return false }
+        let a: str = old_keys.get_cloned(key.clone()) ?? ""
+        let b: str = new_keys.get_cloned(key) ?? ""
+        if a != b { return false }
+    }
+    true
+}
+
+fn og_list_json_names(dir: str) -> Vec<str> needs { std.sys.Fs } fails { Failure } {
+    let entries: Vec<std.sys.DirEntry> = try {
+        std.sys.Fs.list(dir)?
+    } catch {
+        std.sys.IoError { .. } => fail Failure { message: "cannot list ${dir}" },
+    }
+    let names: Vec<str> = []
+    for entry in entries {
+        let name: str = entry.name.clone()
+        if name.ends_with(".json") {
+            names.push(name)
+        }
+    }
+    names.sort()
+    names
+}
+
+fn og_card_uid(card: std.json.Value) -> str {
+    match ov_get(card, "uid") {
+        .Some(v) => if v.is_str() { v.as_str() ?? "" } else { ov_py_str(v) },
+        .None => "",
+    }
+}
+
+fn og_card_has_wire_id(card: std.json.Value) -> bool {
+    match ov_get(card, "wire") {
+        .Some(wire) => {
+            if !wire.is_object() { return false }
+            match ov_get(wire, "id") {
+                .Some(v) => !v.is_null(),
+                .None => false,
+            }
+        },
+        .None => false,
+    }
+}
+
+fn og_wsl_windows_path(path: str) -> Option<str> {
+    if path.starts_with("/mnt/") && path.len() > 6 && path.byte(6) == '/' {
+        let drive: u8 = path.byte(5)
+        if drive >= 'a' && drive <= 'z' {
+            let out: str = ""
+            out.push(std.text.from_scalar((drive - 32).to_u32()))
+            out.push(":")
+            out.push(path[6 .. path.len()].clone())
+            return .Some(out)
+        }
+        if drive >= 'A' && drive <= 'Z' {
+            let out: str = ""
+            out.push(std.text.from_scalar(drive.to_u32()))
+            out.push(":")
+            out.push(path[6 .. path.len()].clone())
+            return .Some(out)
+        }
+    }
+    .None
+}
+
+fn og_run_rustfmt(program: str, path_text: str) -> Option<Failure> needs { std.sys.Process } {
+    let cmd: std.sys.Command = std.sys.command(program)
+    std.sys.arg(mut cmd, "--edition")
+    std.sys.arg(mut cmd, "2024")
+    std.sys.arg(mut cmd, path_text.clone())
+    try {
+        let _ = std.sys.Process.run(cmd)?
+        .None
+    } catch {
+        std.sys.Nonzero { .. } => .Some(Failure { message: "rustfmt failed on ${path_text}" }),
+        std.sys.IoError { .. } => .Some(Failure { message: "rustfmt-missing" }),
+    }
+}
+
+fn rustfmt_path(path: str) needs { std.sys.Process } fails { Failure } {
+    match og_run_rustfmt("rustfmt", path.clone()) {
+        .None => return,
+        .Some(problem) => {
+            if problem.message != "rustfmt-missing" { fail Failure { message: problem.message } }
+        },
+    }
+    let alternate: str = match og_wsl_windows_path(path.clone()) {
+        .Some(converted) => converted,
+        .None => path.clone(),
+    }
+    match og_run_rustfmt("rustfmt.exe", alternate) {
+        .None => return,
+        .Some(problem) => {
+            if problem.message != "rustfmt-missing" { fail Failure { message: problem.message } }
+            fail Failure { message: "rustfmt is required to emit the Rust codec; install it with the toolchain" }
+        },
+    }
+}
+
+pub fn ontology_gen_cli(
+    root: str,
+    arguments: Vec<str>,
+) -> Outcome needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let schema_path: str = path_of(root, "research/atlas/ontology/schema.json")
+    let concepts_dir: str = path_of(root, "research/atlas/ontology/concepts")
+    let out_dir: str = path_of(root, "research/generated")
+    let crate_default: str = path_of(root, "server/crates/everfall-wire/src/generated/mod.rs")
+    let schema_arg: str = schema_path.clone()
+    let concepts_arg: str = concepts_dir.clone()
+    let out_arg: str = out_dir.clone()
+    let crate_arg: str = crate_default.clone()
+    let crate_explicit: bool = false
+    let check_only: bool = false
+    let i: u64 = 0
+    while i < arguments.len() {
+        let arg: str = arguments[i].clone()
+        if arg == "--schema" && i + 1 < arguments.len() {
+            schema_arg = arguments[i + 1].clone()
+            i += 2
+        } else if arg == "--concepts" && i + 1 < arguments.len() {
+            concepts_arg = arguments[i + 1].clone()
+            i += 2
+        } else if arg == "--out" && i + 1 < arguments.len() {
+            out_arg = arguments[i + 1].clone()
+            i += 2
+        } else if arg == "--crate-out" && i + 1 < arguments.len() {
+            crate_arg = arguments[i + 1].clone()
+            crate_explicit = true
+            i += 2
+        } else if arg == "--check" {
+            check_only = true
+            i += 1
+        } else {
+            return outcome_err("ontology-gen: unrecognized argument ${arg}")
+        }
+    }
+    if !crate_explicit && (schema_arg != schema_path || concepts_arg != concepts_dir) {
+        return outcome_err("ontology-gen: --crate-out is required with non-default --schema or --concepts; refusing to write the real crate output")
+    }
+    let report = try {
+        og_generate(schema_arg, concepts_arg, out_arg, .Some(crate_arg), check_only)?
+    } catch {
+        Failure { message } => return outcome_err("ontology-gen: ${message}"),
+    }
+    if check_only {
+        if report.changed_files.len() > 0 {
+            let lines: Vec<str> = []
+            lines.push("ontology-gen: ${report.changed_files.len()} artifact(s) out of date")
+            for path in report.changed_files {
+                lines.push("  out of date: ${og_relative(path, root)}")
+            }
+            return Outcome { passed: false, stdout: lines, stderr: [] }
+        }
+        return outcome_ok("ontology-gen: up to date")
+    }
+    let total: u64 = report.emitted.len() + report.codecs.len() + report.refused.len() + report.fieldless.len()
+    let lines: Vec<str> = []
+    lines.push("ontology-gen: ${total} cards")
+    lines.push("emitted (message wire code): ${report.emitted.len()}")
+    for uid in report.emitted {
+        lines.push("  - ${uid}")
+    }
+    lines.push("emitted (nested sub-codecs): ${report.codecs.len()}")
+    for spec in report.codecs {
+        lines.push("  - ${spec.uid}")
+    }
+    lines.push("refused (markdown only): ${report.refused.len()}")
+    for pair in report.refused {
+        lines.push("  - ${pair.0}: ${pair.1}")
+    }
+    lines.push("field-less (neither emitted nor refused): ${report.fieldless.len()}")
+    for uid in report.fieldless {
+        lines.push("  - ${uid}")
+    }
+    for artifact in report.artifacts {
+        if has_str(report.changed_files.clone(), artifact.clone()) {
+            lines.push("wrote ${og_relative(artifact, root)}")
+        } else {
+            lines.push("unchanged ${og_relative(artifact, root)}")
+        }
+    }
+    match report.crate_artifact {
+        .Some(crate_path) => {
+            if has_str(report.changed_files.clone(), crate_path.clone()) {
+                lines.push("wrote ${og_relative(crate_path, root)}")
+            } else {
+                lines.push("unchanged ${og_relative(crate_path, root)}")
+            }
+        },
+        .None => {},
+    }
+    Outcome { passed: true, stdout: lines, stderr: [] }
+}
+
+fn og_relative(path: str, root: str) -> str {
+    let normalized_path: str = path.replace("\\", "/")
+    let normalized_root: str = root.replace("\\", "/")
+    let prefix: str = "${normalized_root}/"
+    if normalized_path.starts_with(prefix) {
+        let out: str = normalized_path[prefix.len() ..].clone()
+        if std.os.windows() { out.replace("/", "\\") } else { out }
+    } else {
+        path.clone()
+    }
+}

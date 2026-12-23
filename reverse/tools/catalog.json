@@ -1,16 +1,8 @@
 {
   "format": 1,
   "entry": "python ef.py re <workflow>",
-  "note": "Heavy RE CLIs. Prefer ef.py re over raw paths. Folder layout under reverse/tools/<kind>/.",
+  "note": "Heavy RE CLIs. Prefer ef.py re over raw paths. Folder layout under reverse/tools/<kind>/. Type scanners and log analysis are the everfall-re crate in reverse/everfall-re.",
   "workflows": {
-    "ontology-gen": {
-      "path": "atlas/ontology-gen.py",
-      "kind": "atlas"
-    },
-    "ontology-validate": {
-      "path": "atlas/ontology-validate.py",
-      "kind": "atlas"
-    },
     "decompile": {
       "path": "corpus/decomp.py",
       "kind": "corpus"
@@ -43,10 +35,6 @@
       "path": "type/namer.py",
       "kind": "type"
     },
-    "types": {
-      "path": "type/rtti.py",
-      "kind": "type"
-    },
     "pak-index": {
       "path": "pak/pakindex.py",
       "kind": "pak"
@@ -74,18 +62,6 @@
     "luac": {
       "path": "pak/luac.py",
       "kind": "pak"
-    },
-    "message-names": {
-      "path": "type/message-names.py",
-      "kind": "type"
-    },
-    "field-differential": {
-      "path": "type/field-differential.py",
-      "kind": "type"
-    },
-    "segment-types": {
-      "path": "type/segment-types.py",
-      "kind": "type"
     },
     "input-contract": {
       "path": "pak/input-contract.py",
@@ -189,30 +165,6 @@
       "path": "type/namer.py",
       "kind": "type"
     },
-    "rtti": {
-      "path": "type/rtti.py",
-      "kind": "type"
-    },
-    "scan-az-types": {
-      "path": "type/scan-az-types.py",
-      "kind": "type"
-    },
-    "scan-client-facets": {
-      "path": "type/scan-client-facets.py",
-      "kind": "type"
-    },
-    "scan-message-registry": {
-      "path": "type/scan-message-registry.py",
-      "kind": "type"
-    },
-    "scan-trait-registry": {
-      "path": "type/scan-trait-registry.py",
-      "kind": "type"
-    },
-    "scan-wire-names": {
-      "path": "type/scan-wire-names.py",
-      "kind": "type"
-    },
     "net": {
       "path": "wire/net.py",
       "kind": "wire"
@@ -220,18 +172,6 @@
     "common": {
       "path": "common.py",
       "kind": "shared"
-    },
-    "message-names": {
-      "path": "type/message-names.py",
-      "kind": "type"
-    },
-    "field-differential": {
-      "path": "type/field-differential.py",
-      "kind": "type"
-    },
-    "segment-types": {
-      "path": "type/segment-types.py",
-      "kind": "type"
     },
     "input-contract": {
       "path": "pak/input-contract.py",
