@@ -1,0 +1,29 @@
+[package]
+name = "everfall-client-manager"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "efm"
+path = "src/main.rs"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "a3f59f27fcbab51ac90881cbfa0648a8ed6c0d23" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+windows = { version = "0.62", features = ["Win32_System_Performance", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_UI_Input_XboxController", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Memory", "Win32_System_Time", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_System_LibraryLoader", "Win32_System_Diagnostics_Debug", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_UI_HiDpi", "Win32_System_Com", "Win32_System_StationsAndDesktops", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_Graphics_Dwm", "Win32_Storage_Xps", "Win32_System_Diagnostics_ToolHelp", "Win32_Security", "Win32_Security_Cryptography"] }
+
+[lints.clippy]
+all = "deny"
+
+# The live view copies about 40 pictures a second. Unoptimized, that takes two whole cores.
+# Full debug information made this folder 22 GB; line numbers in errors are enough.
+[profile.dev]
+opt-level = 2
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 3
+debug = false

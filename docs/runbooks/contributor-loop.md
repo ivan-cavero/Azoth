@@ -17,12 +17,9 @@ python ef.py game       # private client
 Logs are under `.azoth/logs/`. `python ef.py setup --re` adds Ghidra. That
 download is large. `python ef.py setup --purge` removes the local tools.
 
-Compose under `deploy/local/` is for Linux and CI. The Windows loop is
-`python ef.py dev`.
-
-The server is a Rust workspace in `server/` and the internal tools are another in
-`tools/`. Run `cargo` from those folders. A message is encoded only after its
-concept card names the fields.
+The server is a Rust workspace in `server/`; run `cargo` from there. The knowledge
+tool is written in Blood; run it with `tools\blood.ps1` (see `docs/blood.md`). A
+message is encoded only after its concept card names the fields.
 
 ## Tests
 

@@ -101,7 +101,9 @@ def queue_response(
         ).encode()
 
     # Initial enqueue: issue a parseable ticket immediately (no real queue).
-    return (json.dumps({"LoginQueueResponse": _ticket(rep, world_id, world_name, instance)}) + "\n").encode()
+    # Without RefreshInterval the client waits 15 s before it asks for the ready envelope.
+    ticket = _ticket(rep, world_id, world_name, instance)
+    return (json.dumps({"LoginQueueResponse": {**ticket, "RefreshInterval": 1}}) + "\n").encode()
 
 
 def is_queue_path(path: str) -> bool:
