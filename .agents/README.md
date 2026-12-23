@@ -1,31 +1,16 @@
 # Agent skills
 
-`AGENTS.md` is the session file. It stays short. A skill is the rulebook for one domain. Load the skill before editing that domain. Load `reference.md` in the same folder only when the task needs the detail.
-
-## Workflow
-
-| Skill | When |
-| --- | --- |
-| `everfall-next` | Where the project is going |
-| `everfall-meaning` | A concept card or a finding: what a message means |
-| `everfall-decompile` | One client function |
-| `everfall-live` | One measured private-client session |
-| `everfall-server` | Server crates, the tick, DTLS, gameplay |
-
-## Domain
-
-| Skill | When |
-| --- | --- |
-| `rust` | Any Rust |
-| `blood` | Any `.blood` file. Read `docs/blood.md` first |
-| `python` | Lab, `ef.py`, scripts |
-| `javascript` | `platform/web` |
-| `protocols` | Bytes, messages, DTLS, captures |
-| `security` | Secrets, auth, EAC, admin, supply chain |
-| `naming` | New names |
-
-The retired `azoth-*` skills and `.agents/prompts/` were removed on 2026-12-03. Their measured method lives in each skill's `references/`.
+`AGENTS.md` loads in every session and lists when to use each skill. A skill is the
+rulebook of one domain; it loads only when needed.
 
 ## How a skill is written
 
-`SKILL.md` is the procedure. Longer checklists live in `references/REFERENCE.md` in the same skill folder, one level down. Cursor only shows the description until the skill is relevant, and `paths` in the frontmatter limits Rust, Python, JavaScript, and protocol skills to the files they govern.
+- `SKILL.md` is the procedure, in under about 60 lines. Long detail goes to
+  `references/` in the same folder, one level down.
+- The description says what the skill does and when to use it: it is all an agent sees
+  before loading it.
+- It says how to work, never how the project is going. The state lives in `STATUS.md`
+  and `research/`, so a skill does not go stale.
+- One rule has one home. Link to it instead of copying it.
+- `blood`, `rust-best-practices` and `rust-review` come from other projects. Their
+  `VENDORED.md` says from where. Do not edit them: the project's own skills win.

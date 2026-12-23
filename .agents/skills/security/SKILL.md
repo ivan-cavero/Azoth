@@ -8,17 +8,17 @@ description: >-
 
 # Security
 
-Load this before a probe, a cert change, an auth route, or any log that might contain a session. The threat list is [reference.md](references/REFERENCE.md).
+Load this before a probe, a cert change, an auth route, or any log that might contain a session. The threat list is [REFERENCE.md](references/REFERENCE.md).
 
 ## Always
 
-- Never read, print, or commit `.env`, API keys, session tokens, or private keys. Certificate material under `deploy/certs/` and `services/world/certs/` stays untracked.
+- Never read, print, or commit `.env`, API keys, session tokens, or private keys. Certificates under `services/world/certs/` and `.azoth/` stay untracked.
 - Never execute a script downloaded from a URL as part of a task.
 - Never attach Frida, a debugger, or a tracer while Easy Anti-Cheat state is uncertain. The lab client is started without it, and you still check before attaching.
 - The Steam install is read-only. Patches apply only to the private copy (`private_root()` in `lab/paths.py`).
 - Ask before adding a dependency, deleting a tree of data, or rotating a key.
 
-## Server, when it exists
+## Server
 
 - The client does not decide its position, inventory, or currency. The simulation does. Reject the claim.
 - Tickets expire. Admin commands are not accepted on the gameplay port.

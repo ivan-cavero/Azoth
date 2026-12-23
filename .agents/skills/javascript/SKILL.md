@@ -14,7 +14,7 @@ paths:
 
 # JavaScript
 
-The site is `platform/web` (Astro, Tailwind). npm only. The long list is [reference.md](references/REFERENCE.md).
+The site is `platform/web` (Astro, Tailwind). npm only. The long list is [REFERENCE.md](references/REFERENCE.md).
 
 This is not an immutable-JavaScript codebase. Game servers mutate, and the site may mutate local objects while building a view. Do not import a ban on `let`, loops, or `async/await` from another project.
 

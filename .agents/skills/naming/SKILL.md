@@ -7,7 +7,7 @@ description: >-
 
 # Naming
 
-One word for one thing. The project is Everfall. Azoth is the in-game resource and the name of the local tool directory `.azoth/`. The command is `python ef.py`. Do not rename the resource. Do not add a command called `az`.
+One word for one thing. The project is Everfall. Azoth is the in-game resource and the name of the local tool directory `.azoth/`. The lab command is `python ef.py` and the client manager is `efm`. Do not rename the resource. Do not add a command called `az`.
 
 ## Forms
 
@@ -20,14 +20,14 @@ One word for one thing. The project is Everfall. Azoth is the in-game resource a
 | Rust crate | `everfall-` prefix, kebab | `everfall-sim` |
 | Constant | SCREAMING_SNAKE | `CHUNK_PAYLOAD` |
 | Boolean | is/has/can | `is_in_game` |
-| Protocol id | dotted, from the meanings file | `flow.world-entry.rung.level-info` |
+| Protocol id | dotted, from its concept card | `flow.world-entry.rung.level-info` |
 
 ## Protocol names
 
-Name the fact, not the byte width. `level_info` is a name. `bytes_106` is not. If the field is still unknown, its id says unknown and points at the row. Do not invent a gameplay noun to hide a capture.
+Name the fact, not the byte width. `level_info` is a name. `bytes_106` is not. If the field is still unknown, it gets an id in `research/UNNAMED.md`. Do not invent a gameplay noun to hide a capture.
 
 ## Do not
 
 - Prefix new crates or packages with `azoth`.
-- Reuse `worldd`, `channeld`, and `regiond` unless the process boundary is the same one documented in `everfall-server`.
+- Name a process `channeld` or `regiond`: those were retired. The world server is `everfall-worldd`.
 - Abbreviate to `msg`, `buf`, `tmp` in new code. `payload` is allowed when the value really is an opaque payload inside the transformer.

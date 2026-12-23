@@ -12,7 +12,7 @@ paths:
 
 # Rust
 
-Load this before any `.rs` edit. Also load `everfall-server` if the change adds a crate, and `protocols` if the change encodes a client message. The long checklist is [reference.md](references/REFERENCE.md).
+Load this before any `.rs` edit. Also load `everfall-server` if the change adds a crate, and `protocols` if the change encodes a client message. The long checklist is [REFERENCE.md](references/REFERENCE.md).
 
 The server is in `server/`. It encodes a field only after a concept card in `research/atlas/ontology/concepts/` names it.
 

@@ -31,7 +31,7 @@ analysis or repository cleanup.
   not recreate its `ClientContext` for another attempt.
 - Record the process id and the `%LOCALAPPDATA%\AGS\New World\Game.log`
   boundary. The game ignores the launcher's `LOCALAPPDATA` override, so the log
-  is under the real profile, not `private-client/profile/`; see
+  is under the real profile, not in the private copy's `profile/`; see
   [`PRIVATE-CLIENT-RUNBOOK.md`](../../../../research/docs/PRIVATE-CLIENT-RUNBOOK.md). Treat counters as
   meaningful only after the log shows
   `ProcessPendingReliableMsgQueue processing 26 messages`.

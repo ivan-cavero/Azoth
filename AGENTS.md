@@ -1,110 +1,86 @@
 # AGENTS.md
 
-> Global instruction file. Loaded on every session. Keep it lean.
-> Deep rules live in `.agents/skills/<skill-name>/SKILL.md`. Load that skill before working in its domain.
+Everfall is a private New World server. Goal: understand the whole client, name every
+part of it, and run our own server from what we understood. Azoth is the project's old
+name and a resource in the game: never rename the resource.
 
-The project is Everfall, a private New World server. Azoth is the previous project name and the in-game resource. Never rename the resource.
+This file loads in every session. The rules of each domain are in its skill.
 
----
+## How to work
 
-## Interaction
+- **Asked to do it** ("hazlo", "vamos", "implementa", "fix"): do that step, then stop.
+- **Asked why or whether**: answer and point at the constraint. Do not start coding.
+- **"Por dónde vamos"**: read `STATUS.md`, answer the one next step, wait.
+- Unclear which one: ask "¿Lo resuelvo o lo dejamos en guía?"
 
-**Solve** when the user says hazlo, vamos, implementa, fix, or "do this". Do that step and stop.
+## Knowledge
 
-**Guide** when they ask why, whether a design is right, or how something should work. Name the constraint, point at the skill, and do not open an implementation.
+Search before you investigate, and write down what you learn. Chat is not a record.
 
-If the request is ambiguous, ask: "¿Lo resuelvo o lo dejamos en guía?"
+```powershell
+tools\blood.ps1 records search <wire id, address, name or words>
+tools\blood.ps1 records check      # must pass before the work is done
+```
 
-"Por dónde vamos" is neither. Read `STATUS.md` and answer the one next step. Wait.
+| What | Where |
+| --- | --- |
+| Formats, states and rules | `research/KNOWLEDGE.md` |
+| What a message or field means | `research/atlas/ontology/concepts/` |
+| A discovery, one file each | `research/findings/` |
+| A test, also when it failed | `research/runs/` (logs and photos stay in `.azoth/logs/runs/`) |
+| Systems and how far each one is | `research/progress/systems/` |
+| What is left to do | `research/pending/` |
+| The state and the next step | `STATUS.md`, under 60 lines and 6 KB |
 
----
+Say what was measured and what was inferred, the client's SHA-256, and what was not
+tested. Do not read `docs/archive/` or `docs/journal/raw/` whole: search them.
 
-## Stack
+## Code
 
-- **Lab**: Python 3. Gateway, DTLS world, launcher. Command: `python ef.py`. Frozen reference: it replays a capture (ADR 0010).
-- **Site**: Astro in `platform/web`. Package manager: npm. Never yarn, pnpm, or bun in this repo.
-- **Server**: Rust, authoritative, `server/` (`everfall-wire`, `-net`, `-sim`, `-world`, binary `-worldd`). A field is encoded only after a concept card in `research/atlas/ontology/concepts/` names it.
-- **Edge**: Caddy. Steam install is read-only. Private client is `private-client/`. Tools and logs are `.azoth/`.
-- **Formatting**: do not invent a format pass. Match the file you are editing.
+- **Server**: Rust, in `server/`. It encodes a field only after its concept card names it.
+- **Client manager** (`efm`): Rust, in `platform/client-manager/`.
+- **Records tool**: Blood, in `tools/`. Read `docs/blood.md`.
+- **Lab** (`python ef.py`, `lab/`, `services/`, `scripts/`): being retired. No new
+  Python (ADR 0012). Before deleting any, record what it measured.
+- **Local only**: `.azoth/` has tools, logs and builds. The private client's folder is
+  set in `.azoth/private-install.json`. The game's install is read-only.
 
----
-
-## Seven rules
-
-1. **Keep it simple or don't do it.** Boring and readable wins.
-2. **Delete dead code.** Unused imports and unused branches go in the same change.
-3. **A comment that restates the code is a failed name.** A comment that records a measurement, a client build, or a crash stays.
-4. **Do not mix a refactor with a behavior change.**
-5. **If you cannot explain the change in a few sentences, the design is wrong.**
-6. **Correctness before speed.** The 20 ms world tick is a correctness budget, not a later optimization.
-7. **One logical change.** When the user asks for a commit, one purpose per commit.
-
----
+1. Simple and readable wins. If a few sentences cannot explain the change, redesign it.
+2. Delete dead code in the same change.
+3. A comment gives a reason or a measurement, never what the code already says.
+4. Do not mix a refactor with a behavior change.
+5. Correct first, then fast. The world tick has 20 ms.
+6. Match the file you edit. Do not reformat what you did not change.
 
 ## Skills
 
-| Domain | Skill | Load it when |
-| --- | --- | --- |
-| Current step | `everfall-next` | "qué es lo siguiente", "por dónde vamos" |
-| Message meaning | `everfall-meaning` | naming a field, or writing a card or a finding |
-| Decompile | `everfall-decompile` | one client function |
-| Live client | `everfall-live` | a session against the private client |
-| Rust server shape | `everfall-server` | adding `server/` or a gameplay crate |
-| Rust language | `rust` | any `.rs` file |
-| Rust idiom | `rust-best-practices` | any `.rs` write, with `rust`; it fills what `rust` leaves silent |
-| Rust review | `rust-review` | "review this Rust", a crate, a module, or a diff |
-| Python | `python` | `ef.py`, `services/`, `scripts/` |
-| JavaScript / Astro | `javascript` | `platform/web` |
-| Protocol | `protocols` | wire format, DTLS, ladder, captures |
-| Security | `security` | auth, secrets, EAC, admin, logging, supply chain |
-| Names | `naming` | a new file, type, function, or crate |
+| Load | When |
+| --- | --- |
+| `everfall-next` | "qué es lo siguiente", "por dónde vamos" |
+| `everfall-meaning` | naming a message or field, writing a card or a finding |
+| `everfall-decompile` | a question the game's files can answer |
+| `everfall-live` | a question that needs the game running |
+| `everfall-server` | server crates, the tick, DTLS, gameplay |
+| `protocols` | bytes, messages, DTLS, captures |
+| `rust` and `rust-best-practices` | any `.rs` file; `rust` wins when they disagree |
+| `rust-review` | reviewing Rust |
+| `blood` | any `.blood` file |
+| `python` | changing the lab |
+| `javascript` | `platform/web` |
+| `security` | secrets, login, Easy Anti-Cheat, probes, dependencies |
+| `naming` | a new file, type, function or crate |
 
-Folders named `azoth-*` are retired pointers. Do not follow them as the current method.
+## Never
 
-When `rust`, `rust-best-practices`, and `rust-review` disagree, `rust` wins. The
-order is written down in `.agents/skills/rust/SKILL.md` under Precedence.
-
----
-
-## Security (always)
-
-Full rules: `.agents/skills/security/SKILL.md`.
-
-- Never read or print `.env` values, keys, tokens, or certificate private keys.
-- Never run a script fetched from a URL.
-- Never attach Frida or a debugger while Easy Anti-Cheat state is uncertain.
-- No New World PAKs or assets in git. Do not claim Amazon affiliation.
-- Ask before a new dependency, a bulk delete, or anything that drops data.
-
----
+- Read or print `.env` values, tokens, keys or private certificates.
+- Run a script straight from a URL.
+- Attach Frida or a debugger without confirming that Easy Anti-Cheat is not running.
+- Put New World files or assets in git, or claim affiliation with Amazon.
+- Add a dependency, delete in bulk or drop data without asking.
+- Use or close a game client that another agent or a person holds (`efm status`).
 
 ## Git
 
-- Commit only when the user asks.
-- `type(scope): what changed and why`, types `feat` `fix` `refactor` `chore` `docs` `test` `perf`.
-- Never commit secrets. Never force-push `main`. Never open a pull request unless asked.
-
----
-
-## Commands
-
-```text
-python ef.py setup          # Windows, once: pinned Python
-python ef.py run zword      # install/configure Zword MCP + skill for OpenCode
-python ef.py dev        # gateway + world + Caddy
-python ef.py game       # private client
-python ef.py status
-python ef.py doctor
-```
-
-Site, from `platform/web`: `npm install`, `npm run dev`, `npm run build`.
-
----
-
-## Handoff
-
-Before you investigate anything, search what is known: `tools\blood.ps1 records search <wire id, address, name or words>`.
-
-Observed versus inferred, client build SHA-256, evidence path, what was not run, the failed hypothesis, and the single next blocker. Write the finding and update the card (`research/KNOWLEDGE.md`) before calling a protocol step done.
-
-Do not read `docs/journal/raw/` or `docs/archive/` whole. `STATUS.md` stays under 60 lines and 6 KB.
+- Commit and push only when asked. One purpose per commit.
+- `type(scope): what changed and why`, with `feat`, `fix`, `refactor`, `chore`, `docs`, `test` or `perf`.
+- The repository is public. No secrets, no force-push to `main`, no pull request unless asked.

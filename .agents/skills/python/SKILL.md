@@ -1,8 +1,9 @@
 ---
 name: python
 description: >-
-  Python rules for the Everfall lab, ef.py, and scripts/. Use when editing
-  the command surface, gateway, world server, launcher, or a helper script.
+  Rules for changing or retiring the Everfall Python lab: ef.py, lab/, services/
+  and scripts/. Use when fixing the gateway, the replay world, the launcher or a
+  helper script, or when deleting one.
 paths:
   - "ef.py"
   - "lab/**/*.py"
@@ -12,13 +13,15 @@ paths:
 
 # Python
 
-The lab is the running server. Rust is not. Load `protocols` when a change sends or parses a client message, and `security` when it touches tickets, certs, or the private client.
+The lab is being retired (ADR 0012). The real server is Rust, in `server/`; the login and world list still come from the Python gateway. Fix what is in use, and write nothing new in Python: a new tool is Rust or Blood. Before deleting a file, record what it measured (`research/KNOWLEDGE.md`) and check that nothing calls it.
 
-Detail and the `ef.py` map: [reference.md](references/REFERENCE.md).
+Load `protocols` when a change sends or parses a client message, and `security` when it touches tickets, certs, or the private client.
+
+Detail and the `ef.py` map: [REFERENCE.md](references/REFERENCE.md).
 
 ## Shape
 
-- `python ef.py` is the only command. New operator behavior is a subcommand that calls a module, not another 80-line branch pasted into `ef.py`.
+- `python ef.py` is the only command of the lab.
 - Helpers live in `scripts/<kind>/` and `scripts/catalog.json`. A file under `scripts/` that is not in the catalog fails CI.
 - Gateway code stays on the standard library. The world may use pyOpenSSL for DTLS.
 - Type hints on new functions. Match the file's quote and import style.
@@ -27,7 +30,7 @@ Detail and the `ef.py` map: [reference.md](references/REFERENCE.md).
 
 `ef.py` is the console script. The work is in `lab/`. Do not add a command to `ef.py`.
 
-`local_env` does not rewrite PATH for the Rust/MinGW toolchain. The Python world links DTLS through pyOpenSSL. `scripts/toolchain/rust_openssl_env.py` stays on disk for the day a crate exists, and nothing in the lab calls it.
+`local_env` does not rewrite PATH for the Rust/MinGW toolchain. The Python world links DTLS through pyOpenSSL.
 
 ## Lab behavior
 

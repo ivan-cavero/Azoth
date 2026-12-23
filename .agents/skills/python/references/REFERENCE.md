@@ -16,8 +16,6 @@
 | `lab/migrate.py` | One-time AppData move |
 | `lab/tools.py` | `run`, `probe`, `re`, the cargo refusal |
 
-A new command is a function in the module that owns that job, plus a branch in `lab/cli.py`. It is not more code in `ef.py`.
-
 ## Style in this repo
 
 Functions and modules, not a class per concept. Mutation of dicts and lists is normal for process records and packet buffers.
@@ -36,4 +34,4 @@ Helpers that used to write `server/` must exit if `server/Cargo.toml` is absent.
 
 ## Tests
 
-`python ef.py gateway test` and `python ef.py world test`. A new test locks a behavior you can describe. A test that only compares a captured blob does not close a meaning row.
+`python ef.py gateway test` and `python ef.py world test`. A new test locks a behavior you can describe. A test that only compares a captured blob does not explain a field.

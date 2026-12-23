@@ -42,7 +42,7 @@ Do not parse the same datagram twice. Decode at the edge into a sim event.
 
 ## What the deleted server got wrong
 
-It compiled captured bodies into the binary and sent them because the capture contained them. Self-identification was 21 zero bytes. Level info left 26 bytes unnamed. Spawn was 46,393 captured bytes. Do not restore that shape. A transformer crate may hold those bytes only with an id from the meanings file, and that set must not grow.
+It compiled captured bodies into the binary and sent them because the capture contained them. Self-identification was 21 zero bytes. Level info left 26 bytes unnamed. Spawn was 46,393 captured bytes. Do not restore that shape. A transformer crate may hold those bytes only with an id from `research/UNNAMED.md`, and that set must not grow.
 
 ## Dependencies
 

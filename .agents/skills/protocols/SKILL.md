@@ -12,7 +12,7 @@ paths:
 
 # Protocols
 
-The inventory is the concept cards in `research/atlas/ontology/concepts/`, and the proof behind each one is in `research/findings/`. This skill says how code may use them. Field-level notes live there, not here. The checklist is [reference.md](references/REFERENCE.md).
+The inventory is the concept cards in `research/atlas/ontology/concepts/`, and the proof behind each one is in `research/findings/`. This skill says how code may use them. Field-level notes live there, not here. The checklist is [REFERENCE.md](references/REFERENCE.md).
 
 Also load `everfall-meaning` when you edit a card, and `security` when the bytes include a ticket or a certificate.
 
