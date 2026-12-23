@@ -14,6 +14,11 @@ history (last in commit `b2f2bf28`). The server and the client manager stay in R
 
 From Windows, in PowerShell, at the repository root:
 
+`records` runs a normal Windows program, `.azoth\bin\records.exe` (0.85 MB, about 50 ms).
+The script rebuilds it when the source changes, in about 20 s: Blood in WSL turns the code
+into LLVM files and Clang for Windows compiles them. It needs LLVM installed in Windows;
+`EVERFALL_CLANG` picks another `clang.exe`. You can also run the program directly.
+
 ```powershell
 tools\blood.ps1 records check      # also: report, pending, gaps, json, record <date>, search <text>
 tools\blood.ps1 check              # types and ownership of the tool's code
