@@ -209,6 +209,24 @@ fn anti_cheat_absent() -> Result<()> {
     Ok(())
 }
 
+const KEEP_CAPTURES_MS: u64 = 7 * 24 * 60 * 60 * 1000;
+
+/// Deletes captures by the time in their name. Logs and anything else in the folder stay.
+fn remove_old_captures(run: &Path, now: u64) -> Result<()> {
+    for entry in fs::read_dir(run)? {
+        let path = entry?.path();
+        let taken = path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.parse::<u64>().ok());
+        if path.extension().is_some_and(|e| e == "png")
+            && taken.is_some_and(|at| at.saturating_add(KEEP_CAPTURES_MS) < now)
+        {
+            fs::remove_file(path)?;
+        }
+    }
+    Ok(())
+}
 pub fn start(slot: Slot, owner: Owner) -> Result<String> {
     let base = sessions();
     fs::create_dir_all(&base)?;
@@ -232,6 +250,10 @@ pub fn start(slot: Slot, owner: Owner) -> Result<String> {
     if let Ok(run) = last_run(slot) {
         // Nothing to archive on the first launch.
         let _ = fs::rename(game_log(slot), run.join("Game.log"));
+    }
+    for (_, _, run) in runs()? {
+        // A picture that is open somewhere is no reason not to launch.
+        let _ = remove_old_captures(&run, control::now_ms());
     }
     let next = base.join(format!("client-{file}.next"));
     let mut current = fs::File::create(&next)?;
@@ -380,3 +402,25 @@ pub fn restart(slot: Slot) -> Result<String> {
 pub use desktop::home;
 #[path = "desktop.rs"]
 mod desktop;
+
+#[test]
+fn only_captures_older_than_a_week_are_deleted() -> Result<()> {
+    let run = std::env::temp_dir().join(format!("efm-captures-{}", std::process::id()));
+    fs::create_dir_all(&run)?;
+    let now = 1_798_045_221_220;
+    let old = now - KEEP_CAPTURES_MS - 1;
+    let names = [
+        format!("{now}.png"),
+        format!("{old}.png"),
+        format!("{old}.json"),
+        "notes.png".into(),
+    ];
+    for name in &names {
+        fs::write(run.join(name), "")?;
+    }
+    remove_old_captures(&run, now)?;
+    let left = names.map(|name| run.join(name).exists());
+    fs::remove_dir_all(&run)?;
+    assert_eq!(left, [true, false, true, true]);
+    Ok(())
+}

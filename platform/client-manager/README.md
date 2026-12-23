@@ -35,6 +35,7 @@ Agents can use the client again once you leave, unless you choose to keep it.
 
 - The input and frame counter addresses belong to one client build. `efm doctor` checks it.
 - All clients share one settings profile in `%APPDATA%/AGS/New World`, also with your own private client.
+- Captures older than 7 days are deleted at the next launch. Copy the ones you want to keep.
 - The world server drops a client after 30 s without hearing from it.
 - Walking and position come from the world server log and need `EVERFALL_INPUT_VERBOSE=1`.
 
