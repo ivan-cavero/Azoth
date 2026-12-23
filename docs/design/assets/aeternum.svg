@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440" width="800" height="440" fill="none" stroke="#dac493">
+<defs>
+ <filter id="coast" x="-20%" y="-20%" width="140%" height="140%">
+  <feTurbulence type="fractalNoise" baseFrequency=".022" numOctaves="5" seed="18" result="n"/>
+  <feDisplacementMap in="SourceGraphic" in2="n" scale="46" xChannelSelector="R" yChannelSelector="G"/>
+ </filter>
+ <pattern id="water" width="8" height="4" patternUnits="userSpaceOnUse"><path d="M0 0H8" opacity=".45"/></pattern>
+ <path id="shore" d="M-50 -40H168L110 48 160 66 137 111 201 138 173 182 211 202 201 239 274 291 268 348 305 378 341 323 393 333 401 387 467 402 495 342 541 324 548 294 594 284 619 328 672 294 682 246 653 216 692 180 654 126 708 75 745 61 725 -40H860V490H-50Z"/>
+ <path id="peaks" d="M0 12L9 0 16 10 21 5 31 16M9 0L10 8 15 13M21 5L22 11 26 15M-7 16L0 8 4 11"/>
+ <g id="rose">
+  <circle r="150"/><circle r="144" stroke-dasharray="1 6.54" stroke-width="5"/><circle r="130"/><circle r="103"/>
+  <path d="M-150 0L0 -150 150 0 0 150Z M-106 -106H106V106H-106Z M-600 0H600M0 -450V450M-450 -450L450 450M-450 450L450 -450"/>
+  <path d="M0 -161L6 -150 0 -139 -6 -150ZM0 161L6 150 0 139 -6 150ZM-161 0L-150 6 -139 0 -150 -6ZM161 0L150 6 139 0 150 -6Z" fill="#dac493"/>
+ </g>
+</defs>
+<g opacity=".54" filter="url(#coast)">
+ <use href="#shore" fill="url(#water)" stroke-width="2"/>
+ <g opacity=".65" transform="translate(410 160)">
+  <use href="#shore" transform="scale(1.025) translate(-410 -160)"/><use href="#shore" transform="scale(1.05) translate(-410 -160)"/><use href="#shore" transform="scale(1.078) translate(-410 -160)"/>
+ </g>
+ <path d="M160 66L272 74 315 112 381 89 424 114 491 91 545 136 654 126M315 112L321 170 376 213 365 264 268 348M376 213L489 206 571 181 619 211 682 246M489 206L514 278 495 342M515 278L594 284M321 170L201 239M545 136L571 181M424 114L449 18" stroke-dasharray="5 3"/>
+ <path d="M343 -20Q396 41 378 80T430 171L424 209Q473 252 419 283T401 387M424 209L386 202 343 159 307 196 275 209 233 264M566 -10Q501 41 568 76T634 141L617 191 692 180" stroke-width="2"/>
+ <path d="M188 277l25 35-22 13-27-19ZM310 420l27-23 13 14-22 14ZM715 290l17-26 13 15-12 30Z" fill="#dac493" opacity=".55"/>
+</g>
+<g opacity=".5"><use href="#peaks" x="257" y="106"/><use href="#peaks" x="279" y="119"/><use href="#peaks" x="299" y="97"/><use href="#peaks" x="526" y="224"/><use href="#peaks" x="552" y="213"/><use href="#peaks" x="543" y="239"/><use href="#peaks" x="477" y="35"/><use href="#peaks" x="453" y="48"/></g>
+<g opacity=".23" stroke-width=".8"><use href="#rose" transform="translate(422 154) rotate(15)"/><use href="#rose" transform="translate(95 334) scale(.47)"/><use href="#rose" transform="translate(738 80) scale(.65)"/><path d="M0 407L800 42M0 126L800 355M95 334L738 80M95 334L485 0M738 80L611 440"/></g>
+</svg>

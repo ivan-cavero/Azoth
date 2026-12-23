@@ -1,0 +1,832 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Everfall · Brand guide</title>
+<link rel="stylesheet" href="controls.css">
+<style>
+:root{--portrait:url("../../.azoth/brand/a0.jpg");--ash:url("../../.azoth/brand/a4.jpg");--castle:url("../../.azoth/brand/a6.jpg");--ruins:url("../../.azoth/brand/0.jpg");--forge:url("../../.azoth/brand/2.jpg")}
+:root{--ink:#101319;--iron:#292928;--bone:#f8f0db;--gold:#e5bd79;--mist:#bdc8d3;--azoth:#78e3ff;--line:#c8b38a52;--edge:clamp(20px,6vw,128px);--grain:url(assets/iron.svg);--metal:linear-gradient(112deg,#685237,#e7c491 37%,#927755 69%,#f7d8a1)}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#a88b58 #141515}
+html:has(#archive:not([hidden])[data-theme=light]){scrollbar-color:#876636 #d6c498}
+html:has(dialog[open]){overflow:hidden}
+body{margin:0;background:linear-gradient(#16181acc,#16181acc),var(--grain),#16181a;background-blend-mode:normal,soft-light;color:var(--bone);font:16px/1.55 "Segoe UI",sans-serif}
+button,a,input{font:inherit;color:inherit}
+button,a,summary{cursor:pointer}
+a{text-decoration:none}
+button,input{background:none;border:1px solid var(--line);padding:10px 16px}
+a:hover,button:hover,summary:hover{color:var(--gold);border-color:var(--gold)}
+:focus-visible{outline:2px solid var(--azoth);outline-offset:3px}
+h1,h2,h3,.serif{font:400 1em/1.1 Georgia,serif;margin:0}
+h2{font-size:clamp(32px,3vw,64px)}
+h3{font-size:26px}
+p{color:var(--mist);max-width:60ch}
+small,.label{font-size:13px;color:var(--mist)}
+.label,.logo,nav{font:600 14px Georgia,serif;text-transform:uppercase;letter-spacing:.11em;color:var(--gold)}
+.row,header,nav,.logo,.actions{display:flex;align-items:center;gap:24px}
+.row,header{justify-content:space-between}
+main{scroll-margin-top:116px}
+header{height:78px;padding:0 4%;background:#101317;position:relative;z-index:2;box-shadow:0 3px 14px #0009}
+header:after,.index:after{content:"";height:1px;background:var(--metal);opacity:.64;position:absolute;inset:auto 0 0}
+.name{width:7em;max-width:48vw}.logo{gap:8px;color:var(--bone);font-size:22px;letter-spacing:.1em}
+.mark{width:50px;height:54px;filter:drop-shadow(0 2px 2px #000a)}
+nav{gap:4px;height:100%;font-size:14px;color:#c9c5bc}
+nav a{white-space:nowrap;padding:0 clamp(10px,1.1vw,28px)}
+header:after{z-index:-1}
+.rule:after{content:"";position:absolute;box-sizing:border-box;width:12px;height:12px;transform:rotate(45deg);background:var(--ef-stone);border:2px solid #ffda8b;box-shadow:var(--ef-set)}
+#motion{border:none;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:var(--mist);padding:6px 0;min-width:80px}
+#motion svg{width:18px;height:18px;fill:var(--gold)}
+.hero{height:clamp(600px,47vw,1280px);position:relative;isolation:isolate;display:grid;align-items:center;overflow:hidden;background:#0a0c12}
+#scene,#scene>svg,.paint,.hero:after,.paint:before,.paint:after{position:absolute;inset:0;width:100%;height:100%}
+#scene{z-index:-2}
+.paint{background:#16131a var(--grain);background-blend-mode:overlay}
+.paint:before,.paint:after,.hero:after{content:"";pointer-events:none}
+.paint:before{background:var(--ash) left center/205% auto no-repeat;opacity:.55;mask-image:linear-gradient(90deg,black,transparent 59%)}
+
+#scene[data-art="1"] .paint:after,#scene[data-art="2"] .paint:after,#launcher .paint:after,#landing .paint:after{mask-image:none;transform:none;background:var(--castle) center/cover}
+#scene[data-art="2"] .paint:after,#landing #scene .paint:after{background:var(--ruins) center/cover}
+
+.hero:after{z-index:-1;background:linear-gradient(90deg,#090b10a6,#090b1059 44%,transparent 66%),linear-gradient(transparent 72%,#090a0fd9)}
+.hero:before{content:"";position:absolute;inset:auto -1% -10px;height:20px;filter:url(#ragged);background:#10151d;border-top:2px solid #867357;z-index:1}
+.lockup{width:44%;margin:0 0 5% 6%;text-align:center;animation:reveal .7s ease-out}
+.lockup .mark{width:clamp(146px,13vw,252px);height:auto;filter:drop-shadow(0 5px 5px #000)}
+h1 svg{display:block;width:100%;filter:drop-shadow(0 5px 3px #000)}
+.rule{display:flex;align-items:center;justify-content:center;gap:24px;margin:22px 0;position:relative}
+.rule:before,.rule i{content:"";height:1px;width:34%;background:linear-gradient(90deg,transparent,var(--gold))}
+.rule i{transform:rotate(180deg)}
+.lockup .label{font-weight:400;font-size:clamp(14px,1.1vw,22px);letter-spacing:.22em;text-shadow:0 2px 3px black;color:#f6d69d}
+.foot{position:absolute;bottom:40px;left:var(--edge);right:var(--edge);font-size:14px}
+.foot .cta{font-size:14px;letter-spacing:.07em;white-space:nowrap;margin-left:calc(22vw - 130px)}
+.switch{display:flex;align-items:center;gap:12px}
+.switch button{padding:10px 4px;border:none}
+.switch button:before{content:"";display:block;width:10px;height:10px;border:1px solid var(--gold);transform:rotate(45deg);background:#0c0d0f;box-shadow:0 0 0 2px #100f10}
+.switch [aria-pressed=true]:before,.switch button:hover:before{background:#e5b870;box-shadow:inset 0 0 0 2px #321f0e}
+#caption{margin-right:8px;font:18px Georgia;color:var(--bone);text-shadow:0 2px 3px black}
+section{padding:48px var(--edge);border-bottom:1px solid var(--line);background:#0c101799}
+.index{display:flex;gap:24px;align-items:center;margin-bottom:32px}
+.index .label{font-size:20px}
+.index:after{position:static;flex:1;background:linear-gradient(90deg,#cfad70,transparent)}
+.palette{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.swatch{padding:0;text-align:left;border:0}
+.swatch i{display:block;height:108px;border:1px solid var(--line);margin-bottom:12px;background:linear-gradient(125deg,transparent 54%,var(--paint) 54%),var(--grain),var(--paint);background-blend-mode:normal,soft-light,normal}
+.swatch:hover i{border-color:var(--gold)}
+code,.swatch small,.logs{font:14px/1.6 Consolas,monospace}
+.swatch small{display:block}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:36px}
+.sample{min-height:144px;background:var(--iron) var(--grain);background-blend-mode:soft-light;display:grid;place-items:center;margin-bottom:20px;font-size:32px;outline:1px solid #afb7c442;outline-offset:-6px}
+.sample .mark{width:112px;height:120px}
+.sample .logo .mark{width:3.3em;height:3.5em}
+.sample .logo{font-size:clamp(16px,1.6vw,28px)}
+.sample .choice{width:80%}
+#inspectPanel{display:flex;align-items:center;gap:36px;border-top:1px solid var(--line);padding-top:32px}
+#inspectPanel .mark{width:min(32vw,260px);height:auto;aspect-ratio:1;flex:none}
+footer{padding:24px var(--edge);color:var(--mist);font-size:13px}
+#landing .lockup{text-align:left;margin-left:var(--edge)}
+#landing .hero{height:max(640px,calc(100svh - 78px))}
+#landing .hero:after{background:linear-gradient(90deg,#080e16f5,#080e16ae 36%,transparent 82%)}
+#landing h2{font-size:clamp(50px,6vw,116px);margin:24px 0}
+.lockup p{color:#e2ded1;max-width:40ch;font-size:18px;margin:20px 0 32px}
+#launcher .hero{height:max(680px,calc(100svh - 78px));grid-template-rows:1fr auto}
+#launcher .hero:after{background:linear-gradient(90deg,#090908f5 0%,#110f0dce 23%,#110f0d66 42%,transparent 65%),linear-gradient(transparent 62%,#090908df)}
+#launcher #scene .paint:after{background:url("../../.azoth/brand/a9.jpg") 36% 30%/cover;transform:scaleX(-1)}
+.profiles{margin-left:8vw;width:clamp(332px,29vw,500px);text-align:center;animation:reveal .52s ease-out}
+.profiles .mark{display:block;width:24%;height:auto;margin:0 auto 8px;filter:drop-shadow(0 4px 4px #000)}
+.profiles .title{display:block;width:100%;filter:drop-shadow(0 4px 4px #000)}
+.profiles h2{display:flex;align-items:center;gap:16px;margin:clamp(32px,6vh,72px) 0 16px}
+.profiles h2:before,.profiles h2:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,#d8b274)}
+.profiles h2:after{transform:rotate(180deg)}
+.profiles .choice{margin:10px 0;padding:16px 40px 16px 24px;gap:2px 20px;font:22px Georgia}
+.profiles .choice small{font:14px "Segoe UI",sans-serif;color:#d0c8b7}
+.environment{display:block;margin:20px auto 0;color:#d4cbba}
+.launch-bar{display:flex;align-items:center;gap:4vw;padding:24px 6vw 32px;background:var(--grain),linear-gradient(#151310c9,#0d0d0cf5);background-blend-mode:soft-light;border-top:1px solid #dcb67178}
+.news{display:grid;grid-template-columns:clamp(96px,10vw,184px) minmax(0,30ch);align-items:center;gap:6px 20px;margin-right:auto}
+.news:before{content:"";grid-row:span 2;width:100%;aspect-ratio:1.75;background:var(--forge) center/cover;box-shadow:inset 0 0 0 1px #e6ca9266,inset 0 0 16px #100c0a99}
+.news strong{align-self:end}
+.news span{align-self:start;font:19px/1.22 Georgia}
+.diagnostics{display:flex;gap:10px;align-items:center;color:#e5dac9;font-size:15px}
+.diagnostics svg{width:24px;fill:none;stroke:currentColor;stroke-width:1.4}
+.launch{width:clamp(210px,21vw,360px);flex:none;text-align:center}
+.launch .cta{width:100%;font-size:20px;letter-spacing:.16em}
+.launch small{display:block;margin-top:10px}
+@media(max-width:900px){
+ .launch-bar{gap:20px;padding-inline:4vw}
+ .news{display:flex;flex-direction:column;align-items:start;gap:6px}
+ .news:before{display:none}
+ .news strong{align-self:start}
+ .news span{font-size:16px}
+ .profiles{margin-left:5vw}
+}
+button:disabled{cursor:default}
+details{border-bottom:1px solid var(--line);padding:20px 0}
+summary{cursor:pointer;font:22px Georgia}
+.work{max-width:1600px;margin:auto;min-height:75vh}
+.work h2{margin:16px 0 32px}
+#archive{background:#e3d5b6;color:#242b28;--line:#38352345;--mist:#414338;--gold:#76521c;--azoth:#186460}
+#archive input{width:min(360px,100%);color:inherit;background:#fff2;box-shadow:inset 0 2px 6px #30240e22}
+#archive details{padding:24px 0}
+#archive summary{display:flex;justify-content:space-between;align-items:center;gap:16px}
+#archive summary:after{content:"+";color:var(--gold)}
+#archive details[open] summary:after{content:"−"}
+#archive summary small{margin-left:auto;font:14px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+@keyframes reveal{from{opacity:0;transform:translateY(6px)}}
+
+@keyframes ember{0%,100%{opacity:0}40%{opacity:.9}100%{transform:translate(50px,-130px)}}
+.ember{animation:ember 8s linear infinite;opacity:0}
+.paused *{animation-play-state:paused!important}
+.paused .lockup,.paused .profiles,.paused .paint:after{animation:none}
+#archive .work{background:transparent;position:relative;isolation:isolate;overflow:hidden}
+#archive .stamp{position:absolute;right:-5%;bottom:-15%;width:min(60vw,600px);height:auto;opacity:.045;z-index:-1;transform:rotate(-18deg);fill:currentColor}
+
+#archive input::placeholder{color:#554b3d}
+#archive .label{color:#713415}
+#archive details p,#archive details a{margin-left:28px}
+#archive details[open] p{animation:reveal .28s ease-out}
+#identity .lockup{position:relative}
+#identity .lockup .mark{transition:filter .25s}
+#identity .lockup:hover .mark{filter:drop-shadow(0 5px 5px #000) brightness(1.16)}
+#glint{transform:translateX(-170px)}
+body:not(.paused) #glint{animation:glint 1.65s .4s ease-in-out both}
+@keyframes glint{from{transform:translateX(-170px)}to{transform:translateX(900px)}}
+body:not(.paused) #inspectPanel:not([hidden]) .mark{animation:imprint .8s cubic-bezier(.2,.8,.2,1)}
+@keyframes imprint{from{transform:rotate(-38deg);opacity:.2}}
+
+.paused *{transition:none!important}
+.paused #archive details[open] p{animation:none}
+@media(max-width:1060px){
+ header{height:116px;flex-wrap:wrap;gap:0;padding:0 20px}
+ nav{order:3;width:100%;height:48px;overflow:auto;justify-content:center;font-size:13px}
+ nav a{padding:0 10px}
+ .palette{grid-template-columns:repeat(3,1fr);row-gap:24px}
+ .work .row{align-items:flex-start;flex-direction:column}
+ .foot .cta{margin-left:max(0px,calc(22vw - 130px))}
+
+}
+@media(max-width:700px){
+ nav{justify-content:space-between;font:clamp(12px,3.15vw,14px) "Segoe UI",sans-serif;text-transform:none;letter-spacing:0}
+ nav a{padding:0 2px}
+ nav{overflow-x:auto}
+ header .name{width:39vw}
+ .foot .cta{max-width:100%}
+ #landing .lockup{padding-top:60px}
+ .hero{height:730px;max-height:96svh;min-height:630px;align-items:end;padding-bottom:144px}
+
+ .hero:after,#landing .hero:after{background:linear-gradient(transparent 26%,#090b1077 45%,#090b10ef 82%)}
+ .lockup,#landing .lockup{width:90%;margin:0 auto;text-align:center}
+ #identity .lockup .mark{width:112px}
+ #identity .lockup{margin-bottom:20px}
+ #identity .rule{margin:14px 0}
+ .lockup .label{letter-spacing:.11em;font-size:13px}
+ .foot{bottom:22px;gap:12px;flex-direction:column}
+ .foot .cta{margin:0}
+ #caption{font-size:15px}
+ .index{gap:14px}
+ section{padding-block:36px}
+ #landing p,#landing .cta{margin:0 auto 24px}
+ #launcher .hero{height:auto;max-height:none;gap:32px;padding:0;align-items:end}
+ #launcher #scene .paint:after{background-position:44% top;background-size:auto 69%;background-repeat:no-repeat}
+ #launcher .hero:after{background:linear-gradient(transparent 14%,#100e0ada 37%,#100e0afa 74%)}
+ .profiles{margin:184px auto 0;width:min(88%,360px)}
+ .profiles .mark{width:68px}
+ .profiles h2{margin-top:24px}
+ .launch-bar{display:grid;grid-template-columns:1fr;justify-items:center;gap:16px;padding:24px 6vw 36px}
+ .launch{grid-row:1;width:min(100%,360px)}
+ .diagnostics{grid-row:2}
+ .news{width:100%;margin:0;border-top:1px solid var(--line);padding-top:16px}
+ .actions{gap:12px;flex-wrap:wrap}
+ #archive summary{font-size:18px}
+ #archive summary small{display:none}
+ #archive summary:after{margin-left:auto}
+ .swatch{font-size:14px}
+ #inspectPanel{flex-direction:column}
+}
+@media(min-width:1061px) and (max-width:1220px){
+ header{padding:0 2%;gap:12px}
+ header nav{padding-inline:4px;font-size:13px}
+ header nav a{padding:0 8px}
+}
+@media(max-width:1060px){.ef-tabs a[aria-current]:after{bottom:3px}}
+@media(max-width:370px){header .name{width:37vw}header{padding-inline:12px}nav{gap:1px}nav a{padding:0 1px}}
+.archive-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#theme{display:flex;gap:8px;align-items:center;padding:8px 12px;white-space:nowrap;color:var(--gold);font-size:14px}
+#theme[aria-pressed=true]{background:#e5bd7922;border-color:var(--gold)}
+#archive[data-theme=dark]{background:#141618;--panel-wash:linear-gradient(#1d1e1efc,#1a1b1bfc);color:#f5e9d1;--gold:#edc583;--line:#c8b38a52;--mist:#bdc8d3;--azoth:#78e3ff;color-scheme:dark}
+#archive[data-theme=dark] .label{color:var(--gold)}
+#archive[data-theme=dark] input::placeholder{color:var(--mist)}
+#archive[data-theme=dark] input{background:#0d141e}
+
+#archive[data-theme=dark] .stamp{opacity:.023}
+#archive .label:hover{text-decoration:underline}
+#archive .archive-head .label{text-decoration:none}
+.paused *:before,.paused *:after{animation:none!important;transition:none!important}
+#identity [data-art="0"] .paint:after{display:none}
+.eye{display:none}
+#identity [data-art="0"] .eye{
+ display:block;position:absolute;right:0;top:48%;width:100%;aspect-ratio:16/9;
+ transform:translateY(-48%) scaleX(-1);background:var(--portrait) center/cover;
+ mask-image:linear-gradient(90deg,black 42%,transparent 50%)
+}
+.eye:after{
+ content:"";position:absolute;left:33.7%;top:44.9%;width:13%;aspect-ratio:1;
+ transform:translate(-50%,-50%);mix-blend-mode:screen;
+ background:radial-gradient(ellipse,#ffeeb4 1%,#ff6408ac 12%,#f216043d 36%,transparent 70%);
+ animation:eye-light 4.8s ease-in-out infinite
+}
+@keyframes eye-light{0%,55%,100%{opacity:.12}64%{opacity:.95}69%{opacity:.51}74%{opacity:.82}}
+@media(min-width:701px) and (max-width:1066px){
+ #identity [data-art="0"] .eye{width:1067px}
+}
+@media(max-width:700px){
+ #identity [data-art="0"] .eye{width:210%;top:0;transform:scaleX(-1);mask-image:linear-gradient(black 46%,transparent 82%)}
+ .archive-head .label{font-size:12px}
+}
+#settings{display:flex;align-items:center;gap:10px;justify-self:end;position:absolute;right:4%;top:32px;border-color:#938469;padding:10px 18px}
+#settings svg{width:20px}
+dialog.ef-panel{width:min(548px,95%);color-scheme:dark;padding:28px 32px;--panel-wash:linear-gradient(120deg,#272626f8,#111518fb 64%,#1d1c1afa)}
+dialog::backdrop{background:linear-gradient(90deg,#090b10bc,#0c101450 64%,#08090985);backdrop-filter:blur(3px) saturate(.8)}
+.astrolabe{display:none}
+#launcher:has(dialog[open]) :is(.profiles,.launch-bar>:not(dialog)){visibility:hidden}
+@media(min-width:1000px){
+ dialog.ef-panel{margin-left:clamp(36px,6vw,144px);width:min(46vw,548px)}
+ #launcher:has(dialog[open]) #scene .paint:after{transform:translateX(12%) scaleX(-1);mask-image:linear-gradient(90deg,black 70%,transparent)}
+ .astrolabe{display:block;position:fixed;left:74vw;top:48%;width:min(48vw,82vh);translate:-50% -50%;opacity:.31;pointer-events:none;mask-image:linear-gradient(90deg,transparent 4%,black 36%)}
+}
+@media(prefers-reduced-motion:no-preference){.astrolabe>g{transform-origin:center;animation:orbit 100s linear infinite}}
+@keyframes orbit{to{rotate:1turn}}
+dialog h3{font-size:30px}
+dialog [aria-label="Close settings"]{font:26px Georgia;border:none;padding:0 6px}
+dialog p{margin:12px 0 24px;font-size:14px}
+dialog fieldset{margin:8px 0 12px;border:0;padding:0;min-width:0;border-top:1px solid #dfcfab29;padding-top:4px}
+dialog legend{font:20px Georgia;color:var(--gold);padding:4px 12px 8px 0}
+dialog label,.kit label{display:flex;align-items:center;justify-content:space-between;min-height:56px;gap:8px}
+dialog .ef-divider{margin:10px 0 16px}
+:is(dialog,.kit) :is(.ef-select,.ef-input,.scale){width:52%;font-size:14px}
+.scale{display:flex;align-items:center;gap:12px;color:var(--gold)}
+.scale output{min-width:44px;text-align:right}
+.kit{display:grid;margin-top:24px}
+#controls .cols,.kit{gap:20px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#controls .sample{background:linear-gradient(#252421ed,#141515ee),url(assets/patina.jpg);background-blend-mode:normal;outline-color:#a7845059;border:1px solid #86704e}
+#controls .sample .choice{width:90%}
+#controls .cols p{margin-bottom:0}
+@media(max-width:1110px){#controls .cols,.kit{grid-template-columns:1fr}}
+.kit h3{margin:4px 0 20px}
+.kit a{color:var(--gold)}
+.kit summary{font-size:19px;display:flex;align-items:center;gap:14px}
+#archive .work h2{margin-bottom:16px}
+#archive .ef-divider{margin-bottom:12px}
+#archive:not([data-theme=dark]){--panel-wash:linear-gradient(#eadab8fa,#ecddbefa);--panel-gap:#fff3;--panel-rule:#6d481b40;--panel-edge:#886338;--panel-text:#242b28}
+#archive .label{font:600 14px "Segoe UI",sans-serif;text-transform:none;letter-spacing:normal}
+#archive summary small{color:var(--mist)}
+#archive summary{transition:color .2s}
+#archive summary:hover:before{filter:brightness(1.3)}
+@media(max-width:700px){
+ dialog.ef-panel{padding:20px}
+ dialog h3{font-size:24px}
+ dialog .ef-select,.kit .ef-select{padding-left:6px;padding-right:24px;font-size:13px;background-position:right 14px center,right 8px center,center,center}
+ .kit label{font-size:14px}
+}.launch-bar{justify-content:flex-end}
+.story,.archive-grid{display:grid;grid-template-columns:2fr 1fr;gap:4vw}
+.feature{background:linear-gradient(90deg,#090806ee,transparent),linear-gradient(transparent,#100a07a6),var(--castle) center/cover;display:grid;align-content:end;justify-items:start;padding:4vw;min-height:440px;border:1px solid var(--line)}
+.feature p{max-width:38ch;color:var(--bone)}
+.story .label{margin-bottom:16px;color:var(--gold)}
+.notes article{padding:24px 0;border-top:1px solid var(--line)}
+.notes a,.field a{color:var(--gold)}
+#dev{padding:0 3vw 24px;font:14px/1.5 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;background:linear-gradient(#0f1011d1,#101111fc),var(--castle) center top/cover}
+.desk{height:80px;justify-content:start}
+.desk h2{font-size:32px}
+.desk button{margin-left:auto}
+.console{display:grid;grid-template-columns:minmax(230px,20fr) minmax(0,51fr) minmax(320px,29fr);gap:16px}
+#dev h3{font-size:23px}
+#dev h3 small{margin-left:10px}
+#dev .ef-panel{padding:18px;min-width:0}
+#clients{display:grid;gap:12px;flex:1}
+.roster,#monitor,.rail .ef-panel{display:flex;flex-direction:column;gap:16px}
+#clients button{padding:12px 24px 12px 12px;align-content:center}
+#clients button:after{right:14px}
+#monitor .row span,.events b,#graphs svg{color:var(--azoth)}
+#monitor{background:linear-gradient(#1e201fed,#0f1010f5),url(assets/patina.jpg)}
+.screen{position:relative;display:grid;place-content:center;justify-items:center;min-height:clamp(236px,21vw,440px);flex:1;background:#0a0a09;border:1px solid #625539}
+.screen img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.screen .mark{width:88px;height:92px;fill:#9d845a}
+.commands,.variants{display:flex;gap:12px}
+.commands button:last-child{margin-left:auto}
+.rail .ef-panel{height:100%;gap:12px;justify-content:space-between}
+.rail .row,.meters,time{color:#c7bcaa}
+#dev b{font-weight:600}
+.rail b{color:#f7ecd5}
+.meters{display:flex;justify-content:space-between;gap:4px;margin:18px 0 12px;font-size:12px}
+.meters b{display:block;font:20px/1.5 Georgia}
+#graphs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#graphs svg{display:block;width:100%}
+#graphs div+div svg{color:var(--gold)}
+.events{grid-column:1/-1}
+.events .row{justify-content:start;flex-wrap:wrap;gap:16px}
+#filters{display:flex;gap:4px}
+#filters button{min-width:36px;padding:6px 12px;border-color:transparent;color:var(--mist)}
+#filters button:is([aria-pressed=true],:hover){color:var(--gold);background:#d6a95714;border-bottom-color:#d6a957}
+#toggleLog{margin-left:auto}
+#entries{height:clamp(170px,calc(100svh - 21vw - 460px),460px);overflow:auto;scrollbar-color:#826b46 transparent;margin-top:12px;background:#0e0e0d99}
+#entries>div{display:grid;grid-template-columns:100px 120px 1fr;gap:12px;padding:8px 16px;border-bottom:1px solid #dccba221}
+#entries>div:hover{background:#ffdf8a0d}
+#entries b:before{content:"";display:inline-block;width:6px;height:6px;margin:0 12px 2px 0;transform:rotate(45deg);background:currentColor}
+@media(max-width:1120px){
+ .console{grid-template-columns:240px 1fr}
+ .rail{grid-column:1/-1}
+ .rail .ef-panel{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:12px 32px}
+ #readings{grid-row:span 2}
+}
+@media(max-width:760px){
+ .console{display:flex;flex-direction:column;gap:12px}
+ .desk{height:auto;flex-wrap:wrap;padding:16px 0;gap:8px}
+ .desk h2{font-size:23px}
+ .desk small{order:3;width:100%}
+ #clients{grid-template-columns:1fr 1fr;gap:6px}
+ #clients button{grid-template-columns:1fr;padding:12px;font-size:16px}
+ #clients i,#clients button:after{display:none}
+ .rail .ef-panel{display:flex;align-items:stretch}
+ .screen{min-height:0;flex:auto;aspect-ratio:1.75}
+ .commands button,#dev .ef-quiet{font-size:13px;padding:8px 10px}
+ .events .row{gap:8px}
+ #filters{order:3;width:100%}
+ #entries>div{font-size:13px;grid-template-columns:64px 1fr;padding:8px;gap:4px 8px}
+ #entries span{grid-column:1/-1}
+}.ledger{display:grid;grid-template-columns:repeat(4,1fr);align-items:center;margin-bottom:40px;padding:24px;gap:20px}
+.ledger h3{margin-top:4px}
+.ledger a{text-align:right}
+.field{align-self:start;padding:28px}
+.field h3{margin:20px 0 8px}
+.field a{display:block;margin-top:12px}
+.field ol{padding-left:20px;font-variant-numeric:tabular-nums;line-height:2}
+.field hr{border:0;border-top:1px solid var(--line);margin:28px 0}
+#archive{overflow:hidden}
+@media(max-width:1120px){
+
+
+ .launch-bar{gap:24px;padding-inline:4vw}
+}
+@media(max-width:900px){
+ .archive-grid,.story{grid-template-columns:1fr}
+ .ledger{grid-template-columns:1fr 1fr}
+ .ledger a{text-align:left}
+ .feature{padding:28px}
+}
+@media(max-width:700px){
+
+
+
+
+
+
+ #settings{top:12px;right:12px;padding:8px}
+ dialog label{font-size:14px}
+ .ledger{padding:16px;gap:16px}
+ .ledger h3{font-size:20px}
+ .field{padding:20px}
+ .feature{padding:20px}
+}
+.dispatch{position:absolute;bottom:40px;right:var(--edge);background:#100f0feb;border-block:1px solid #d6bc84aa;display:flex;align-items:center;gap:20px;padding:12px 24px 12px 12px;font:22px Georgia}
+.dispatch:before{content:"";width:114px;height:76px;background:var(--castle) center/cover}
+.dispatch small{display:block;font:14px "Segoe UI";margin-bottom:6px;color:var(--gold)}
+.dispatch svg{width:24px;stroke:currentColor;fill:none}
+@media(max-width:900px){.dispatch{display:none}}
+
+#controls,#launcher .hero,.expedition{position:relative;isolation:isolate}
+#controls:before,#launcher .hero:before,.expedition:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:url(assets/wear.svg) center/cover,url(assets/aeternum.svg) center top/cover;opacity:.22}
+#launcher .hero:before{background-position:left bottom;background-size:cover,auto 100%;mask-image:linear-gradient(90deg,#000,transparent 58%);opacity:.36}
+#controls .sample,.expedition{background:linear-gradient(110deg,#262423ed,#111516f5),url(assets/patina.jpg)}
+.expedition{display:grid;grid-template-columns:30% 1fr;border:1px solid #947345;box-shadow:inset 0 0 0 4px #151310,inset 0 0 0 5px #ad916647;margin-top:40px}
+.expedition:before{background:url(assets/wear.svg) center/cover;opacity:.27}
+.dispatches{padding:32px 0 24px 32px;align-self:center}
+.destinations{margin:20px 0 12px}
+.chart{align-self:center;position:relative;aspect-ratio:800/440;background:url(assets/aeternum.svg) center/contain no-repeat;mask-image:linear-gradient(90deg,transparent,black 18% 92%,transparent);font:clamp(14px,1.35vw,22px) Georgia;overflow:clip}
+.chart svg{display:block;width:100%;fill:none;stroke:#ecc07a}
+.chart button,.chart .home{border:none;padding:0;font:inherit;position:absolute;translate:-50% 0;color:#e6d3b1;text-shadow:0 1px 4px #000,0 1px 6px #000;white-space:nowrap}
+.chart button:before{content:"";display:block;width:10px;height:10px;transform:rotate(45deg);margin:0 auto 6px;border:1px solid #edc47a;background:#201e1c}
+.chart .home{left:46%;top:35%;translate:-100% -50%;color:#fff3d4}
+.chart button:hover{color:white}
+.chart button:hover:before{filter:brightness(1.45)}
+.chart button:nth-of-type(1){display:flex;flex-direction:column-reverse;align-items:center;translate:-50% -100%;gap:4px;left:51%;top:calc(12% + 5px)}
+.chart button:nth-of-type(1):before{margin:0}
+.chart button:nth-of-type(2){left:54.4%;top:calc(62.3% - 5px)}
+.chart button:nth-of-type(3){left:74.25%;top:calc(34.5% - 5px)}
+.needle{transform-origin:0 0;transform:rotate(var(--bearing,-7deg));stroke-width:1.5}
+.chart[data-route="1"]{--bearing:174deg}
+.chart[data-route="2"]{--bearing:89deg}
+.chart button[aria-pressed=true]:before{background:var(--ef-stone);box-shadow:var(--ef-set)}
+@media(prefers-reduced-motion:no-preference){.chart button[aria-pressed=true]:before{animation:ef-latch .4s ease-out}}
+.roads path{stroke-dasharray:1;stroke-dashoffset:1;stroke-width:3}
+.chart[data-route="0"] .roads path:nth-child(1){stroke-dashoffset:0}
+.chart[data-route="1"] .roads path:nth-child(2){stroke-dashoffset:0}
+.chart[data-route="2"] .roads path:nth-child(3){stroke-dashoffset:0}
+@media(prefers-reduced-motion:no-preference){
+ .needle{transition:transform .6s cubic-bezier(.2,.82,.22,1)}
+ .roads path{transition:stroke-dashoffset .55s ease-in-out}
+}
+@media(max-width:940px){
+ .expedition{grid-template-columns:1fr}
+ .dispatches{padding:24px 20px 0}
+ .destinations{display:flex;flex-wrap:wrap;margin:8px 0}
+ .ef-route{width:auto}
+ .chart{font-size:clamp(12px,2.4vw,16px);overflow:visible;margin-top:12px;mask-image:none}
+}
+
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<linearGradient id="steel" x2=".24" y2="1">
+ <stop stop-color="#fff9db"/><stop offset=".18" stop-color="#b9c5d3"/><stop offset=".35" stop-color="#fff9ed"/><stop offset=".54" stop-color="#918476"/><stop offset=".65" stop-color="#fff5da"/><stop offset="1" stop-color="#a08865"/>
+</linearGradient>
+<linearGradient id="brass" x2=".65" y2="1">
+ <stop stop-color="#875125"/><stop offset=".32" stop-color="#fff1b6"/><stop offset=".52" stop-color="#a26630"/><stop offset=".75" stop-color="#ffe2a2"/><stop offset="1" stop-color="#a67236"/>
+</linearGradient>
+<pattern id="wear" width="180" height="180" patternUnits="userSpaceOnUse"><image href="assets/patina.jpg" width="180" height="180"/></pattern>
+<g id="monogram"><path d="M100 2 114 20 100 39 86 20ZM12 30Q44 43 84 39L94 51 79 65V164L94 191 33 143 26 119 45 138 61 146V104L33 94 22 101 16 72 32 80 61 86V56L31 50 21 59ZM188 30Q156 43 116 39L106 51 121 65V164L106 191 139 165V104L167 94 178 101 184 72 168 80 139 86V56L169 50 179 59ZM100 54 116 69 116 161 100 205 84 161 84 69ZM100 69 93 76 95 158 100 181 105 158 107 76Z" fill-rule="evenodd"/></g>
+<symbol id="seal" viewBox="0 0 200 208">
+ <use href="#monogram" fill="#35241d" y="3" stroke="#170e0a" stroke-width="2"/>
+ <use href="#monogram" fill="url(#brass)" stroke="#ffe2aa" stroke-width="1"/>
+ <path fill="url(#steel)" d="M12 30Q44 43 84 39L94 51 69 48 25 43ZM188 30Q156 43 116 39L106 51 131 48 175 43ZM100 54L116 69V161L105 184 112 72ZM61 56L69 49V158L61 146ZM139 56L131 49V158L139 150Z"/>
+ <path fill="#39240f" d="M69 49L79 65V164L69 158ZM131 49L121 65V164L131 158ZM16 72L34 87 69 95 61 86ZM184 72L166 87 131 95 139 86Z" opacity=".65"/>
+ <use href="#monogram" fill="url(#wear)" opacity=".42" style="mix-blend-mode:overlay"/>
+ <path fill="#931d12" d="M100 7L110 20 100 33 90 20Z"/><path fill="#ffa34d" d="M100 7L90 20 100 23Z"/>
+</symbol>
+<path id="letters" fill-rule="evenodd" d="
+ M0 3H92L97 26 84 15 30 12 30 56 68 54 77 46 75 74 68 65 30 64 30 106 88 103 104 87 95 116 5 116 13 107 13 13Z
+ M103 18H139L130 25 158 93 183 26 173 18H203L193 27 155 124 114 28Z
+ M205 18H281L285 38 274 28 228 26 228 61 258 59 266 52 266 76 258 69 228 68 228 105 273 103 289 90 281 114 204 114 214 106 214 26Z
+ M296 18H340C387 18 387 62 351 70L379 105 397 120 371 114 337 73 320 73 320 105 331 114H296L306 105V27Z
+ M320 26V65H334C365 65 365 26 337 26Z
+ M392 18H471L474 40 462 28 416 26 416 62 449 60 458 52 458 78 449 70 416 69 416 111 401 130 402 27Z
+ M459 114L469 106 509 10 551 106 561 114 525 114 534 106 524 81 489 81 480 106 489 114Z M492 73H521L506 37Z
+ M564 18H601L588 27 588 106 635 103 650 88 643 114H564L574 106V27Z
+ M655 3H698L684 13 684 106 743 104 765 83 754 120 741 116H654L667 106V13Z"/>
+<clipPath id="letterMask"><use href="#letters"/></clipPath>
+<linearGradient id="polish"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff9db" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<symbol id="word" viewBox="-4 0 774 134">
+ <use href="#letters" transform="translate(0 3)" fill="#50392b" stroke="#100c0b" stroke-width="2"/>
+ <use href="#letters" fill="url(#steel)" stroke="#fff5db" stroke-width=".8"/>
+ <use href="#letters" fill="url(#wear)" opacity=".58" style="mix-blend-mode:overlay"/>
+</symbol>
+
+<filter id="ragged" x="-4%" y="-50%" width="108%" height="200%"><feTurbulence baseFrequency=".04 .25" numOctaves="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="14"/></filter>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M2 12H22M14 5L22 12 14 19"/></symbol>
+</defs></svg>
+<header>
+<a href="#identity" class="logo"><svg class="mark"><use href="#seal"/></svg><svg class="name" viewBox="-4 0 774 134" role="img" aria-label="Everfall"><use href="#word"/></svg></a>
+<nav class="ef-tabs" aria-label="Prototype views">
+<a href="#identity">Identity</a><a href="#landing">Landing</a><a href="#launcher">Launcher</a><a href="#dev">Dev tools</a><a href="#archive">Intranet</a><a href="#catalog">Catalog</a>
+</nav>
+<button id="motion"><svg viewBox="0 0 20 20"><path/></svg><span></span></button>
+</header>
+<main id="identity">
+<div class="hero">
+<div id="scene" aria-hidden="true"><div class="paint"><div class="eye"></div></div><svg viewBox="0 0 1600 760" preserveAspectRatio="none"><g id="sparks" fill="#ffb562"></g></svg></div>
+<div class="lockup"><svg class="mark" viewBox="0 0 200 208"><use href="#seal"/></svg>
+<h1 aria-label="Everfall"><svg viewBox="-4 0 774 134" aria-hidden="true"><use href="#word"/><g clip-path="url(#letterMask)"><path id="glint" fill="url(#polish)" d="M50 0H170L120 134H0Z"/></g></svg></h1><div class="rule"><i></i></div><div class="label">New World · Private server</div></div>
+<div class="foot row"><a href="#catalog" class="cta"><svg style="transform:rotate(90deg)"><use href="#arrow"/></svg>Component catalog</a>
+<div class="switch"><span id="caption"></span><button aria-label="Corruption"></button><button aria-label="Nighthaven"></button><button aria-label="Azoth"></button></div></div>
+</div>
+</main>
+<main id="catalog" hidden>
+<section id="controls">
+<div class="index"><span class="label">I.</span><h2>Component catalog</h2></div>
+<div class="cols">
+<div><div class="sample"><button class="cta" id="charge" aria-pressed="false">Channel Azoth</button></div><h3>Primary action</h3><p>Hover or tab to the button to draw Azoth up from the lower rim. Press to toggle the label.</p></div>
+<div><div class="sample"><button id="inspect" class="bronze" aria-expanded="false">Inspect seal</button></div><h3>Secondary action</h3><p>Focus the brass button to light its rim. Press to inspect the seal.</p></div>
+<div><div class="sample"><button class="choice" aria-pressed="true"><i>1</i>Everfall <small>Local environment</small></button></div><h3>Selection</h3><p>Select the plate to set the red stone in its brass frame.</p></div>
+</div>
+<div hidden id="inspectPanel"><svg class="mark"><use href="#seal"/></svg><div><h3>The sword between the letters</h3><p>The E faces west and the F faces east. The gap between their stems cuts a blade through the seal. A shard of Corruption sits in the hilt.</p></div></div>
+<div class="kit">
+<div class="ef-panel"><h3>Form controls</h3>
+<label>Profile name<input class="ef-input" value="Everfall" maxlength="32"></label>
+<label>Window mode<select class="ef-select"><option>Borderless</option><option>Windowed</option><option>Full screen</option></select></label>
+<label>Interface scale<span class="scale"><input class="ef-range" type="range" min="75" max="150" value="100" step="5"><output>100%</output></span></label>
+<label>Vertical sync<input type="checkbox" class="ef-check" checked></label></div>
+<div class="ef-panel"><h3>Action states</h3>
+<div class="variants"><button class="ef-quiet" id="example">Default</button><button class="ef-quiet" disabled>Disabled</button></div>
+<p>Try Tab for focus, Space to press and Shift + Tab to go back.</p>
+<a href="#launcher" id="openPrefs">View launcher settings →</a></div>
+<div class="ef-panel"><h3>Archive elements</h3>
+<div class="ef-divider" aria-hidden="true"></div>
+<details open><summary class="ef-disclosure">Field note</summary><p>A brass rule separates the heading from the contents.</p></details>
+<details><summary class="ef-disclosure">Paper and ink</summary><a href="#archive">Compare both themes →</a></details></div>
+</div>
+</section>
+<section id="colors">
+<div class="index"><span class="label">II.</span><h2>Color palette</h2></div>
+<div class="palette"></div><p id="copy" aria-live="polite">Select a color to copy its hex value.</p>
+</section>
+<section>
+<div class="index"><span class="label">III.</span><h2>The Everfall seal</h2></div>
+<div class="cols"><div><div class="sample"><svg class="mark"><use href="#seal"/></svg></div><h3>The monogram</h3><p>The two initials form the guard of the sword. Keep one diamond’s width of clear space around the mark.</p></div>
+<div><div class="sample"><div class="logo"><svg class="mark"><use href="#seal"/></svg><svg class="name" viewBox="-4 0 774 134" role="img" aria-label="Everfall"><use href="#word"/></svg></div></div><h3>Horizontal lockup</h3><p>Use in headers and title bars at 40 px or taller. For cover art, center the seal above the name.</p></div>
+<div><div class="sample" style="background:linear-gradient(#e7d6b7ab,#e7d6b7ab),var(--grain),#e7d6b7;background-blend-mode:normal,soft-light"><svg class="mark" viewBox="0 0 200 208" style="filter:none;fill:#34271e"><use href="#monogram" width="200" height="208"/></svg></div><h3>Ink on paper</h3><p>Use a single ink for print and watermarks. Leave the blade unprinted so the paper shows through.</p></div></div>
+</section>
+<section>
+<div class="index"><span class="label">IV.</span><h2>Typography</h2></div>
+<div class="cols"><div><div class="sample serif">Aeternum</div><h3>Georgia</h3><p>Set headings at 32–64 px. The wordmark is hand drawn, with sharp serifs and an extended stem on the F.</p></div><div><div class="sample">Select world</div><h3>Segoe UI</h3><p>Use 16 px for body text and controls. Start instructions with a verb and name the object of the action.</p></div><div><div class="sample"><code style="font-size:26px">50 Hz · 20 ms</code></div><h3>Consolas</h3><p>Use 14 px for logs, versions and timings. Keep units next to their values.</p></div></div>
+</section>
+<section><div class="index"><span class="label">V.</span><h2>Materials and motion</h2></div>
+<div class="cols"><div><h3>Steel and brass</h3><p>A double bevel frames the primary action. Keep the center clear and let the edges show wear.</p><a class="cta" href="#launcher">Open launcher <svg><use href="#arrow"/></svg></a></div>
+<div><h3>Fire and ash</h3><p>Embers rise through the scene over eight seconds. Pause motion in the header or use your system’s reduced motion setting.</p><a href="#identity" class="label">Back to the scene ↑</a></div>
+<div><h3>In the workshop</h3><p>Use brass for the selected client and Azoth blue for console output. Keep the log surface dark and quiet.</p><a href="#dev" class="label">Open dev tools →</a></div></div>
+<div class="expedition">
+<div class="dispatches"><h3>Chart of Aeternum</h3><p>Choose a route from Everfall.</p>
+<div class="destinations"><button class="ef-route" aria-pressed="true"><i aria-hidden="true"></i>Brightwood</button><button class="ef-route" aria-pressed="false"><i aria-hidden="true"></i>Windsward</button><button class="ef-route" aria-pressed="false"><i aria-hidden="true"></i>Weaver’s Fen</button></div>
+<button class="ef-pin" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3H19V21L12 16 5 21Z"/></svg>Bookmark chart</button></div>
+<div class="chart" data-route="0">
+<svg viewBox="0 0 800 440" aria-hidden="true">
+<g class="roads"><path pathLength="1" d="M422 154Q402 145 417 121T390 90L409 53"/><path pathLength="1" d="M422 154Q396 183 428 198T425 237L435 274"/><path pathLength="1" d="M422 154L460 129Q474 124 491 143T544 135L594 152"/></g>
+<g transform="translate(422 154)"><g class="needle"><circle r="30"/><circle r="24" stroke-dasharray="2 4"/><path d="M0 -40L7 0 0 40 -7 0Z" fill="#624022"/><path d="M0 -40L7 0H-7Z" fill="#ffda91"/></g></g>
+</svg>
+<strong class="home">Everfall</strong><button aria-pressed="true">Brightwood</button><button aria-pressed="false">Windsward</button><button aria-pressed="false">Weaver’s Fen</button></div></div>
+</section>
+</main>
+<main id="landing" hidden>
+<div class="hero"><div class="lockup"><div class="label">New World · Everfall</div><h2>Return to<br>Aeternum</h2><p>Everfall is a private New World server in development. We’re rebuilding the journey from character selection to your first steps on the island.</p><a class="cta" href="#progress">Read the journal <svg><use href="#arrow"/></svg></a></div><a class="dispatch" href="#progress"><span><small>Latest field note · 23 Dec 2026</small>Two arrivals, one world</span><svg viewBox="0 0 24 24"><use href="#arrow"/></svg></a></div>
+<section id="progress"><div class="index"><span class="label">01 / Journal</span><h2>On the island</h2></div>
+<div class="story"><div class="feature"><div class="label">23 December 2026</div><h2>Two arrivals,<br>one world</h2><p>Two players can now enter Aeternum together. In our latest test, we stopped one character in place while the other kept walking.</p><a class="bronze" href="#launcher">Explore the launcher</a></div>
+<div class="notes"><article><div class="label">World entry</div><h3>Beyond character select</h3><p>Follow client 1.460 from the menu into the world on the Rust server.</p><a href="#archive">Read the field notes →</a></article>
+<article><div class="label">Simulation</div><h3>Every twenty milliseconds</h3><p>On each tick, the server checks movement for sudden jumps and impossible speeds.</p><a href="#dev">See a sample session →</a></article></div></div></section>
+<section><div class="index"><span class="label">02 / Guide</span><h2>Visiting Everfall</h2></div>
+<details open><summary>Can I join today?</summary><p>Everfall is in private development. The launcher here is an interactive preview.</p></details>
+<details><summary>What can I explore?</summary><p>Try switching profiles, inspect a session in Dev tools or browse the field archive for notes on movement and world entry.</p></details>
+<details><summary>Who runs the project?</summary><p>Everfall is an independent project with no affiliation to Amazon Games.</p></details></section>
+</main>
+<main id="launcher" hidden>
+<div class="hero">
+<div class="profiles">
+<svg class="mark" viewBox="0 0 200 208" aria-hidden="true"><use href="#seal"/></svg>
+<svg class="title" viewBox="-4 0 774 134" role="img" aria-label="Everfall"><use href="#word"/></svg>
+<h2 class="label">Select profile</h2>
+<button class="choice" aria-pressed="true"><i>1</i>Client 01<small>Everfall</small></button>
+<button class="choice" aria-pressed="false"><i>2</i>Client 02<small>Everfall</small></button>
+<small class="environment">Local environment · 1.460</small>
+</div>
+<div class="launch-bar">
+<a class="news" href="#progress"><strong class="label">Development log ↗</strong><span>Two players can now enter the world together.</span></a>
+<button class="ef-quiet" id="settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 5h4m4 0h12M2 12h12m4 0h4M2 19h6m4 0h10"/><path d="M6 3h4v4H6zM14 10h4v4h-4zM8 17h4v4H8z"/></svg>Settings</button>
+<dialog class="ef-panel" aria-labelledby="prefTitle"><svg class="astrolabe" viewBox="-320 -320 640 640" fill="none" stroke="#f8da9c" aria-hidden="true">
+<g><circle r="280"/><circle r="284" stroke-dasharray="1 9" stroke-width="4"/><circle r="302" stroke-dasharray="170 20 86 198"/>
+<path d="M-202 -202H202V202H-202Z" opacity=".46"/>
+<g fill="#ffe5ab"><path id="bearing" d="M0 -288l8 8-8 8-8-8Z"/><use href="#bearing" transform="rotate(90)"/><use href="#bearing" transform="rotate(180)"/><use href="#bearing" transform="rotate(270)"/></g></g>
+</svg>
+<form method="dialog">
+<div class="row"><h3 id="prefTitle">Launcher settings</h3><button aria-label="Close settings" value="cancel">×</button></div>
+<div class="ef-divider" aria-hidden="true"></div>
+<fieldset><legend>Display</legend>
+<label>Window mode<select class="ef-select"><option>Borderless</option><option>Windowed</option><option>Full screen</option></select></label>
+<label>Resolution<select class="ef-select"><option>1920 × 1080</option><option>2560 × 1440</option><option>1280 × 720</option></select></label>
+<label>Interface scale<span class="scale"><input class="ef-range" type="range" min="75" max="150" step="5" value="100"><output>100%</output></span></label>
+<label>Vertical sync<input type="checkbox" class="ef-check" checked></label></fieldset>
+<fieldset><legend>Launcher</legend>
+<label>Show development log<input id="showNews" type="checkbox" class="ef-check" checked></label>
+<label>Reduce motion<input id="reduce" type="checkbox" class="ef-check"></label></fieldset>
+<p>Preview only · Changes last until reload.</p><div class="row"><button class="ef-quiet" value="cancel">Cancel</button><button class="bronze" value="apply">Apply settings</button></div>
+</form></dialog>
+<a class="diagnostics" href="#dev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16V4H21V16H3ZM8 20H16M12 16V20M1 10H7L9 7 12 13 14 10H23"/></svg>Client diagnostics</a>
+<div class="launch">
+<button class="cta" id="play" aria-pressed="false">Play</button>
+<small role="status">Client 01 · Preview</small></div>
+</div>
+</div>
+</main>
+<main id="dev" hidden>
+<div class="desk row"><h2>Client Manager</h2><small>Session preview · Sample data</small><button class="ef-quiet" id="restart">Reset preview</button></div>
+<div class="console">
+<div class="ef-panel roster"><h3>Clients</h3><div id="clients"></div></div>
+<div class="ef-panel" id="monitor"></div>
+<div class="rail">
+<div class="ef-panel"><div id="readings"><h3>Client A <small>Captured frame</small></h3><div class="meters"><span>FPS<b>20</b></span><span>CPU<b>5.7%</b></span><span>GPU<b>8.7%</b></span><span>RAM<b>5.2 GB</b></span></div><div class="ef-divider" aria-hidden="true"></div></div><h3>This computer</h3>
+<div id="graphs"></div>
+<div class="row">Memory <b>18.0 GB</b></div><div class="row">Graphics memory <b>4.0 GB</b></div>
+<div class="row">This app <b>1.3% CPU · 143 MB</b></div><div class="row">Clients and app <b>6.9% CPU · 5.3 GB</b></div></div>
+</div>
+<div class="ef-panel events"><div class="row"><h3>Session log</h3><div id="filters"></div><button class="ef-quiet" id="toggleLog">Hide log</button></div>
+<div id="entries" aria-live="polite"></div></div>
+</div>
+</main>
+<main id="archive" hidden><section class="work"><svg class="stamp" viewBox="0 0 200 208" aria-hidden="true"><use href="#monogram"/></svg><div class="archive-head"><div class="label">Everfall / Research</div><button id="theme" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 1a9 9 0 1 0 0 18 9 9 0 1 0 0-18m0 2v14a7 7 0 0 1 0-14" fill-rule="evenodd"/></svg>Dark mode</button></div><h2>Field archive</h2><div class="ef-divider" aria-hidden="true"></div>
+<div class="ledger ef-panel"><div><small>Reference build</small><h3>Client 1.460</h3></div><div><small>World clock</small><h3>50 Hz</h3></div><div><small>Test session</small><h3>Two actors</h3></div><a href="#dev">Client Manager ↗</a></div>
+<div class="archive-grid"><div><div class="row"><h3>System index</h3><input class="ef-input" type="search" placeholder="Search the archive" aria-label="Search the archive"></div>
+<details open><summary class="ef-disclosure">World entry <small>01 / Client</small></summary><p>Client 1.460 enters the world from character selection. The server runs on a fixed 20 ms tick.</p><a href="#landing" class="label">Project journal →</a></details>
+<details><summary class="ef-disclosure">Movement <small>02 / Simulation</small></summary><p>The server checks character speed and sudden changes in position.</p></details>
+<details><summary class="ef-disclosure">Concurrent sessions <small>03 / Clients</small></summary><p>Two clients can share a test session. Each controls its own actor.</p><a class="label" href="#dev">Open manager →</a></details>
+<details><summary class="ef-disclosure">Fixed tick <small>04 / Simulation</small></summary><p>20 ms per step · 50 steps per second. The simulation clock is independent of the client frame rate.</p></details>
+<details><summary class="ef-disclosure">Actor isolation <small>05 / Clients</small></summary><p>Freeze one actor and continue moving the second. Compare the two clients before releasing the first.</p></details>
+<details><summary class="ef-disclosure">Launch timeline <small>06 / Client</small></summary><p>Sample A · Menu at 34.5 s, queue at 36.0 s, world entry at 37.8 s, loading at 41.0 s, in world at 48.7 s.</p><a class="label" href="#dev">Session preview →</a></details>
+<details><summary class="ef-disclosure">Resource usage <small>07 / Tools</small></summary><p>Sample A · 20 FPS, 5.7% CPU, 8.7% GPU and 5.2 GB of memory. Machine totals are shown separately in the manager.</p></details>
+<details><summary class="ef-disclosure">Client ownership <small>08 / Tools</small></summary><p>Check who holds a client before using it. Leave sessions held by another person or agent untouched.</p></details>
+<p hidden>No results. Try “client” or “movement”.</p></div><div class="field ef-panel"><div class="label">Field notebook</div><h3>Session A</h3><small>Manager capture · Example</small>
+<ol><li>20:53:20 · Client launched</li><li>20:53:54 · At the menu</li><li>20:53:56 · In the queue</li><li>20:54:06 · In the world</li></ol><a class="label" href="#dev">Inspect session →</a><hr><h3>Reading list</h3><a href="#progress">Two arrivals, one world ↗</a><a href="#controls">Interface components ↗</a></div></div>
+</section></main>
+<footer>Everfall · Independent design prototype. Unaffiliated with Amazon Games. Sessions and logs are illustrative.</footer>
+<script>
+const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
+const routes=all('.ef-route'), markers=all('.chart button')
+function selectRoute(index){
+ for(const group of [routes,markers]) group.forEach((item,i)=>item.setAttribute('aria-pressed',String(i===index)))
+ $('.chart').dataset.route=index
+}
+for(const group of [routes,markers]) group.forEach((button,i)=>button.onclick=()=>selectRoute(i))
+$('.ef-pin').onclick=e=>{
+ const pin=e.currentTarget
+ pin.setAttribute('aria-pressed',String(pin.getAttribute('aria-pressed')!=='true'))
+}
+const scene=$('#scene')
+let seed=429
+function random(){seed=seed*16807%2147483647;return seed/2147483647}
+function draw(parent,type,attrs){
+ const el=document.createElementNS('http://www.w3.org/2000/svg',type)
+ for(const key in attrs)el.setAttribute(key,attrs[key])
+ parent.append(el)
+ return el
+}
+for(let i=0;i<68;i++)draw($('#sparks'),'circle',{class:'ember',cx:random()*1600,cy:180+random()*650,r:.5+random()*1.7,style:`animation-delay:-${random()*8}s`})
+function mood(i){
+ scene.dataset.art=i
+ all('.switch button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i))
+ $('#caption').textContent=['Corruption','Nighthaven','Azoth'][i]
+}
+all('.switch button').forEach((b,i)=>b.onclick=()=>mood(i))
+mood(0)
+function pause(value){
+ document.body.classList.toggle('paused',value)
+ $('#motion span').textContent=value?'Resume':'Pause'
+ $('#motion path').setAttribute('d',value?'M5 3L17 10 5 17Z':'M5 3H8V17H5ZM12 3H15V17H12Z')
+}
+pause(matchMedia('(prefers-reduced-motion: reduce)').matches)
+$('#motion').onclick=()=>pause(!document.body.classList.contains('paused'))
+for(const [token,name] of Object.entries({ink:'Charcoal',iron:'Iron',mist:'Steel',bone:'Bone',gold:'Brass',azoth:'Azoth'})){
+ const hex=getComputedStyle(document.documentElement).getPropertyValue('--'+token).trim().toUpperCase()
+ const b=document.createElement('button')
+ b.className='swatch'
+ b.innerHTML=`<i style="--paint:${hex}"></i>${name}<small>${hex}</small>`
+ b.onclick=async()=>{
+  try{await navigator.clipboard.writeText(hex);$('#copy').textContent=`${name} · ${hex} copied`}
+  catch{$('#copy').textContent=`Copy manually: ${name}: ${hex}`}
+ }
+ $('.palette').append(b)
+}
+
+const charge=$('#charge')
+charge.onclick=()=>{
+ const active=charge.getAttribute('aria-pressed')!=='true'
+ charge.setAttribute('aria-pressed',active)
+ charge.textContent=active?'Azoth channeled':'Channel Azoth'
+}
+$('#inspect').onclick=()=>{
+ const panel=$('#inspectPanel')
+ panel.hidden=!panel.hidden
+ $('#inspect').setAttribute('aria-expanded',!panel.hidden)
+ if(!panel.hidden)panel.scrollIntoView({block:'nearest'})
+}
+$('#controls .choice').onclick=e=>{
+ const b=e.currentTarget
+ b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')
+}
+const play=$('#play'),profiles=all('.profiles .choice')
+let profile=1
+function launcher(active){
+ play.setAttribute('aria-pressed',active)
+ play.lastChild.textContent=active?'Cancel':'Play'
+ $('.launch small').textContent=`Client 0${profile} · ${active?'Launch preview':'Preview'}`
+ profiles.forEach((b,i)=>{
+  b.disabled=active
+  b.setAttribute('aria-pressed',profile===i+1)
+ })
+}
+profiles.forEach((b,i)=>b.onclick=()=>{profile=i+1;launcher(false)})
+play.onclick=()=>launcher(play.getAttribute('aria-pressed')==='false')
+for(const slider of all('.ef-range'))slider.oninput=()=>slider.nextElementSibling.value=slider.value+'%'
+$('#example').onclick=e=>e.target.textContent=e.target.textContent==='Default'?'Pressed':'Default'
+const prefs=$('#launcher dialog'), options=all('dialog select, dialog input')
+function readPrefs(){return options.map(o=>o.type==='checkbox'?o.checked:o.value)}
+let saved=readPrefs()
+$('#openPrefs').onclick=()=>{
+ addEventListener('hashchange',()=>$('#settings').click(),{once:true})
+}
+$('#settings').onclick=()=>{
+ prefs.returnValue='cancel'
+ options.forEach((o,i)=>o[o.type==='checkbox'?'checked':'value']=saved[i])
+ $('#reduce').checked=document.body.classList.contains('paused')
+ $('dialog .ef-range').oninput()
+ prefs.showModal()
+}
+prefs.onclose=()=>{
+ if(prefs.returnValue!=='apply')return
+ saved=readPrefs()
+ $('.news').hidden=!$('#showNews').checked
+ pause($('#reduce').checked)
+}
+
+const timeline=[
+ ['20:54:20','A','Probe started · PID 1700'],
+ ['20:54:06','A','In the world · 48.7 s'],
+ ['20:53:59','A','Loading the world · 41.0 s'],
+ ['20:53:57','A','Entering the world · 37.8 s'],
+ ['20:53:56','A','In the login queue · 36.0 s'],
+ ['20:53:54','A','At the menu · 34.5 s'],
+ ['20:53:42','A','Intro and title screen · 24.0 s'],
+ ['20:53:20','A','Launched · PID 1700'],
+ ['20:53:18','A','Free for agents'],
+ ['20:53:15','A','Closing · 327.1 s'],
+ ['20:53:15','A','Close requested'],
+ ['20:53:13','A','Relaunch and enter the world']
+]
+let events,filter
+function showEvents(){
+ all('#filters button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===filter))
+ $('#entries').innerHTML=events.filter(row=>filter==='All'||row[1]===filter).map(([time,id,text])=>
+ `<div><time>${time}</time><b>Client ${id}</b><span>${text}</span></div>`).join('')||'No events for this client.'
+}
+for(const id of ['All','A','B','C','D']){
+ const b=document.createElement('button')
+ b.textContent=id
+ b.onclick=()=>{filter=id;showEvents()}
+ $('#filters').append(b)
+}
+$('#toggleLog').onclick=e=>{
+ $('#entries').hidden=!$('#entries').hidden
+ e.target.textContent=$('#entries').hidden?'Show log':'Hide log'
+}
+function selectClient(id){
+ const state=states[id], running=state!=='Not running', captured=id==='A'&&running
+ for(const button of all('#clients button')){
+  button.setAttribute('aria-pressed',button.dataset.id===id)
+  button.querySelector('small').textContent=states[button.dataset.id]
+ }
+ $('#monitor').innerHTML=`
+ <div class="row"><h3>Client ${id}</h3><span>${state}</span></div>
+ <div class="screen">${captured?'<img src="../../.azoth/brand/session.jpg" alt="Client A on a street in Aeternum">':
+ '<svg class="mark" viewBox="0 0 200 208"><use href="#monogram"/></svg><p>'+(running?'No captured frame for this client':'Select a launch mode')+'</p>'}</div>
+ <div class="commands">${running?`<button class="bronze">${state==='Manual control'?'Release':'Take control'}</button><button class="ef-quiet">Close</button>`:
+ '<button class="ef-quiet">Launch for agents</button><button class="bronze">Launch for me</button>'}</div>`
+ $('#readings').hidden=!captured
+ for(const b of all('.commands button'))b.onclick=()=>{
+  const next={'Launch for agents':'Agent session','Launch for me':'Manual control','Take control':'Manual control','Release':'Free for agents','Close':'Not running'}[b.textContent]
+  events.unshift(['Preview',id,next])
+  states[id]=next
+  selectClient(id)
+  $('#clients [aria-pressed=true]').focus({preventScroll:true})
+  filter='All'
+  showEvents()
+ }
+}
+let states
+for(const id of 'ABCD'){
+ const b=document.createElement('button')
+ b.dataset.id=id
+ b.className='choice'
+ b.innerHTML=`<i>${id}</i>Client ${id}<small></small>`
+ b.onclick=()=>selectClient(id)
+ $('#clients').append(b)
+}
+function resetDesk(){
+ events=timeline.slice()
+ filter='All'
+ states={A:'In the world',B:'Not running',C:'Not running',D:'Not running'}
+ selectClient('A')
+ if($('#entries').hidden)$('#toggleLog').click()
+ showEvents()
+}
+$('#restart').onclick=resetDesk
+resetDesk()
+for(const [name,value,points] of [
+ ['Processor','26.4%','0,20 5,15 10,20 15,19 19,11 23,18 31,8 38,17 42,15 44,19 49,12 57,17 62,14 69,19 80,21 85,18 97,20 109,19 116,22 126,20 136,21 142,19 150,21 160,20'],
+ ['Graphics','17.1%','0,23 6,22 10,24 14,21 25,22 33,22 36,25 38,19 47,20 55,22 70,21 81,22 99,20 103,23 109,21 123,22 138,21 148,22 160,21']
+])$('#graphs').insertAdjacentHTML('beforeend',`<div><div class="row">${name}<b>${value}</b></div><svg viewBox="0 0 160 30" aria-hidden="true"><polygon points="0,30 ${points} 160,30" fill="currentColor" opacity=".09"/><polyline fill="none" stroke="currentColor" points="${points}"/></svg></div>`)
+const archive=$('#archive'), theme=$('#theme')
+function setTheme(dark){
+ archive.dataset.theme=dark?'dark':'light'
+ theme.setAttribute('aria-pressed',dark)
+}
+try{setTheme(localStorage.getItem('everfall.archive.theme')==='dark')}catch{setTheme(false)}
+theme.onclick=()=>{
+ setTheme(archive.dataset.theme!=='dark')
+ try{localStorage.setItem('everfall.archive.theme',archive.dataset.theme)}catch{/* Storage may be disabled on file URLs. */}
+}
+$('#archive input').oninput=e=>{
+ const items=all('#archive details')
+ for(const item of items)item.hidden=!item.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase())
+ $('#archive .archive-grid>div>p').hidden=items.some(el=>!el.hidden)
+}
+function route(){
+ const target=document.getElementById(location.hash.slice(1))||$('#identity')
+ const page=target.closest('main')||$('#identity')
+ all('main').forEach(el=>el.hidden=el!==page)
+ const previous=$('nav [aria-current]')
+ all('nav a').forEach(a=>a.hash==='#'+page.id?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))
+ const active=$('nav [aria-current]')
+ if(previous && active && previous!==active){
+  const center=el=>el.offsetLeft+el.offsetWidth/2
+  active.style.setProperty('--from',(center(previous)-center(active))+'px')
+ }
+ const hero=page.querySelector('.hero')
+ if(hero)hero.prepend(scene)
+ if(page===target)scrollTo(0,0)
+ else target.scrollIntoView()
+}
+route()
+addEventListener('hashchange',route)
+</script>
+</html>
