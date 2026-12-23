@@ -7,7 +7,7 @@ them under a kind folder and register them in `catalog.json`.
 
 ```text
 python ef.py run list                 # catalog by kind
-python ef.py run <stem> [args]        # e.g. private-run, measure-walk, doctor
+python ef.py run <stem> [args]        # e.g. private-run, doctor
 python ef.py setup | doctor | shot …  # first-class commands (also catalogued)
 ```
 
