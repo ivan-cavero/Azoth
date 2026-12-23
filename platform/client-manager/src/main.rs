@@ -5,6 +5,7 @@ mod client;
 mod control;
 mod image;
 mod input;
+mod install;
 mod logo;
 mod metrics;
 mod probe;
@@ -636,6 +637,7 @@ const USAGE: &str = "Usage: efm COMMAND
   restart CLIENT                   closes it, launches it again and enters the world
   segments CLIENT PLAN [OUT] [CORPUS]   drive a labelled input plan and write segments.json
   snapshot CLIENT                  snapshot Game.log, world log slice and gateway traffic
+  install check|patch              check the private game copy, or write its one change on disk
   shrink FILE [OUT] [MAXPX] | diff BEFORE AFTER   offline picture tools
   probe CLIENT -- PROGRAM ARGS...  runs a measuring program with EVERFALL_CLIENT_PID set; the client
                                    stays reserved until it ends, and `efm` returns its exit code
@@ -743,6 +745,14 @@ fn cli(args: &[String]) -> client::Result<()> {
             print(to_value(query.sample()?)?);
         }
         ["doctor"] => print(json!({"result": client::doctor()?})),
+        ["install", "check"] => {
+            let findings = install::check()?;
+            findings.iter().try_for_each(|f| to_value(f).map(print))?;
+            if findings.iter().any(|f| !f.ok) {
+                return Err("The private game copy or this computer is not ready".into());
+            }
+        }
+        ["install", "patch"] => print(json!({"result": install::patch()?})),
         ["controllers"] => input::controllers(0)?,
         ["controllers", seconds] => input::controllers(seconds.parse()?)?,
         ["home"] => client::home()?,

@@ -35,8 +35,8 @@ The checkout selects this tree through the ignored pointer
 
 `AZOTH_PRIVATE_ROOT` overrides the pointer for one process. There is no
 fallback: without either, commands that need the client stop and say how to set
-it. Resolution lives in `lab/paths.py` and `services/launcher/runtime-tools/private_paths.py`;
-`Start-NwPrivate.ps1`, `Test-NwInstall.ps1`, `patch-dtls-disk.py`,
+it. `efm` resolves it itself. For Python, resolution lives in `lab/paths.py` and `services/launcher/runtime-tools/private_paths.py`;
+`Start-NwPrivate.ps1`, `Test-NwInstall.ps1`,
 `private-run.py`, `run-second-client.py`, `capture-world-run.py`,
 `build-audit.py` and the runtime patch tools use it. Game launch logs and
 private-run launcher/snapshot logs go to the portable `logs\` directory;
@@ -49,7 +49,7 @@ gateway/world/Caddy logs stay under the checkout's `.azoth/logs/`.
   (atlas `installed` role, build 1.460.6033.6024067).
 - Copy: robocopy `/E /COPY:DAT /DCOPY:DAT /MT:16` copied 194 files / 71.315 GiB
   with 0 failed; runtime tree after copy: 194 files, 76,574,899,995 bytes.
-- DTLS disk patch: `python scripts/patch/patch-dtls-disk.py apply` applied
+- DTLS disk patch: `efm install patch` writes it. It was applied:
   `e91a01000090` at VA `0x145DCF9F5` to the private copy only. Private
   executable SHA-256 `97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c`
   (atlas `runtime_copy` role); source executable hash stayed `30fe6461...`.
@@ -57,8 +57,8 @@ gateway/world/Caddy logs stay under the checkout's `.azoth/logs/`.
   physically independent, 130 `.pak` files match source paths and sizes and
   are physically independent, and the diagnostic passes.
 - Source-still-intact baseline: `state/source-snapshot.json` records file
-  count/bytes and source exe hash; `python ef.py run private-install` checks
-  the source tree still matches the baseline.
+  count/bytes and source exe hash. `efm install check` compares the private assets
+  with the source by name and size; it does not read that baseline.
 
 ## Separation: configs, profiles, caches and logs
 
@@ -92,12 +92,12 @@ Run from the checkout:
 ```powershell
 python ef.py setup --core          # once: pinned Python 3.15.3 venv + pyOpenSSL + Caddy
 python ef.py doctor                # generic contributor checklist
-python ef.py run private-install    # portable install + per-computer dependency check
+efm install check                  # private copy, assets, gateway, world server and Caddy
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File services\launcher\src\Test-NwInstall.ps1
 ```
 
-`private-install` is read-only and accepts `--root` and `--source` for
-another machine/volume. Observed on this computer (2026-12-20):
+`efm install check` changes nothing. `AZOTH_PRIVATE_ROOT` and `AZOTH_GAME_INSTALL`
+select another copy or source. Observed on this computer (2026-12-20):
 
 | Dependency | Observed |
 | --- | --- |

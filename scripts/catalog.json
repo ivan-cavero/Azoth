@@ -134,11 +134,6 @@
       "kind": "gui",
       "file": "ocr-image.ps1"
     },
-    "patch-dtls-disk": {
-      "path": "patch/patch-dtls-disk.py",
-      "kind": "patch",
-      "file": "patch-dtls-disk.py"
-    },
     "prejoin-smoke": {
       "path": "session/prejoin-smoke.py",
       "kind": "session",
@@ -198,11 +193,6 @@
       "path": "session/capture-segments.py",
       "kind": "session",
       "file": "capture-segments.py"
-    },
-    "private-install": {
-      "path": "toolchain/private-install.py",
-      "kind": "toolchain",
-      "file": "private-install.py"
     },
     "zword": {
       "path": "toolchain/zword.py",

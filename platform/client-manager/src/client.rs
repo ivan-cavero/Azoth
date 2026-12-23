@@ -72,7 +72,7 @@ impl std::str::FromStr for Slot {
             .ok_or_else(|| format!("Expected client A, B, C or D, got {text}"))
     }
 }
-const HASH: &str = "97F17DF315AEF97BED1303BB9D57330BE67E9E0C9E22ACB59DDE68DE837B743C";
+pub(crate) const HASH: &str = "97F17DF315AEF97BED1303BB9D57330BE67E9E0C9E22ACB59DDE68DE837B743C";
 
 pub(crate) fn repo() -> PathBuf {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -83,34 +83,49 @@ const LOCATION_HELP: &str = "the private client's location is not set: write \
     {\"root\": \"<folder>\", \"source\": \"<Steam New World folder>\"} to \
     .azoth/private-install.json, or set AZOTH_PRIVATE_ROOT";
 
-/// The private client's folder: `AZOTH_PRIVATE_ROOT`, else `root` in the pointer file.
-/// A relative folder is relative to the repository.
-fn private_root(env: Option<OsString>, pointer: Option<&[u8]>) -> Result<PathBuf> {
-    #[derive(Deserialize)]
-    struct Install {
-        root: Option<PathBuf>,
+/// `.azoth/private-install.json`.
+#[derive(Default, Deserialize)]
+struct Install {
+    root: Option<PathBuf>,
+    source: Option<PathBuf>,
+}
+
+fn install() -> Result<Install> {
+    let pointer = repo().join(".azoth/private-install.json");
+    if !pointer.try_exists()? {
+        return Ok(Install::default());
     }
-    let set = |path: &PathBuf| !path.to_string_lossy().trim().is_empty();
-    let root = match env.map(PathBuf::from).filter(set) {
-        Some(root) => Some(root),
-        None => match pointer {
-            Some(json) => serde_json::from_slice::<Install>(json)
-                .map_err(|e| format!(".azoth/private-install.json: {e}"))?
-                .root
-                .filter(set),
-            None => None,
-        },
-    };
-    Ok(repo().join(root.ok_or(LOCATION_HELP)?))
+    Ok(serde_json::from_slice(&fs::read(&pointer)?)
+        .map_err(|e| format!("{}: {e}", pointer.display()))?)
+}
+
+/// The environment wins over the pointer file, and blank means not set.
+/// A relative folder is relative to the repository.
+fn choose(env: Option<OsString>, pointer: Option<PathBuf>) -> Option<PathBuf> {
+    [env.map(PathBuf::from), pointer]
+        .into_iter()
+        .flatten()
+        .find(|path| !path.to_string_lossy().trim().is_empty())
+        .map(|path| repo().join(path))
+}
+
+/// The private client's folder.
+pub(crate) fn private_root() -> Result<PathBuf> {
+    let root = choose(std::env::var_os("AZOTH_PRIVATE_ROOT"), install()?.root);
+    Ok(root.ok_or(LOCATION_HELP)?)
+}
+
+/// The official install, which is only read.
+pub(crate) fn source() -> Result<PathBuf> {
+    let source = choose(std::env::var_os("AZOTH_GAME_INSTALL"), install()?.source);
+    Ok(source.ok_or(
+        "the official install is not set: add \"source\" to .azoth/private-install.json, \
+         or set AZOTH_GAME_INSTALL",
+    )?)
 }
 
 pub(crate) fn exe() -> Result<PathBuf> {
-    let pointer = repo().join(".azoth/private-install.json");
-    let pointer = pointer
-        .try_exists()?
-        .then(|| fs::read(&pointer))
-        .transpose()?;
-    let root = private_root(std::env::var_os("AZOTH_PRIVATE_ROOT"), pointer.as_deref())?;
+    let root = private_root()?;
     let expected = root.join("runtime/Bin64/NewWorld.exe");
     let path = expected
         .canonicalize()
@@ -167,20 +182,15 @@ fn check_assets(bin: &Path) -> Result<usize> {
     Ok(count)
 }
 
-#[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
 #[test]
-fn the_private_folder_comes_from_the_environment_or_the_pointer() -> Result<()> {
-    let pointer: &[u8] = br#"{"root": "D:/from-pointer", "source": "x"}"#;
-    let env = private_root(Some("D:/from-env".into()), Some(pointer))?;
-    assert_eq!(env, Path::new("D:/from-env"));
-    let file = private_root(Some("  ".into()), Some(pointer))?;
-    assert_eq!(file, Path::new("D:/from-pointer"));
-    assert_eq!(private_root(Some("rel".into()), None)?, repo().join("rel"));
-    for unset in [None, Some(br#"{"root": ""}"#.as_slice()), Some(b"{}")] {
-        let error = private_root(None, unset).map_err(|e| e.to_string());
-        assert_eq!(error, Err(LOCATION_HELP.to_owned()));
-    }
-    Ok(())
+fn a_folder_comes_from_the_environment_or_the_pointer() {
+    let pointer = || Some(PathBuf::from("D:/from-pointer"));
+    let env = choose(Some("D:/from-env".into()), pointer());
+    assert_eq!(env.as_deref(), Some(Path::new("D:/from-env")));
+    let file = choose(Some("  ".into()), pointer());
+    assert_eq!(file.as_deref(), Some(Path::new("D:/from-pointer")));
+    assert_eq!(choose(Some("rel".into()), None), Some(repo().join("rel")));
+    assert_eq!(choose(None, Some(PathBuf::new())), None);
 }
 #[test]
 fn easy_anti_cheat_can_be_looked_for() {
@@ -198,12 +208,11 @@ fn game_path_is_ordinary_and_resolves_to_same_file() -> Result<()> {
     assert_eq!(path.canonicalize()?, original);
     Ok(())
 }
-fn digest(file: &mut fs::File) -> Result<String> {
+/// SHA-256 as uppercase hex.
+pub(crate) fn digest(data: &[u8]) -> Result<String> {
     let mut hash = [0; 32];
-    let mut data = Vec::new();
-    std::io::Read::read_to_end(file, &mut data)?;
     // SAFETY: CNG accepts these slices and the predefined SHA-256 provider on Windows 11.
-    unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, &data, &mut hash).ok()? }
+    unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, data, &mut hash).ok()? }
     let mut digest = String::with_capacity(hash.len() * 2);
     for byte in hash {
         write!(digest, "{byte:02X}")?;
@@ -212,7 +221,9 @@ fn digest(file: &mut fs::File) -> Result<String> {
 }
 fn check(path: &Path) -> Result<fs::File> {
     let mut file = fs::OpenOptions::new().read(true).share_mode(1).open(path)?;
-    if digest(&mut file)? != HASH {
+    let mut data = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut data)?;
+    if digest(&data)? != HASH {
         return Err("Unrecognized private build".into());
     }
     check_assets(path.parent().ok_or("Missing Bin64")?)?;
@@ -220,7 +231,7 @@ fn check(path: &Path) -> Result<fs::File> {
 }
 /// SHA-256 as uppercase hex, the form the launcher records.
 pub(crate) fn sha256(path: &Path) -> Result<String> {
-    digest(&mut fs::File::open(path)?)
+    digest(&fs::read(path)?)
 }
 
 pub(crate) fn doctor() -> Result<String> {

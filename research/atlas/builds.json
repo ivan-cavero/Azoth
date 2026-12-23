@@ -30,13 +30,13 @@
     "file_version": "1.460.6033.6024067",
     "size_bytes": 179214008,
     "derived_from": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
-    "relation_to_derived_from": "The DTLS verify bypass of scripts/patch/patch-dtls-disk.py applied at VA 0x145DCF9F5 (0f 84 19 01 00 00 -> e9 1a 01 00 00 90), the 1.460 site, not the 1.400 site 0x145DCE8B5. Reproduced bit-exactly: `patch-dtls-disk.py restore` then `apply` on a clean 1.460 copy yields exactly this SHA-256, so this hash is the 1.460-plus-DTLS-patch copy and nothing else.",
+    "relation_to_derived_from": "The DTLS verify bypass of `efm install patch` applied at VA 0x145DCF9F5 (0f 84 19 01 00 00 -> e9 1a 01 00 00 90), the 1.460 site, not the 1.400 site 0x145DCE8B5. Reproduced bit-exactly: `patch-dtls-disk.py restore` then `apply` on a clean 1.460 copy yields exactly this SHA-256, so this hash is the 1.460-plus-DTLS-patch copy and nothing else.",
     "relation_to_installed": "THE SAME BUILD as the Steam source, plus the 5-byte DTLS patch. Both are 1.460.6033.6024067 and 179,214,008 B; they differ only at 0x145DCF9F5. This is the first time the lab and the static analysis have run the same binary, so every VA in the 1.460 entries of this file is valid for a live run. Never decompile this copy: read the Steam install instead, because this one's bytes are modified.",
     "version_skew": {
       "evidence": "observed",
       "status": "RESOLVED 2026-10-26",
       "was": "The lab silently ran 1.400 (537403d4) while every named 1.460 address, and the DTLS site the launcher patches for 1.460 (0x145DCF9F5), belonged to 1.460. It persisted because Start-NwPrivate.ps1 records the copy as mode 'preserved' when its hash differs from Steam, and only replaces it on -RefreshExe or when the mode is 'synced' AND the runtime still matches its own recorded hash; private-client/state/client-source.json held exactly that.",
-      "fix": "`python scripts/patch/patch-dtls-disk.py restore` then `apply`, which re-patches the current install rather than reusing the stale copy, and then `Start-NwPrivate.ps1 -RefreshExe`. The resulting hash reproduced the value this file had recorded for the 1.460 copy all along (97f17df3), which is the proof the record and the bytes finally agree.",
+      "fix": "Move the stale private NewWorld.exe away, then `efm install patch`, which re-patches the current install rather than reusing the stale copy, and then `Start-NwPrivate.ps1 -RefreshExe`. The resulting hash reproduced the value this file had recorded for the 1.460 copy all along (97f17df3), which is the proof the record and the bytes finally agree.",
       "guard_that_still_matters": "build_sites.py::identify() refuses to patch when the private copy's size differs from the official one. That guard is what prevented the DTLS bypass from being applied at a 1.460 address inside a 1.400 binary, and it must stay."
     },
     "measured": "2026-10-26"
