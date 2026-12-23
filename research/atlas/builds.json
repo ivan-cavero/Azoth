@@ -351,7 +351,7 @@
   "static_regeneration_2026_10_26": {
     "evidence": "observed",
     "what": "Full naming sweep of the 1.460 type table through the client's registration hook, the method proven in commit b7d106e and reversed into a tool this session (`python ef.py re message-names`).",
-    "command": "python ef.py re message-names --scan-unresolved --out research/derived/message-names.json",
+    "command": "cargo run --release --manifest-path reverse/everfall-re/Cargo.toml -- message-names --scan-unresolved --out research/derived/message-names.json",
     "result": {
       "wire_types": 7052,
       "named_by_hook": 3390,
