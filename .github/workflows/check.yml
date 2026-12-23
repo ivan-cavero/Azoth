@@ -87,7 +87,7 @@ jobs:
       - name: Check the repository
         run: |
           (cd tools/everfall-checks && blood build everfall_checks.main -o "$RUNNER_TEMP/checks")
-          "$RUNNER_TEMP/checks" all
+          "$RUNNER_TEMP/checks" all --root "$GITHUB_WORKSPACE"
       - name: Check the knowledge records
         run: |
           (cd tools/everfall-knowledge && blood build everfall_knowledge.main -o "$RUNNER_TEMP/records")
