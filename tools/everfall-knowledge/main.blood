@@ -1,6 +1,6 @@
 namespace everfall_knowledge;
 
-const USAGE: str = "usage: everfall-knowledge check | report | pending | gaps | json | record <date>"
+const USAGE: str = "usage: everfall-knowledge check | report | pending | gaps | json | record <date> | search [--all] <text>"
 
 /// The closest folder above start that holds the knowledge records.
 pub fn repository(start: str) -> str needs { std.sys.Fs } fails { Failure } {
@@ -37,6 +37,12 @@ priv fn run(arguments: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails
     }
     let root: str = repository(start)?
     let base: KnowledgeBase = KnowledgeBase.load(root)?
+    if arguments.len() >= 1 && arguments[0] == "search" {
+        let everything: bool = arguments.len() >= 2 && arguments[1] == "--all"
+        let words: Vec<str> = arguments.slice(if everything { 2 } else { 1 }, arguments.len())
+        write_out(SearchResult.to_text(base.search(std.text.join(words, " "), everything)?))?
+        return 0u8
+    }
     let problems: Vec<Problem> = base.problems()
     for i in 0..problems.len() {
         std.sys.Stdio.eprintln("FAIL: ${Problem.to_text(problems[i].clone())}")

@@ -1,5 +1,5 @@
 # Runs Blood from Windows: tools\blood.ps1 check | test | lint | build ...
-#        and Everfall's records tool: tools\blood.ps1 records check | report | pending | gaps | json
+#        and Everfall's records tool: tools\blood.ps1 records check | report | pending | gaps | json | record <date> | search [--all] <text>
 # Blood has no Windows package yet, so this goes through WSL. See docs/blood.md.
 $ErrorActionPreference = 'Stop'
 $distro = if ($env:EVERFALL_BLOOD_DISTRO) { $env:EVERFALL_BLOOD_DISTRO } else { 'Ubuntu-24.04' }

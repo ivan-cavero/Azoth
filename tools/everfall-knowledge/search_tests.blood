@@ -1,0 +1,69 @@
+namespace everfall_knowledge;
+
+priv fn s_seed() needs { std.sys.Fs } fails { Failure } {
+    t_seed()?
+    t_write("research/atlas/ontology/concepts/msg.example.json", "{\"uid\": \"msg.example\", \"name\": \"EquipItem\", \"summary\": \"Asks to equip.\", \"status\": \"verified\", \"confidence\": \"layout\", \"wire\": {\"id\": \"0xf37\"}}")?
+    t_write("research/atlas/ontology/concepts/msg.other.json", "{\"uid\": \"msg.other\", \"name\": \"Other\", \"summary\": \"Longer id.\", \"status\": \"candidate\", \"confidence\": \"bytes\", \"wire\": {\"id\": 63344}}")?
+    t_write("research/atlas/client-functions.json", "{\"_comment\": \"x\", \"equip_writer\": {\"va\": \"0x1426d64f0\", \"end\": \"0x1426d6600\", \"what\": \"Writes the equip body.\"}}")?
+    t_write("research/atlas/az-type-registry.json", "{\"types\": [{\"name\": \"WalkComponentServerFacet_Go\", \"wire_type\": 3895}]}")?
+    t_write("research/UNNAMED.md", "| `flow.x` | the tail of FUN_1426d64f0 |\n")?
+    t_write("research/GLOSSARY.md", "Azoth\n")?
+    t_write("research/docs/NOTES.md", "nothing here\n")?
+}
+
+priv fn s_search(query: str) -> str needs { std.sys.Fs } fails { Failure } {
+    SearchResult.to_text(t_load()?.search(query, false)?)
+}
+
+test "a wire id brings its card and everything linked to it" {
+    provide { std.sys.MemFs } {
+        s_seed()?
+        let found: str = s_search("0xF37")?
+        assert found.contains("msg.example  [verified, layout]")
+        assert found.contains("finding-2026-01-02-example  [current]  (related)")
+        assert found.contains("WalkComponentServerFacet_Go  [wire 0xf37]")
+        assert !found.contains("msg.other")
+        assert s_search("0xf770")?.contains("msg.other")
+        assert s_search("0x0f37")? == found.replace("0xF37", "0x0f37")
+    }
+}
+
+test "a finding brings its run, its system and the work left there" {
+    provide { std.sys.MemFs } {
+        s_seed()?
+        let found: str = s_search("finding-2026-01-02-example")?
+        assert found.contains("run-1  [confirmed]  (related)")
+        let by_run: str = s_search("run-1")?
+        assert by_run.contains("movement/walk  [knowledge understood, server verified]  (related)")
+        assert by_run.contains("pending-example  [open, normal]  (related)")
+    }
+}
+
+test "an address is found in any spelling and inside its function" {
+    provide { std.sys.MemFs } {
+        s_seed()?
+        for query in ["0x1426d64f0", "FUN_1426d64f0", "1426d64f0"] {
+            let found: str = s_search(query)?
+            assert found.contains("equip_writer")
+            assert found.contains("research/UNNAMED.md")
+        }
+        assert s_search("0x1426d6555")?.contains("equip_writer")
+        assert !s_search("0x1426d6700")?.contains("equip_writer")
+    }
+}
+
+test "words match in any case and all of them must appear" {
+    provide { std.sys.MemFs } {
+        s_seed()?
+        assert s_search("EQUIP asks")?.contains("msg.example")
+        assert s_search("equip swim")? == "nothing recorded about equip swim\n"
+    }
+}
+
+test "an empty search is refused" {
+    provide { std.sys.MemFs } {
+        s_seed()?
+        let refused: bool = try { s_search(" ")?; false } catch { Failure { .. } => true }
+        assert refused
+    }
+}

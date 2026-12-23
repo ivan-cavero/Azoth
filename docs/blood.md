@@ -15,7 +15,7 @@ history (last in commit `b2f2bf28`). The server and the client manager stay in R
 From Windows, in PowerShell, at the repository root:
 
 ```powershell
-tools\blood.ps1 records check      # also: report, pending, gaps, json, record <date>
+tools\blood.ps1 records check      # also: report, pending, gaps, json, record <date>, search <text>
 tools\blood.ps1 check              # types and ownership of the tool's code
 tools\blood.ps1 test
 tools\blood.ps1 lint

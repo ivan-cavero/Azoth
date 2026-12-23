@@ -14,8 +14,8 @@ game, use the table in `../everfall-decompile/references/TOOLS.md` instead.
 
 ## Procedure
 
-1. Write the question and the result that would prove you wrong. Check
-   `research/runs/` in case it was already asked.
+1. Write the question and the result that would prove you wrong. Run
+   `tools/blood.ps1 records search <text>` in case it was already asked.
 2. Confirm that Easy Anti-Cheat is not running. If you cannot tell, stop.
 3. Check that the gateway, Caddy and the world server the question needs are
    running. `ef.py dev` starts the frozen Python world, not `everfall-worldd`

@@ -177,6 +177,22 @@ what the game "should" do, because the total comes from the binary itself.
 - The total includes third-party libraries (engine, SDKs, runtime). They are
   tagged as `library` and reported apart, so they do not hide the game's share.
 
+## Finding what is already known
+
+Search before you investigate or write anything:
+
+```powershell
+tools\blood.ps1 records search 0xf37              # a wire id
+tools\blood.ps1 records search 0x1426d64f0        # an address; FUN_1426d64f0 is the same
+tools\blood.ps1 records search equip item         # every word must appear
+tools\blood.ps1 records search --all movement     # without cutting long lists
+```
+
+It prints the cards, findings, runs, systems, pending items, client functions, names
+and documents, each with its state and file. `(related)` marks what is linked to a
+direct match. An address also finds a function whose recorded range contains it.
+Read the state first: a corrected or superseded finding says what replaced it.
+
 ## Rules
 
 - A fact lives in one record. The others link to it.

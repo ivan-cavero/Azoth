@@ -1,0 +1,538 @@
+namespace everfall_knowledge;
+
+priv const IDENTITY_LIMIT: u64 = 10
+priv const OTHER_LIMIT: u64 = 5
+priv const EXPAND_LIMIT: u64 = 20
+priv const CARDS: str = "research/atlas/ontology/concepts"
+priv const FUNCTIONS: str = "research/atlas/client-functions.json"
+
+/// One part of a query. A number matches the same value however it is written:
+/// 0xf37, 0x0f37 and FUN_00000f37 are the same one, and 0xf370 is not.
+priv enum Term {
+    Word(str),
+    Number(str),
+}
+
+/// The sections of a search result, in print order.
+@derive(Copy, Eq)
+priv enum Kind {
+    Card,
+    Finding,
+    Run,
+    System,
+    Pending,
+    Function,
+    Name,
+    Document,
+}
+
+/// How an entry answers a query, best first.
+@derive(Copy, Eq, Ord)
+priv enum Fit {
+    Identity,
+    Related,
+    Mention,
+    Nothing,
+}
+
+/// One searchable thing. identity holds its ids and title, text everything else.
+priv struct Entry {
+    kind: Kind
+    key: str
+    title: str
+    state: str
+    path: str
+    identity: str
+    text: str
+    links: Vec<str>
+    first: u64
+    last: u64
+}
+
+/// What a query found, ready to print.
+pub struct SearchResult {
+    priv query: str
+    priv everything: bool
+    priv entries: Vec<Entry>
+    priv fits: Vec<Fit>
+    priv notes: Vec<str>
+    priv expanded: bool
+}
+
+@derive(std.Json)
+priv struct Card {
+    uid: str
+    name: str
+    summary: str
+    status: str
+    confidence: str
+    aliases: Vec<str> = []
+    wire: Option<CardWire> = .None
+}
+
+@derive(std.Json)
+priv struct CardWire {
+    id: Option<std.json.Value> = .None
+}
+
+@derive(std.Json)
+priv struct NamedTypes {
+    types: Vec<NamedType>
+}
+
+@derive(std.Json)
+priv struct NamedType {
+    name: Option<str>
+    guid: Option<str> = .None
+    wire_type: Option<u64> = .None
+}
+
+priv fn all_kinds() -> [Kind; 8] {
+    [Kind.Card, Kind.Finding, Kind.Run, Kind.System, Kind.Pending, Kind.Function, Kind.Name, Kind.Document]
+}
+
+priv fn Kind.label(k: Kind) -> str {
+    match k {
+        .Card => "Cards",
+        .Finding => "Findings",
+        .Run => "Runs",
+        .System => "Systems",
+        .Pending => "Pending",
+        .Function => "Client functions",
+        .Name => "Names in the client",
+        .Document => "Documents",
+    }
+}
+
+priv fn is_word_byte(b: u8) -> bool {
+    b >= '0' && b <= '9' || b >= 'a' && b <= 'z'
+}
+
+priv fn hex_value(digits: str) -> Option<u64> {
+    if digits.len() == 0 || digits.len() > 15 || !is_lower_hex(digits) { return .None }
+    let value: u64 = 0
+    for i in 0..digits.len() {
+        let b: u8 = digits.byte(i)
+        let digit: u64 = if b <= '9' { (b - '0').to_u64() } else { (b - 'a').to_u64() + 10 }
+        value = value * 16 + digit
+    }
+    .Some(value)
+}
+
+priv fn without_zeros(digits: str) -> str {
+    let start: u64 = 0
+    while start + 1 < digits.len() && digits.byte(start) == '0' { start += 1 }
+    digits[start..].clone()
+}
+
+/// Reads one word of a query, already in lower case.
+priv fn Term.parse(word: str) -> Term {
+    let digits: str = if word.starts_with("0x") {
+        word[2..].clone()
+    } else if word.starts_with("fun_") {
+        word[4..].clone()
+    } else if word.starts_with("14") && word.len() == 9 {
+        word.clone()
+    } else {
+        ""
+    }
+    if digits.len() > 0 && is_lower_hex(digits) {
+        .Number(without_zeros(digits))
+    } else {
+        .Word(word.clone())
+    }
+}
+
+priv fn terms(query: str) -> Vec<Term> {
+    let found: Vec<Term> = []
+    for word in std.text.ascii_lower_str(query).split(" ") {
+        let clean: str = word.trim().clone()
+        if clean.len() > 0 { found.push(Term.parse(clean)) }
+    }
+    found
+}
+
+/// True when the digits at pos are a whole hex number and not part of a longer one.
+priv fn number_starts_at(text: str, pos: u64, digits: u64) -> bool {
+    let end: u64 = pos + digits
+    if end < text.len() && is_word_byte(text.byte(end)) { return false }
+    let before: u64 = pos
+    while before > 0 && text.byte(before - 1) == '0' { before -= 1 }
+    if before == 0 { return digits >= 7 }
+    let b: u8 = text.byte(before - 1)
+    if b == 'x' { return before < pos || before >= 2 && text.byte(before - 2) == '0' }
+    digits >= 7 && !is_word_byte(b)
+}
+
+/// Where a term first appears in text, which must be in lower case.
+priv fn Term.position(term: Term, text: str) -> Option<u64> {
+    match term {
+        .Word(word) => try { .Some(text.find(word)?) } catch { NotFound {} => .None },
+        .Number(digits) => {
+            let from: u64 = 0
+            while from < text.len() {
+                let pos: u64 = try { text.find_from(digits, from)? } catch { NotFound {} => return .None }
+                if number_starts_at(text, pos, digits.len()) { return .Some(pos) }
+                from = pos + 1
+            }
+            .None
+        },
+    }
+}
+
+priv fn all_match(query: Vec<Term>, text: str) -> bool {
+    for i in 0..query.len() {
+        if query[i].position(text) is .None { return false }
+    }
+    true
+}
+
+/// True when text names id, and not a longer id that starts the same.
+priv fn mentions(text: str, id: str) -> bool {
+    let from: u64 = 0
+    while from < text.len() {
+        let pos: u64 = try { text.find_from(id, from)? } catch { NotFound {} => return false }
+        let end: u64 = pos + id.len()
+        if end >= text.len() { return true }
+        let b: u8 = text.byte(end)
+        if !is_word_byte(b) && b != '-' { return true }
+        from = pos + 1
+    }
+    false
+}
+
+priv fn Entry.fit(entry: Entry, query: Vec<Term>) -> Fit {
+    if query.len() == 1 && entry.last > entry.first {
+        if query[0] is .Number(digits) {
+            if hex_value(digits) is .Some(address) {
+                if address >= entry.first && address <= entry.last { return Fit.Identity }
+            }
+        }
+    }
+    let identity: str = std.text.ascii_lower_str(entry.identity)
+    if all_match(query, identity) { return Fit.Identity }
+    let text: str = std.text.ascii_lower_str(entry.text)
+    if all_match(query, "${identity}\n${text}") { Fit.Mention } else { Fit.Nothing }
+}
+
+/// The part of the line where the query appears.
+priv fn Entry.snippet(entry: Entry, query: Vec<Term>) -> str {
+    let text: str = std.text.ascii_lower_str(entry.text)
+    for i in 0..query.len() {
+        if query[i].position(text) is .Some(pos) {
+            let start: u64 = pos
+            while start > 0 && pos - start < 70 && text.byte(start - 1) != '\n' { start -= 1 }
+            let end: u64 = pos
+            while end < text.len() && end - pos < 110 && text.byte(end) != '\n' { end += 1 }
+            let low: u64 = entry.text.floor_char_boundary(start)
+            let high: u64 = entry.text.floor_char_boundary(end)
+            return entry.text[low..high].trim().clone()
+        }
+    }
+    ""
+}
+
+priv fn join_hex(values: Vec<Hex>) -> str {
+    let out: str = ""
+    for i in 0..values.len() { out.push(" ${values[i].as_str()}") }
+    out
+}
+
+/// Links to every known id that text names.
+priv fn named_links(text: str, ids: Vec<str>) -> Vec<str> {
+    let links: Vec<str> = []
+    for id in ids {
+        if mentions(text, id) { links.push(id.clone()) }
+    }
+    links
+}
+
+priv fn KnowledgeBase.add_cards(b: KnowledgeBase, mut entries: Vec<Entry>, mut notes: Vec<str>) needs { std.sys.Fs } {
+    for uid in b.cards {
+        let path: str = "${CARDS}/${uid}.json"
+        let text: str = try {
+            read_rel(b.root, path)?
+        } catch { Failure { message } => { notes.push(message.clone()); continue } }
+        let card: Card = try {
+            decode_json<Card>(text)?
+        } catch { Failure { message } => { notes.push("${path}: ${message}"); continue } }
+        let identity: str = "${card.uid} ${card.name}"
+        for alias in card.aliases { identity.push(" ${alias}") }
+        if card.wire is .Some(wire) {
+            if wire.id is .Some(id) {
+                // Most cards write "0xf37"; a few write the number.
+                if std.json.Value.as_str(id) is .Some(text) { identity.push(" ${text}") }
+                if std.json.Value.as_u64(id) is .Some(number) { identity.push(" ${hex_text(number)}") }
+            }
+        }
+        entries.push(Entry {
+            kind: Kind.Card, key: uid.clone(), title: "${card.name}: ${card.summary}",
+            state: "${card.status}, ${card.confidence}", path, identity, text, links: [], first: 0, last: 0,
+        })
+    }
+}
+
+priv fn KnowledgeBase.add_records(b: KnowledgeBase, mut entries: Vec<Entry>) {
+    let ids: Vec<str> = b.cards.clone()
+    for name in sorted_keys(b.findings) { ids.push("finding-${name}") }
+    for name in sorted_keys(b.runs) { ids.push(name.clone()) }
+    for name in sorted_keys(b.findings) {
+        let .Some(item) = b.findings.get_cloned(name) else { continue }
+        let finding: Finding = item.record.clone()
+        let state: str = match finding.status {
+            .Current => "current",
+            .Corrected => "corrected, read its Correction section",
+            .Superseded => "superseded by ${finding.replaced_by ?? "nothing"}",
+        }
+        let links: Vec<str> = finding.cards.clone()
+        for run in finding.runs { links.push(run.clone()) }
+        if finding.replaced_by is .Some(next) { links.push(next.clone()) }
+        entries.push(Entry {
+            kind: Kind.Finding, key: finding.id.clone(), title: finding.title.clone(), state,
+            path: "research/findings/${name}.md",
+            identity: "${finding.id} ${finding.title}${join_hex(finding.wires)}${join_hex(finding.functions)}",
+            text: item.body.clone(), links, first: 0, last: 0,
+        })
+    }
+    for name in sorted_keys(b.runs) {
+        let .Some(item) = b.runs.get_cloned(name) else { continue }
+        let run: Run = item.record.clone()
+        let state: str = match run.result {
+            .Confirmed => "confirmed",
+            .Refuted => "refuted",
+            .Inconclusive => "inconclusive",
+            .Failed => "failed",
+        }
+        entries.push(Entry {
+            kind: Kind.Run, key: run.id.clone(), title: run.title.clone(), state,
+            path: "research/runs/${name}.md", identity: "${run.id} ${run.title}",
+            text: item.body.clone(), links: run.findings.clone(), first: 0, last: 0,
+        })
+    }
+    for name in sorted_keys(b.systems) {
+        let .Some(system) = b.systems.get_cloned(name) else { continue }
+        for capability in system.capabilities {
+            let links: Vec<str> = ["system:${name}"]
+            let text: str = "missing: ${capability.missing}"
+            for link in capability.evidence {
+                match link {
+                    .Card(id) | .Finding(id) | .Run(id) => links.push(id.clone()),
+                    .Path(path) => text.push("\nevidence: ${path}"),
+                }
+            }
+            entries.push(Entry {
+                kind: Kind.System, key: "${name}/${capability.id}", title: "${system.title}: ${capability.title}",
+                state: "knowledge ${Knowledge.key(capability.knowledge)}, server ${Server.key(capability.server)}",
+                path: "research/progress/systems/${name}.json",
+                identity: "${name}/${capability.id} ${system.title} ${capability.title}", text, links, first: 0, last: 0,
+            })
+        }
+    }
+    for name in sorted_keys(b.pending) {
+        let .Some(item) = b.pending.get_cloned(name) else { continue }
+        let pending: Pending = item.record.clone()
+        let links: Vec<str> = named_links(item.body, ids)
+        if pending.system is .Some(system) { links.push("system:${system}") }
+        let state: str = "${PendingState.key(pending.state)}, ${std.text.ascii_lower_str(Priority.label(pending.priority))}"
+        if pending.blocked_by is .Some(cause) { state.push(", blocked by ${cause}") }
+        entries.push(Entry {
+            kind: Kind.Pending, key: pending.id.clone(), title: pending.title.clone(), state,
+            path: "research/pending/${name}.md", identity: "${pending.id} ${pending.title}",
+            text: "${std.text.join(pending.sources, ", ")}\n${item.body}", links, first: 0, last: 0,
+        })
+    }
+}
+
+priv fn text_field(value: std.json.Value, key: str) -> str {
+    if std.json.Value.get_view(value, key) is .Some(field) {
+        if std.json.Value.as_str(field) is .Some(text) { return text.clone() }
+    }
+    ""
+}
+
+priv fn address_of(text: str) -> u64 {
+    if text.starts_with("0x") { hex_value(text[2..].clone()) ?? 0 } else { 0 }
+}
+
+priv fn KnowledgeBase.add_functions(b: KnowledgeBase, mut entries: Vec<Entry>, mut notes: Vec<str>) needs { std.sys.Fs } {
+    let all: std.json.Value = try {
+        let text: str = read_rel(b.root, FUNCTIONS)?
+        decode_json<std.json.Value>(text)?
+    } catch { Failure { message } => { notes.push("${FUNCTIONS}: ${message}"); return } }
+    if all is .Object { keys, values } {
+        for i in 0..keys.len() {
+            let what: str = text_field(values[i], "what")
+            if what.len() == 0 { continue }
+            let va: str = text_field(values[i], "va")
+            let build: str = text_field(values[i], "build_sha256")
+            let state: str = if build.len() >= 8 { "client ${build[0..8]}" } else { "client build not recorded" }
+            let replaced: str = text_field(values[i], "superseded_by")
+            if replaced.len() > 0 { state.push(", superseded by ${replaced}") }
+            entries.push(Entry {
+                kind: Kind.Function, key: keys[i].clone(), title: "${va} ${what}", state, path: FUNCTIONS,
+                identity: "${keys[i]} ${va}", text: what.clone(), links: named_links(what, b.cards),
+                first: address_of(va), last: address_of(text_field(values[i], "end")),
+            })
+        }
+    }
+}
+
+priv fn hex_text(value: u64) -> str {
+    let digits: str = "0123456789abcdef"
+    let out: str = ""
+    let rest: u64 = value
+    loop {
+        let at: u64 = rest % 16
+        out = "${digits[at..at + 1]}${out}"
+        rest /= 16
+        if rest == 0 { break }
+    }
+    "0x${out}"
+}
+
+priv fn KnowledgeBase.add_names(b: KnowledgeBase, mut entries: Vec<Entry>, mut notes: Vec<str>) needs { std.sys.Fs } {
+    let path: str = "research/atlas/az-type-registry.json"
+    let names: NamedTypes = try {
+        let text: str = read_rel(b.root, path)?
+        decode_json<NamedTypes>(text)?
+    } catch { Failure { message } => { notes.push("${path}: ${message}"); return } }
+    for item in names.types {
+        let .Some(name) = item.name else { continue }
+        let wire: str = match item.wire_type {
+            .Some(id) => "wire ${hex_text(id)}",
+            .None => "no wire id",
+        }
+        entries.push(Entry {
+            kind: Kind.Name, key: name.clone(), title: "", state: wire.clone(), path: path.clone(),
+            identity: "${name} ${wire} ${item.guid ?? ""}", text: "", links: [], first: 0, last: 0,
+        })
+    }
+}
+
+priv fn KnowledgeBase.add_documents(b: KnowledgeBase, mut entries: Vec<Entry>, mut notes: Vec<str>) needs { std.sys.Fs } {
+    let paths: Vec<str> = ["research/UNNAMED.md", "research/GLOSSARY.md"]
+    let listed: Vec<(str, str)> = try {
+        files("md", b.root, "research/docs")?
+    } catch { Failure { message } => { notes.push(message.clone()); [] } }
+    for pair in listed { paths.push(pair.1.clone()) }
+    for path in paths {
+        let text: str = try {
+            read_rel(b.root, path)?
+        } catch { Failure { message } => { notes.push(message.clone()); continue } }
+        entries.push(Entry {
+            kind: Kind.Document, key: path.clone(), title: "", state: "", path: path.clone(),
+            identity: path.clone(), text, links: [], first: 0, last: 0,
+        })
+    }
+}
+
+priv fn shares(a: Vec<str>, b: Vec<str>) -> bool {
+    for item in a {
+        if b.contains(item) { return true }
+    }
+    false
+}
+
+priv fn system_links(links: Vec<str>) -> Vec<str> {
+    links.filter { link => link.starts_with("system:") }
+}
+
+/// Finds everything recorded about a wire id, an address, a name or some words.
+/// Every word must appear. What is linked to the best matches comes along as related.
+pub fn KnowledgeBase.search(b: KnowledgeBase, query: str, everything: bool) -> SearchResult needs { std.sys.Fs } fails { Failure } {
+    let wanted: Vec<Term> = terms(query)
+    if wanted.len() == 0 { fail Failure { message: "search needs some text" } }
+    let entries: Vec<Entry> = []
+    let notes: Vec<str> = []
+    b.add_cards(mut entries, mut notes)
+    b.add_records(mut entries)
+    b.add_functions(mut entries, mut notes)
+    b.add_names(mut entries, mut notes)
+    b.add_documents(mut entries, mut notes)
+    let fits: Vec<Fit> = []
+    let keys: Vec<str> = []
+    let linked: Vec<str> = []
+    for i in 0..entries.len() {
+        let fit: Fit = entries[i].fit(wanted)
+        fits.push(fit)
+        if fit == Fit.Identity && entries[i].kind != Kind.Name {
+            keys.push(entries[i].key.clone())
+            for link in entries[i].links {
+                if !link.starts_with("system:") { linked.push(link.clone()) }
+            }
+        }
+    }
+    let expanded: bool = keys.len() <= EXPAND_LIMIT
+    if expanded {
+        for i in 0..entries.len() {
+            if fits[i] != Fit.Identity && (linked.contains(entries[i].key) || shares(entries[i].links, keys)) {
+                fits[i] = Fit.Related
+            }
+        }
+        // Work left in the systems that use what was found.
+        let systems: Vec<str> = []
+        for i in 0..entries.len() {
+            if entries[i].kind == Kind.System && fits[i] <= Fit.Related {
+                for link in system_links(entries[i].links) { systems.push(link.clone()) }
+            }
+        }
+        for i in 0..entries.len() {
+            if entries[i].kind == Kind.Pending && fits[i] > Fit.Related && shares(entries[i].links, systems) {
+                fits[i] = Fit.Related
+            }
+        }
+    }
+    SearchResult { query: query.clone(), everything, entries, fits, notes, expanded }
+}
+
+priv fn clipped(text: str, width: u64) -> str {
+    let line: str = text.replace("\n", " ")
+    if line.len() <= width { return line }
+    let end: u64 = line.floor_char_boundary(width)
+    "${line[0..end]}..."
+}
+
+priv fn SearchResult.write_entry(r: SearchResult, mut out: str, i: u64, wanted: Vec<Term>) {
+    let entry: Entry = r.entries[i].clone()
+    out.push("  ${entry.key}")
+    if entry.state.len() > 0 { out.push("  [${entry.state}]") }
+    if r.fits[i] == Fit.Related { out.push("  (related)") }
+    out.push("\n")
+    if entry.title.len() > 0 { out.push("    ${clipped(entry.title, 200)}\n") }
+    if r.fits[i] != Fit.Identity {
+        let snippet: str = entry.snippet(wanted)
+        if snippet.len() > 0 { out.push("    > ${snippet}\n") }
+    }
+    if entry.path != entry.key && entry.kind != Kind.Name { out.push("    ${entry.path}\n") }
+}
+
+pub fn SearchResult.to_text(r: SearchResult) -> str {
+    let wanted: Vec<Term> = terms(r.query)
+    let out: str = ""
+    for kind in all_kinds() {
+        let total: u64 = 0
+        for i in 0..r.entries.len() {
+            if r.entries[i].kind == kind && r.fits[i] != Fit.Nothing { total += 1 }
+        }
+        if total == 0 { continue }
+        out.push("${Kind.label(kind)}: ${total}\n")
+        let shown: u64 = 0
+        let others: u64 = 0
+        for fit in [Fit.Identity, Fit.Related, Fit.Mention] {
+            for i in 0..r.entries.len() {
+                if r.entries[i].kind != kind || r.fits[i] != fit { continue }
+                if fit != Fit.Identity { others += 1 }
+                let over: bool = if fit == Fit.Identity { shown >= IDENTITY_LIMIT } else { others > OTHER_LIMIT }
+                if over && !r.everything { break }
+                r.write_entry(mut out, i, wanted)
+                shown += 1
+            }
+        }
+        if shown < total { out.push("  ... ${total - shown} more, use: search --all ${r.query}\n") }
+        out.push("\n")
+    }
+    if out.len() == 0 { out.push("nothing recorded about ${r.query}\n") }
+    if !r.expanded { out.push("Too many matches to add related records. Use a more exact text.\n") }
+    for note in r.notes { out.push("could not read: ${note}\n") }
+    out
+}

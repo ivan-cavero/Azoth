@@ -12,7 +12,7 @@ Also load `protocols`.
 
 Read `research/KNOWLEDGE.md` first: it has the formats and the states.
 
-1. Search `research/findings/` and the cards for the wire id, name or address. Someone may have answered it.
+1. Run `tools/blood.ps1 records search <wire id, name or address>`. Someone may have answered it.
 2. Write one finding per discovery in `research/findings/YYYY-MM-DD-slug.md`: what was seen, how, the client SHA-256, and what is still unknown.
 3. Update the card in `research/atlas/ontology/concepts/`: the plain name, why the server sends it, each named field, and the evidence word: measured, partial, or unknown. Its provenance points at the finding.
 4. A slice with no meaning yet gets an id in `research/UNNAMED.md`.
