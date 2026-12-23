@@ -35,4 +35,4 @@ jobs:
       - name: Atlas tool tests
         run: python -m unittest discover -s reverse/tools/tests
 
-  # TODO: a job for server/ and tools/ (fmt, clippy, test).
+  # TODO: a job for server/ (fmt, clippy, test) and one for tools/ (Blood).

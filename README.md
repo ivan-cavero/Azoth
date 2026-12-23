@@ -70,7 +70,7 @@ host routing and needs an elevated shell.
 | `research/findings` | What was discovered, one file each, with its evidence |
 | `research/pending` | What is left to do |
 | `server/` | The authoritative server, in Rust |
-| `tools/` | Internal tools, in Rust |
+| `tools/` | Internal tools, in Blood (`docs/blood.md`) |
 | `reverse/` | Decompilation and live probes |
 | `deploy/` | Caddy and local certificates |
 | `scripts/` | Helpers behind `python ef.py run` |

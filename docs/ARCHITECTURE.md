@@ -27,7 +27,7 @@ New World client
 | `research/findings` | Discoveries, one file each |
 | `research/pending` | What is left to do |
 | `server/` | The authoritative world server |
-| `tools/` | Internal tools in Rust |
+| `tools/` | Internal tools in Blood |
 | `reverse/` | Decompilation tools, probes, per-build corpora |
 | `deploy/` | Caddy, local certificates, host routing |
 | `docs/PLAN.md` | How the real server is allowed to grow |

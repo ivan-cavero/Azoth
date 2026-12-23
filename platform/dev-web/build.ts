@@ -587,7 +587,7 @@ function buildMeanings() {
 
 type Finding = { file: string; title: string; date: string; status: string; body: string };
 
-/** Findings, newest first. The Rust tool in tools/ validates their front matter. */
+/** Findings, newest first. The records tool in tools/ validates their front matter. */
 function readFindings(): Finding[] {
   return [...new Bun.Glob("*.md").scanSync(FINDINGS)]
     .map((name) => {
@@ -1027,7 +1027,7 @@ function registryComponents(): Set<string> {
       .filter((index) => index >= 0)
       .reduce((a, b) => Math.min(a, b), Infinity);
     if (!Number.isFinite(cut)) continue;
-    // Same rule as tools/crates/everfall-knowledge/src/record.rs RegisteredType::component.
+    // Same rule as tools/everfall-knowledge/record.blood.
     const component = name.slice(0, cut).split("::").pop() || "";
     if (component) names.add(component);
   }

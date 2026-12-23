@@ -7,8 +7,8 @@ What we know about [Blood](https://blood-lang.org/), measured on this machine on
 ## Where it is used
 
 In `tools/everfall-knowledge/`, the tool that checks and counts the knowledge records. It was
-ported from the Rust crate `tools/crates/everfall-knowledge/`, which goes away once it is
-saved in git history. The server and the client manager stay in Rust for now.
+ported from the Rust crate `tools/crates/everfall-knowledge/`, which is now only in git
+history (last in commit `b2f2bf28`). The server and the client manager stay in Rust for now.
 
 ## How to run it
 

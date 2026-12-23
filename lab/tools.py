@@ -12,7 +12,7 @@ from lab.paths import ROOT
 
 
 def cargo(_args: list[str]) -> int:
-    print("Run cargo itself: from server/ for the server, from tools/ for the internal tools.")
+    print("Run cargo itself, from server/ or platform/client-manager/.")
     if _args:
         print("ignored:", " ".join(_args))
     return 2
