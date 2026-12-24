@@ -13,5 +13,29 @@ Finished when the writer of helper+0x240 is known and a remote body plays a walk
 
 ## Notes
 
-- Use a bounded MemoryAccessMonitor or watchpoint to capture the writer. Static candidate is FUN_146c01800, with no direct callers. Remote value is frozen at 2 while local runs 353 to 714; then test animation. State when collected: Next (a); docs/archive/logs/status.md:59 says the watchpoint failed and no runtime VA was captured. (`docs/archive/logs/status.md:63`)
-- Remote bodies stay in bind/T-pose with helper+0x240 stuck at 2. Static writer candidate FUN_146c01800 has no direct callers, and the watchpoint failed. State when collected: STATUS Next (a) lists it. (`research/docs/state-application.md:184`)
+- Writer found 2026-12-24: `inc dword ptr [rbx+240h]` at RVA `0x6e65983` in
+  `0x146e65660` (`vtable_1485c2850::slot_30`), reached from `0x140d69080` at
+  `0x140d696b0`; local live catch with `everfall-probe watch-write --target local
+  --offset 0x240`. Caller chain includes `0x140cd9340` (job callback) and
+  `0x140cdd7e0` (animation manager update). See
+  `finding-2026-12-24-animation-counter-writer` and `run-20261224-remote-animation-watch`.
+- Static writer candidate `FUN_146c01800` was tested live at 0.0 calls/s and is not
+  the writer. The earlier "watchpoint failed" note was a logging/filter bug:
+  run-49 counted system exceptions as hits; run-50 had actually captured single-step
+  writer RVA `0x6e65989` but no summary was written.
+- Remaining gate to confirm live: an animation manager node must be added by
+  `0x140cdbf90` (event `0x1405715dc` from renderNode slot_7 `0x140cd2f30`
+  through `0x14092fc40`); add returns 0 if helper owner+0x1c0 animation database
+  has 0 elements (local `player_male.chr` has 7058). At update `0x140d69080`
+  the slot_30 branch also needs node+0x229 == 0 and node+0x22e == 0.
+- 2026-12-24 blocker: the running `everfall-worldd` had `session actor=(none)`
+  and `aoi nearby_actors=0 ready_actors=0`; client A had no 61-component remote
+  bodies, so remote branch inputs and a remote animation experiment could not be
+  measured without a world server with trial actors (services were not restarted).
+- 2026-12-24, with two actors (`run-20261224-two-actors-default`): a remote body has
+  `helper+0x240` = 2 and 0 writes in 8 s. The two gates above are still unread for it.
+- Next: with a worldd started with actor GUIDs (or two peers with distinct actors),
+  read node flags and helper owner+0x1c0 for several 61-component remote entities,
+  watch `--target remote --offset 0x240` expecting 0 hits, then test the one
+  failing gate in client memory with labelled before/after captures. Also record
+  which replicated state or component sets the animation database/node.

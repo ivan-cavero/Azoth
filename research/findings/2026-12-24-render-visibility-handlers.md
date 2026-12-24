@@ -2,14 +2,14 @@
 id: finding-2026-12-24-render-visibility-handlers
 date: 2026-12-24
 title: The remote render bits are written by SkinnedMeshComponent visibility handlers, separate from the GDE metadata listener route
-status: current
+status: corrected
 replaced_by:
 evidence: [decompile, live, inference]
 builds: [30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033, 97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c]
 wires: []
 functions: [0x140d59030, 0x140d5a0f0, 0x140bbabd0, 0x140bba960, 0x140cd2f30, 0x1409e08c0, 0x1409f7fc0, 0x14485ea40, 0x14485c4d0, 0x14485c420, 0x1448659e0, 0x1448560f0, 0x140d57250, 0x146e5e740, 0x146e0c3c0, 0x1468798b0]
 cards: [flow.presence]
-runs: [run-20261224-render-route-b]
+runs: [run-20261224-render-route-b, run-20261224-two-actors-default]
 source:
 ---
 
@@ -122,3 +122,20 @@ the client table related to character visibility and was not tied to this bool.
   check against the stock build only.
 - The exact actor/player lookup in `0x14485c4d0` and the source type of the
   renderNode+0x550 snapshot were not decoded.
+
+## Correction
+
+The inference that the bool comes from a lookup of the IDs in `renderNode+0x550` is wrong.
+Read again in the pseudocode on 2026-12-24 (static, not measured live):
+
+- `0x14485ea40` belongs to `ActionListComponentClientFacet` (constructor `0x14482c2b0`; slot 1 of
+  its main vtable returns that name). It uses no ID from the render node.
+- It decides, in order: the override byte C+0x1cd3 (1 hide, 2 show); `0x14485c4d0` true shows;
+  `0x14485c420` true hides; then the objects behind the owner's interface at +0x98, slots
+  +0x180 and +0x88. Those objects are not named yet.
+- `0x144865e40` is the same decision, asked again by `0x1448728e0`, which shows or hides the body
+  when the answer differs from C+0x360.
+- The handler of the incoming `ALCReplicatedState` (`0x14485b680`) calls `0x14485bba0`, which hides
+  the body once when `0x14485c4d0` is false.
+
+Which step is false for a remote body is not measured.
