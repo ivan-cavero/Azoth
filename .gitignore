@@ -15,6 +15,10 @@ captures/
 /reverse/builds/
 /reverse/sessions/
 /research/derived/decomp/
+# Zword's store: decompiled code of the game.
+.zword/
+# Written by `everfall-re map build`, 8 MB a time.
+/research/atlas/map/entries.jsonl
 !research/derived/*.json
 # research/sessions/ rules live in research/.gitignore (REPORT.md exceptions)
 # --- service local state (never commit live traffic or certs) ---
