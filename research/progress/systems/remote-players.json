@@ -50,7 +50,7 @@
         "finding:finding-2026-12-24-remote-state-clock",
         "run:run-20261224-remote-drawn"
       ],
-      "missing": "A picture of the other direction, B drawing A."
+      "missing": "The body has the look of the captured template, not of its player."
     },
     {
       "id": "remote-animation",
@@ -60,9 +60,9 @@
       "evidence": [
         "card:flow.presence",
         "finding:finding-2026-12-24-animation-counter-writer",
-        "run:run-20261224-remote-state-clock"
+        "run:run-20261224-remote-walk"
       ],
-      "missing": "The animation counter runs; whether the walk looks right is not checked."
+      "missing": "The body slides in a standing pose; find the state fields that choose the walk."
     },
     {
       "id": "nameplate",

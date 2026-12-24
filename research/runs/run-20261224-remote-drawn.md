@@ -22,8 +22,9 @@ takes pictures. `call-values 0x140c9d600` read each body's position in both clie
 
 ## Result
 
-- **A draws B**: body, gear and name (`g1-still.png` to `g4-after.png`), and B is in another place
-  in each picture of the walk.
+- **A draws a body for B** (`g1-still.png` to `g4-after.png`), in another place in each picture of
+  the walk. Its gear, name and level are those of the captured template, not B's
+  (`run-20261224-remote-walk`).
 - Position of B, in units:
 
 | Moment | B in A | B in itself |

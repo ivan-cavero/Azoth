@@ -11,7 +11,7 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 - The player walks, and the server checks speed and teleports.
 - Two clients play at once, each with its own actor. One can be frozen without
   touching the other.
-- One client draws the other player, with gear and name, where it really stands
+- Two clients draw each other, each body where its player really stands
   ([run](research/runs/run-20261224-remote-drawn.md)). No client memory is written.
 - The client manager (`efm`) starts and drives up to four private clients.
 - The login and world list come from the Rust gateway. `efm services start` starts it,
@@ -22,8 +22,9 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 - A client left idle leaves the world after 20 minutes. It looks like the client's own idle
   timer: one that walked every 5 minutes stayed for the 25 minutes of the test
   ([finding](research/findings/2026-12-24-afk-idle-disconnect.md)).
-- The other player's walk, jump and facing are not checked yet, only that the body is drawn
-  and stands in the right place.
+- The other player slides without moving the legs
+  ([run](research/runs/run-20261224-remote-walk.md)). Jumping and facing are not checked.
+- Every other player has the look, name and level of one captured player, not their own.
 - The movement check measures the camera, not the player
   ([pending](research/pending/movement-check-uses-camera.md)).
 - Everything was measured on a private patched copy, not on the stock client.
@@ -36,7 +37,7 @@ Two clients that see each other move in real time:
 
 ## Next step
 
-Check that the other player's legs walk when they walk, and fix what does not:
+Find which fields of the state make the other player's legs walk, and send them:
 [remote-animation](research/pending/remote-animation.md).
 
 ## Rules for this phase
