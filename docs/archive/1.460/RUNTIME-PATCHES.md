@@ -234,6 +234,12 @@ Usage:
   python services/launcher/runtime-tools/patch-exit-to-menu.py --timeout 240
 ```
 
+The description gives the 1.400 address. On 1.460 (`30fe6461...`) the call is at `0x1410043FF`,
+0x1A0 further on, with the same bytes. `ff 90 d8 01 00 00` occurs 156 times in that image, so
+the site was found by its neighbours, each of which occurs once: `48 8b 01 33 d2` before it and
+`83 3b 02` after it. No run with this patch on 1.460 is recorded here. Deleted on 2026-12-24;
+the code is in git: `git show 92cf1499:services/launcher/runtime-tools/patch-exit-to-menu.py`.
+
 ## patch-predicate-flag
 
 ```text

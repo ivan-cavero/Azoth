@@ -63,11 +63,6 @@
       "path": "measure/request-response-map.py",
       "kind": "measure",
       "file": "request-response-map.py"
-    },
-    "send-input": {
-      "path": "gui/send-input.py",
-      "kind": "gui",
-      "file": "send-input.py"
     }
   }
 }

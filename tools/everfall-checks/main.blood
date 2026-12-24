@@ -1,6 +1,6 @@
 namespace everfall_checks;
 
-const USAGE: str = "usage: everfall-checks all | check-docs | check-paths | check-scripts | check-atlas | check-launcher-paths | check-rust-boundaries | index-atlas [--check] | ontology-validate | ontology-gen [options] | gen-openapi [options]"
+const USAGE: str = "usage: everfall-checks all | check-docs | check-paths | check-scripts | check-atlas | check-ports | check-rust-boundaries | index-atlas [--check] | ontology-validate | ontology-gen [options] | gen-openapi [options]"
 
 pub fn repository_root() -> str needs { std.sys.Fs, std.sys.Process } fails { Failure } {
     let self_path: str = try {
@@ -109,9 +109,9 @@ priv fn run(arguments: Vec<str>) -> Outcome needs { std.sys.Fs, std.sys.Process,
         if rest.len() != 0 { fail Failure { message: USAGE } }
         return check_atlas(root)
     }
-    if command == "check-launcher-paths" {
+    if command == "check-ports" {
         if rest.len() != 0 { fail Failure { message: USAGE } }
-        return check_launcher_paths(root)
+        return check_ports(root)
     }
     if command == "check-rust-boundaries" {
         if rest.len() != 0 { fail Failure { message: USAGE } }
@@ -142,7 +142,7 @@ priv fn run(arguments: Vec<str>) -> Outcome needs { std.sys.Fs, std.sys.Process,
         let o4: Outcome = check_atlas(root)
         if !o4.passed { failed = true }
         print_outcome(o4)?
-        let o5: Outcome = check_launcher_paths(root)
+        let o5: Outcome = check_ports(root)
         if !o5.passed { failed = true }
         print_outcome(o5)?
         let o6: Outcome = check_rust_boundaries(root)

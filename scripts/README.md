@@ -21,7 +21,6 @@ paths in docs and agents.
 | `toolchain/` | `bootstrap`: Python and its packages |
 | `export/` | Capture → fixture exporters for `research/fixtures/` |
 | `measure/` | Logs, ACK, walk, inventory grammar, parity checks |
-| `gui/` | `send-input.py`, used only by `patch-exit-to-menu.py` |
 | `wire/` | Decode / inject REP helpers |
 | `re/` | Descriptor/codec helpers (heavy RE stays in `reverse/tools/`) |
 | `ops/` | `build-audit`: checks the records against the client build |

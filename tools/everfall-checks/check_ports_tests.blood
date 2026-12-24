@@ -1,0 +1,53 @@
+namespace everfall_checks;
+
+test "check-ports accepts a dial to a port efm starts" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-ports")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        put(root, "deploy/Caddyfile.json", "{\"dial\": \"127.0.0.1:8080\"}")?
+        put(root, "platform/client-manager/src/services.rs", "x = (\"--port\", \"8080\")\n")?
+        let outcome: Outcome = check_ports(root)
+        assert outcome.passed
+    }
+}
+
+test "check-ports rejects a Caddy dial to an unserved port" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-ports")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        put(root, "deploy/Caddyfile.json", "{\"dial\": \"127.0.0.1:8082\"}")?
+        put(root, "platform/client-manager/src/services.rs", "x = (\"--port\", \"8080\")\n")?
+        let outcome: Outcome = check_ports(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 1
+        assert outcome.stderr[0] == "check-ports: FAIL: deploy/Caddyfile.json dials 127.0.0.1:8082 but efm starts only [8080]; that route would answer 502"
+    }
+}
+
+test "check-ports rejects a service list without --port" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-ports")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        put(root, "deploy/Caddyfile.json", "{\"dial\": \"127.0.0.1:8080\"}")?
+        put(root, "platform/client-manager/src/services.rs", "x = 1\n")?
+        let outcome: Outcome = check_ports(root)
+        assert !outcome.passed
+        assert outcome.stderr.len() == 1
+        assert outcome.stderr[0].contains("declares no --port")
+    }
+}
+
+test "check-ports rejects a missing service list" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-ports")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        put(root, "deploy/Caddyfile.json", "{\"dial\": \"127.0.0.1:8080\"}")?
+        let outcome: Outcome = check_ports(root)
+        assert !outcome.passed
+        assert outcome.stderr[0].contains("services.rs is missing")
+    }
+}

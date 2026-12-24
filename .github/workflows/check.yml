@@ -132,7 +132,7 @@ jobs:
         run: |
           (cd tools/everfall-knowledge && blood check && blood lint && blood test)
           (cd tools/everfall-checks && blood check && blood lint && blood test)
-      # Docs, paths, script catalog, cards, launcher paths, Rust boundaries, and the
+      # Docs, paths, script catalog, cards, Caddy ports, Rust boundaries, and the
       # card indexes, which are derived: hand-edited, they once fell 21 cards behind.
       - name: Check the repository
         run: |

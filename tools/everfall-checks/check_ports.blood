@@ -1,0 +1,137 @@
+namespace everfall_checks;
+
+const QUOTED_PORT_FLAG: str = "\"--port\","
+const DIAL_PREFIX: str = "\"dial\":"
+const DIAL_HOST: str = "\"127.0.0.1:"
+
+priv fn extract_quoted_ports(text: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    loop (search: u64 = 0) {
+        let at: u64 = match find_in(text, search, QUOTED_PORT_FLAG) {
+            .Some(value) => value,
+            .None => break,
+        }
+        let j: u64 = at + QUOTED_PORT_FLAG.len()
+        while j < text.len() && is_space_byte(text.byte(j)) { j += 1 }
+        let next: u64 = at + 1
+        if j < text.len() && text.byte(j) == '"' {
+            let parsed: (u64, u64) = parse_digits(text, j + 1)
+            if parsed.1 > j + 1 && parsed.1 < text.len() && text.byte(parsed.1) == '"' {
+                out.push(parsed.0)
+                next = parsed.1 + 1
+            }
+        }
+        continue(next)
+    }
+    out
+}
+
+priv fn extract_loose_ports(text: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    loop (search: u64 = 0) {
+        let at: u64 = match find_in(text, search, "--port") {
+            .Some(value) => value,
+            .None => break,
+        }
+        let j: u64 = at + 6
+        let skipped: u64 = 0
+        while skipped < 4 && j < text.len() && !(text.byte(j) >= '0' && text.byte(j) <= '9') {
+            j += 1
+            skipped += 1
+        }
+        let next: u64 = at + 1
+        if j < text.len() && text.byte(j) >= '0' && text.byte(j) <= '9' {
+            let parsed: (u64, u64) = parse_digits(text, j)
+            out.push(parsed.0)
+            next = parsed.1
+        }
+        continue(next)
+    }
+    out
+}
+
+priv fn extract_dials(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    loop (search: u64 = 0) {
+        let at: u64 = match find_in(text, search, DIAL_PREFIX) {
+            .Some(value) => value,
+            .None => break,
+        }
+        let j: u64 = at + DIAL_PREFIX.len()
+        while j < text.len() && is_space_byte(text.byte(j)) { j += 1 }
+        let next: u64 = at + 1
+        if matches_at(text, j, DIAL_HOST) {
+            let start: u64 = j + DIAL_HOST.len()
+            let parsed: (u64, u64) = parse_digits(text, start)
+            if parsed.1 > start && parsed.1 < text.len() && text.byte(parsed.1) == '"' {
+                out.push(text[start..parsed.1].clone())
+                next = parsed.1 + 1
+            }
+        }
+        continue(next)
+    }
+    out
+}
+
+priv fn unique_u64_sorted(values: Vec<u64>) -> Vec<u64> {
+    let out: Vec<u64> = values.clone()
+    out.sort()
+    out.dedup()
+    out
+}
+
+priv fn wired_port_problems(root: str) -> Vec<str> needs { std.sys.Fs } fails { Failure } {
+    let problems: Vec<str> = []
+    let caddy_abs: str = path_of(root, "deploy/Caddyfile.json")
+    let services_abs: str = path_of(root, "platform/client-manager/src/services.rs")
+    if !is_file(caddy_abs) { return problems }
+    if !is_file(services_abs) {
+        problems.push("platform/client-manager/src/services.rs is missing, so no dial target can be validated")
+        return problems
+    }
+    let services_text: str = read_lossy(services_abs)?
+    let caddy_text: str = read_lossy(caddy_abs)?
+    let served_raw: Vec<u64> = []
+    for value in extract_quoted_ports(services_text) {
+        served_raw.push(value)
+    }
+    for value in extract_loose_ports(services_text) {
+        served_raw.push(value)
+    }
+    let served: Vec<u64> = unique_u64_sorted(served_raw)
+    if served.len() == 0 {
+        problems.push("platform/client-manager/src/services.rs declares no --port, so no dial target can be validated")
+        return problems
+    }
+    let dials: Vec<str> = unique_sorted(extract_dials(caddy_text))
+    for i in 0..dials.len() {
+        let port: str = dials[i].clone()
+        let parsed: (u64, u64) = parse_digits(port, 0)
+        let value: u64 = parsed.0
+        let found: bool = for j in 0..served.len() {
+            if served[j] == value { break true }
+        } else { false }
+        if !found {
+            let listed: str = int_list_text(served)
+            problems.push("deploy/Caddyfile.json dials 127.0.0.1:${port} but efm starts only ${listed}; that route would answer 502")
+        }
+    }
+    problems
+}
+
+/// Every port Caddy forwards to must be one that efm starts.
+pub fn check_ports(root: str) -> Outcome needs { std.sys.Fs } {
+    let problems: Vec<str> = try {
+        wired_port_problems(root)?
+    } catch {
+        Failure { message } => return outcome_err("check-ports: FAIL: ${message}"),
+    }
+    if problems.len() > 0 {
+        let lines: Vec<str> = []
+        for problem in problems {
+            lines.push("check-ports: FAIL: ${problem}")
+        }
+        return Outcome { passed: false, stdout: [], stderr: lines }
+    }
+    outcome_ok("check-ports: ok")
+}

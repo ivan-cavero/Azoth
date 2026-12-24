@@ -11,7 +11,7 @@ ported from the Rust crate `tools/crates/everfall-knowledge/`, which is now only
 history (last in commit `b2f2bf28`).
 
 And in `tools/everfall-checks/`, the seven repository checks that were Python in
-`scripts/check/` until 2026-12-23 (docs, paths, script catalog, cards, launcher paths, Rust
+`scripts/check/` until 2026-12-23 (docs, paths, script catalog, cards, Caddy ports, Rust
 boundaries, card indexes). All of them take about 0.45 s, against 2.1 s in Python. The server and the client manager stay in Rust for now.
 
 ## How to run it
