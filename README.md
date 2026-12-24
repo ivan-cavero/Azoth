@@ -18,15 +18,15 @@ So the rule is: name the fields, then send the message. Until a
 fields, the only thing allowed to emit the old bytes is the measuring lab.
 Rust does not encode an unnamed field.
 
-The lab exists so we can watch the client. `python ef.py dev` starts three
-local programs:
+To watch the client, `efm services start` runs three local programs:
 
 - Caddy terminates local HTTPS.
 - The gateway answers the HTTP the client uses before a world: the channel
   document, login, and the world list.
-- The world speaks DTLS and can replay a captured session.
+- The world server speaks DTLS. It is in `server/`, in Rust.
 
-That replay can put a client on a loading screen. It does not decide the
+The older Python world in `services/world` replays a captured session and stays
+only as a control. That replay can put a client on a loading screen. It does not decide the
 game. When a meaning is written down, the real server grows by one message:
 the simulation decides, the encoder writes the named fields, and the socket
 sends the result. Crypto stays off the 20 ms tick. The stock client remains
@@ -37,40 +37,47 @@ The current step is [`STATUS.md`](STATUS.md).
 
 ## Run
 
-`python ef.py` is the only command. On Windows, any Python 3.11 or newer
-can run the first setup. Setup installs the pinned interpreter, the
-virtualenv, and Caddy under `.azoth/`.
+You need PowerShell 7 and Rust. Once per computer:
 
-```text
-python ef.py setup
-python ef.py doctor
-python ef.py dev
-efm start A
-efm enter A
-python ef.py status
-python ef.py stop
+```powershell
+tools\setup.ps1                                           # Caddy
+cd server; cargo build --release -p everfall-gateway; cargo build -p everfall-worldd; cd ..
+cd platform\client-manager; cargo build --release; cd ..\..
 ```
 
-`python ef.py dev` starts the Python lab's world on UDP 9000. To run the Rust
-server instead, follow
+`efm` is `platform/client-manager/target/release/efm.exe`. Then:
+
+```powershell
+efm install check                          # the private client copy and the tools
+efm services start <32-hex actor GUID>     # gateway, world server and Caddy
+efm start A
+efm enter A
+efm close A
+efm services stop
+```
+
+The details are in
 [the private client runbook](research/docs/PRIVATE-CLIENT-RUNBOOK.md).
 
 The Steam install stays read-only. The folder of the private client copy is
 set in `.azoth/private-install.json` (`AZOTH_PRIVATE_ROOT` overrides it; without
-either, commands that need the client stop and say how to set it). Logs are `.azoth/logs/`. `python ef.py setup --re` adds
-Ghidra and Zword; `tools\setup.ps1 -Re -Register` downloads/verifies Zword and wires
-its MCP server and skill into OpenCode. `python ef.py mode private` switches
-host routing and needs an elevated shell.
+either, commands that need the client stop and say how to set it). Logs are
+`.azoth/logs/`. `tools\setup.ps1 -Re -Register` adds Ghidra and Zword and connects
+Zword to OpenCode. `deploy\switch-mode.ps1 private` switches host routing and needs
+an elevated shell.
+
+What is left of the Python lab (`python ef.py`) is being retired. Only its remaining
+analysis tools and probes need `python ef.py setup`.
 
 ## Where things live
 
 | Path | What it is |
 | --- | --- |
-| `ef.py`, `lab/` | The command. It starts and stops processes. It is not the game. |
+| `ef.py`, `lab/` | What is left of the Python lab. It is being retired |
 | `server/crates/everfall-gateway` | The HTTP the client needs before it opens a world |
-| `services/world` | The DTLS measuring lab, including capture replay |
-| `services/launcher` | How the private client is started |
-| `platform/` | Client manager (`efm`) |
+| `services/world` | The old Python world, kept as a control |
+| `services/launcher` | The Steam stub of the private client |
+| `platform/` | Client manager (`efm`): starts the services and the private clients |
 | `research/atlas` | Facts: concept cards, builds, client functions |
 | `research/findings` | What was discovered, one file each, with its evidence |
 | `research/runs` | What was tried and what happened |
@@ -86,5 +93,5 @@ host routing and needs an elevated shell.
 Everfall is this project. New World is the game. Azoth is a resource in the
 game, and it is also the previous name of this project. The local tool
 folder stays `.azoth/` so checkouts that already use it keep working. The
-The Python package `azoth_world` keeps that import name
+Python package `azoth_world` keeps that import name
 for the same reason. None of those words is the server we are building.

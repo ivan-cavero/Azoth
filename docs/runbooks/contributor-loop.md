@@ -5,17 +5,17 @@ grows is in the `everfall-server` skill.
 
 ## Clone
 
-```text
+```powershell
 git clone <repo>
 cd <repo>
-python ef.py setup          # Windows, once: pinned Python and Caddy
-python ef.py doctor
-python ef.py dev        # gateway, world, Caddy
-efm start A; efm enter A   # private client
+tools\setup.ps1                    # once: Caddy, checked against toolchain.lock.json
+efm install check                  # the private client copy and the tools
+efm services start <actor GUID>    # gateway, world server, Caddy
+efm start A; efm enter A           # private client
 ```
 
-Logs are under `.azoth/logs/`. `python ef.py setup --re` adds Ghidra. That
-download is large. `python ef.py setup --purge` removes the local tools.
+How to build `efm` and the servers is in the [README](../../README.md#run). Logs are
+under `.azoth/logs/`. `tools\setup.ps1 -Re` adds Ghidra and Zword; that download is large.
 
 The server is a Rust workspace in `server/`; run `cargo` from there. The knowledge
 tool is written in Blood; run it with `tools\blood.ps1` (see `docs/blood.md`). A
@@ -24,10 +24,8 @@ message is encoded only after its concept card names the fields.
 ## Tests
 
 ```text
-python ef.py gateway test
-python ef.py world test
-python ef.py doctor
-cd server; cargo test --workspace --locked
+cd server; cargo test --workspace --locked; cd ..
+tools\blood.ps1 checks all
 tools\blood.ps1 records check
 ```
 

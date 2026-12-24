@@ -25,8 +25,8 @@ before you open a PR or share captures.
 
 Follow [`docs/runbooks/contributor-loop.md`](docs/runbooks/contributor-loop.md).
 
-1. `python ef.py setup --core` then `python ef.py doctor` (add `--re` only if
-   you need Ghidra). Purge leftovers with `python ef.py setup --purge`.
+1. `tools\setup.ps1`, then `efm install check` (add `-Re` only if you need Ghidra
+   and Zword).
 2. Prefer a focused branch; keep PRs reviewable.
 3. Update the atlas / ontology when you learn a wire fact — chat is not durable.
 4. Keep `STATUS.md` under 60 lines and 6 KB: the state and the next step. What you
