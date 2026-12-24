@@ -39,7 +39,7 @@ everfall-probe <command> [options]
                      [--min-remotes 1] [--dry-run] [--out FILE] [--poll 1.0]
                      [--attach-delay 0.0]
       Make remote players visible; writes client memory unless --dry-run
-  call-values VA[@ARG]... [--fields 1cd3:1,8>20] [--seconds 5] [--pid PID] [--out FILE]
+  call-values VA[@ARG]... [--fields 1cd3:1,8>20] [--seconds 5] [--every MS] [--pid PID] [--out FILE]
       What the functions return and those fields hold, for each object
   watch-write (--target local|remote | --address HEX) [--offset 0x240]
               [--size 4] [--seconds 8] [--hits 8] [--pid PID] [--out FILE]

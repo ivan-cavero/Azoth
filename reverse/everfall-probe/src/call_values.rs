@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -21,6 +21,8 @@ struct Options {
     fields: Vec<Value>,
     pid: Option<u32>,
     seconds: f64,
+    /// Also read the fields once in every interval, to see how they change.
+    every: Option<Duration>,
     out: Option<PathBuf>,
 }
 
@@ -48,6 +50,15 @@ fn parse_field(text: &str) -> Result<Value> {
     Ok(json!({"name": text, "path": path, "size": size.parse::<u32>().unwrap_or(8)}))
 }
 
+/// Milliseconds between two samples. Below 20 the reads would crowd the game's own thread.
+fn parse_interval(text: &str) -> Result<Duration> {
+    text.parse()
+        .ok()
+        .filter(|ms| *ms >= 20)
+        .map(Duration::from_millis)
+        .ok_or_else(|| Error::new(format!("--every {text}: give 20 or more milliseconds")))
+}
+
 impl Options {
     fn parse(args: &mut Args) -> Result<Self> {
         let targets = args
@@ -69,6 +80,10 @@ impl Options {
             .map(|text| parse_pid(&text))
             .transpose()?;
         let seconds = args.float("seconds", DEFAULT_SECONDS)?;
+        let every = match args.option("every")? {
+            Some(text) => Some(parse_interval(&text)?),
+            None => None,
+        };
         let out = args.option("out")?.map(PathBuf::from);
         args.finish()?;
         Ok(Self {
@@ -76,6 +91,7 @@ impl Options {
             fields,
             pid,
             seconds,
+            every,
             out,
         })
     }
@@ -104,6 +120,7 @@ pub(crate) fn run(args: &mut Args) -> Result<()> {
         },
     )?;
     let mut functions = Value::Null;
+    let mut samples = Vec::new();
     let body = (|| -> Result<()> {
         for (va, argument) in &options.targets {
             let expected = crate::bytes::hex(exe.read_va(*va, 8));
@@ -113,7 +130,19 @@ pub(crate) fn run(args: &mut Args) -> Result<()> {
                 Duration::from_secs(10),
             )?;
         }
-        thread::sleep(Duration::from_secs_f64(options.seconds.max(0.0)));
+        let window = Duration::from_secs_f64(options.seconds.max(0.0));
+        match options.every {
+            None => thread::sleep(window),
+            Some(every) => {
+                let started = Instant::now();
+                while started.elapsed() < window {
+                    thread::sleep(every);
+                    let read =
+                        client.call("sample", &json!([options.fields]), Duration::from_secs(10))?;
+                    samples.push(json!({"unix_ms": read[0], "objects": read[1]}));
+                }
+            }
+        }
         functions = client.call("report", &json!([options.fields]), Duration::from_secs(10))?;
         Ok(())
     })();
@@ -134,6 +163,7 @@ pub(crate) fn run(args: &mut Args) -> Result<()> {
         "build": PRIVATE_BUILD_SHA256,
         "seconds": options.seconds,
         "functions": functions,
+        "samples": samples,
         "client_lost": lost,
         "shutdown": shutdown,
     });
@@ -160,6 +190,8 @@ mod tests {
             parse_field("8>20")?,
             json!({"name": "8>20", "path": [8, 0x20], "size": 8})
         );
+        assert_eq!(parse_interval("100")?, Duration::from_millis(100));
+        assert!(parse_interval("5").is_err());
         assert!(parse_field("8:3").is_err());
         assert!(parse_field("x").is_err());
         assert_eq!(parse_target("0x140cdbf90@1")?, (0x1_40cd_bf90, 1));

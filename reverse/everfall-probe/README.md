@@ -21,7 +21,7 @@ do, not what the server makes it do.
 
 `call-values` groups the calls of each function by its first argument, or by another
 one with `VA@1`, and reports what they returned. `--fields` reads that object too: `1cd3:1` is one byte at +0x1cd3, `8>20` follows the
-pointer at +8. Use it to compare the local body with a remote one.
+pointer at +8. `--every 60` reads those fields every 60 ms, for a timeline. Use it to compare the local body with a remote one.
 
 `watch-write` sets a Frida hardware write watchpoint on every client thread (and on new
 threads every 400 ms) for one word: `--target local|remote` resolves the CCCharInstance helper

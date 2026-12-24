@@ -39,13 +39,23 @@ register('hook', function (va, expected, argument) {
   Interceptor.flush();
   return null;
 });
+function readFields(object, fields) {
+  const values = {};
+  for (const field of fields) values[field.name] = readField(ptr(object), field);
+  return values;
+}
+register('sample', function (fields) {
+  const objects = {};
+  for (const entry of Object.values(functions)) {
+    for (const object of entry.objects.keys()) objects[object] = readFields(object, fields);
+  }
+  return [Date.now(), objects];
+});
 register('report', function (fields) {
   const out = {};
   for (const [va, entry] of Object.entries(functions)) {
     out[va] = { dropped: entry.dropped, objects: Array.from(entry.objects, ([object, seen]) => {
-      const values = {};
-      for (const field of fields) values[field.name] = readField(ptr(object), field);
-      return Object.assign({ object, fields: values }, seen);
+      return Object.assign({ object, fields: readFields(object, fields) }, seen);
     }) };
   }
   return out;
