@@ -17,9 +17,8 @@ game, use the table in `../everfall-decompile/references/TOOLS.md` instead.
 1. Write the question and the result that would prove you wrong. Run
    `tools/blood.ps1 records search <text>` in case it was already asked.
 2. Confirm that Easy Anti-Cheat is not running. If you cannot tell, stop.
-3. Check that the gateway, Caddy and the world server the question needs are
-   running. `ef.py dev` starts the frozen Python world, not `everfall-worldd`
-   (`server/README.md`).
+3. `efm services status`. If something is missing, `efm services start` starts it.
+   The world server's arguments are in `server/README.md`.
 4. `efm status`. Never use a client that another agent or a person holds.
 5. Set `EFM_AGENT` to your name, then `efm start A` and `efm enter A`.
 6. Change one thing. Record the time, the input, the server log and a capture.

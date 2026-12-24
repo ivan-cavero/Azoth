@@ -61,7 +61,7 @@ key names, and parser VAs public for months while we guessed.
 communities, ragezone) BEFORE the first decompile session. Copy the METHOD
 (and verify every byte on OUR build), not the bytes. Their VAs were from a
 different build; their archived patch rel32 was even off by one —
-re-derive, always (`bytepat.py` exists for this).
+re-derive, always (Zword `search_bytes` does this).
 
 ## 6. Runtime instrumentation in OUR runtime is a different risk class
 
@@ -140,7 +140,7 @@ Windows still trusted the old root. Nothing logged an error on the client side.
 **Rule:** TLS trust is a first-class environment layer. Verify it end-to-end
 with a client that uses the same store as the game (Schannel:
 `Invoke-WebRequest`), not with a tool that carries its own CA bundle (Git Bash
-`curl` gives a false negative). `python scripts/ops/trust-caddy-ca.py --check`
+`curl` gives a false negative). `efm services status`
 makes the state verifiable, like `switch-mode.ps1 status` does for hosts.
 
 ## 13. Prefer a disk byte-patch over Frida when the address is fixed
@@ -185,7 +185,7 @@ measured key, the measured duration and the focus guard. Guessing costs a
 
 1. `switch-mode.ps1 status` → in-sync?
 2. One gateway, one world, one caddy? (by command line, not memory)
-3. `python scripts/ops/trust-caddy-ca.py --check` → caddy CA trusted?
+3. `efm services status` → caddy CA trusted?
 4. Tests green? (`ef.py gateway test`, `ef.py world test`)
 5. Is the shape I'm about to guess already decompiled — or decompilable
    in one sitting? If yes: decompile, don't guess.

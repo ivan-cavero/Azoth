@@ -9,7 +9,16 @@ target/release/efm.exe            # the window
 target/release/efm.exe status     # any command; prints one JSON object per line
 ```
 
-Gateway, world server and Caddy must be running (`python ef.py dev`).
+Gateway, world server and Caddy must be running:
+
+```text
+efm services status                       # what runs, and host names that do not point here
+efm services start [ACTOR [OBJECTIVE...]] # starts what is missing, in order
+efm services stop                         # refuses while a client runs
+```
+
+Their logs are `.azoth/logs/{gateway,world,caddy}.log`; each start keeps the one before as
+`NAME.previous.log`.
 
 ## For agents
 

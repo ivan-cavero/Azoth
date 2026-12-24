@@ -32,7 +32,7 @@ Two environment facts measured 2026-10-07, both in
   `%LOCALAPPDATA%\AGS\New World` and `%APPDATA%\AGS\New World\savedata`.
 - The client validates gateway TLS through Schannel, so Windows must trust
   Caddy's current local CA before a private run. Run
-  `python ef.py run trust-caddy-ca` once after Caddy has created its PKI.
+  `efm services trust` once after Caddy has created its PKI.
 
 `python ef.py migrate` moves the previous per-user runtime/profile into those
 private root. Run it once after closing the game and any Ghidra process

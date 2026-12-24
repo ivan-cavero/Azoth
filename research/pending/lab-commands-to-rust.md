@@ -13,4 +13,4 @@ Finished when every command still in use has a Rust equivalent, and `ef.py` and 
 
 ## Notes
 
-- Client and server control already belong to `efm` (pending-manager-services). List what remains before writing anything, and drop unused commands.
+- Client and server control already belong to `efm` (`efm services`). List what remains before writing anything, and drop unused commands.

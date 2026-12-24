@@ -111,7 +111,7 @@ select another copy or source. Observed on this computer (2026-12-20):
 | Host routing | mode=status allowlist=34 blocked=34, in-sync (admin needed only to change hosts) |
 | Network | gateway 127.0.0.1:8080, Caddy 127.0.0.1/::1:443, worldd UDP 127.0.0.1:9000 |
 | Private client tree | 194 files / 76,574,899,995 B, 130 .pak, DTLS disk patch active |
-| Caddy CA trust | python scripts/ops/trust-caddy-ca.py --check -> drift=ok |
+| Caddy CA trust | `efm services status` -> certificate `trusted: true`, `old: 0` |
 
 On another computer, install Python 3.11+, run `python ef.py setup` (pinned
 Python, venv, pyOpenSSL, Caddy), provide the game source from Steam or a local

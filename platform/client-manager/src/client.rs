@@ -280,11 +280,13 @@ fn identity(handle: HANDLE, pid: u32) -> Result<Identity> {
         created: u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime),
     })
 }
+/// Every process: PID and executable name.
 #[expect(
     clippy::multiple_unsafe_ops_per_block,
     reason = "one Win32 call sequence under one SAFETY argument"
 )]
-fn anti_cheat_absent() -> Result<()> {
+pub(crate) fn processes() -> Result<Vec<(u32, String)>> {
+    let mut all = Vec::new();
     // SAFETY: snapshot is owned until enumeration finishes; entry size is initialized.
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)?;
@@ -295,24 +297,57 @@ fn anti_cheat_absent() -> Result<()> {
         };
         Process32FirstW(snapshot, &raw mut entry)?;
         loop {
-            let name = String::from_utf16_lossy(
-                &entry.szExeFile[..entry
-                    .szExeFile
-                    .iter()
-                    .position(|v| *v == 0)
-                    .unwrap_or(entry.szExeFile.len())],
-            )
-            .to_ascii_lowercase();
-            if name.starts_with("easyanticheat") {
-                return Err("Easy Anti-Cheat is running. Close the retail game first".into());
-            }
+            let name = entry
+                .szExeFile
+                .split(|v| *v == 0)
+                .next()
+                .unwrap_or_default();
+            all.push((entry.th32ProcessID, String::from_utf16_lossy(name)));
             if let Err(e) = Process32NextW(snapshot, &raw mut entry) {
                 if e.code() == ERROR_NO_MORE_FILES.to_hresult() {
-                    break;
+                    return Ok(all);
                 }
                 return Err(e.into());
             }
         }
+    }
+}
+
+/// The executable of an open process.
+fn image(handle: HANDLE) -> Result<PathBuf> {
+    let mut path = vec![0u16; 32768];
+    let mut len = path.len() as u32;
+    // SAFETY: the caller keeps the handle open and the output is a sized buffer.
+    unsafe {
+        QueryFullProcessImageNameW(
+            handle,
+            PROCESS_NAME_WIN32,
+            PWSTR(path.as_mut_ptr()),
+            &raw mut len,
+        )?;
+    }
+    Ok(PathBuf::from(String::from_utf16(&path[..len as usize])?).canonicalize()?)
+}
+
+/// The executable of the process `pid`, or `None` when it ended or is not ours to read.
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "the handle is wrapped in its owner where it is opened"
+)]
+pub(crate) fn image_of(pid: u32) -> Option<PathBuf> {
+    // SAFETY: the handle is owned by the guard until the query ends.
+    let (handle, _owner) = unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        (handle, OwnedHandle::from_raw_handle(handle.0))
+    };
+    image(handle).ok()
+}
+
+fn anti_cheat_absent() -> Result<()> {
+    let running =
+        |(_, name): &(u32, String)| name.to_ascii_lowercase().starts_with("easyanticheat");
+    if processes()?.iter().any(running) {
+        return Err("Easy Anti-Cheat is running. Close the retail game first".into());
     }
     Ok(())
 }
@@ -433,18 +468,9 @@ fn process(slot: Slot) -> Result<(Identity, HANDLE, OwnedHandle)> {
         let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
         let handle = OpenProcess(access, false, id.pid).map_err(|_| expired())?;
         let owner = OwnedHandle::from_raw_handle(handle.0);
-        let mut path = vec![0u16; 32768];
-        let mut len = path.len() as u32;
-        QueryFullProcessImageNameW(
-            handle,
-            PROCESS_NAME_WIN32,
-            PWSTR(path.as_mut_ptr()),
-            &raw mut len,
-        )
-        .map_err(|_| expired())?;
         if WaitForSingleObject(handle, 0) != WAIT_TIMEOUT
             || identity(handle, id.pid)?.created != id.created
-            || PathBuf::from(String::from_utf16(&path[..len as usize])?).canonicalize()? != exe()?
+            || image(handle).map_err(|_| expired())? != exe()?
         {
             return Err(expired().into());
         }

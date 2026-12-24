@@ -159,11 +159,6 @@
       "kind": "gui",
       "file": "shrink-image.py"
     },
-    "trust-caddy-ca": {
-      "path": "ops/trust-caddy-ca.py",
-      "kind": "ops",
-      "file": "trust-caddy-ca.py"
-    },
     "watch-indicator": {
       "path": "gui/watch-indicator.py",
       "kind": "gui",

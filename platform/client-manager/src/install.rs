@@ -2,7 +2,10 @@
 //!
 //! The client accepts only the server certificate built into it, so no certificate of ours
 //! can pass. The change makes it skip that check. The game's own install is only read.
-use crate::client::{self, Result};
+use crate::{
+    client::{self, Result},
+    services::Service,
+};
 use std::{
     collections::BTreeMap,
     fs,
@@ -154,15 +157,9 @@ pub(crate) fn check() -> Result<Vec<Finding>> {
         ("configuration", runtime.join("engine.json")),
         ("configuration", runtime.join("system_windows_pc.cfg")),
         ("configuration", runtime.join("typeindex.json")),
-        ("Caddy", client::repo().join("deploy/bin/caddy.exe")),
-        (
-            "gateway",
-            client::repo().join("server/target/release/everfall-gateway.exe"),
-        ),
-        (
-            "world server",
-            client::repo().join("server/target/debug/everfall-worldd.exe"),
-        ),
+        ("Caddy", Service::Caddy.exe()),
+        ("gateway", Service::Gateway.exe()),
+        ("world server", Service::World.exe()),
     ] {
         let shown = path.display().to_string();
         add(

@@ -42,7 +42,7 @@ pub(crate) struct Line {
 }
 
 pub(crate) fn path() -> PathBuf {
-    // A server started by hand can name its log here; `ef.py dev` uses the default.
+    // `efm services start` names its log here; so can a server started by hand.
     fs::read_to_string(client::sessions().join("world-log")).map_or_else(
         |_| client::sessions().join("../logs/world.log"),
         |t| t.trim().into(),

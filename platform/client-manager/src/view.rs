@@ -711,7 +711,7 @@ fn activity(s: &State) -> El {
         ),
         (Scope::Server, _) => (
             "World server".into(),
-            "No server log. Start the server with python ef.py dev.",
+            "No server log. Start it with efm services start.",
             s.server
                 .iter()
                 .rev()

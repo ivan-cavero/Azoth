@@ -14,7 +14,6 @@ Finished when the server can be started, stopped and restarted, and its state re
 
 ## Notes
 
-- The user asked for a server manager inside the client manager. Today `efm` only reads the world
-  server's log; gateway, world server and Caddy are started with `python ef.py dev`.
-- Related: pending-manager-services (health of the services and starting the missing ones) and
-  pending-lab-commands-to-rust.
+- The user asked for a server manager inside the client manager. `efm services status|start|stop` does it
+  from the command line (tested live on 2026-12-24); the window and a restart are missing.
+- Related: pending-lab-commands-to-rust.

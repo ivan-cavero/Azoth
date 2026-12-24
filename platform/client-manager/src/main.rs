@@ -14,7 +14,9 @@ mod progress;
 mod raw;
 mod segments;
 mod server;
+mod services;
 mod snapshot;
+mod trust;
 mod view;
 use client::{SLOTS, Slot};
 use control::{Event, Holder, Owner};
@@ -637,6 +639,8 @@ const USAGE: &str = "Usage: efm COMMAND
   restart CLIENT                   closes it, launches it again and enters the world
   segments CLIENT PLAN [OUT] [CORPUS]   drive a labelled input plan and write segments.json
   snapshot CLIENT                  snapshot Game.log, world log slice and gateway traffic
+  services status|stop | services start [ACTOR [OBJECTIVE...]]   gateway, world server and Caddy
+  services trust                     make Windows trust the certificate Caddy uses now
   install check|patch              check the private game copy, or write its one change on disk
   shrink FILE [OUT] [MAXPX] | diff BEFORE AFTER   offline picture tools
   probe CLIENT -- PROGRAM ARGS...  runs a measuring program with EVERFALL_CLIENT_PID set; the client
@@ -745,6 +749,12 @@ fn cli(args: &[String]) -> client::Result<()> {
             print(to_value(query.sample()?)?);
         }
         ["doctor"] => print(json!({"result": client::doctor()?})),
+        ["services", "status"] => services::status()?.into_iter().for_each(print),
+        ["services", "start", ref world @ ..] => {
+            services::start(world)?.into_iter().for_each(print);
+        }
+        ["services", "trust"] => print(trust::apply()?),
+        ["services", "stop"] => services::stop()?.into_iter().for_each(print),
         ["install", "check"] => {
             let findings = install::check()?;
             findings.iter().try_for_each(|f| to_value(f).map(print))?;
