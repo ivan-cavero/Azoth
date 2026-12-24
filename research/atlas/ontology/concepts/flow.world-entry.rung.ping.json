@@ -69,7 +69,7 @@
   "evidence": [
     {
       "type": "capture",
-      "ref": "services/world/replay/messages-redacted.txt record 0x2_T0x15d_R.bin: 12 bytes, 8-byte body 00 03 6e f6 af 91 2d 74 after the 4-byte typed header, extracted by scripts/export/export-wire-bodies.py into research/fixtures/wire/wire-bodies.json and round-tripped byte-for-byte by the generated codec"
+      "ref": "research/fixtures/replay/messages-redacted.txt record 0x2_T0x15d_R.bin: 12 bytes, 8-byte body 00 03 6e f6 af 91 2d 74 after the 4-byte typed header, extracted by everfall-re export-wire-bodies into research/fixtures/wire/wire-bodies.json and round-tripped byte-for-byte by the generated codec"
     },
     {
       "type": "capture",

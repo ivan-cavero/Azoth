@@ -33,7 +33,7 @@ the first byte's low bits.
 | `0x13` | `13` | n=0: 19 |
 
 Measured: the bytes in the second column are the ones in the headers of the
-official 1.365 replay (`services/world/replay/messages-redacted.txt`, files
+official 1.365 replay (`research/fixtures/replay/messages-redacted.txt`, files
 `T0x65c`, `T0x663`, `T0x1b88`, `T0x13`). The implementation is
 `services/world/src/azoth_world/javelin/varint.py`, whose docstring derives it
 from the reader `FUN_14087b5c0` on the previous build and round-trips 137 of 138

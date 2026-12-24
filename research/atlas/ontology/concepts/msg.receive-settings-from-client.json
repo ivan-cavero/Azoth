@@ -67,7 +67,7 @@
     },
     {
       "type": "capture",
-      "ref": "local log .azoth/logs/world.log: channel-0 record for wire 0x9d3 carries a 20-byte body d1a94ccc870660b0 bf85314bbc4a951a 000097c9, consumed exactly by head + u32 BE. Extracted by scripts/export/export-wire-bodies.py"
+      "ref": "local log .azoth/logs/world.log: channel-0 record for wire 0x9d3 carries a 20-byte body d1a94ccc870660b0 bf85314bbc4a951a 000097c9, consumed exactly by head + u32 BE. Extracted by everfall-re export-wire-bodies"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

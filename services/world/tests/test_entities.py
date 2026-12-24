@@ -54,7 +54,7 @@ class TestTheTemplate(unittest.TestCase):
         """The template's two offsets must both hold the captured pair, or the reader is wrong."""
         from azoth_world.javelin.replay_store import ReplayStore
 
-        store = ReplayStore(str(ROOT / "replay" / "messages-redacted.txt"))
+        store = ReplayStore(str(ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"))
         body = next(
             m.body for m in store.messages if m.seq == 0xB0 and m.direction == "R"
         )
@@ -74,7 +74,7 @@ class TestReplacePosition(unittest.TestCase):
     def _body() -> bytes:
         from azoth_world.javelin.replay_store import ReplayStore
 
-        store = ReplayStore(str(ROOT / "replay" / "messages-redacted.txt"))
+        store = ReplayStore(str(ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"))
         return next(m.body for m in store.messages if m.seq == 0xB0 and m.direction == "R")
 
     def test_both_occurrences_are_rewritten_together(self) -> None:
@@ -100,7 +100,7 @@ class TestReplacePosition(unittest.TestCase):
         """Zero replacements means 'not this entity', so the caller forwards it unchanged."""
         from azoth_world.javelin.replay_store import ReplayStore
 
-        store = ReplayStore(str(ROOT / "replay" / "messages-redacted.txt"))
+        store = ReplayStore(str(ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"))
         other = next(m.body for m in store.messages if m.seq == 0xA2 and m.direction == "R")
         body, count = entities.replace_position(
             other, entities.RECORD_70, (1.0, 2.0)
@@ -157,7 +157,7 @@ class TestDuplicatingAnEntity(unittest.TestCase):
     def _body() -> bytes:
         from azoth_world.javelin.replay_store import ReplayStore
 
-        store = ReplayStore(str(ROOT / "replay" / "messages-redacted.txt"))
+        store = ReplayStore(str(ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"))
         return next(m.body for m in store.messages if m.seq == 0xA1 and m.direction == "R")
 
     def test_a_free_slot_is_accepted(self) -> None:
@@ -270,7 +270,7 @@ class TestTheDuplicateIsWired(unittest.TestCase):
         """Record 29 has 19 fragments; a structure (record 70) has 2."""
         from azoth_world.javelin.replay_store import ReplayStore
 
-        store = ReplayStore(str(ROOT / "replay" / "messages-redacted.txt"))
+        store = ReplayStore(str(ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"))
         source = next(
             m for m in store.messages if m.seq == 0xA1 and m.direction == "R"
         )
@@ -303,7 +303,7 @@ class TestCreatingANewActor(unittest.TestCase):
     def _body(seq: int = 0xA1) -> bytes:
         from azoth_world.javelin.replay_store import ReplayStore
 
-        store = ReplayStore(str(ROOT / "replay" / "messages-redacted.txt"))
+        store = ReplayStore(str(ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"))
         return next(
             m.body for m in store.messages if m.seq == seq and m.direction == "R"
         )
@@ -381,7 +381,7 @@ class TestACreatedActorIsTwoMessages(unittest.TestCase):
     def test_the_pair_is_self_consistent(self) -> None:
         from azoth_world.javelin.replay_store import ReplayStore
 
-        store = ReplayStore(str(ROOT / "replay" / "messages-redacted.txt"))
+        store = ReplayStore(str(ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"))
         source = next(m.body for m in store.messages if m.seq == 0xA1 and m.direction == "R")
         actor = bytes.fromhex("cafebabedeadbeef0123456789abcdef")
         slot = 95
@@ -420,7 +420,7 @@ class TestMovingACapturedActor(unittest.TestCase):
     def test_the_captured_actor_has_a_locatable_position(self) -> None:
         from azoth_world.javelin.replay_store import ReplayStore
 
-        store = ReplayStore(str(ROOT / "replay" / "messages-redacted.txt"))
+        store = ReplayStore(str(ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"))
         body = next(m.body for m in store.messages if m.seq == 0xA1 and m.direction == "R")
         payload = javelin_bundle.decode_bundle(body).payload
         # record 29's position is at payload offset 238, and occurs exactly once, so the rewrite
@@ -433,7 +433,7 @@ class TestMovingACapturedActor(unittest.TestCase):
     def test_moving_it_rewrites_the_pair_and_nothing_else(self) -> None:
         from azoth_world.javelin.replay_store import ReplayStore
 
-        store = ReplayStore(str(ROOT / "replay" / "messages-redacted.txt"))
+        store = ReplayStore(str(ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"))
         body = next(m.body for m in store.messages if m.seq == 0xA1 and m.direction == "R")
         original = javelin_bundle.decode_bundle(body).payload
         captured = struct.unpack_from(">ff", original, 238)
@@ -485,7 +485,7 @@ class TestMovingACapturedActor(unittest.TestCase):
         self.assertNotIn("msg.seq == MOVE_ACTOR_SEQ", block,
                          "the actor rewrite must not be gated on the source seq")
 
-        store = ReplayStore(str(ROOT / "replay" / "messages-redacted.txt"))
+        store = ReplayStore(str(ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"))
         carriers = []
         for message in store.messages:
             if message.type_id != 0x08 or message.direction != "R":

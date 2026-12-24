@@ -69,7 +69,7 @@
     },
     {
       "type": "capture",
-      "ref": "local log .azoth/logs/world.log: channel-0 record for wire 0xa95 carries a 53-byte body (16-byte head + count 0x24 + 36 flag bytes) matching the writer/reader order and codec; extracted by scripts/export/export-wire-bodies.py"
+      "ref": "local log .azoth/logs/world.log: channel-0 record for wire 0xa95 carries a 53-byte body (16-byte head + count 0x24 + 36 flag bytes) matching the writer/reader order and codec; extracted by everfall-re export-wire-bodies"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

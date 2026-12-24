@@ -34,7 +34,7 @@
   "evidence": [
     {
       "type": "capture",
-      "ref": "records 0x8_T0xa4_R.bin and 0xf_T0xa4_R.bin in services/world/replay/messages-redacted.txt, both 20 bytes, both carrying the identical 16-byte id"
+      "ref": "records 0x8_T0xa4_R.bin and 0xf_T0xa4_R.bin in research/fixtures/replay/messages-redacted.txt, both 20 bytes, both carrying the identical 16-byte id"
     },
     {
       "type": "capture",

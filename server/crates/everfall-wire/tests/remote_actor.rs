@@ -11,7 +11,7 @@ use std::path::Path;
 
 fn captured(name: &str) -> Vec<u8> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../services/world/replay/messages-redacted.txt");
+        .join("../../../research/fixtures/replay/messages-redacted.txt");
     let text = fs::read_to_string(path).expect("redacted replay");
     let header = format!("file: {name}");
     let mut lines = text.lines();

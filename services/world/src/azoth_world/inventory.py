@@ -35,8 +35,8 @@ before** it. Inside an entry, in order:
 
 RE-MEASURED ON THE 1.460 CORPUS, 2026-10-22
 ===========================================
-`scripts/measure-inventory-grammar.py` re-reads the committed block and confirms the numbers
-above: the empty form is **153 B**, the populated form is **99,819 B**, it holds **427 entries**
+`research/findings/2026-12-24-inventory-grammar-remeasured.md` records the
+re-measurement of the committed block and confirms the numbers above: the empty form is **153 B**, the populated form is **99,819 B**, it holds **427 entries**
 (428 marker occurrences, 427 gaps), `marker - 68` lands exactly on the NUL-padded container name,
 and the marker-to-marker gaps span **231..233 B** (427 distinct gaps: 233 x338, 232 x79, 231 x10).
 

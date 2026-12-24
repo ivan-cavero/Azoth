@@ -350,7 +350,7 @@ fn time_sync_to_client_0x1098_round_trips() {
 #[test]
 fn time_synch_counter_round_trips_and_advances_at_real_time() {
     // The four committed 0x14f records, all 12 bytes: the typed header then an
-    // 8-byte body. Corpus `services/world/replay/messages-redacted.txt`, seqs
+    // 8-byte body. Corpus `research/fixtures/replay/messages-redacted.txt`, seqs
     // 0x0a, 0x27, 0x3c, 0x54.
     let records = [
         "00 01 8f 05 0b 88 8d 68 7b 13 00 1a",
@@ -427,7 +427,7 @@ fn client_add_entry_names_the_same_actor_the_time_sync_does() {
 #[test]
 fn grid_tracking_update_phasing_0x18a6_round_trips_its_four_records() {
     // The four committed 0x18a6 records, 40 bytes each: the typed header then a
-    // 36-byte body. Corpus `services/world/replay/messages-redacted.txt`, seqs
+    // 36-byte body. Corpus `research/fixtures/replay/messages-redacted.txt`, seqs
     // 0x0b, 0x38, 0x53, 0x68.
     let records = [
         "00 01 a6 62 f8 cb ed 57 c6 8b 18 f4 bf 85 31 4b bc 4a 95 1a 01 01 00 00 9c fa 58 61 78 14 69 f2 65 03 00 00 00 00 02 01",
@@ -508,7 +508,7 @@ fn the_0x18a6_head_is_the_facet_head_nine_other_types_carry() {
 #[test]
 fn contracts_on_lookup_0x8e6_round_trips_and_echoes_the_request_id() {
     // The one committed 0x8e6 record, 42 bytes: the typed header then a 38-byte
-    // body. Corpus `services/world/replay/messages-redacted.txt`, seq 0x43.
+    // body. Corpus `research/fixtures/replay/messages-redacted.txt`, seq 0x43.
     let record = hex_bytes(
         "0001a6234c0c0ed6478a69dabf85314bbc4a951a\
          e1634370307b4d06a72fd9df005cd942000000000000",
@@ -567,7 +567,7 @@ fn contracts_on_lookup_0x8e6_round_trips_and_echoes_the_request_id() {
 #[test]
 fn time_sync_time_change_0x1096_round_trips_its_fourteen_fields() {
     // The one committed 0x1096 record, 80 bytes: typed header then a 76-byte
-    // body. Corpus `services/world/replay/messages-redacted.txt`, seq 0x75.
+    // body. Corpus `research/fixtures/replay/messages-redacted.txt`, seq 0x75.
     let record = hex_bytes(
         "0001964293a3e477cb5fd51ebf85314bbc4a951a\
          40c00000bf80000039f5f5b8\
@@ -705,7 +705,7 @@ fn receive_storage_search_items_0x1b88_round_trips_its_23_identical_copies() {
 #[test]
 fn voice_chat_service_registered_0x1067_round_trips_its_three_strings() {
     // The one committed 0x1067 record, 86 bytes: typed header then an 82-byte
-    // body. Corpus `services/world/replay/messages-redacted.txt`, seq 0x65.
+    // body. Corpus `research/fixtures/replay/messages-redacted.txt`, seq 0x65.
     let record = hex_bytes(
         "0001a741d8c9c8af5e7a353cbf85314bbc4a951a\
          2068747470733a2f2f6e7778702e7777772e7669766f782e636f6d2f617069322f\
@@ -755,7 +755,7 @@ fn voice_chat_service_registered_0x1067_round_trips_its_three_strings() {
 fn voice_chat_register_service_0x66b_shares_the_0x1067_facet_id() {
     // The one committed 0x66b record, 44 bytes: frame head 8 + actor id 16 +
     // typed header 4 + a 16-byte body that is the shared head alone. Corpus
-    // `services/world/replay/messages-redacted.txt`, seq 0x64 - one record
+    // `research/fixtures/replay/messages-redacted.txt`, seq 0x64 - one record
     // BEFORE the server's 0x1067 at seq 0x65.
     let record = hex_bytes(
         "98e3e4a100000024\
@@ -801,7 +801,7 @@ fn voice_chat_register_service_0x66b_shares_the_0x1067_facet_id() {
 fn player_cull_limit_pct_request_0xf7f_is_the_head_and_one_byte() {
     // The one committed 0xf7f record, 45 bytes: frame head 8 + actor id 16 +
     // typed header 4 + a 17-byte body. Corpus
-    // `services/world/replay/messages-redacted.txt`, seq 0x63.
+    // `research/fixtures/replay/messages-redacted.txt`, seq 0x63.
     let record = hex_bytes(
         "f1e23a7300000025\
          1a954abc4b3185bfbe37c3d8592618e0\
@@ -827,7 +827,7 @@ fn player_cull_limit_pct_request_0xf7f_is_the_head_and_one_byte() {
 #[test]
 fn social_receive_available_titles_0x1033_round_trips_both_vectors() {
     // The one committed 0x1033 record, 498 bytes: typed header then a 494-byte
-    // body. Corpus `services/world/replay/messages-redacted.txt`, seq 0x62.
+    // body. Corpus `research/fixtures/replay/messages-redacted.txt`, seq 0x62.
     // The body is committed as its own fixture rather than retyped here: 494
     // bytes is far past the length where a hand copy is a reliable witness.
     let body_text = fs::read_to_string(
@@ -881,7 +881,7 @@ fn social_receive_available_titles_0x1033_round_trips_both_vectors() {
 /// card's evidence, not a decode.
 #[test]
 fn action_list_input_container_arithmetic_holds_on_all_five_records() {
-    // Bodies of seqs 0x6e..0x72 from `services/world/replay/messages-redacted.txt`.
+    // Bodies of seqs 0x6e..0x72 from `research/fixtures/replay/messages-redacted.txt`.
     // These are channel-1 records, so a body starts at record offset 28; the
     // list below holds bodies only, with the 28-byte prefix already removed.
     const BODIES: [&str; 5] = [

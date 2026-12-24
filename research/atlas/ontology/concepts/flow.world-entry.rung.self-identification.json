@@ -148,7 +148,7 @@
     },
     {
       "type": "capture",
-      "ref": "services/world/replay/messages-redacted.txt record 0x6_T0x65c_R.bin: 12,706 bytes, wire 0x65c, the committed fixture for this layout"
+      "ref": "research/fixtures/replay/messages-redacted.txt record 0x6_T0x65c_R.bin: 12,706 bytes, wire 0x65c, the committed fixture for this layout"
     },
     {
       "type": "decompile",

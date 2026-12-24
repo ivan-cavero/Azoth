@@ -1,7 +1,7 @@
 //! The whole loop in memory, on a real captured request.
 //!
 //! Source of the captured bodies: `research/fixtures/wire/wire-bodies.json`,
-//! exported by `scripts/export/export-wire-body.py` from a live session on
+//! exported by `everfall-re export-wire-bodies` from a live session on
 //! client build `30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033`.
 //! The path runs decode (wire) -> domain -> sim decision -> record, and the
 //! captured body must survive the round trip byte for byte, so a layout that

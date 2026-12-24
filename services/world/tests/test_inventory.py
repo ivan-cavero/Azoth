@@ -32,7 +32,7 @@ from azoth_world import inventory  # noqa: E402
 def _bodies() -> tuple[bytes, bytes]:
     from azoth_world.javelin.replay_store import ReplayStore
 
-    store = ReplayStore(str(ROOT / "replay" / "messages-redacted.txt"))
+    store = ReplayStore(str(ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"))
     big = next(m.body for m in store.messages if m.type_id == 0x16A0 and len(m.body) > 1000)
     small = next(m.body for m in store.messages if m.type_id == 0x16A0 and len(m.body) < 1000)
     return big, small
@@ -156,7 +156,7 @@ class TestTheGatingBugWasSuppressingTheInventory(unittest.TestCase):
         """The evidence for the fix, asserted so it cannot silently become false."""
         from azoth_world.javelin.replay_store import ReplayStore
 
-        store = ReplayStore(str(ROOT / "replay" / "messages-redacted.txt"))
+        store = ReplayStore(str(ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"))
         client_types = {m.type_id for m in store.messages if m.direction == "W"}
         self.assertNotIn(0x169D, client_types)
         # And the real server sent the response anyway.

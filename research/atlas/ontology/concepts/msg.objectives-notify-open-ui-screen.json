@@ -64,7 +64,7 @@
     },
     {
       "type": "capture",
-      "ref": "local log .azoth/logs/world.log: eight channel-0 records for wire 0xa39, each a 20-byte body head + u32 BE screen id, all consumed exactly; extracted by scripts/export/export-wire-bodies.py"
+      "ref": "local log .azoth/logs/world.log: eight channel-0 records for wire 0xa39, each a 20-byte body head + u32 BE screen id, all consumed exactly; extracted by everfall-re export-wire-bodies"
     },
     {
       "type": "decompile",

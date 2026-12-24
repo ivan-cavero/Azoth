@@ -56,7 +56,7 @@
     },
     {
       "type": "capture",
-      "ref": "local log .azoth/logs/world.log: channel-0 record for wire 0x1098 carries a 16-byte body 93a3e477cb5fd51e bf85314bbc4a951a, exactly two head u64. Extracted by scripts/export/export-wire-bodies.py"
+      "ref": "local log .azoth/logs/world.log: channel-0 record for wire 0x1098 carries a 16-byte body 93a3e477cb5fd51e bf85314bbc4a951a, exactly two head u64. Extracted by everfall-re export-wire-bodies"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

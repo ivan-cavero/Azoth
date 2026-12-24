@@ -45,7 +45,7 @@ from azoth_world.javelin.replay_store import ReplayStore  # noqa: E402
 from azoth_world.rep import RESPONSE_REQUESTS  # noqa: E402
 
 NAMES = ROOT / "research" / "derived" / "wire-type-names.json"
-CAPTURE = ROOT / "services" / "world" / "replay" / "messages-redacted.txt"
+CAPTURE = ROOT / "research" / "fixtures" / "replay" / "messages-redacted.txt"
 
 
 def _names() -> dict[int, str]:

@@ -108,7 +108,7 @@
     },
     {
       "type": "capture",
-      "ref": "local log .azoth/logs/world.log: one channel-0 record for wire 0x8f9, a 54-byte body head + 16 raw + 2x u64 BE + u16 BE + u32 BE, consumed exactly; extracted by scripts/export/export-wire-bodies.py"
+      "ref": "local log .azoth/logs/world.log: one channel-0 record for wire 0x8f9, a 54-byte body head + 16 raw + 2x u64 BE + u16 BE + u32 BE, consumed exactly; extracted by everfall-re export-wire-bodies"
     },
     {
       "type": "decompile",

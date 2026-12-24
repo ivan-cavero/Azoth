@@ -30,7 +30,7 @@ from azoth_world.javelin.replay_store import ReplayStore
 from azoth_world.javelin.varint import encode as encode_varint
 from azoth_world.rep import client_container, retarget_typed_body, wrap_reply
 
-REPLAY = ROOT / "replay" / "messages-redacted.txt"
+REPLAY = ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"
 
 # The capture's own target for the two time-sync messages, read from the file.
 CAPTURED_TARGET = bytes.fromhex("93a3e477cb5fd51ebf85314bbc4a951a")

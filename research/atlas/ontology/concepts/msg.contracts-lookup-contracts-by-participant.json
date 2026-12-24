@@ -167,7 +167,7 @@
     },
     {
       "type": "capture",
-      "ref": "local log .azoth/logs/world.log: channel-0 records for wire 0x9fc carry 72- and 74-byte bodies that decode field for field and re-encode byte for byte (head/id/3x u32/two zero-length prefix-varint blobs/u32/u32-vec/u16-vec/16-byte id). The blobs are empty in every sample, so the length encoding is pinned by the codec pair (prefix varint), not by the sample; the sample only rules out a multi-byte fixed length. Extracted by scripts/export/export-wire-bodies.py"
+      "ref": "local log .azoth/logs/world.log: channel-0 records for wire 0x9fc carry 72- and 74-byte bodies that decode field for field and re-encode byte for byte (head/id/3x u32/two zero-length prefix-varint blobs/u32/u32-vec/u16-vec/16-byte id). The blobs are empty in every sample, so the length encoding is pinned by the codec pair (prefix varint), not by the sample; the sample only rules out a multi-byte fixed length. Extracted by everfall-re export-wire-bodies"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

@@ -5,6 +5,7 @@ mod args;
 mod bytes;
 mod commands;
 mod error;
+mod export;
 mod json;
 mod message_names;
 mod paths;
@@ -36,6 +37,10 @@ everfall-re <command> [--exe PATH] [--typeindex PATH] [--out PATH] [--check]
                      [--min-samples N] [--max-samples N] [--out PATH]
   segment-types      --corpus LOG --segments PLAN [--offset N] [--min N] [--out PATH]
   inbound            [LOG] [--session last|all] [--json PATH]
+  export-spawn-fragments [--bodies PATH] [--out PATH]
+  export-wire-bodies [--corpus PATH] [--log PATH]... [--out PATH]
+  export-wire-fixtures [LOG] [--corpus PATH] [--out PATH] [--limit N]
+                       [--state-limit N] [--state-max-bytes N]
 
 --check verifies and writes nothing. A record that fails its checks is never written.";
 
@@ -59,6 +64,10 @@ fn run(mut words: impl Iterator<Item = String>) -> Result<Outcome> {
             "--min",
             "--session",
             "--json",
+            "--log",
+            "--state-limit",
+            "--state-max-bytes",
+            "--bodies",
         ],
         &["--check", "--scan-unresolved"],
     )?;
@@ -74,6 +83,9 @@ fn run(mut words: impl Iterator<Item = String>) -> Result<Outcome> {
         "field-differential" => commands::field_differential(&args),
         "segment-types" => commands::segment_types(&args),
         "inbound" => commands::inbound(&args),
+        "export-spawn-fragments" => export::spawn_fragments::run(&args),
+        "export-wire-bodies" => export::wire_bodies::run(&args),
+        "export-wire-fixtures" => export::wire_fixtures::run(&args),
         "help" | "--help" | "-h" => {
             println!("{HELP}");
             Ok(Outcome::Passed)

@@ -1,7 +1,7 @@
 """Tests for the Javelin prefix varint and the type-0x08 state bundle.
 
 The fixtures are real bytes from the committed login capture
-(`services/world/replay/messages-redacted.txt`), so these tests fail if the
+(`research/fixtures/replay/messages-redacted.txt`), so these tests fail if the
 derived layout stops matching the wire — not merely if the code stops matching
 itself.
 """
@@ -19,7 +19,7 @@ if sys_path not in sys.path:
 
 from azoth_world.javelin import bundle, varint  # noqa: E402
 
-CAPTURE = ROOT / "replay" / "messages-redacted.txt"
+CAPTURE = ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"
 
 # seq 0xab, 78 bytes: the smallest captured state bundle. Its payload is 66
 # bytes and is TWO records of 33 bytes each (`48 03 …` and `49 03 …`), which is

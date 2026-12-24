@@ -34,7 +34,7 @@ message type, the state-bundle record id, and the fragment key. Its shape —
 one byte, then a branch ladder at 0x80/0xc0/0xe0/0xf0 that pulls 1/2/3/4 more
 bytes and ORs a shifted accumulator — is the encoding above.
 
-Checked against real capture bytes (`services/world/replay/messages-redacted.txt`):
+Checked against real capture bytes (`research/fixtures/replay/messages-redacted.txt`):
 
     type 0x15d   body[2:4] = 9d 05   -> (5 << 6) | 0x1d     = 349   = 0x15d
     type 0x1b88  body[2:4] = 88 6e   -> (0x6e << 6) | 0x08  = 7048  = 0x1b88

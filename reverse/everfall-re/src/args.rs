@@ -50,6 +50,15 @@ impl Args {
             .map(|(_, value)| value.as_str())
     }
 
+    /// Every value given for a repeatable flag, in command-line order.
+    pub(crate) fn all_values(&self, flag: &str) -> Vec<&str> {
+        self.values
+            .iter()
+            .filter(|(name, _)| *name == flag)
+            .map(|(_, value)| value.as_str())
+            .collect()
+    }
+
     pub(crate) fn path(&self, flag: &str) -> Option<PathBuf> {
         self.value(flag).map(PathBuf::from)
     }

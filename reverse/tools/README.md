@@ -8,9 +8,9 @@ Do not commit build output; write under `reverse/builds/<sha256>/`.
 
 ## Replaced by `reverse/everfall-re`
 
-Deleted on 2026-12-23. Build with `cargo build --release` in `reverse/everfall-re`, then run
-`reverse/everfall-re/target/release/everfall-re <command>` from the checkout. The old code is in git:
-`git show 709b46af:<path>`.
+Deleted on 2026-12-23, and the fixture exporters on 2026-12-24. Build with `cargo build --release`
+in `reverse/everfall-re`, then run `reverse/everfall-re/target/release/everfall-re <command>` from the
+checkout. The old code is in git: `git show 709b46af:<path>` (later ports `git show 19541086:<path>`).
 
 | Old path | Command |
 | --- | --- |
@@ -24,6 +24,12 @@ Deleted on 2026-12-23. Build with `cargo build --release` in `reverse/everfall-r
 | `reverse/tools/type/field-differential.py` | `field-differential` |
 | `reverse/tools/type/segment-types.py` | `segment-types` |
 | `scripts/measure/inbound-inventory.py` | `inbound` |
+| `scripts/export/export-spawn-fragments.py` | `export-spawn-fragments` |
+| `scripts/export/export-wire-bodies.py` | `export-wire-bodies` |
+| `scripts/export/export-wire-fixtures.py` | `export-wire-fixtures` |
+| `scripts/wire/logwire.py` | Decoding in `everfall-re` `export::corpus` and `everfall-wire` |
+| `scripts/measure/measure-inventory-grammar.py` | Result in `research/findings/2026-12-24-inventory-grammar-remeasured.md`; not ported |
+| `reverse/tools/tests/test_wire_fixtures.py` | Tests in `everfall-re` `export::wire_fixtures` |
 
 ## Retired tools
 
@@ -51,7 +57,7 @@ Deleted from `scripts/` on 2026-12-23; old code: `git show f52f29d1:scripts/<pat
 | Path | What it did | Use today |
 | --- | --- | --- |
 | `export/export-channel-fixture.py` | Wrote the channel document as a parity fixture for the removed `azoth-region` crate | A Rust test that renders from the gateway's `channel-azoth.json` and `worlds.json` |
-| `export/export-ladder-fixtures.py` | Wrote greetings, self-identification and LevelInfoChanged bytes for the removed `azoth-wire` crate | `research/findings/2026-10-25-0x663-levelinfo-layout.md`; read the bytes from `services/world/replay/messages-redacted.txt` in a Rust test |
+| `export/export-ladder-fixtures.py` | Wrote greetings, self-identification and LevelInfoChanged bytes for the removed `azoth-wire` crate | `research/findings/2026-10-25-0x663-levelinfo-layout.md`; read the bytes from `research/fixtures/replay/messages-redacted.txt` in a Rust test |
 | `export/export-spawn-template.py` | Cut the 46,393 B spawn record from block `0x25`, checked against `0x2a` | `research/findings/2026-12-19-spawn-baseline-extents-and-remote-actor-partial.md` |
 | `measure/wire-parity.py` | Ran Python and the removed Rust crate over one fixture; the only allowed difference was a redundant channel byte | `server/crates/everfall-wire/tests` over `research/fixtures/wire/` |
 | `measure/ack-coverage.py` | Printed the last acked datagram and bitmap coverage | `measure/ack-window.py` |

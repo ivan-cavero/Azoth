@@ -28,7 +28,7 @@
     },
     {
       "type": "capture",
-      "ref": "record 0x7_T0x651_R.bin in services/world/replay/messages-redacted.txt, 4 bytes, seq 0x07, direction R: 00 01 91 19"
+      "ref": "record 0x7_T0x651_R.bin in research/fixtures/replay/messages-redacted.txt, 4 bytes, seq 0x07, direction R: 00 01 91 19"
     },
     {
       "type": "atlas",

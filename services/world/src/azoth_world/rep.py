@@ -77,7 +77,7 @@ CERT_DIR = Path(__file__).resolve().parents[2] / "certs"  # services/world/certs
 # is what makes the local player actor resolve as the client's master actor
 # (first-light info/.../handoff-notes.md). first-light only replayed up to
 # 0x24, which is why their client stalled at state 10.
-REPLAY_PATH = REPO_ROOT / "services" / "world" / "replay" / "messages-redacted.txt"
+REPLAY_PATH = REPO_ROOT / "research" / "fixtures" / "replay" / "messages-redacted.txt"
 REPLAY_ENABLED = True
 REPLAY_MAX_SEQ = 0xB0
 REPLAY_INTERVAL_S = 0.03

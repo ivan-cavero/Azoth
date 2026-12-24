@@ -50,7 +50,7 @@
       "type": "u32be",
       "evidence": "measured",
       "note": "Low 32 bits of the same counter. The four samples are 0x7b13001a, 0x8141abb4, 0x365cc1e0, 0xe92f11ff and their gaps are 103721882 ns, 3038451244 ns and 3000127519 ns - i.e 0.104 s, 3.038 s, 3.000 s. The two long gaps each span exactly three captured PingMsg records, whose measured period is 1.000 s (nine consecutive gaps between 1.0005 and 1.0019 s), so two independent series agree on the scale.",
-      "provenance": "capture: the four 0x14f_R records and the ten 0x15d_R pings in services/world/replay/messages-redacted.txt"
+      "provenance": "capture: the four 0x14f_R records and the ten 0x15d_R pings in research/fixtures/replay/messages-redacted.txt"
     }
   ],
   "relations": [
@@ -61,7 +61,7 @@
   "evidence": [
     {
       "type": "capture",
-      "ref": "services/world/replay/messages-redacted.txt: four R-direction 0x14f records at seq 0x0a, 0x27, 0x3c, 0x54, each 12 bytes = 00 01 8f 05 + 8-byte body, no redaction. Parsed by a full-corpus byte pass (177 records read, 138 of them R)"
+      "ref": "research/fixtures/replay/messages-redacted.txt: four R-direction 0x14f records at seq 0x0a, 0x27, 0x3c, 0x54, each 12 bytes = 00 01 8f 05 + 8-byte body, no redaction. Parsed by a full-corpus byte pass (177 records read, 138 of them R)"
     },
     {
       "type": "capture",

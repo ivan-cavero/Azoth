@@ -24,7 +24,7 @@ from azoth_world.javelin.replay_store import (
 )
 
 CHARACTER = "11111111-1111-1111-1111-111111111111"
-REPLAY = ROOT / "replay" / "messages-redacted.txt"
+REPLAY = ROOT.parents[1] / "research" / "fixtures" / "replay" / "messages-redacted.txt"
 # The 46 KB state bundles that carry the capture author's own facet record.
 LOCAL_PLAYER_SEQS = (
     0x25, 0x2A, 0x2B, 0x2E, 0x2F, 0x30, 0x33, 0x34, 0x35, 0x42, 0x44, 0x47,

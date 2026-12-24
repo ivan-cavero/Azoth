@@ -1,6 +1,6 @@
 """
 Replay store for the redacted login dump at
-info/nw-login-safe-20260502-153840/messages-redacted.txt.
+research/fixtures/replay/messages-redacted.txt.
 
 Parses Mixed Nuts' xxd-style capture of a working login (177 messages) into
 ReplayMessage records keyed by seq. Redacted spans (XX) are preserved as
@@ -612,9 +612,10 @@ class ReplayStore:
 
 if __name__ == "__main__":
     dump = (
-        Path(__file__).resolve().parents[2]
-        / "info"
-        / "nw-login-safe-20260502-153840"
+        Path(__file__).resolve().parents[5]
+        / "research"
+        / "fixtures"
+        / "replay"
         / "messages-redacted.txt"
     )
     store = ReplayStore(dump)

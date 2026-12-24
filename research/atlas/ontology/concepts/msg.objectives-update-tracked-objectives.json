@@ -69,7 +69,7 @@
     },
     {
       "type": "capture",
-      "ref": "local log .azoth/logs/world.log: channel-0 records for wire 0x5b2 carry 17-byte (count 0) and 65-byte (count 6) bodies, both matching the writer/reader order and codec; extracted by scripts/export/export-wire-bodies.py"
+      "ref": "local log .azoth/logs/world.log: channel-0 records for wire 0x5b2 carry 17-byte (count 0) and 65-byte (count 6) bodies, both matching the writer/reader order and codec; extracted by everfall-re export-wire-bodies"
     },
     {
       "type": "log",

@@ -126,7 +126,7 @@
   "evidence": [
     {
       "type": "capture",
-      "ref": "services/world/replay/messages-redacted.txt record 0x1_T0x3_R.bin: 88 bytes, seq 0x1, direction R, type 0x3. Offsets sum exactly: 3 header + 4 + 8 + 1 + 32 + 1 + 35 + 4 = 88"
+      "ref": "research/fixtures/replay/messages-redacted.txt record 0x1_T0x3_R.bin: 88 bytes, seq 0x1, direction R, type 0x3. Offsets sum exactly: 3 header + 4 + 8 + 1 + 32 + 1 + 35 + 4 = 88"
     },
     {
       "type": "atlas",

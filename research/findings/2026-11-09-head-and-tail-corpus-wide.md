@@ -19,7 +19,7 @@ The head had been proven on six C2S wires carrying 14 committed bodies. Scanned
 across the whole replay instead, it is the majority head on the **server-to-client**
 side too, and it settles the one field the `0x18a6` card had carried as
 `opaque`. Client build `30fe6461...`; measurement over all **138 R records** in
-`services/world/replay/messages-redacted.txt`.
+`research/fixtures/replay/messages-redacted.txt`.
 
 **The head: 36 of 138 R records, 10 wire types, one actor u64.** Body
 `[8..16]` is `bf85314bbc4a951a` in exactly 36 records, and in no record of any

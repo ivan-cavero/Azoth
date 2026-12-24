@@ -66,7 +66,7 @@
       "type": "opaque(fragments)",
       "evidence": "partial",
       "note": "48 concatenated [prefix-varint key][prefix-varint type_index][payload] fragments; a fragment carries NO length field in the bytes. The 48 boundaries and names were measured live (25 byte-identical copies) and committed in research/derived/spawn-fragments.json. Each fragment's header_size and payload_length are derived from off_in_payload and the two prefix varints and verified against the wire-bodies 0x8 body (corpus:0x2a_T0x8_R.bin): 141 header bytes + 46,250 payload bytes = 46,391, plus the 2-byte [01 30] record head = 46,393. The fragment payloads remain opaque; 48 distinct keys, 47 distinct types, keys sparse and all <= 77.",
-      "provenance": "research/derived/spawn-fragments.json; scripts/export/export-spawn-fragments.py; legacy status=candidate"
+      "provenance": "research/derived/spawn-fragments.json; everfall-re export-spawn-fragments; legacy status=candidate"
     },
     {
       "name": "actor_id",
@@ -127,7 +127,7 @@
   "evidence": [
     {
       "type": "capture",
-      "ref": "services/world/replay/messages-redacted.txt record 0x6c_T0x8_R.bin: 46,407 bytes total, seq 0x6c, type 0x8. Payload starts at 0x0e after the varint d9 a9 05 = 46393, and the payload measures exactly 46,393 bytes with 1,802 redacted bytes, matching the deleted crate's declared redaction count exactly"
+      "ref": "research/fixtures/replay/messages-redacted.txt record 0x6c_T0x8_R.bin: 46,407 bytes total, seq 0x6c, type 0x8. Payload starts at 0x0e after the varint d9 a9 05 = 46393, and the payload measures exactly 46,393 bytes with 1,802 redacted bytes, matching the deleted crate's declared redaction count exactly"
     },
     {
       "type": "capture",
@@ -143,7 +143,7 @@
     },
     {
       "type": "atlas",
-      "ref": "extents recovered by measurement, not by the failed walk: research/derived/spawn-fragments.json carries the 48 live-measured boundaries (off_in_payload), all 48 names, and now header_size and payload_length derived by scripts/export/export-spawn-fragments.py from off_in_payload + the two prefix varints and verified against wire-bodies.json wire 0x8 (corpus:0x2a_T0x8_R.bin): 48 headers total 141 B (three are 2 B, forty-five are 3 B), payloads total 46,250 B, fragment bytes 46,391 B, plus the 2-byte record head [01 30] = 46,393 B. The 47 distinct per-type deserializers remain unnamed; the fragment payloads themselves stay opaque."
+      "ref": "extents recovered by measurement, not by the failed walk: research/derived/spawn-fragments.json carries the 48 live-measured boundaries (off_in_payload), all 48 names, and now header_size and payload_length derived by everfall-re export-spawn-fragments from off_in_payload + the two prefix varints and verified against wire-bodies.json wire 0x8 (corpus:0x2a_T0x8_R.bin): 48 headers total 141 B (three are 2 B, forty-five are 3 B), payloads total 46,250 B, fragment bytes 46,391 B, plus the 2-byte record head [01 30] = 46,393 B. The 47 distinct per-type deserializers remain unnamed; the fragment payloads themselves stay opaque."
     },
     {
       "type": "capture",

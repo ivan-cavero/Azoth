@@ -140,7 +140,7 @@
     },
     {
       "type": "capture",
-      "ref": "services/world/replay/messages-redacted.txt record 0x10_T0x663_R.bin, 110 bytes including the 4-byte typed header, 106-byte body, parsed end to end: 14+'NewWorld_VitaeEterna', 1e+'coatlicue/NewWorld_VitaeEterna', four BE floats at body 0x34, u64 zero at body 0x44, 01 01 00 00 at body 0x4c, the nonce at body 0x50, 65 03 00 00 00 00 01 01 01 00 at body 0x58, and the key at body 0x62"
+      "ref": "research/fixtures/replay/messages-redacted.txt record 0x10_T0x663_R.bin, 110 bytes including the 4-byte typed header, 106-byte body, parsed end to end: 14+'NewWorld_VitaeEterna', 1e+'coatlicue/NewWorld_VitaeEterna', four BE floats at body 0x34, u64 zero at body 0x44, 01 01 00 00 at body 0x4c, the nonce at body 0x50, 65 03 00 00 00 00 01 01 01 00 at body 0x58, and the key at body 0x62"
     },
     {
       "type": "decompile",

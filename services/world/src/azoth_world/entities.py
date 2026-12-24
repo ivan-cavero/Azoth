@@ -110,7 +110,7 @@ def template_from_replay(seq: int) -> EntityTemplate | None:
     return None
 
 
-_REPLAY_PATH = Path(__file__).resolve().parents[2] / "replay" / "messages-redacted.txt"
+_REPLAY_PATH = Path(__file__).resolve().parents[4] / "research" / "fixtures" / "replay" / "messages-redacted.txt"
 
 
 # MEASURED 2026-10-19 from the committed replay, decoded with the repo's own `decode_bundle`.

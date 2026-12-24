@@ -20,8 +20,8 @@ captures/
 # --- service local state (never commit live traffic or certs) ---
 services/world/rep_traffic.jsonl
 services/world/certs/
-services/world/replay/*
-!services/world/replay/messages-redacted.txt
+research/fixtures/replay/*
+!research/fixtures/replay/messages-redacted.txt
 deploy/certs/
 deploy/caddy_data/
 deploy/bin/
