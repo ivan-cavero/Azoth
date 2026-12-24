@@ -3,22 +3,6 @@
   "entry": "python ef.py re <workflow>",
   "note": "Heavy RE CLIs. Prefer ef.py re over raw paths. Folder layout under reverse/tools/<kind>/. Type scanners, log analysis and fixture exporters are the everfall-re crate in reverse/everfall-re.",
   "workflows": {
-    "decompile": {
-      "path": "corpus/decomp.py",
-      "kind": "corpus"
-    },
-    "corpus": {
-      "path": "corpus/corpus.py",
-      "kind": "corpus"
-    },
-    "campaign": {
-      "path": "corpus/campaign.py",
-      "kind": "corpus"
-    },
-    "pe": {
-      "path": "pe/peutil.py",
-      "kind": "pe"
-    },
     "pak-index": {
       "path": "pak/pakindex.py",
       "kind": "pak"
@@ -53,20 +37,8 @@
     }
   },
   "files": {
-    "campaign": {
-      "path": "corpus/campaign.py",
-      "kind": "corpus"
-    },
     "catalog": {
       "path": "corpus/catalog.py",
-      "kind": "corpus"
-    },
-    "corpus": {
-      "path": "corpus/corpus.py",
-      "kind": "corpus"
-    },
-    "decomp": {
-      "path": "corpus/decomp.py",
       "kind": "corpus"
     },
     "datasheet": {
@@ -104,10 +76,6 @@
     "luac": {
       "path": "pak/luac.py",
       "kind": "pak"
-    },
-    "peutil": {
-      "path": "pe/peutil.py",
-      "kind": "pe"
     },
     "endpoints": {
       "path": "type/endpoints.py",

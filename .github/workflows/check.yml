@@ -68,6 +68,17 @@ jobs:
       - run: cargo clippy --all-targets --all-features --locked -- -D warnings
       - run: cargo test --locked
 
+  everfall-ghidra:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: reverse/everfall-ghidra
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --locked
+
   # The release is pinned here and in the package.blood of each tool.
   records:
     runs-on: ubuntu-latest

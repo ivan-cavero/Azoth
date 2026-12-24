@@ -44,5 +44,5 @@ mock_discovery/
 
 *.log
 
-# Ghidra decompilation output: regenerable with tools/re/decomp.py
+# Ghidra decompilation output: regenerable with reverse/everfall-ghidra
 derived/decomp/

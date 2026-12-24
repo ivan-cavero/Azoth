@@ -42,9 +42,9 @@ is how a layout ends up wrong in the atlas.
 
 | # | Step | Command / artifact | Why it is required |
 | --- | --- | --- | --- |
-| 1 | **Anchor the type** | `re pe str <MsgName>` → the registration lambda → the `lea` of the GUID → `typeIndex[n]` | Names the wire type *from the client's own registration*, not from an adjacency scan. Already done for the whole registry. |
+| 1 | **Anchor the type** | `everfall-re pe str <MsgName>` → the registration lambda → the `lea` of the GUID → `typeIndex[n]` | Names the wire type *from the client's own registration*, not from an adjacency scan. Already done for the whole registry. |
 | 2 | **Find the writer/reader** | from the registration record's function pointer: Zword `xrefs` and `callers` | The registration stores a thunk to the type record; the record carries the serializer. That chain, not a guess from the name. |
-| 3 | **Decompile it** | `re decompile --target <va>` (or `--symbol` if named) | Pseudocode gives the field ORDER and the codec call per field. |
+| 3 | **Decompile it** | `everfall-ghidra decompile --target <va>` (or `--symbol` if named) | Pseudocode gives the field ORDER and the codec call per field. |
 | 4 | **Confirm on bytes** | a live session that drives the surface, then `everfall-re segment-types --offset` to pull the record, then compare field by field | A layout that has not been matched against a real record is a guess. This step is the evidence word *measured*; without it the row is *partial*. |
 | 5 | **File it** | A finding in `research/findings/` (with build SHA-256 and the evidence word) + `client-functions.json` (the function) | The atlas is the contract. A function decompiled and not filed is not understanding. |
 
@@ -176,15 +176,15 @@ cost:
 
 ```powershell
 # the phase that holds this work
-python ef.py re campaign add interaction --target <va> --note "0x5de writer, AttributeComponent"
-python ef.py re campaign expand interaction <va>      # + its callers
-python ef.py re campaign run --phase interaction --batch 10
-python ef.py re campaign status
+everfall-ghidra campaign add interaction --target <va> --note "0x5de writer, AttributeComponent"
+everfall-ghidra campaign expand interaction <va>      # + its callers
+everfall-ghidra campaign run --phase interaction --batch 10
+everfall-ghidra campaign status
 
 # anchors
-python ef.py re pe str RequestSpendAttributePoints
+everfall-re pe str RequestSpendAttributePoints
 # who uses that string: Zword `xrefs` with its address
-python ef.py re decompile --target <va>
+everfall-ghidra decompile --target <va>
 
 # the byte side of step 4
 efm segments A interact .azoth/tmp/segments-interact.json

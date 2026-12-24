@@ -52,7 +52,7 @@ When analysis produces a finding about a screen's UI, state machine,
 messages, or hidden surfaces (console commands, dev tools), write it into the
 matching phase file with evidence links, following
 `research/atlas/client-map/TEMPLATE.md`. For incremental decompilation use
-`python ef.py re campaign` (see `research/docs/DECOMPILATION.md`, section
+`everfall-ghidra campaign` (see `research/docs/DECOMPILATION.md`, section
 "Run the phase campaign") and reflect what each batch teaches into the
 client map, the campaign manifest, and `research/atlas/client-functions.json`.
 

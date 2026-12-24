@@ -7,7 +7,7 @@ evidence rules are in [the decompile skill reference](../../.agents/skills/everf
 
 ## What is already available
 
-- `reverse/tools/corpus/decomp.py` resolves the local Ghidra/JDK install,
+- `everfall-ghidra` (`cargo build --release` in `reverse/everfall-ghidra`) finds the local Ghidra/JDK install,
   decompiles requested function ranges, and reuses a project under the full
   executable SHA-256 workspace.
 - This workflow is build-independent procedure. The local corpus named here is
@@ -32,13 +32,13 @@ string with no direct code xref may still be used through a pointer table, so
 check that route before closing the lead.
 
 ```powershell
-python ef.py re pe info
-python ef.py re pe str <distinctive-text>
-python ef.py re pe callers <va>
-python ef.py re decompile --symbol <confirmed-name>
-python ef.py re decompile --target <va>
-python ef.py re decompile --callers-of <va>
-python ef.py re decompile --range <start>-<end>
+everfall-re pe info
+everfall-re pe str <distinctive-text>
+everfall-re pe callers <va>
+everfall-ghidra decompile --symbol <confirmed-name>
+everfall-ghidra decompile --target <va>
+everfall-ghidra decompile --callers-of <va>
+everfall-ghidra decompile --range <start>-<end>
 ```
 
 ## The other direction: what the client sends, and what it expects back
@@ -65,9 +65,9 @@ cross-width diff reports one shifted region as dozens of fields.
 The systems, their entry-point wire types and how to provoke each one are in
 [INTERACTION-DECOMP-PLAN.md](INTERACTION-DECOMP-PLAN.md).
 
-For a long investigation, `python ef.py re decompile --serve` keeps the
-current Ghidra project open; send work with normal `python ef.py re decompile`
-requests and stop it with `--stop`.
+For a long investigation, `everfall-ghidra serve` keeps the
+current Ghidra project open; send work with normal `everfall-ghidra decompile`
+requests and stop it with `everfall-ghidra stop`.
 The first import is the expensive operation. Do not repeatedly create or
 re-import the project for individual functions.
 
@@ -80,15 +80,15 @@ reuses the long-lived decomp server, so after the first import a batch of ten
 functions costs seconds.
 
 ```powershell
-python ef.py re campaign init        # sync manifest -> per-build state
-python ef.py re campaign status      # per-phase coverage
-python ef.py re campaign add world-entry --target 0x146b6eb70 --note "inbound decode"
-python ef.py re campaign expand world-entry 0x146b6eb70   # + callers of that VA
-python ef.py re campaign run --phase login --batch 10
+everfall-ghidra campaign init        # sync manifest -> per-build state
+everfall-ghidra campaign status      # per-phase coverage
+everfall-ghidra campaign add world-entry --target 0x146b6eb70 --note "inbound decode"
+everfall-ghidra campaign expand world-entry 0x146b6eb70   # + callers of that VA
+everfall-ghidra campaign run --phase login --batch 10
 ```
 
 Work loop: pick a phase, run a batch, read the emitted `.c` files under
-`reverse/builds/<sha256>/campaign/<phase>/`, resolve anchors (`re pe str`,
+`reverse/builds/<sha256>/campaign/<phase>/`, resolve anchors (`everfall-re pe str`,
 Zword `xrefs`, `find_string`) to choose the next targets, and grow the phase with
 `add` / `expand`. Decompile-and-file is not understanding: a phase is done
 when its message contract and state transitions are recorded in `research/atlas/`
@@ -132,7 +132,7 @@ decompiled field or offset is the open question:
 
 - A Ghidra result is pseudocode, not recovered original source. Its formatting,
   types, and names may be wrong even when the control flow is useful.
-- Use exact `.pdata` function bounds. `decomp.py` snaps requested windows to
+- Use exact `.pdata` function bounds. `everfall-ghidra` snaps requested windows to
   real functions to avoid mid-instruction decompilation.
 - **`.pdata` is not the whole `.text` (measured 2026-10-09).** The corpus is
   `.pdata`-driven, so leaf functions with no unwind info are absent from it. A
@@ -140,17 +140,17 @@ decompiled field or offset is the open question:
   ret`) followed by `CC CC` padding finds **13,943 standalone leaf functions and
   0 of them are in `corpus/ranges.txt`**. The typed dispatcher's type accessors
   are exactly this shape, which is why the movement type path never showed up in
-  the corpus. Reach such a function with `decomp.py --range` (it bypasses the
+  the corpus. Reach such a function with `everfall-ghidra decompile --range` (it bypasses the
   `.pdata` lookup); `--target` refuses with "not inside any .pdata function".
   Coverage numbers in this repo count `.pdata` ranges only.
 - For this build's raw file arithmetic, `.rdata` VAs use `fileoff + 0x1800`
   and `.text` VAs use `fileoff + 0xA00`. Re-derive these after a client update;
-  prefer `peutil.py` when it can resolve the address directly.
-- Ghidra 12 loads the Java helper as a compiled script bundle; `decomp.py`
+  prefer `everfall-re pe resolve` when it can resolve the address directly.
+- Ghidra 12 loads the Java helper as a compiled script bundle; `everfall-ghidra`
   handles compilation. The tool also handles Windows paths with parentheses.
 - Do not pipe a Ghidra import through a command that closes its output early;
   it can leave a partial project.
-- Run `python ef.py setup` to install Ghidra and its JDK under ignored
+- Run `tools\setup.ps1 -Re` to install Ghidra and its JDK under ignored
   `.azoth/tools/`. All generated projects, pseudocode, indexes, and caches live
   under `reverse/builds/<full-executable-sha256>/` by default. Git ignores this
   directory, so each exact client build has a separate project and corpus.

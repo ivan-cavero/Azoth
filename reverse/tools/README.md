@@ -121,3 +121,15 @@ Deleted on 2026-12-24. The code is in git: `git show 43a64fc9:<path>`.
 | --- | --- |
 | `reverse/tools/pe/strings.py` | Zword `find_string`. On 1.460 it finds the 56 URLs, the 2 certificates and the 44 imported DLL names that the script listed. It finds the names as text: it does not read the import table |
 | `reverse/tools/type/namer.py` | Zword `find_string`, which names the functions that use a string. Not compared: the script reads a Ghidra corpus that does not exist for 1.460 |
+
+Deleted on 2026-12-24 with the Ghidra driver, now `reverse/everfall-ghidra`. The code is in
+git: `git show 0e60d429:<path>`.
+
+| Path | Use today |
+| --- | --- |
+| `reverse/tools/corpus/decomp.py` | `everfall-ghidra decompile`, `serve` and `stop`. Two functions, of 251 and 20,404 bytes, gave the same bytes as the script |
+| `reverse/tools/corpus/corpus.py` | `everfall-ghidra corpus`. Tried with `--limit 40`, not with every function |
+| `reverse/tools/corpus/campaign.py` | `everfall-ghidra campaign`. The script paired results by order, so a range without a function shifted the ones after it; the new one pairs them by range |
+| `reverse/tools/pe/peutil.py` | `everfall-re pe` |
+| `scripts/re/corpus-fn.py`, `corpus-contains.py` | Zword `decompile` and `function_at`. Not compared: the scripts read a Ghidra corpus that does not exist for 1.460 |
+| `scripts/re/find-codec-facet.py`, `map-descriptors.py` | No replacement. Their method is in `research/atlas/presence-codecs.json` |

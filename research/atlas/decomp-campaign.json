@@ -1,5 +1,5 @@
 {
-  "_comment": "Decompilation campaign manifest. Phases follow the player-visible flow in research/docs/DECOMP-PLAN.md. Targets reference research/atlas/client-functions.json symbols (or VAs) so they re-resolve per build; `python ef.py re campaign init` snaps them to exact .pdata ranges in the ignored per-build state. Add targets with `campaign add` / `campaign expand` as a phase's call graph grows. A phase is complete when its message contract and state transitions are in the atlas with evidence labels, not when this list looks long.",
+  "_comment": "Decompilation campaign manifest. Phases follow the player-visible flow in research/docs/DECOMP-PLAN.md. Targets reference research/atlas/client-functions.json symbols (or VAs) so they re-resolve per build; `everfall-ghidra campaign init` snaps them to exact .pdata ranges in the ignored per-build state. Add targets with `campaign add` / `campaign expand` as a phase's call graph grows. A phase is complete when its message contract and state transitions are in the atlas with evidence labels, not when this list looks long.",
   "phases": [
     {
       "name": "launch",
@@ -249,7 +249,7 @@
           "note": "0xf37 PaperdollComponentServerFacet_ServerEquipItem client->server marshal (object vtable 0x14852cb00 slot +0x60); reader FUN_1465ae570 at +0x68"
         }
       ],
-      "note": "Entry points and their wire types are measured and filed in research/findings/2026-10-26-interaction-contract-per-surface.md; the field layouts are not. Plan and order: research/docs/INTERACTION-DECOMP-PLAN.md. Add targets by resolving each message name to its serializer with `re pe str <MsgName>` then `re xref`/`re pe callers`, and record the VA here. First target: the writer of 0x5de AttributeComponentServerFacet_RequestSpendAttributePoints, because it is provokable from a panel the current replay already renders."
+      "note": "Entry points and their wire types are measured and filed in research/findings/2026-10-26-interaction-contract-per-surface.md; the field layouts are not. Plan and order: research/docs/INTERACTION-DECOMP-PLAN.md. Add targets by resolving each message name to its serializer with `everfall-re pe str <MsgName>` then Zword `xrefs`/`callers`, and record the VA here. First target: the writer of 0x5de AttributeComponentServerFacet_RequestSpendAttributePoints, because it is provokable from a panel the current replay already renders."
     }
   ]
 }

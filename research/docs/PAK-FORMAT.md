@@ -101,7 +101,7 @@ and `OODLE ERROR : OodleLZ_Decompress: asked to decode Legacy compressor; not su
 The codec-name table reads `LZH LZHLW LZNIB LZB16 LZBLW LZA LZNA Kraken Mermaid
 BitKnit Selkie Hydra Leviathan`.
 
-**Named API functions**, resolved by taking the string VA from `peutil.py str` and
+**Named API functions**, resolved by taking the string VA from `everfall-re pe str` and
 looking up its xref in the cached map:
 
 | VA | Name |
@@ -285,7 +285,7 @@ So the corpus supports reference navigation. What it genuinely lacks, because it
 imported with `-noanalysis`:
 
 - **Strings themselves.** The bytes are not typed, so you cannot grep for text. Get a
-  string's VA with `peutil.py str`, then look for `&UNK_<that VA>` in the corpus.
+  string's VA with `everfall-re pe str`, then look for `&UNK_<that VA>` in the corpus.
 - **Symbols.** Every function is `FUN_<va>`; the exe has no PDB.
 - **Types.** Everything is `undefined8` / `longlong`.
 
@@ -328,7 +328,7 @@ was unaffected in outcome: it completed all 423,579 functions under 2 GB, becaus
 the one-function-at-a-time dump is not memory-hungry. Full analysis is.
 
 Navigation that works today without any project, and which is the recommended
-route for the codec question: `peutil.py str` for a string's VA, the cached
+route for the codec question: `everfall-re pe str` for a string's VA, the cached
 `xrefmap.py` map (280,594 targets, `lea r64,[rip+disp32]` only; cache defaults
 to ignored `reverse/builds/<client-sha256>/xrefmap.json`), and raw pointer scans in
 the PE. Note the limits

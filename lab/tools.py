@@ -80,12 +80,6 @@ def reverse_tool(args: list[str]) -> int:
     }
     commands["ingest-log"] = ROOT / "research" / "tools" / "capture" / "nw_capture.py"
     descriptions = {
-        "decompile": "decompile a selected function or caller chain",
-        "corpus": "account for and decompile every function range in one client build",
-        "campaign": "run the incremental phase-scoped decompilation campaign",
-        "ontology-validate": "FAIL every atlas card that breaks the closed field schema",
-        "pe": "inspect executable sections, function bounds, and callers",
-        "types": "inspect RTTI and native type metadata",
         "pak-index": "index game package directories",
         "pak-read": "inspect or decode entries from a game package",
         "uicanvas": "read and re-serialize LyShine UI canvases (.dynamicuicanvas)",

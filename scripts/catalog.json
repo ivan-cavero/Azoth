@@ -34,16 +34,6 @@
       "kind": "ops",
       "file": "build-audit.py"
     },
-    "corpus-contains": {
-      "path": "re/corpus-contains.py",
-      "kind": "re",
-      "file": "corpus-contains.py"
-    },
-    "corpus-fn": {
-      "path": "re/corpus-fn.py",
-      "kind": "re",
-      "file": "corpus-fn.py"
-    },
     "export-spawn-fragments": {
       "path": "export/export-spawn-fragments.py",
       "kind": "export",
@@ -59,20 +49,10 @@
       "kind": "export",
       "file": "export-wire-fixtures.py"
     },
-    "find-codec-facet": {
-      "path": "re/find-codec-facet.py",
-      "kind": "re",
-      "file": "find-codec-facet.py"
-    },
     "logwire": {
       "path": "wire/logwire.py",
       "kind": "wire",
       "file": "logwire.py"
-    },
-    "map-descriptors": {
-      "path": "re/map-descriptors.py",
-      "kind": "re",
-      "file": "map-descriptors.py"
     },
     "measure-inventory-grammar": {
       "path": "measure/measure-inventory-grammar.py",

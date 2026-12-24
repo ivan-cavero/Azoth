@@ -5,7 +5,7 @@
 // Workers each own a DecompInterface. The program is only mutated on the
 // script thread, between decompile chunks.
 //
-// Env (set by corpus.py):
+// Env (set by everfall-ghidra):
 //   DECOMP_CORPUS_DIR      output directory
 //   DECOMP_CORPUS_RANGES   "start end" hex lines, end exclusive
 //   DECOMP_CORPUS_THREADS  decompiler workers

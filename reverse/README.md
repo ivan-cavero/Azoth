@@ -10,9 +10,9 @@ client. It does not contain runtime server code.
 | `builds/<full-executable-sha256>/` | Ignored Ghidra project, function corpus, pseudocode, indexes, and logs for one client build |
 
 Start with the [decompilation workflow](../research/docs/DECOMPILATION.md).
-Run `python ef.py setup` once to install the current locked Ghidra and JDK under
-`.azoth/tools/`. Use `python ef.py re decompile --symbol <confirmed-name>` for
-a targeted function, or `python ef.py re corpus` for full function coverage.
+Run `tools\setup.ps1 -Re` once to install the current locked Ghidra and JDK under
+`.azoth/tools/`. Use `everfall-ghidra decompile --symbol <confirmed-name>` for
+a targeted function, or `everfall-ghidra corpus` for full function coverage.
 Generated output is local, keyed by the full executable SHA-256, and
 regenerable. Run `python ef.py re list` for the maintained workflow catalog.
 

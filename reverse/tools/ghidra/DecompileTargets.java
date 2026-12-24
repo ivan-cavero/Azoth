@@ -1,6 +1,6 @@
 // Ghidra headless helper: decompile specific function ranges and dump the C.
 //
-// Invoked by reverse/tools/decomp.py. One-shot args are
+// Invoked by reverse/everfall-ghidra. One-shot args are
 // "<startHex>[-<endHex>]" pairs; output goes to $DECOMP_OUT (append).
 //
 // $DECOMP_SERVE=1 keeps this process alive and pulls jobs from $DECOMP_QUEUE
@@ -8,7 +8,7 @@
 // every function. -readOnly on the headless command means the ~480MB project
 // database is not rewritten when the process finally exits.
 //
-// Compiled by decomp.py with javac against the Ghidra jars; Ghidra 12 loads
+// Compiled by everfall-ghidra with javac against the Ghidra jars; Ghidra 12 loads
 // scripts as OSGi bundles, so a .class must live in a script dir.
 
 import ghidra.app.decompiler.DecompInterface;
