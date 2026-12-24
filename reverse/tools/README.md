@@ -1,7 +1,7 @@
 # reverse/tools
 
-What is left here: the Java that Ghidra runs (`ghidra/`), and `common.py` and
-`corpus/catalog.py`, which the last Python probes import. The tools are Rust now:
+The Python left here is `common.py` and the tests of `scripts/ops/build-audit.py`, which
+imports it. The tools are Rust now:
 `reverse/everfall-re`, `reverse/everfall-ghidra`, `reverse/everfall-pak` and
 `reverse/everfall-capture`. This file says what replaced each old script.
 
@@ -59,7 +59,7 @@ Deleted from `scripts/` on 2026-12-23; old code: `git show f52f29d1:scripts/<pat
 | `wire/decode-ch0.py` | Dumped the client's chunked channel-0 records (the 1115 B V3 re-registration) | A decoder over `everfall-wire`'s carrier records |
 | `wire/decode-ch1-635.py` | Decoded the local player's channel-1 stream, wire `0x635` | `measure/alc-position.py`; `everfall-wire` in Rust |
 | `session/trace-session.py` | Printed one DTLS session's datagrams as a timeline | `session/watch-session.py` |
-| `session/run-instrumented-attempt.py` | Restarted the game and attached `frida-record1-chain.py` early (1.400) | `efm` plus `ef.py probe` |
+| `session/run-instrumented-attempt.py` | Restarted the game and attached `frida-record1-chain.py` early (1.400) | `efm probe` |
 | `patch/patch-actor-guard.py` | NOPed the branch at `0x1417182D5`; no actor was built | Refuted: `research/atlas/levers.md`, the `[obj+0x18]` trace-level row |
 | `test/e2e-entry-stub.py`, `_server_gate.py` | `ef.py test e2e entry`: tested nothing once `server/` existed | `cargo test` in `server/` |
 | `session/fix-test-escapes.py`, `toolchain/_fix_roots.py`, `toolchain/_reorg_layout.py` | One-shot repairs after a heredoc and after moving `scripts/` into folders | Nothing |

@@ -42,8 +42,9 @@ tested. Do not read `docs/archive/` or `docs/journal/raw/` whole: search them.
 - **Client manager** (`efm`): Rust, in `platform/client-manager/`.
 - **Records tool and repository checks**: Blood, in `tools/`. Read `docs/blood.md`.
 - **Analysis tools**: Rust, in `reverse/everfall-re` (types, messages, logs),
-  `everfall-ghidra`, `everfall-pak` (game files) and `everfall-capture` (official sessions).
-- **Lab** (`ef.py`, `lab/`, `scripts/`, `services/world`, `reverse/probes`): the last
+  `everfall-ghidra`, `everfall-pak` (game files), `everfall-capture` (official sessions) and
+  `everfall-probe` (Frida).
+- **Lab** (`ef.py`, `lab/`, `scripts/`, `services/world`): the last
   Python, being retired. No new Python (ADR 0012). Before deleting any, record what it measured.
 - **Local only**: `.azoth/` has tools, logs and builds. The private client's folder is
   set in `.azoth/private-install.json`. The game's install is read-only.

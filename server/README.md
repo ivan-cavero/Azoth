@@ -323,11 +323,11 @@ Every per-peer log line ends with ` (peer <addr>)`.
 For a demo of visible remote bodies the private 1.460 client still needs a
 two-field runtime shim (`*(u32*)(renderNode+0x40) |= 0x10`,
 `*(u32*)(CCCharInstance+0xcf0) &= ~0x2000`; raw offsets, no promoted
-semantics). The versioned probe `reverse/probes/client/frida-remote-render-shim.py`
+semantics). `everfall-probe remote-render-shim`
 auto-applies it once per remote, supports `--dry-run`, refuses a non-private
 build or active EAC, prints JSONL/status and kills the client on teardown.
 From the repo root with the private client in game:
-`python reverse/probes/client/frida-remote-render-shim.py --min-remotes 12 --timeout 180`
+`efm probe A -- reverse/everfall-probe/target/release/everfall-probe.exe remote-render-shim --min-remotes 12 --timeout 180`
 (or `--dry-run`). This is not the real route: remoteplayer `GDE+0x20` listener
 metadata (descriptor `+0x30`) is still missing and pose/nameplate/movement
 remain open; see `research/docs/state-application.md` and

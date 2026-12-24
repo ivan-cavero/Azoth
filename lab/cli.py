@@ -7,7 +7,7 @@ import sys
 from lab.catalog import resolve_script
 from lab.env import local_env
 from lab.paths import ROOT
-from lab.tools import run_probe, run_script
+from lab.tools import run_script
 
 
 def main(usage: str | None = None) -> int:
@@ -22,8 +22,6 @@ def main(usage: str | None = None) -> int:
         return subprocess_call(bootstrap, rest)
     if head == "run":
         return run_script(rest)
-    if head == "probe":
-        return run_probe(rest)
     print(usage or "usage: python ef.py <command>")
     return 2
 

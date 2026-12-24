@@ -62,10 +62,10 @@ Rules:
 Attaching does not slow the game. The work done on every call does, and it can freeze it
 (`research/runs/run-20261223-frida-cost.md`). So:
 
-1. **Start it through efm:** `efm probe A -- .azoth/venv/Scripts/python.exe <probe> <args>`.
+1. **Start it through efm:** `efm probe A -- reverse/everfall-probe/target/release/everfall-probe.exe <command>`.
    It gives the probe its client, keeps the reservation while the probe runs, and refuses
    if Easy Anti-Cheat is running.
-2. **Measure the rate first:** `reverse/probes/client/frida-call-rate.py <address>`.
+2. **Measure the rate first:** `everfall-probe call-rate <address>`.
 3. **Do only what that rate allows:**
 
 | Work per call | Rule |
@@ -79,12 +79,12 @@ Attaching does not slow the game. The work done on every call does, and it can f
 4. **Never** hook the allocator, locks, the loader or logging, wait for a message inside a
    hook, or call a game function from a thread that is not the game's. These come from
    Frida's design; we have not measured them.
-5. **End with `safe_shutdown`**, never with a bare `session.detach()`. If it says the
-   hooks could not be removed, close that client.
+5. **Let the probe remove its hooks, unload and detach**, never a bare detach. If it says
+   the hooks could not be removed, close that client.
 
-To write a probe, copy `frida-call-rate.py`. `attach` checks the build, Easy Anti-Cheat and
-the client; compare the live bytes with the file before each hook; wrap every call to the
-script in `limited`, because Frida's own calls wait for ever.
+To write a probe, copy `src/call_rate.rs` and `js/call-rate.js` of `reverse/everfall-probe`.
+The shared code checks the build, Easy Anti-Cheat and the client; compare the live bytes with
+the file before each hook.
 
 A count of 0 proves nothing until a second hook, on code known to run, counts more than 0.
 `0x14486e6f0` runs once per frame.
@@ -95,5 +95,5 @@ In every freeze we measured, the game came back when the hook was removed.
 A probe that writes memory shows what the client can do, not what the server makes it do.
 Say so in the run.
 
-More: `reverse/probes/README.md` (builds and existing probes) and
+More: `reverse/everfall-probe/README.md` (builds and existing probes) and
 `references/REFERENCE.md` (input checks and in-game keys).

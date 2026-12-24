@@ -12,7 +12,7 @@
 
 ## Easy Anti-Cheat
 
-Stop if you cannot show the process was launched without EAC. Do not document a bypass as a feature. Probes live under `reverse/probes/client/` and run through `python ef.py probe` against the private client only.
+Stop if you cannot show the process was launched without EAC. Do not document a bypass as a feature. Probes live in `reverse/everfall-probe` and run through `efm probe` against the private client only.
 
 ## Supply chain
 

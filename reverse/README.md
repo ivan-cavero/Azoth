@@ -10,7 +10,7 @@ client. It does not contain runtime server code.
 | `everfall-pak/` | PAK, table, texture, script and UI readers |
 | `everfall-capture/` | Recorder for sessions on the official servers |
 | `tools/` | The Java that Ghidra runs, and the last shared Python helpers |
-| `probes/client/` | Build-specific live client probes, separate from routine scripts and server startup |
+| `everfall-probe/` | Frida probes for the private client while it runs |
 | `builds/<full-executable-sha256>/` | Ignored Ghidra project, function corpus, pseudocode, indexes, and logs for one client build |
 
 Start with the [decompilation workflow](../research/docs/DECOMPILATION.md).
@@ -21,10 +21,8 @@ Generated output is local, keyed by the full executable SHA-256, and
 regenerable. Which tool answers which question:
 [`TOOLS.md`](../.agents/skills/everfall-decompile/references/TOOLS.md).
 
-Run `python ef.py probe list` to browse one-off client probes and
-`python ef.py probe <name>` to execute one with the repo-local Python tools.
-Each probe header records its question and build assumptions. These probes are
-not part of routine server startup.
+Start a probe with `efm probe`. Read [its README](everfall-probe/README.md) first: an
+address belongs to one build.
 
 Confirmed names and evidence belong in
 [`research/atlas/client-functions.json`](../research/atlas/client-functions.json).

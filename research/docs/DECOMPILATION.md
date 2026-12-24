@@ -107,12 +107,12 @@ decompiled field or offset is the open question:
    (Zword `xrefs`, `find_string`) — cheap static signals.
 2. If static signals cannot settle it, escalate to the dynamic workflow in
    `.agents/skills/everfall-live/`: verify the EAC gate, then reuse or
-   adapt an existing probe from `reverse/probes/client/`. Proven patterns:
+   adapt an existing probe from `reverse/everfall-probe`. Proven patterns:
    hook the identified function to capture the object instance, then
    `MemoryAccessMonitor` the field range to find the writer
    (`frida-activity-timer.py` did exactly this for `+0xAA8`), or a hardware
    watchpoint on a pointer slot (`frida-mgr-watch.py`; both retired: see `docs/archive/1.400/PROBES.md`). List probes with
-   `python ef.py probe list`.
+   `everfall-probe help`.
 3. Record the confirmed type and writer back into
    `research/atlas/client-functions.json` with the probe and run as evidence.
    Never paste the runtime finding back into pseudocode as if it were source.

@@ -30,7 +30,7 @@ A state signal is cheap and exact. Before taking a picture, check whether the an
 - `efm status A`: stage and position.
 - `efm logs A`: client state machine, RMIs and warnings.
 - `efm server` and `.azoth/gateway/traffic.jsonl`: what the client sent and received.
-- Probe counters (`reverse/probes/README.md`).
+- Probe counters (`reverse/everfall-probe/README.md`).
 
 Never decide "the game ignored input" from a picture when a log line or counter can settle it.
 

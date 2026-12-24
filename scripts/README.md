@@ -35,5 +35,5 @@ script is deleted, remove it from `catalog.json` too.
 ## Retention
 
 Keep a helper only while it has a caller, a measured operator use, or unique
-reproduction value. Frida probes live under `reverse/probes/`; launcher patches
+reproduction value. Frida probes live in `reverse/everfall-probe`; launcher patches
 under `services/launcher/runtime-tools/`.

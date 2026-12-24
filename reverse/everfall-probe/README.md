@@ -1,0 +1,54 @@
+# everfall-probe
+
+Attaches Frida to the private 1.460 client and measures it while it runs.
+
+## Commands
+
+```powershell
+efm probe B -- reverse/everfall-probe/target/release/everfall-probe.exe call-rate 0x145ee3b90
+efm probe B -- reverse/everfall-probe/target/release/everfall-probe.exe unmarshal --timeout 600
+efm probe B -- reverse/everfall-probe/target/release/everfall-probe.exe remote-render-shim --dry-run
+```
+
+Each accepts `--pid PID`, then uses `EVERFALL_CLIENT_PID`, then the only client running. With
+several clients and no choice it refuses to guess. It also refuses to attach unless Easy
+Anti-Cheat is stopped, the executable is the private copy, and its SHA-256 is the build the
+probe's addresses belong to.
+
+`remote-render-shim` without `--dry-run` writes client memory. It shows what the client can
+do, not what the server makes it do.
+
+## An address belongs to one build
+
+`Interceptor.attach` succeeds on any address. A hook on an address from another build does not
+fail: events arrive and the capture looks like a good measurement of the wrong code. On
+2026-10-26 three addresses taken from 1.400 were found to point at unrelated arithmetic on
+1.460. So a probe checks the build, and compares the live bytes with the file before each hook.
+
+| Role | SHA-256 | Version |
+| --- | --- | --- |
+| Steam install, for static analysis | `30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033` | `1.460.6033.6024067` |
+| Private copy, the one that runs | `97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c` | the same, with the DTLS patch at `0x145DCF9F5` |
+| Previous build | `8654f01d324636d9f74f1c793b0cc4a417c3c5fa9847d9913c358ca29e0fdc8e` | `1.400.6031.6004151` |
+
+## Shutdown
+
+A probe removes its hooks, unloads the script and then detaches. A bare detach after hooking a
+hot function was measured to kill the client 20 to 25 s later (`frida-agent.dll_unloaded` at
+`0x9c7e0`), and was twice mistaken for a client fault. Unload and detach have no time limit.
+
+## Adding a probe
+
+Copy `src/call_rate.rs` and `js/call-rate.js`, and add the command to `src/main.rs`. The agents
+are embedded in the program; `js/prelude.js` has the shared helpers. What a hook costs, and
+what freezes the game, is in the `everfall-live` skill.
+
+## Frida
+
+The crate `frida 0.17.2` pins Frida core 17.9.5 and downloads its development kit from Frida's
+GitHub releases (`frida-core-devkit-17.9.5-windows-x86_64.tar.xz`, SHA-256
+`21316e63575ca8af3d9baacebc849f8127929645f4522395c947bd52951ca903`). A copy is kept in
+`.azoth/frida/`.
+
+The older Python probes are described in `docs/archive/1.400/PROBES.md` and
+`docs/archive/1.460/PROBES.md`.

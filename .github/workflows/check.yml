@@ -79,6 +79,17 @@ jobs:
       - run: cargo clippy --all-targets --all-features --locked -- -D warnings
       - run: cargo test --locked
 
+  everfall-probe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: reverse/everfall-probe
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --locked
+
   everfall-pak:
     runs-on: windows-latest
     defaults:

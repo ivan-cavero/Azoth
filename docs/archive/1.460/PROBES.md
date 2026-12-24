@@ -455,3 +455,259 @@ DTLS send path, so one JUGAR press tells us which.
 ```
 
 Addresses: none
+
+# Probes retired on 2026-12-24
+
+Six probes whose question has an answer. `call-rate`, `unmarshal` and `remote-render-shim` are
+in `reverse/everfall-probe`. The code of the six is in git:
+`git show 98f2462c:reverse/probes/client/<name>.py`.
+
+| Probe | Where the answer is |
+| --- | --- |
+| `frida-actor-presence` | `client-functions.json`, `the_registered_actor_id_is_in_client_memory_next_to_the_players_20261019` |
+| `frida-actor-transform` | `client-functions.json`, `the_client_holds_only_four_of_the_twelve_entity_actor_ids_and_its_entity_table_is_populated_20261020` |
+| `frida-carrier-appdata-ingress` | `client-functions.json`, `carrier_appdata_ingress_146af3310_20261109` |
+| `frida-levelinfo-struct` | `research/findings/2026-10-25-0x663-levelinfo-layout.md` |
+| `frida-selfident-struct` | `research/findings/2026-10-26-0x65c-grid-body-measured.md` |
+| `frida-worldpos-decompress` | `research/findings/2026-10-26-alc-delta-format-measured.md` |
+
+## frida-actor-presence
+
+```text
+Does the client actually hold the actor id we registered?
+
+WHY. Creating an entity is two messages: `ClientAddEntryMsg` registers an actor id, then a record
+binds component state to it. The server can log both sends, and the record can be proven to reach
+the dispatcher - but none of that answers the only question that matters: **does the client hold
+that actor id at all?**
+
+This probe answers it directly, by scanning the client's writable memory for the three ids that
+make the experiment falsifiable:
+
+  * the id we REGISTERED (`AZOTH_NPC_ACTOR_ID`)  - must be present if registration worked;
+  * the CAPTURED id from record 29                - the control: an id the client certainly has;
+  * the LOCAL PLAYER's id                         - a second control, taken from Game.log.
+
+A registered id that appears ZERO times is a decisive negative: the `ClientAddEntryMsg` did not
+create an actor entry, and no record can bind state to it, no matter how the payload is shaped.
+
+Read-only. Scans asynchronously with a hard byte budget so a large heap cannot hang the probe.
+
+Usage:
+  python ef.py probe frida-actor-presence --actor cafebabedeadbeef0123456789abcdef
+```
+
+Addresses in its code: none.
+
+## frida-actor-transform
+
+```text
+Which captured actor id does the client actually hold, and does it carry a transform?
+
+WHY THIS EXISTS, and it is the question the entity work never answered. The roadmap's remaining
+lever is "move a body that renders". Two arms on 2026-10-20 showed that neither character record
+this project has been rewriting is such a body: record 29 (seq 0xa1) is accepted and does not render,
+and Saradnax's record (0x97) declares its slice with no transform at all. So the next step is not
+another payload shape - it is to ask the CLIENT which actor id it bound to a rendered slice, and
+where that entity's transform actually lives.
+
+WHAT IT MEASURES. Every actor id the capture's `remoteplayer.dynamicslice` instances declare (13 of
+them, extracted from the committed replay) is searched for in the client's writable memory. For each
+hit it reads a window around the address and looks for a plausible world coordinate pair
+(`9000 < x < 9700`, `2500 < y < 3000`). That distinguishes three states:
+
+  * the id is absent          -> the client never created that actor (nothing to move);
+  * the id is present, no pair -> the client holds it but not next to a position;
+  * the id is present WITH a pair -> an entity object, and the offset is where its transform is.
+
+THE POSITIVE CONTROL IS THE LOCAL PLAYER. Its actor id certainly exists and certainly carries a
+position, so a run that reports zero hits for the player is a broken scan (a budget or range
+mistake), not a negative result. The probe refuses to report a conclusion without it.
+
+Read-only: no hooks, no writes, no patch. It only reads memory.
+
+SHUTDOWN. A read-only scan installs no hooks, so this probe ends through
+`_paths.safe_shutdown(kill=False)`: teardown, unload, detach. `frida-agent.dll_unloaded`
+execute-after-unload is a measured crash source in this project (offset 0x9c7e0,
+reproduced again on 2026-10-20 twice from the launcher's own DTLS patch), which is why
+the orderly end is used and never a bare detach.
+
+Usage:
+  python ef.py probe frida-actor-transform            # all 13 captured ids + the player
+  python ef.py probe frida-actor-transform --window 1024 --timeout 300 [--pid PID]
+```
+
+Addresses in its code: none.
+
+## frida-carrier-appdata-ingress
+
+```text
+F4c: does the client *receive* our post-registration traffic at all?
+
+The L9 boundary said the ladder never reaches the Carrier deframer against
+Rust, while it runs thousands of times against the Python lab. That leaves two
+possibilities and this probe separates them:
+
+  * the client DISCARDS our post-registration datagrams (envelope/seq/state);
+  * the client never DELIVERS them to the connection's record stream.
+
+`FUN_146af3310` is the app-data ingress: it takes the decoded datagram, builds
+the record buffer and hands it to the deframer `FUN_146ae5a70`. It has no E8
+caller anywhere in .text, so it is reached through a transport vtable, which is
+exactly why L9's deframer hook alone could not see the difference.
+
+The header below is byte-checked against the private executable on disk before
+the script is allowed to load: a build whose ingress has moved stops the probe
+instead of hooking a neighbour's mid-instruction. (Both `30fe6461` and the
+patched `97f17df3` private copy carry this header at this VA.)
+
+Read-only. Run it against Rust and against the Python lab and compare the
+`ingress` counter: Rust showing 0 ingress means the client is dropping the
+datagrams before they are ever records.
+
+Usage:  python reverse/probes/client/frida-carrier-appdata-ingress.py --timeout 600
+```
+
+Addresses in its code: `0x146af3310`, `0x146ae5a70`, `0x146b701b0`, `0x140000000`.
+
+## frida-levelinfo-struct
+
+```text
+Dump the decoded LevelInfoChangedMsg struct (wire 0x663) and the player position.
+
+WHY THIS EXISTS
+===============
+The 0x663 record is fully readable (zero redacted bytes) and its layout is measured,
+but one question could not be settled from bytes alone: the four `u32` at record
+`0x38/0x3c/0x40/0x44` hold `45 00 00 00`, `41 80 00 00`, `46 3f c0 00`, `46 20 28 00`.
+Read as BIG-ENDIAN those are the floats 2048.0, 16.0, 12272.0, 10250.0; read as
+little-endian they are 69, 32833, ... i.e. nothing.
+
+Which one the client believes is not a matter of taste. The handler copies the field
+verbatim (`*(u32*)(dst+0x50) = *(u32*)(src+0x50)`), so whatever sits in the decoded
+struct is exactly what the client will interpret. If the struct holds `0x45000000`,
+the client is looking at the float 2048.0 and a byte-swap happened during decode. If
+it holds `0x00000045`, the field is not a float to the client at all and the
+"big-endian float" reading is a coincidence.
+
+So this probe reads the struct and reports the raw `u32` next to both float
+interpretations. That is the measurement.
+
+It also does two secondary things, all free once the session is open:
+
+  * reads the two `std::string` fields, to confirm they really are the level name and
+    level path (currently inferred from `FUN_146403a70`, not measured);
+  * reports the `u8` flags at `+0xa0..+0xa3` and the dedup key at `+0xa8`.
+
+The handler is virtual and hot, so the shutdown kills the client deliberately per
+`_paths.safe_shutdown`: ending it removes the execute-after-unload race that a bare
+detach creates.
+
+The probe used to call the client's position accessor at `0x140FDDFA0`. That call raised
+an access violation on 2026-10-26, and on 1.460 the address is in the middle of an
+instruction, so it was removed on 2026-12-23.
+
+Usage:
+    python -u reverse/probes/client/frida-levelinfo-struct.py --wait 420
+```
+
+Addresses in its code: `0x146447ac0`, `0x140000000`.
+
+## frida-selfident-struct
+
+```text
+Dump the decoded PlayerManagerSelfIdentificationMsg struct (wire 0x65c).
+
+WHY THIS EXISTS
+===============
+`research/findings/2026-10-26-0x65c-grid-body-measured.md` carries the 0x65c body as 12,706 bytes, 32 of which
+the official replay redacts. Static analysis of the handler proved the STRUCT
+(`0x00` u32, `0x08` std::vector, `0x28` u8, `0x2c` u64, `0x34` u32 = `0x38`) but
+cannot place one orphan byte in the wire order, because arithmetic over fabricated
+zeros proves nothing.
+
+The client, however, decodes the record for real. `FUN_146455ec0` receives the
+already-decoded struct in its `param_6`. Reading that struct back gives the vector's
+element COUNT and the first elements, which is exactly the number the wire
+arithmetic could not produce: count x element width must account for the payload.
+
+So this probe answers one question with a measurement instead of a guess: how many
+elements does the vector hold, and how wide are they?
+
+WHAT IT DOES
+============
+Hooks the handler and, on each hit, records:
+  struct+0x00  u32
+  struct+0x08  the std::vector triple {begin, end, capacity} plus
+               count = (end-begin)/elem, first N elements, and the span in bytes
+  struct+0x28  u8   (the debug-cvar spawn switch the handler branches on)
+  struct+0x2c  u64
+  struct+0x34  u32
+
+The element width is not assumed: the probe reports the byte span and a few
+candidate widths so the reader can see which one divides evenly.
+
+The handler is a HOT-ish virtual, so the shutdown uses `kill=True` per
+`_paths.safe_shutdown`: ending the process deliberately removes the
+execute-after-unload race that a bare detach creates.
+
+Usage:
+    python reverse/probes/client/frida-selfident-struct.py [--wait 900]
+```
+
+Addresses in its code: `0x146455ec0`, `0x140000000`.
+
+## frida-worldpos-decompress
+
+```text
+Dump the worldPosAbs member when the client decompresses it (build 1.460).
+
+WHY THIS EXISTS
+===============
+`research/findings/2026-10-26-alc-delta-format-measured.md` records the delta format for `ALCReplicatedState` and
+names its field table, so `worldPosAbs` (group 0, bit 26) is known BY NAME. What is
+NOT known is the wire encoding of its absolute quad: the decompressor reads four
+host-order floats from `member+0x10..0x1c`, while the spawn payload carries an f32
+BIG-ENDIAN pair at payload +20. How the wire bytes become those floats has not been
+measured, and it is the one thing still blocking a Rust position encoder that
+composes state field by field rather than echoing captured bytes.
+
+Static reading cannot settle it. The field codecs are per-field-type and reached
+through the field object's own vtable (`+0x30` read, `+0x28` write, `+0x18`
+present), and the field objects are built by the ALC constructor from a prototype,
+so the chain runs through several indirections that the decompiler renders as
+pointer arithmetic. Guessing at that arithmetic is how a wrong schema gets written
+down.
+
+The client, however, decompresses the field for real. FUN_142a28350 is that
+decompressor: ALC vtable `+0x78` is a two-line trampoline into it, and it is called
+with `param_1 = ALC + 0x8c0`, the `worldPosAbs` member itself. Reading the member
+back at the moment the client uses it answers the question directly.
+
+WHAT IT DOES
+============
+Hooks `FUN_142a28350` and, per hit, records:
+
+  member +0x00..+0x90   raw bytes, plus a u32 and f32 reading of every 8-byte row,
+                        so the absolute quad, the three quantized bytes and the
+                        scale are all visible in one shot
+  member +0x10..+0x1c   the four "absolute" floats the decompressor consumes
+  member +0x60/+0x61/+0x62  the quantized deltas
+  member +0x88          the quantization scale
+  output (onLeave)      the four floats the decompressor produced
+
+The decisive comparison is the FIRST of those floats against the wire value the
+atlas already has: 9343.6416015625 and 2786.732666015625 as f32 big-endian at spawn
+payload offsets 38332/38336. If `member+0x10` already holds those numbers, the wire
+bytes land as host floats and a Rust encoder writes f32 big-endian. If it holds
+something else, the quad is a different representation and the difference says what.
+
+Read-only: nothing is written to the client. Shutdown keeps the process by default,
+because an in-world client is expensive to reach and this probe is meant to be run
+against one that already reached the world.
+
+Usage:
+    python -u reverse/probes/client/frida-worldpos-decompress.py [--wait 240]
+```
+
+Addresses in its code: `0x142a28350`, `0x140000000`.

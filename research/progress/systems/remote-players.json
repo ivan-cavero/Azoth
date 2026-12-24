@@ -44,7 +44,7 @@
       "server": "none",
       "evidence": [
         "card:flow.presence",
-        "reverse/probes/client/frida-remote-render-shim.py"
+        "reverse/everfall-probe/js/remote-render-shim.js"
       ],
       "missing": "Needs a client memory shim today; find the real listener and metadata route."
     },
