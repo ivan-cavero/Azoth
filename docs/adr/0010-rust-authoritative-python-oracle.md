@@ -1,7 +1,7 @@
 # 0010. Rust is the authoritative server; Python is a frozen replay
 
 Date: 2026-12-03
-Status: accepted
+Status: accepted; point 2 replaced by [0014](0014-replay-world-deleted.md)
 
 ## Context
 

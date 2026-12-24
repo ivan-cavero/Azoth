@@ -1,5 +1,5 @@
 {
-  "$comment": "One world per region, lore names from New World territories. All repAddress point at the single REP server (services/world, port 9000). Ops: edit statuses/announcements here — no gateway restart needed.",
+  "$comment": "One world per region, lore names from New World territories. All repAddress point at the single world server (everfall-worldd, port 9000). Ops: edit statuses/announcements here — no gateway restart needed.",
   "regions": [
     {
       "id": "fra-prod",

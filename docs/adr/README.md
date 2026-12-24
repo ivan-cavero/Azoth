@@ -30,7 +30,8 @@ line changes, and it says where to look instead.
 | [0007](0007-testing-doctrine.md) | Tests that reproduce a real failure | Yes |
 | [0008](0008-funding-ladder.md) | Funding steps, no pay-to-win | Yes |
 | [0009](0009-native-dev-vs-compose.md) | Develop with native processes on Windows | Yes, without the Compose part |
-| [0010](0010-rust-authoritative-python-oracle.md) | Rust is the authoritative server | Yes, extended by 0012 |
+| [0010](0010-rust-authoritative-python-oracle.md) | Rust is the authoritative server | Yes, extended by 0012; its Python control was deleted (0014) |
 | [0011](0011-knowledge-records.md) | One record per fact, computed progress | Yes |
 | [0012](0012-rust-only.md) | Everything ends up in Rust | Yes |
 | [0013](0013-blood-trial.md) | Start with Blood in one internal tool | Yes |
+| [0014](0014-replay-world-deleted.md) | The Python replay world is deleted | Yes |

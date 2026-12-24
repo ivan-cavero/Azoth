@@ -80,7 +80,7 @@ that proves the experiment actually ran.
 | What is left | ../pending/ | One file per item. |
 | Investigation narrative | research/docs/ | Dated hypotheses, measurements, and next frontier by subsystem. |
 | Old project history | ../../docs/archive/, ../../docs/journal/ | History only; leave Spanish archives unchanged. |
-| Tool usage | scripts/README.md, tool README files | Discoverable index; do not relocate invoked scripts without updating every caller. |
+| Tool usage | Tool README files | Discoverable index; do not relocate invoked scripts without updating every caller. |
 
 Traffic and binary captures can contain identities or machine-specific paths.
 Keep raw sessions ignored, redact exported fixtures, and retain only the bytes

@@ -29,8 +29,8 @@ spike sent the ladder and nothing else, and the reference's own note on that
 keepalive is "CLOCK_SYNC ~1/s after V3 so ClientSDK does not disconnect (4) at
 10s of server silence" — the exact symptom (`transportError 4`, about ten
 seconds after the last `ladder sent`). The session now emits it. The gate is
-`everfall-world/tests/oracle_differential.rs`, regenerable with
-`everfall-world/tests/fixtures/oracle_ladder.py`.
+`everfall-world/tests/oracle_differential.rs`. The Python world that produced its table was
+deleted (ADR 0014).
 
 The spike is **OpenSSL** presenting an **RSA 2048 self-signed certificate**
 (`CN=New World`), matching the Python lab. That was decided by measurement:
@@ -44,8 +44,6 @@ Python world that signs with RSA 2048.
 - The client's REP address is `127.0.0.1:9000`; it comes from
   `server/crates/everfall-gateway/data/worlds.json`. No edit is needed to aim
   the client at the spike server — free that port instead.
-- `services/world` (the Python REP server) also binds `127.0.0.1:9000`, so the
-  world must **not** be running.
 - `efm services start` starts gateway **and** the Rust world **and** Caddy, and the
   world binds 9000.
 - Caddy IS needed: the private client resolves the AWS hosts to 127.0.0.1 and

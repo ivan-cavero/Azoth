@@ -44,8 +44,8 @@ tested. Do not read `docs/archive/` or `docs/journal/raw/` whole: search them.
 - **Analysis tools**: Rust, in `reverse/everfall-re` (types, messages, logs),
   `everfall-ghidra`, `everfall-pak` (game files), `everfall-capture` (official sessions) and
   `everfall-probe` (Frida).
-- **Python**: only `services/world`, the old world kept as a control, and `scripts/`, which
-  reads it. No new Python (ADR 0012). Before deleting any, record what it measured.
+- **Python**: none, and no new one (ADR 0012, ADR 0014). A `services/world/` path in an
+  old note is in git: `git show 8900382c:<path>`.
 - **Local only**: `.azoth/` has tools, logs and builds. The private client's folder is
   set in `.azoth/private-install.json`. The game's install is read-only.
 

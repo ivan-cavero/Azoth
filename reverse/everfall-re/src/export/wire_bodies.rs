@@ -233,11 +233,7 @@ fn scan_logs(logs: &[PathBuf]) -> Result<HashMap<u64, Vec<BodyRecord>>> {
 
 fn default_logs() -> Result<Vec<PathBuf>> {
     let repository = crate::paths::repository()?;
-    let tmp = [
-        repository.join(".azoth/logs/world.log"),
-        repository.join("services/world/rep_traffic.jsonl"),
-    ];
-    Ok(tmp.to_vec())
+    Ok(vec![repository.join(".azoth/logs/world.log")])
 }
 
 /// `everfall-re export-wire-bodies [--corpus PATH] [--log PATH]... [--out PATH] [--check]`

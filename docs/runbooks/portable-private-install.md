@@ -122,7 +122,7 @@ Findings (observed in source/tests and local experiments, 2026-12-20):
    DTLS verify-bypass jump at `0x145DCF9F5` (`0f 84 19 01 00 00` ->
    `e9 1a 01 00 00 90`, now on disk in the portable `NewWorld.exe`).
 2. `everfall-worldd` mints a fresh RSA-2048 self-signed cert (`CN=New World`)
-   in memory per start; the Python lab's `services/world/certs/rep.crt` is the
+   in memory per start; the certificate of the old Python world had the
    same self-signed shape. The RSA requirement is real: a pure-ECDSA DTLS
    stack produced no flight from the client.
 3. A normal OpenSSL verifier accepts a CA-signed `CN=New World` leaf only when

@@ -10,7 +10,7 @@
       "server": "none",
       "evidence": [
         "card:msg.inventories-on-query-inventories",
-        "services/world/src/azoth_world/inventory.py"
+        "finding:finding-2026-12-24-inventory-grammar-remeasured"
       ],
       "missing": "Nested service types inside OnQueryInventories and the Container state layout.",
       "lab": true

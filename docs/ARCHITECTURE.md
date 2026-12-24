@@ -1,8 +1,7 @@
 # Architecture
 
 Everfall is a private New World server. The authoritative server is Rust, in
-`server/`, and so is the HTTP gateway. The old Python world can still replay a capture
-for comparison. A message is encoded only after its concept card names the fields.
+`server/`, and so is the HTTP gateway. A message is encoded only after its concept card names the fields.
 
 ```text
 New World client
@@ -13,13 +12,11 @@ New World client
     |  DTLS
     v
   everfall-worldd (Rust)          the world
-  or the Python world             measuring lab, captured ladder allowed
 ```
 
 | Path | Owns |
 | --- | --- |
 | `server/crates/everfall-gateway` | HTTP the client needs before it opens the world |
-| `services/world` | The old Python world, kept as a control |
 | `services/launcher` | Private client copy and launch |
 | `platform/client-manager` | `efm`: starts and drives the private clients. Developer tool |
 | `research/atlas` | Facts: concept cards, builds, client functions |

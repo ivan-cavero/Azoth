@@ -25,10 +25,7 @@ To watch the client, `efm services start` runs three local programs:
   document, login, and the world list.
 - The world server speaks DTLS. It is in `server/`, in Rust.
 
-The older Python world in `services/world` replays a captured session and stays
-only as a control. That replay can put a client on a loading screen. It does not decide the
-game. When a meaning is written down, the real server grows by one message:
-the simulation decides, the encoder writes the named fields, and the socket
+When a meaning is written down, the server grows by one message: the simulation decides, the encoder writes the named fields, and the socket
 sends the result. Crypto stays off the 20 ms tick. The stock client remains
 the test. A patched client, later, would be a second protocol beside this
 one, not a way around an unnamed field.
@@ -71,7 +68,6 @@ an elevated shell.
 | Path | What it is |
 | --- | --- |
 | `server/crates/everfall-gateway` | The HTTP the client needs before it opens a world |
-| `services/world` | The old Python world, kept as a control |
 | `services/launcher` | The Steam stub of the private client |
 | `platform/` | Client manager (`efm`): starts the services and the private clients |
 | `research/atlas` | Facts: concept cards, builds, client functions |
@@ -82,12 +78,10 @@ an elevated shell.
 | `tools/` | Internal tools, in Blood (`docs/blood.md`) |
 | `reverse/` | Decompilation and live probes |
 | `deploy/` | Caddy and local certificates |
-| `scripts/` | The last Python helpers. They read the old Python world and go with it |
 
 ## Names
 
 Everfall is this project. New World is the game. Azoth is a resource in the
 game, and it is also the previous name of this project. The local tool
-folder stays `.azoth/` so checkouts that already use it keep working. The
-Python package `azoth_world` keeps that import name
-for the same reason. None of those words is the server we are building.
+folder stays `.azoth/` so checkouts that already use it keep working. Neither word is the
+server we are building.

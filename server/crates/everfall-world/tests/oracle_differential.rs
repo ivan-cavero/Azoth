@@ -6,9 +6,9 @@
 //! the `_send_replay_message` single/chunk split and the `clock_sync_datagram`
 //! keepalive, composed in the reference's own tick order
 //! (`PeerSession.tick`: `maybe_keepalive` before `maybe_pump_replay`). Running
-//! that composition over THIS ladder's three bodies is the committed
-//! `tests/fixtures/oracle_ladder.py`, which reads the reference and prints the
-//! table below; the table is its output, unchanged.
+//! that composition over THIS ladder's three bodies was `oracle_ladder.py`, which
+//! read the reference and printed the table below; the table is its output, unchanged.
+//! Both were deleted (ADR 0014) and are in git at `8900382c`.
 //!
 //! The ladder's records matched the oracle on the first comparison, down to
 //! every payload byte, so the divergence is not in them: it is the one datagram

@@ -9,7 +9,7 @@
 //! next-stage handoff, so it must be non-empty. QueueName maps through the
 //! client's @mm_loginservices_location_ table; the AWS region token parses.
 //!
-//! RepAddress points at the Javelin REP server (not built yet; see services/world).
+//! RepAddress points at the world server, `everfall-worldd`.
 //! Override: <discovery_dir>/queue.json is served verbatim (no restart).
 
 use std::path::Path;
