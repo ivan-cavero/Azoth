@@ -1309,11 +1309,11 @@ mod tests {
     fn a_filter_narrows_by_every_field_given() {
         let light_chest = item(
             r#"{"id":"a","category":"armor","type":"chest","slots":["chest"],
-                "weight_class":"light","weight":2.5}"#,
+                "weight_class":"light","shown_weight":2.5}"#,
         );
         let heavy_chest = item(
             r#"{"id":"b","category":"armor","type":"chest","slots":["chest"],
-                "weight_class":"heavy","weight":9.0}"#,
+                "weight_class":"heavy","shown_weight":9.0}"#,
         );
         let request = filter("category=armor&weight_class=light");
         let wanted = Filter::parse(&request);

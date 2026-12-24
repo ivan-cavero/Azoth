@@ -92,7 +92,8 @@ pub(crate) struct Item {
     pub(crate) rarity: Option<String>,
     #[serde(default)]
     pub(crate) gear_score: GearScore,
-    #[serde(default)]
+    /// What the game shows. The raw `weight` of the item tables is another number.
+    #[serde(default, rename = "shown_weight")]
     pub(crate) weight: Option<f64>,
     #[serde(default)]
     pub(crate) durability: Option<f64>,
