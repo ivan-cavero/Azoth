@@ -1,0 +1,62 @@
+{
+  "uid": "codec.remote-player-level",
+  "kind": "codec",
+  "name": "RemotePlayerLevel",
+  "aliases": [
+    "wire-type:899 group 0",
+    "state-fragment:key70 of record 90"
+  ],
+  "summary": "The level of another player: fragment type 899 (ProgressionComponentReplicatedState, key 70) with only group 0 member 0.",
+  "purpose": "Send each remote player with its own level.",
+  "authority": "server",
+  "envelope": "Fragment framing only, never a field: [varint key 70][varint type 899][payload], with no length.",
+  "fields": [
+    {
+      "name": "group_mask",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "Group 0 alone: 0x01."
+    },
+    {
+      "name": "entry_mask",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "Member 0 alone: 0x01."
+    },
+    {
+      "name": "level_index",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u32be",
+      "evidence": "measured",
+      "note": "The level minus one. Measured 0x45 in a player the client draws at level 70, and 0x40 in the local baseline, which the client shows at 65."
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "flow.presence"
+    }
+  ],
+  "confidence": "layout",
+  "status": "verified",
+  "evidence": [
+    {
+      "type": "capture",
+      "ref": "research/fixtures/wire/wire-fixtures.json, source 0x8a_T0x8_R.bin, record 90, key 70: 01 01 00 00 00 45."
+    },
+    {
+      "type": "live",
+      "ref": "run-20261224-remote-walk: that value is drawn as level 70."
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": "everfall-wire",
+    "module": null
+  }
+}

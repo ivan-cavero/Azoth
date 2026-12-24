@@ -9,7 +9,8 @@ use crate::discovery::DiscoveryLog;
 use crate::etag::{etag_for, matches_if_none_match};
 use crate::http::{Headers, ParsedRequest, Response, python_repr};
 use crate::identity::{
-    BasePersona, InstanceRegistry, instance_from_persona, persona_from_headers, uuid_v4,
+    BasePersona, InstanceRegistry, instance_from_persona, persona_from_headers,
+    take_announced_login, uuid_v4,
 };
 use crate::json;
 use crate::redact;
@@ -462,9 +463,11 @@ fn route_post(state: &State, req: &ParsedRequest, body: &[u8]) -> Response {
                     .map(str::to_owned)
             })
         };
-        let instance = state
-            .identities
-            .reserve(headers.get("X-Azoth-Instance"), fallback_token.as_deref());
+        let announced = take_announced_login(discovery_dir).map(|n| n.to_string());
+        let instance = state.identities.reserve(
+            headers.get("X-Azoth-Instance").or(announced.as_deref()),
+            fallback_token.as_deref(),
+        );
         let payload = omni::tokens_response(discovery_dir, Some(instance));
         println!(
             "[gw] {method} {} {}B -> omni tokens mock (instance {instance})",

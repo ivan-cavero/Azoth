@@ -2,17 +2,18 @@
 //!
 //! The record-90 fixture is the measured 16-fragment remote-player record in
 //! `research/fixtures/wire/wire-fixtures.json` (`0x8a_T0x8_R.bin`). The
-//! template decodes it through the partial remote state codec, then renders a
-//! copy with the server-owned actor GUID and wire-frame position substituted.
-//! The unresolved fragments stay opaque runs with their measured extents.
+//! template decodes it through the partial remote state codec and puts the look of
+//! our own player on it. Each rendered copy then gets the actor GUID, the player's
+//! identity and the position. The unresolved fragments stay opaque runs with their measured extents.
 
 use core::fmt;
+use std::sync::Arc;
 
 use everfall_sim::PlanarPoint;
 use everfall_wire::generated::MsgClientAddEntry;
 use everfall_wire::{
     Bundle, BundleError, POSITION_MAX, POSITION_MIN, REMOTE_ACTOR_RECORD_ID, RemoteActorState,
-    WireError, typed_record,
+    RemoteLook, SPAWN_BASELINE_EXTENTS, SpawnBaselineState, WireError, typed_record,
 };
 
 /// `ClientRemoveEntryMsg`, wire 0xa8: the removal counterpart of `0xa4`.
@@ -20,13 +21,24 @@ use everfall_wire::{
 /// The body is the 16-byte actor GUID; measured in `research/findings/2026-10-25-complete-rung-map.md`.
 pub const CLIENT_REMOVE_ENTRY_WIRE_ID: u32 = 0xa8;
 
+/// Who a remote player is. It does not change while the player is connected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemotePlayer {
+    /// Character UUID in RFC byte order.
+    pub character_id: [u8; 16],
+    /// The name drawn above the player.
+    pub name: String,
+}
+
 /// One presence change an observer needs from the authoritative world state.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum RemoteActorChange {
     /// The actor is visible at `position` (creation or movement update).
     Present {
         /// Actor GUID in wire order.
         actor: [u8; 16],
+        /// Who the player is.
+        player: Arc<RemotePlayer>,
         /// Where the actor stands.
         position: PlanarPoint,
         /// World height of the actor's feet, from its own client's camera.
@@ -50,10 +62,12 @@ impl RemoteActorChange {
 }
 
 /// One state of a remote actor, as one observer must receive it.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RemoteActorUpdate {
     /// Actor GUID in wire order.
     pub actor: [u8; 16],
+    /// Who the player is.
+    pub player: Arc<RemotePlayer>,
     /// Authoritative wire-frame position.
     pub position: PlanarPoint,
     /// World height.
@@ -81,6 +95,8 @@ pub enum RemoteActorError {
     RecordShape,
     /// The template has no actor-id fragment.
     MissingActor,
+    /// The template has no player fragment.
+    MissingPlayer,
     /// The template has no movement fragment.
     MissingMovement,
     /// A position was not finite or outside the measured world bounds.
@@ -99,6 +115,7 @@ impl fmt::Display for RemoteActorError {
             Self::Bundle(source) => write!(f, "remote actor bundle: {source}"),
             Self::RecordShape => write!(f, "remote actor fixture is not one record 90"),
             Self::MissingActor => write!(f, "remote actor fixture has no actor id"),
+            Self::MissingPlayer => write!(f, "remote actor fixture has no player"),
             Self::MissingMovement => write!(f, "remote actor fixture has no movement body"),
             Self::InvalidPosition => write!(f, "remote actor position is invalid"),
         }
@@ -115,14 +132,18 @@ impl std::error::Error for RemoteActorError {
 }
 
 impl RemoteActorTemplate {
-    /// Decode the measured record-90 fixture body.
+    /// Decode the measured record-90 fixture body, with the look of the player
+    /// `spawn_baseline` belongs to.
+    ///
+    /// shortcut: every player looks like that one, because every player still
+    /// spawns from the same baseline.
     ///
     /// # Errors
     /// Returns an error when the fixture does not decode under the measured
     /// extents, does not carry one record 90, or lacks the actor/movement
     /// fragments.
-    pub fn from_captured(body: &[u8]) -> Result<Self, RemoteActorError> {
-        let bundle = Bundle::<RemoteActorState>::decode(body, &RemoteActorState::EXTENTS)?;
+    pub fn from_captured(body: &[u8], spawn_baseline: &[u8]) -> Result<Self, RemoteActorError> {
+        let mut bundle = Bundle::<RemoteActorState>::decode(body, &RemoteActorState::EXTENTS)?;
         if bundle.records().len() != 1 || bundle.records()[0].record_id() != REMOTE_ACTOR_RECORD_ID
         {
             return Err(RemoteActorError::RecordShape);
@@ -139,6 +160,9 @@ impl RemoteActorTemplate {
         if !has_movement {
             return Err(RemoteActorError::MissingMovement);
         }
+        let spawn = Bundle::<SpawnBaselineState>::decode(spawn_baseline, &SPAWN_BASELINE_EXTENTS)?;
+        let look = RemoteLook::from_spawn_baseline(&spawn).map_err(BundleError::from)?;
+        bundle.set_look(&look).map_err(BundleError::from)?;
         Ok(Self { bundle })
     }
 
@@ -152,7 +176,7 @@ impl RemoteActorTemplate {
     /// component.
     pub fn render(
         &self,
-        update: RemoteActorUpdate,
+        update: &RemoteActorUpdate,
         replication_seq: u64,
     ) -> Result<Bundle<RemoteActorState>, RemoteActorError> {
         let position = update.position;
@@ -161,11 +185,21 @@ impl RemoteActorTemplate {
         }
         let mut bundle = self.bundle.clone().with_replication_seq(replication_seq);
         let mut has_actor = false;
+        let mut has_player = false;
         let mut has_movement = false;
         for component in bundle.components_mut() {
             if let Some(gde) = component.gde_metadata_mut() {
                 gde.set_actor_id(update.actor);
                 has_actor = true;
+            }
+            if let Some(player) = component.player_mut() {
+                player.character_id = update.player.character_id;
+                player.character_name.clone_from(&update.player.name);
+                // Our players have no platform account. These are the values the
+                // client gets for itself in the spawn baseline.
+                player.platform_account_id = 0;
+                player.platform_type = 1;
+                has_player = true;
             }
             if let Some(alc) = component.alc_mut() {
                 alc.set_position(position.x, position.y, update.height);
@@ -176,6 +210,9 @@ impl RemoteActorTemplate {
         }
         if !has_actor {
             return Err(RemoteActorError::MissingActor);
+        }
+        if !has_player {
+            return Err(RemoteActorError::MissingPlayer);
         }
         if !has_movement {
             return Err(RemoteActorError::MissingMovement);

@@ -181,7 +181,7 @@ impl MsgUpdate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MsgClientAddEntry {
     /// Body field `actor_id` (`guid16`).
-    pub actor_id: Opaque,
+    pub actor_id: [u8; 16],
 }
 
 impl MsgClientAddEntry {
@@ -209,7 +209,7 @@ impl MsgClientAddEntry {
     /// card states.
     pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
         Ok(Self {
-            actor_id: reader.opaque("actor_id", "msg.client-add-entry.actor_id", 16)?,
+            actor_id: reader.guid16("actor_id")?,
         })
     }
 
@@ -227,7 +227,7 @@ impl MsgClientAddEntry {
     /// # Errors
     /// Returns [`WireError`] when a value exceeds a width the card states.
     pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
-        writer.opaque(&self.actor_id);
+        writer.raw(&self.actor_id);
         Ok(())
     }
 }
@@ -762,7 +762,7 @@ pub struct FlowWorldEntryRungSelfIdentification {
     /// Body field `prefix_lead` (`u8`); meaning unnamed.
     pub prefix_lead: u8,
     /// Body field `identity_guid_prefix` (`guid16`).
-    pub identity_guid_prefix: Opaque,
+    pub identity_guid_prefix: [u8; 16],
     /// Body field `vtable_tag` (`u32be`).
     pub vtable_tag: u32,
     /// Body field `prefix_data` (`bytes(107)`); meaning unnamed.
@@ -778,7 +778,7 @@ pub struct FlowWorldEntryRungSelfIdentification {
     /// Body field `tail_lead` (`u8`); meaning unnamed.
     pub tail_lead: u8,
     /// Body field `identity_guid_tail` (`guid16`).
-    pub identity_guid_tail: Opaque,
+    pub identity_guid_tail: [u8; 16],
 }
 
 impl FlowWorldEntryRungSelfIdentification {
@@ -807,11 +807,7 @@ impl FlowWorldEntryRungSelfIdentification {
     pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
         Ok(Self {
             prefix_lead: reader.u8("prefix_lead")?,
-            identity_guid_prefix: reader.opaque(
-                "identity_guid_prefix",
-                "flow.world-entry.rung.self-identification.identity_guid_prefix",
-                16,
-            )?,
+            identity_guid_prefix: reader.guid16("identity_guid_prefix")?,
             vtable_tag: reader.u32be("vtable_tag")?,
             prefix_data: reader.opaque(
                 "prefix_data",
@@ -835,11 +831,7 @@ impl FlowWorldEntryRungSelfIdentification {
                 10,
             )?,
             tail_lead: reader.u8("tail_lead")?,
-            identity_guid_tail: reader.opaque(
-                "identity_guid_tail",
-                "flow.world-entry.rung.self-identification.identity_guid_tail",
-                16,
-            )?,
+            identity_guid_tail: reader.guid16("identity_guid_tail")?,
         })
     }
 
@@ -858,7 +850,7 @@ impl FlowWorldEntryRungSelfIdentification {
     /// Returns [`WireError`] when a value exceeds a width the card states.
     pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
         writer.u8(self.prefix_lead);
-        writer.opaque(&self.identity_guid_prefix);
+        writer.raw(&self.identity_guid_prefix);
         writer.u32be(self.vtable_tag);
         writer.opaque(&self.prefix_data);
         writer.u8(self.grid_side);
@@ -866,7 +858,7 @@ impl FlowWorldEntryRungSelfIdentification {
         writer.opaque(&self.grid_cells);
         writer.opaque(&self.tail_zeros);
         writer.u8(self.tail_lead);
-        writer.opaque(&self.identity_guid_tail);
+        writer.raw(&self.identity_guid_tail);
         Ok(())
     }
 }
@@ -1116,7 +1108,7 @@ pub struct MsgTerritoryDetectorAttemptTerritoryUnlock {
     /// Body field `local_actor_id_word0` (`u64be`).
     pub local_actor_id_word0: u64,
     /// Body field `unlock_token` (`guid16`); meaning unnamed.
-    pub unlock_token: Opaque,
+    pub unlock_token: [u8; 16],
     /// Body field `field_c` (`u64be`); meaning unnamed.
     pub field_c: u64,
     /// Body field `field_d` (`u64be`); meaning unnamed.
@@ -1154,11 +1146,7 @@ impl MsgTerritoryDetectorAttemptTerritoryUnlock {
         Ok(Self {
             local_facet_id: reader.u64be("local_facet_id")?,
             local_actor_id_word0: reader.u64be("local_actor_id_word0")?,
-            unlock_token: reader.opaque(
-                "unlock_token",
-                "msg.territory-detector-attempt-territory-unlock.unlock_token",
-                16,
-            )?,
+            unlock_token: reader.guid16("unlock_token")?,
             field_c: reader.u64be("field_c")?,
             field_d: reader.u64be("field_d")?,
             field_e: reader.u16be("field_e")?,
@@ -1182,7 +1170,7 @@ impl MsgTerritoryDetectorAttemptTerritoryUnlock {
     pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
         writer.u64be(self.local_facet_id);
         writer.u64be(self.local_actor_id_word0);
-        writer.opaque(&self.unlock_token);
+        writer.raw(&self.unlock_token);
         writer.u64be(self.field_c);
         writer.u64be(self.field_d);
         writer.u16be(self.field_e);
@@ -1674,7 +1662,7 @@ pub struct MsgServerEquipItem {
     /// Body field `field_e` (`u32be`); meaning unnamed.
     pub field_e: u32,
     /// Body field `item_id` (`guid16`).
-    pub item_id: Opaque,
+    pub item_id: [u8; 16],
     /// Body field `field_g` (`bool_byte`); meaning unnamed.
     pub field_g: bool,
 }
@@ -1709,7 +1697,7 @@ impl MsgServerEquipItem {
             field_c: reader.u32be("field_c")?,
             field_d: reader.u32be("field_d")?,
             field_e: reader.u32be("field_e")?,
-            item_id: reader.opaque("item_id", "msg.server-equip-item.item_id", 16)?,
+            item_id: reader.guid16("item_id")?,
             field_g: reader.bool_byte("field_g")?,
         })
     }
@@ -1733,7 +1721,7 @@ impl MsgServerEquipItem {
         writer.u32be(self.field_c);
         writer.u32be(self.field_d);
         writer.u32be(self.field_e);
-        writer.opaque(&self.item_id);
+        writer.raw(&self.item_id);
         writer.u8(u8::from(self.field_g));
         Ok(())
     }
@@ -4916,6 +4904,61 @@ impl CodecObjectivesTrackedObjectives {
     }
 }
 
+/// `codec.player-account-in-probation` — one Atlas card.
+///
+/// Nested sub-codec card (no wire id).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodecPlayerAccountInProbation {
+    /// Body field `value` (`bool_byte`); meaning unnamed.
+    pub value: bool,
+}
+
+impl CodecPlayerAccountInProbation {
+    /// The Atlas card id.
+    pub const UID: &'static str = "codec.player-account-in-probation";
+
+    /// Decode one `codec.player-account-in-probation` body.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when the body is shorter, longer, or outside
+    /// a bound the card states.
+    pub fn decode(body: &[u8]) -> Result<Self, WireError> {
+        let mut reader = Reader::new(body);
+        let value = Self::read_from(&mut reader)?;
+        reader.finish()?;
+        Ok(value)
+    }
+
+    /// Read one body from the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a field is truncated or outside a bound the
+    /// card states.
+    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        Ok(Self {
+            value: reader.bool_byte("value")?,
+        })
+    }
+
+    /// Encode one `codec.player-account-in-probation` body, appending to `out`.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {
+        let mut writer = Writer::new(out);
+        self.write_to(&mut writer)
+    }
+
+    /// Write one body into the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        writer.u8(u8::from(self.value));
+        Ok(())
+    }
+}
+
 /// `codec.player-component-replicated-state` — one Atlas card.
 ///
 /// Presence-masked sub-codec card (no wire id).
@@ -4947,8 +4990,8 @@ pub struct CodecPlayerComponentReplicatedStateGroup {
 /// One present member of a [`CodecPlayerComponentReplicatedStateGroup`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CodecPlayerComponentReplicatedStateEntry {
-    /// Group 1 member 3, `lookingThroughLoadout` (meaning unnamed).
-    LookingThroughLoadout(CodecPlayerLookingThroughLoadout),
+    /// Group 1 member 3, `accountInProbation` (meaning unnamed).
+    AccountInProbation(CodecPlayerAccountInProbation),
 }
 
 impl CodecPlayerComponentReplicatedState {
@@ -5003,9 +5046,8 @@ impl CodecPlayerComponentReplicatedState {
             }
             let mut entries = Vec::new();
             if entry_mask & (1_u64 << 3) != 0 {
-                let value = CodecPlayerLookingThroughLoadout::read_from(reader)?;
-                entries
-                    .push(CodecPlayerComponentReplicatedStateEntry::LookingThroughLoadout(value));
+                let value = CodecPlayerAccountInProbation::read_from(reader)?;
+                entries.push(CodecPlayerComponentReplicatedStateEntry::AccountInProbation(value));
             }
             groups.push(CodecPlayerComponentReplicatedStateGroup {
                 entry_mask,
@@ -5046,7 +5088,7 @@ impl CodecPlayerComponentReplicatedState {
             }
             for entry in &group.entries {
                 match entry {
-                    CodecPlayerComponentReplicatedStateEntry::LookingThroughLoadout(value) => {
+                    CodecPlayerComponentReplicatedStateEntry::AccountInProbation(value) => {
                         value.write_to(writer)?;
                     }
                 }
@@ -5056,20 +5098,40 @@ impl CodecPlayerComponentReplicatedState {
     }
 }
 
-/// `codec.player-looking-through-loadout` — one Atlas card.
+/// `codec.remote-player-identity` — one Atlas card.
 ///
 /// Nested sub-codec card (no wire id).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CodecPlayerLookingThroughLoadout {
-    /// Body field `value` (`bool_byte`); meaning unnamed.
-    pub value: bool,
+pub struct CodecRemotePlayerIdentity {
+    /// Body field `group_mask` (`u8`).
+    pub group_mask: u8,
+    /// Body field `first_mask` (`u8`).
+    pub first_mask: u8,
+    /// Body field `character_id_format` (`u8`).
+    pub character_id_format: u8,
+    /// Body field `character_id` (`guid16`).
+    pub character_id: [u8; 16],
+    /// Body field `character_name` (`prefixed_string`).
+    pub character_name: String,
+    /// Body field `home_world_id_format` (`u8`).
+    pub home_world_id_format: u8,
+    /// Body field `home_world_id` (`guid16`).
+    pub home_world_id: [u8; 16],
+    /// Body field `player_connected` (`bool_byte`).
+    pub player_connected: bool,
+    /// Body field `second_mask` (`u8`).
+    pub second_mask: u8,
+    /// Body field `platform_account_id` (`u64be`).
+    pub platform_account_id: u64,
+    /// Body field `platform_type` (`u8`); meaning unnamed.
+    pub platform_type: u8,
 }
 
-impl CodecPlayerLookingThroughLoadout {
+impl CodecRemotePlayerIdentity {
     /// The Atlas card id.
-    pub const UID: &'static str = "codec.player-looking-through-loadout";
+    pub const UID: &'static str = "codec.remote-player-identity";
 
-    /// Decode one `codec.player-looking-through-loadout` body.
+    /// Decode one `codec.remote-player-identity` body.
     ///
     /// # Errors
     /// Returns [`WireError`] when the body is shorter, longer, or outside
@@ -5088,11 +5150,21 @@ impl CodecPlayerLookingThroughLoadout {
     /// card states.
     pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
         Ok(Self {
-            value: reader.bool_byte("value")?,
+            group_mask: reader.u8("group_mask")?,
+            first_mask: reader.u8("first_mask")?,
+            character_id_format: reader.u8("character_id_format")?,
+            character_id: reader.guid16("character_id")?,
+            character_name: reader.prefixed_string("character_name")?,
+            home_world_id_format: reader.u8("home_world_id_format")?,
+            home_world_id: reader.guid16("home_world_id")?,
+            player_connected: reader.bool_byte("player_connected")?,
+            second_mask: reader.u8("second_mask")?,
+            platform_account_id: reader.u64be("platform_account_id")?,
+            platform_type: reader.u8("platform_type")?,
         })
     }
 
-    /// Encode one `codec.player-looking-through-loadout` body, appending to `out`.
+    /// Encode one `codec.remote-player-identity` body, appending to `out`.
     ///
     /// # Errors
     /// Returns [`WireError`] when a value exceeds a width the card states.
@@ -5106,7 +5178,143 @@ impl CodecPlayerLookingThroughLoadout {
     /// # Errors
     /// Returns [`WireError`] when a value exceeds a width the card states.
     pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
-        writer.u8(u8::from(self.value));
+        writer.u8(self.group_mask);
+        writer.u8(self.first_mask);
+        writer.u8(self.character_id_format);
+        writer.raw(&self.character_id);
+        writer.prefixed_string(&self.character_name)?;
+        writer.u8(self.home_world_id_format);
+        writer.raw(&self.home_world_id);
+        writer.u8(u8::from(self.player_connected));
+        writer.u8(self.second_mask);
+        writer.u64be(self.platform_account_id);
+        writer.u8(self.platform_type);
+        Ok(())
+    }
+}
+
+/// `codec.remote-player-level` — one Atlas card.
+///
+/// Nested sub-codec card (no wire id).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodecRemotePlayerLevel {
+    /// Body field `group_mask` (`u8`).
+    pub group_mask: u8,
+    /// Body field `entry_mask` (`u8`).
+    pub entry_mask: u8,
+    /// Body field `level_index` (`u32be`).
+    pub level_index: u32,
+}
+
+impl CodecRemotePlayerLevel {
+    /// The Atlas card id.
+    pub const UID: &'static str = "codec.remote-player-level";
+
+    /// Decode one `codec.remote-player-level` body.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when the body is shorter, longer, or outside
+    /// a bound the card states.
+    pub fn decode(body: &[u8]) -> Result<Self, WireError> {
+        let mut reader = Reader::new(body);
+        let value = Self::read_from(&mut reader)?;
+        reader.finish()?;
+        Ok(value)
+    }
+
+    /// Read one body from the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a field is truncated or outside a bound the
+    /// card states.
+    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        Ok(Self {
+            group_mask: reader.u8("group_mask")?,
+            entry_mask: reader.u8("entry_mask")?,
+            level_index: reader.u32be("level_index")?,
+        })
+    }
+
+    /// Encode one `codec.remote-player-level` body, appending to `out`.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {
+        let mut writer = Writer::new(out);
+        self.write_to(&mut writer)
+    }
+
+    /// Write one body into the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        writer.u8(self.group_mask);
+        writer.u8(self.entry_mask);
+        writer.u32be(self.level_index);
+        Ok(())
+    }
+}
+
+/// `codec.remote-player-paperdoll` — one Atlas card.
+///
+/// Nested sub-codec card (no wire id).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodecRemotePlayerPaperdoll {
+    /// Body field `group_mask` (`u8`).
+    pub group_mask: u8,
+    /// Body field `public_members` (`bytes(156)`); meaning unnamed.
+    pub public_members: Opaque,
+}
+
+impl CodecRemotePlayerPaperdoll {
+    /// The Atlas card id.
+    pub const UID: &'static str = "codec.remote-player-paperdoll";
+
+    /// Decode one `codec.remote-player-paperdoll` body.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when the body is shorter, longer, or outside
+    /// a bound the card states.
+    pub fn decode(body: &[u8]) -> Result<Self, WireError> {
+        let mut reader = Reader::new(body);
+        let value = Self::read_from(&mut reader)?;
+        reader.finish()?;
+        Ok(value)
+    }
+
+    /// Read one body from the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a field is truncated or outside a bound the
+    /// card states.
+    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        Ok(Self {
+            group_mask: reader.u8("group_mask")?,
+            public_members: reader.opaque(
+                "public_members",
+                "codec.remote-player-paperdoll.public_members",
+                156,
+            )?,
+        })
+    }
+
+    /// Encode one `codec.remote-player-paperdoll` body, appending to `out`.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {
+        let mut writer = Writer::new(out);
+        self.write_to(&mut writer)
+    }
+
+    /// Write one body into the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        writer.u8(self.group_mask);
+        writer.opaque(&self.public_members);
         Ok(())
     }
 }

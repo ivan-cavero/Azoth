@@ -21,13 +21,14 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use everfall_wire::generated::{
     FlowWorldEntryRungLevelInfo, FlowWorldEntryRungSelfIdentification, MsgClientAddEntry,
     MsgGridTrackingUpdatePhasing, MsgTimeSynch0x14f,
 };
 use everfall_wire::{
-    Bundle, Compression, Datagram, Envelope, MessageRecord, RemoteActorState,
+    Bundle, Compression, Datagram, Envelope, FragmentExtent, MessageRecord, RemoteActorState,
     SPAWN_BASELINE_EXTENTS, SpawnBaselineState,
 };
 use everfall_world::ladder::{
@@ -35,7 +36,7 @@ use everfall_world::ladder::{
     MESSAGE_INTERVAL_MS, PostV3Ladder, Rung,
 };
 use everfall_world::rep::{RepParseError, RepSession};
-use everfall_world::{Decision, PlanarPoint, RemoteActorChange, RemoteActorTemplate};
+use everfall_world::{Decision, PlanarPoint, RemoteActorChange, RemoteActorTemplate, RemotePlayer};
 
 const PING_WIRE_ID: u32 = 0x15d;
 const CALENDAR_WIRE_ID: u32 = 0x40a;
@@ -200,10 +201,33 @@ fn ladder_with_actor(actor_guid: [u8; 16]) -> PostV3Ladder {
     let states = state_bundle_bodies();
     let mut ladder = ladder_result_from_states(actor_guid, &states)
         .expect("the captured corpus builds the ladder");
-    let remote = RemoteActorTemplate::from_captured(&bundle_body("0x8a_T0x8_R.bin"))
-        .expect("the remote-actor fixture decodes");
+    let remote =
+        RemoteActorTemplate::from_captured(&bundle_body("0x8a_T0x8_R.bin"), &spawn_baseline())
+            .expect("the remote-actor fixture decodes");
     ladder.set_remote_actor_template(remote);
     ladder
+}
+
+/// The player every queued remote actor in these tests is.
+fn player() -> Arc<RemotePlayer> {
+    Arc::new(RemotePlayer {
+        character_id: [0x77; 16],
+        name: "Azoth_Dev_2".to_owned(),
+    })
+}
+
+/// The widths of the remote record the server sends. The identity and the
+/// paperdoll are not as long as the captured ones.
+fn sent_remote_extents() -> Vec<FragmentExtent> {
+    let mut extents = RemoteActorState::EXTENTS.to_vec();
+    for extent in &mut extents {
+        match extent.type_index {
+            3935 => extent.payload_len = 48 + player().name.len(),
+            3183 => extent.payload_len = 157,
+            _ => {}
+        }
+    }
+    extents
 }
 
 fn ladder() -> PostV3Ladder {
@@ -911,6 +935,7 @@ fn queued_remote_actor_sends_record_90_and_client_remove_entry() {
     let now = clock + last_offset + 10;
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
+        player: player(),
         position,
         height: 87.5,
     });
@@ -935,9 +960,8 @@ fn queued_remote_actor_sends_record_90_and_client_remove_entry() {
     let decoded = Datagram::decode(&present[0]).expect("plaintext");
     let payload = decoded.records()[0].payload();
     let vlq_len = 1 + payload[0].leading_ones() as usize;
-    let bundle =
-        Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &RemoteActorState::EXTENTS)
-            .expect("record 90 bundle");
+    let bundle = Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &sent_remote_extents())
+        .expect("record 90 bundle");
     assert_eq!(bundle.records()[0].record_id(), 90);
     assert_eq!(bundle.replication_seq(), 0x80);
     let emitted_actor = bundle
@@ -953,6 +977,19 @@ fn queued_remote_actor_sends_record_90_and_client_remove_entry() {
         .position();
     assert_eq!(x.to_bits(), position.x.to_bits());
     assert_eq!(y.to_bits(), position.y.to_bits());
+    let mut components = bundle.clone();
+    let identity = components
+        .components_mut()
+        .find_map(RemoteActorState::player_mut)
+        .expect("identity");
+    assert_eq!(identity.character_id, player().character_id);
+    assert_eq!(identity.character_name, player().name);
+    assert_eq!(identity.platform_account_id, 0, "no captured account");
+    let level = components
+        .components_mut()
+        .find_map(RemoteActorState::level_mut)
+        .expect("level");
+    assert_eq!(level.level_index, 64, "our level 65, not the captured 70");
     assert_eq!(body.len(), payload.len() - vlq_len - 3);
     assert_eq!(session.pending_remote_len(), 0);
 
@@ -990,6 +1027,7 @@ fn a_still_remote_actor_keeps_sending_states_on_the_clients_clock() {
     let actor = [0x5a; 16];
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
+        player: player(),
         position: PlanarPoint::new(9342.75, 2787.5),
         height: 87.5,
     });
@@ -1006,7 +1044,7 @@ fn a_still_remote_actor_keeps_sending_states_on_the_clients_clock() {
             let payload = record.payload();
             let vlq_len = 1 + payload[0].leading_ones() as usize;
             let Ok(bundle) =
-                Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &RemoteActorState::EXTENTS)
+                Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &sent_remote_extents())
             else {
                 continue;
             };
@@ -1060,11 +1098,13 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
 
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
+        player: player(),
         position: p1,
         height: 87.5,
     });
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
+        player: player(),
         position: p2,
         height: 87.5,
     });
@@ -1088,9 +1128,8 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
     let decoded = Datagram::decode(&first[0]).expect("plaintext datagram");
     let payload = decoded.records()[0].payload();
     let vlq_len = 1 + payload[0].leading_ones() as usize;
-    let bundle =
-        Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &RemoteActorState::EXTENTS)
-            .expect("record 90 bundle");
+    let bundle = Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &sent_remote_extents())
+        .expect("record 90 bundle");
     assert_eq!(bundle.replication_seq(), 0x80);
     assert_eq!(
         bundle
@@ -1105,6 +1144,7 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
     // A queued move followed by a removal collapses to the single removal.
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
+        player: player(),
         position: p3,
         height: 87.5,
     });
@@ -1127,6 +1167,7 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
     // not consume the shared replication counter.
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
+        player: player(),
         position: p1,
         height: 87.5,
     });
@@ -1144,9 +1185,8 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
     let decoded = Datagram::decode(&reentered[0]).expect("plaintext datagram");
     let payload = decoded.records()[0].payload();
     let vlq_len = 1 + payload[0].leading_ones() as usize;
-    let bundle =
-        Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &RemoteActorState::EXTENTS)
-            .expect("record 90 bundle after reconnect");
+    let bundle = Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &sent_remote_extents())
+        .expect("record 90 bundle after reconnect");
     assert_eq!(bundle.replication_seq(), 0x81);
     assert_eq!(
         bundle
@@ -1178,6 +1218,7 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
 
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
+        player: player(),
         position: p1,
         height: 87.5,
     });
@@ -1189,6 +1230,7 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
     // A move of a registered actor is only a record-90 state update.
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
+        player: player(),
         position: p2,
         height: 87.5,
     });
@@ -1208,6 +1250,7 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
     // After a removal the next presence registers the actor again before record 90.
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
+        player: player(),
         position: p1,
         height: 87.5,
     });
@@ -1243,6 +1286,7 @@ fn local_state_stream_goes_first_and_remote_state_shares_the_counter() {
     let stream_due = clock + last_offset + MESSAGE_INTERVAL_MS;
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
+        player: player(),
         position,
         height: 87.5,
     });
@@ -1342,9 +1386,8 @@ fn local_state_stream_goes_first_and_remote_state_shares_the_counter() {
     let decoded = Datagram::decode(&remote_datagram).expect("plaintext datagram");
     let payload = decoded.records()[0].payload();
     let vlq_len = 1 + payload[0].leading_ones() as usize;
-    let bundle =
-        Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &RemoteActorState::EXTENTS)
-            .expect("record 90 bundle");
+    let bundle = Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &sent_remote_extents())
+        .expect("record 90 bundle");
     assert_eq!(
         bundle
             .components()
@@ -3309,7 +3352,6 @@ fn registration_answer_exposes_the_character_uuid_for_correlation() {
 
 #[test]
 fn per_actor_ladders_encode_actor_in_a4_grid_and_sealed_spawn() {
-    use everfall_wire::Opaque;
     use everfall_wire::generated::{MsgClientAddEntry, MsgGridTrackingUpdatePhasing};
 
     let actor_a: [u8; 16] = [
@@ -3343,10 +3385,8 @@ fn per_actor_ladders_encode_actor_in_a4_grid_and_sealed_spawn() {
     let entry_a = MsgClientAddEntry::decode(&body_a4_a).expect("0xa4 A decodes");
     let (_, body_a4_b) = split_payload(&first_rung_payload(&plan_b, Rung::ClientAddEntry));
     let entry_b = MsgClientAddEntry::decode(&body_a4_b).expect("0xa4 B decodes");
-    let expected_a = Opaque::new("msg.client-add-entry.actor_id", actor_a.to_vec());
-    let expected_b = Opaque::new("msg.client-add-entry.actor_id", actor_b.to_vec());
-    assert_eq!(entry_a.actor_id, expected_a);
-    assert_eq!(entry_b.actor_id, expected_b);
+    assert_eq!(entry_a.actor_id, actor_a);
+    assert_eq!(entry_b.actor_id, actor_b);
     assert_ne!(entry_a.actor_id, entry_b.actor_id);
 
     // 0x18a6 GridTracking carries the first actor word (LE of GUID[0..8]).

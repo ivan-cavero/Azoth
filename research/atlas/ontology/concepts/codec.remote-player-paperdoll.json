@@ -1,0 +1,54 @@
+{
+  "uid": "codec.remote-player-paperdoll",
+  "kind": "codec",
+  "name": "RemotePlayerPaperdoll",
+  "aliases": [
+    "wire-type:3183 group 2",
+    "state-fragment:key62 of record 90"
+  ],
+  "summary": "The visible gear of another player: fragment type 3183 (PaperdollComponentReplicatedState, key 62) with only its public group 2. The members are not decoded; the width is that of our own player's gear, because an item takes a variable number of bytes.",
+  "purpose": "Send each remote player with the gear its own client shows on it.",
+  "authority": "server",
+  "envelope": "Fragment framing only, never a field: [varint key 62][varint type 3183][payload], with no length.",
+  "fields": [
+    {
+      "name": "group_mask",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "Group 2 alone: 0x04. The state the player itself gets carries groups 1 and 2, 0x06."
+    },
+    {
+      "name": "public_members",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "bytes(156)",
+      "evidence": "measured",
+      "note": "Member mask 0x1f and the five members it selects. In the local spawn baseline they are the last 156 bytes of the fragment, from payload offset 1891. The captured remote player carries 173 bytes with the same first five, 1f 00 02 00 3f."
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "flow.presence"
+    }
+  ],
+  "confidence": "layout",
+  "status": "verified",
+  "evidence": [
+    {
+      "type": "capture",
+      "ref": "research/fixtures/wire/wire-bodies.json, wire 8, key 62 from payload offset 1891, against key 62 of record 90 in 0x8a_T0x8_R.bin."
+    },
+    {
+      "type": "live",
+      "ref": "run-20261224-remote-identity: a client draws the other player with this gear."
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": "everfall-wire",
+    "module": null
+  }
+}

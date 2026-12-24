@@ -38,8 +38,10 @@ mod system;
 mod typed_message;
 
 pub mod generated;
+mod remote_look;
 mod world_height;
 
+pub use remote_look::RemoteLook;
 pub use world_height::{height_from_wire, height_to_wire};
 
 pub use crate::action_list_input::{

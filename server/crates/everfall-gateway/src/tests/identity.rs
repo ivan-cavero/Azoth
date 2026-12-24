@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use crate::identity::{
     AZOTH_PERSONA, BasePersona, InstanceRegistry, character_for_instance, instance_from_persona,
-    jwt_subject, persona_for_instance,
+    jwt_subject, persona_for_instance, take_announced_login,
 };
 use crate::json;
 use crate::test_support::{TempDir, gateway_config, http_request, make_token, start_gateway};
@@ -17,6 +17,25 @@ fn header_wins_explicit_fallback_then_lowest_free_slot() {
     assert_eq!(registry.reserve_at(None, Some(&explicit_two), 3.0), 2);
     // After the lease expires a fresh login reuses slot 1.
     assert_eq!(registry.reserve_at(None, None, 1_000.0), 1);
+}
+
+#[test]
+fn an_announced_login_is_used_once_and_expires() {
+    let tmp = TempDir::new("identity-announced");
+    let dir = tmp.path.join("next-logins");
+    std::fs::create_dir_all(&dir).expect("folder");
+    let announce = |name: &str, age_s| {
+        let file = std::fs::File::create(dir.join(name)).expect("announcement");
+        let at = std::time::SystemTime::now() - std::time::Duration::from_secs(age_s);
+        file.set_modified(at).expect("age");
+    };
+    announce("4", 900);
+    announce("2", 10);
+    announce("1", 5);
+    announce("notes.txt", 1);
+    assert_eq!(take_announced_login(&tmp.path), Some(2), "launched first");
+    assert_eq!(take_announced_login(&tmp.path), Some(1));
+    assert_eq!(take_announced_login(&tmp.path), None, "4 was too old");
 }
 
 #[test]

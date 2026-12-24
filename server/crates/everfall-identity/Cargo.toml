@@ -1,0 +1,15 @@
+[package]
+name = "everfall-identity"
+description = "The local characters: the id and name each game instance plays with."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Derived character ids.
+sha2 = "0.10"

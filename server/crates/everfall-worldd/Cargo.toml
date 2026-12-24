@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+everfall-identity = { path = "../everfall-identity" }
 everfall-net = { path = "../everfall-net" }
 everfall-world = { path = "../everfall-world" }
 

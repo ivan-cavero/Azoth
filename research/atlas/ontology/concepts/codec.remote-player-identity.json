@@ -1,0 +1,126 @@
+{
+  "uid": "codec.remote-player-identity",
+  "kind": "codec",
+  "name": "RemotePlayerIdentity",
+  "aliases": [
+    "wire-type:3935 group 2",
+    "state-fragment:key9 of record 90"
+  ],
+  "summary": "Who another player is, as every client near them receives it: fragment type 3935 (PlayerComponentReplicatedState, key 9) with only its public group 2, in the member set the server sends for a player it did not see before (characterId, characterName, homeWorldId, playerConnected, platformAccountId, platformType).",
+  "purpose": "Give each remote player its own character id and name instead of those of the captured player.",
+  "authority": "server",
+  "envelope": "Fragment framing only, never a field: [varint key 9][varint type 3935][payload], with no length. The payload is a presence mask: a group byte, then one mask byte per seven members, each followed by the members it selects.",
+  "fields": [
+    {
+      "name": "group_mask",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "Bit 2 alone, 0x04: only the public group is present."
+    },
+    {
+      "name": "first_mask",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "Members 0 to 6 of group 2. 0x8f: characterId, characterName, homeWorldId, playerConnected, and the top bit, which says another mask byte follows. A second capture carries 0x9f, which adds lookingThroughLoadout; this card does not model it."
+    },
+    {
+      "name": "character_id_format",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "Flags of the UUID reader 0x14087ac50. Bit 0: the 16 binary bytes follow. Bits 1 to 3 choose how the id is written as text. Measured 0x05."
+    },
+    {
+      "name": "character_id",
+      "meaning": "known",
+      "where": "wire",
+      "type": "guid16",
+      "evidence": "measured",
+      "note": "characterId, member 0, in RFC order."
+    },
+    {
+      "name": "character_name",
+      "meaning": "known",
+      "where": "wire",
+      "type": "prefixed_string",
+      "evidence": "measured",
+      "note": "characterName, member 1. It is the name the client draws above the player."
+    },
+    {
+      "name": "home_world_id_format",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "The same UUID flags. Measured 0x05."
+    },
+    {
+      "name": "home_world_id",
+      "meaning": "known",
+      "where": "wire",
+      "type": "guid16",
+      "evidence": "measured",
+      "note": "homeWorldId, member 2. Zero in both captures."
+    },
+    {
+      "name": "player_connected",
+      "meaning": "known",
+      "where": "wire",
+      "type": "bool_byte",
+      "evidence": "measured",
+      "note": "playerConnected, member 3. Measured 01."
+    },
+    {
+      "name": "second_mask",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "Members 7 and 8 of group 2: 0x03, both present."
+    },
+    {
+      "name": "platform_account_id",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u64be",
+      "evidence": "measured",
+      "note": "platformAccountId, member 7, read by 0x14087af30. The account of the player on its platform: never copy a captured one. The local player baseline carries zero."
+    },
+    {
+      "name": "platform_type",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "platformType, member 8. Measured 0x0e and 0x01 in two remote players and 0x01 in the local baseline. The values are not named."
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "flow.presence"
+    }
+  ],
+  "confidence": "layout",
+  "status": "verified",
+  "evidence": [
+    {
+      "type": "capture",
+      "ref": "research/fixtures/wire/wire-fixtures.json, source 0x8a_T0x8_R.bin, record 90, key 9: 55 bytes that parse field by field."
+    },
+    {
+      "type": "decompile",
+      "ref": "ctor 0x146713160 registers the members in this order; reader 0x1417b5080, UUID reader 0x14087ac50, string reader 0x14087a570."
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": "everfall-wire",
+    "module": null
+  }
+}

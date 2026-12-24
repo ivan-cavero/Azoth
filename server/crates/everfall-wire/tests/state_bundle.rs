@@ -222,7 +222,7 @@ fn every_fragment_is_a_typed_component() {
     assert_eq!(player.groups[0].entry_mask, 0x08, "member 3 is present");
     assert!(matches!(
         player.groups[0].entries[0],
-        CodecPlayerComponentReplicatedStateEntry::LookingThroughLoadout(_)
+        CodecPlayerComponentReplicatedStateEntry::AccountInProbation(_)
     ));
 
     let objectives = components

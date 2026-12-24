@@ -358,6 +358,49 @@ impl<T: StateComponent> Bundle<T> {
             })
     }
 
+    /// The bytes of the first fragment of this type, when no codec owns it.
+    pub(crate) fn run(&self, type_index: u64) -> Option<&Opaque> {
+        self.records
+            .iter()
+            .flat_map(|record| record.fragments.iter())
+            .find_map(|fragment| match &fragment.payload {
+                FragmentPayload::Unrecovered {
+                    type_index: found,
+                    run,
+                } if *found == type_index => Some(run),
+                _ => None,
+            })
+    }
+
+    /// [`Self::run`], mutably.
+    pub(crate) fn run_mut(&mut self, type_index: u64) -> Option<&mut Opaque> {
+        self.records
+            .iter_mut()
+            .flat_map(|record| record.fragments.iter_mut())
+            .find_map(|fragment| match &mut fragment.payload {
+                FragmentPayload::Unrecovered {
+                    type_index: found,
+                    run,
+                } if *found == type_index => Some(run),
+                _ => None,
+            })
+    }
+
+    /// Put this component in place of the fragment of its type, whatever its width.
+    /// Returns whether there was one.
+    pub(crate) fn replace(&mut self, component: T) -> bool {
+        let fragment = self
+            .records
+            .iter_mut()
+            .flat_map(|record| record.fragments.iter_mut())
+            .find(|fragment| fragment.payload.type_index() == component.type_index());
+        let Some(fragment) = fragment else {
+            return false;
+        };
+        fragment.payload = FragmentPayload::Component(component);
+        true
+    }
+
     /// Every typed component, mutably, in wire order.
     pub fn components_mut(&mut self) -> impl Iterator<Item = &mut T> + '_ {
         self.records

@@ -1,12 +1,11 @@
 {
-  "uid": "codec.player-looking-through-loadout",
+  "uid": "codec.player-account-in-probation",
   "kind": "codec",
-  "name": "PlayerLookingThroughLoadout",
+  "name": "PlayerAccountInProbation",
   "aliases": [
-    "lookingThroughLoadout member body",
-    "PlayerComponentReplicatedState vtable 0x148040208 reader +0x30"
+    "accountInProbation member body"
   ],
-  "summary": "The `lookingThroughLoadout` member body of the Player replicated state: one strict zero-or-one byte. The member's reader 0x1417b4c20 accepts only a byte below 2, so the card declares bool_byte and the codec refuses any other value.",
+  "summary": "The `accountInProbation` member body of the Player replicated state: one strict zero-or-one byte. The member's reader 0x1417b4c20 accepts only a byte below 2, so the card declares bool_byte and the codec refuses any other value.",
   "purpose": "Name the member layout the Player presence mask selects (group 1 member 3 of codec.player-component-replicated-state).",
   "authority": "server",
   "wire": {
@@ -19,7 +18,7 @@
       "where": "wire",
       "type": "bool_byte",
       "evidence": "measured",
-      "note": "One raw byte read by 0x1417b4c20 through FUN_1408787b0; the reader stores it only when it is below 2. The measured 0x9e body carries 00. The reflection string at 0x14855a500 says lookingThroughLoadout; what the flag enables is not proven, so the field stays layout-only."
+      "note": "One raw byte read by 0x1417b4c20 through FUN_1408787b0; the reader stores it only when it is below 2. The measured 0x9e body carries 00. The name comes from the ctor's registration order; what the client does with it is not proven, so the field stays layout-only."
     }
   ],
   "relations": [

@@ -2,8 +2,11 @@
 
 use crate::ladder::{CHUNK_GAP_MS, PostV3Ladder, STATE_STREAM_PERIOD_MS, chunk_state_record};
 use crate::remote::{
-    RemoteActorChange, RemoteActorUpdate, client_add_entry_record, client_remove_entry_record,
+    RemoteActorChange, RemoteActorUpdate, RemotePlayer, client_add_entry_record,
+    client_remove_entry_record,
 };
+
+use std::sync::Arc;
 
 use everfall_sim::PlanarPoint;
 
@@ -17,8 +20,9 @@ use super::exchange::RepError;
 pub(super) const REMOTE_REFRESH_MS: u32 = 250;
 
 /// The last state of one remote actor this observer was sent.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct SentRemote {
+    player: Arc<RemotePlayer>,
     position: PlanarPoint,
     height: f32,
     updates: u16,
@@ -101,6 +105,7 @@ impl RepSession {
             })
             .map(|(&actor, sent)| RemoteActorChange::Present {
                 actor,
+                player: Arc::clone(&sent.player),
                 position: sent.position,
                 height: sent.height,
             })
@@ -211,17 +216,19 @@ impl RepSession {
                 match change {
                     RemoteActorChange::Present {
                         actor,
+                        player,
                         position,
                         height,
                     } => {
-                        let sent = self.registered_remote.get(&actor).copied();
-                        let index = sent.map_or(0, |sent| sent.updates);
+                        let sent = self.registered_remote.get(&actor).map(|sent| sent.updates);
+                        let index = sent.unwrap_or(0);
                         let state_chunks = {
                             let Some(ladder) = self.ladder.as_mut() else {
                                 return Ok(Vec::new());
                             };
-                            ladder.remote_actor_chunks(RemoteActorUpdate {
+                            ladder.remote_actor_chunks(&RemoteActorUpdate {
                                 actor,
+                                player: Arc::clone(&player),
                                 position,
                                 height,
                                 index,
@@ -236,6 +243,7 @@ impl RepSession {
                         self.registered_remote.insert(
                             actor,
                             SentRemote {
+                                player,
                                 position,
                                 height,
                                 updates: index.wrapping_add(1),
@@ -283,6 +291,18 @@ impl RepSession {
 mod tests {
     use super::*;
 
+    fn present(actor: [u8; 16], position: PlanarPoint) -> RemoteActorChange {
+        RemoteActorChange::Present {
+            actor,
+            player: Arc::new(RemotePlayer {
+                character_id: [0x11; 16],
+                name: "Someone".to_owned(),
+            }),
+            position,
+            height: 87.5,
+        }
+    }
+
     #[test]
     fn remote_queue_coalesces_moves_removes_and_reconnect_order() {
         let mut session = RepSession::new();
@@ -292,36 +312,17 @@ mod tests {
         let p2 = everfall_sim::PlanarPoint::new(3.0, 4.0);
         let p3 = everfall_sim::PlanarPoint::new(5.0, 6.0);
 
-        session.queue_remote_change(RemoteActorChange::Present {
-            actor: a,
-            position: p1,
-            height: 87.5,
-        });
-        session.queue_remote_change(RemoteActorChange::Present {
-            actor: a,
-            position: p2,
-            height: 87.5,
-        });
+        session.queue_remote_change(present(a, p1));
+        session.queue_remote_change(present(a, p2));
         assert_eq!(
             session.pending_remote_len(),
             1,
             "moves of one actor coalesce"
         );
-        assert_eq!(
-            session.pending_remote,
-            vec![RemoteActorChange::Present {
-                actor: a,
-                position: p2,
-                height: 87.5
-            }]
-        );
+        assert_eq!(session.pending_remote, vec![present(a, p2)]);
 
         // Another actor keeps its own slot after the first one.
-        session.queue_remote_change(RemoteActorChange::Present {
-            actor: b,
-            position: p1,
-            height: 87.5,
-        });
+        session.queue_remote_change(present(b, p1));
         assert_eq!(session.pending_remote_len(), 2);
 
         // Present then absent before sending: the unsent present is dropped and
@@ -330,58 +331,28 @@ mod tests {
         assert_eq!(session.pending_remote_len(), 2);
         assert_eq!(
             session.pending_remote,
-            vec![
-                RemoteActorChange::Absent { actor: a },
-                RemoteActorChange::Present {
-                    actor: b,
-                    position: p1,
-                    height: 87.5
-                },
-            ]
+            vec![RemoteActorChange::Absent { actor: a }, present(b, p1),]
         );
         // A repeated removal does not duplicate.
         session.queue_remote_change(RemoteActorChange::Absent { actor: a });
         assert_eq!(session.pending_remote_len(), 2);
 
         // Reconnect after a removal keeps the removal before the new presence.
-        session.queue_remote_change(RemoteActorChange::Present {
-            actor: a,
-            position: p3,
-            height: 87.5,
-        });
+        session.queue_remote_change(present(a, p3));
         assert_eq!(session.pending_remote_len(), 3);
         assert_eq!(
             session.pending_remote,
             vec![
                 RemoteActorChange::Absent { actor: a },
-                RemoteActorChange::Present {
-                    actor: b,
-                    position: p1,
-                    height: 87.5
-                },
-                RemoteActorChange::Present {
-                    actor: a,
-                    position: p3,
-                    height: 87.5
-                },
+                present(b, p1),
+                present(a, p3),
             ]
         );
 
         // A move after the reconnect updates the queued presence in place.
-        session.queue_remote_change(RemoteActorChange::Present {
-            actor: a,
-            position: p2,
-            height: 87.5,
-        });
+        session.queue_remote_change(present(a, p2));
         assert_eq!(session.pending_remote_len(), 3);
-        assert_eq!(
-            session.pending_remote[2],
-            RemoteActorChange::Present {
-                actor: a,
-                position: p2,
-                height: 87.5
-            }
-        );
+        assert_eq!(session.pending_remote[2], present(a, p2));
 
         // Leaving again cancels the queued reconnect presence, collapsing back
         // to the single removal still owed to the observer in its first slot.
@@ -389,14 +360,7 @@ mod tests {
         assert_eq!(session.pending_remote_len(), 2);
         assert_eq!(
             session.pending_remote,
-            vec![
-                RemoteActorChange::Absent { actor: a },
-                RemoteActorChange::Present {
-                    actor: b,
-                    position: p1,
-                    height: 87.5
-                },
-            ]
+            vec![RemoteActorChange::Absent { actor: a }, present(b, p1),]
         );
     }
 }

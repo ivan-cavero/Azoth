@@ -3,10 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::net::SocketAddr;
+use std::sync::Arc;
 
-use everfall_world::RemoteActorChange;
+use everfall_world::{PeerId, RemoteActorChange, RemotePlayer};
 
-use super::{PeerState, Sessions};
+use super::{Camera, PeerState, Sessions};
+
+type Sources = BTreeMap<[u8; 16], Option<(PeerId, Camera)>>;
 
 fn actor_hex(actor: [u8; 16]) -> String {
     let mut out = String::with_capacity(32);
@@ -44,6 +47,27 @@ impl Sessions {
         })
     }
 
+    /// The peers others can be shown, by actor, and who each of them is. An actor
+    /// that two peers claim has no source.
+    fn remote_sources(&self) -> (Sources, BTreeMap<[u8; 16], Arc<RemotePlayer>>) {
+        let mut sources = BTreeMap::new();
+        let mut players = BTreeMap::new();
+        for state in self.by_peer.values() {
+            if let Some(actor) = state.actor
+                && state.has_live_position()
+                && let Some(camera) = state.camera
+                && let Some(player) = &state.player
+            {
+                players.insert(actor, Arc::clone(player));
+                sources
+                    .entry(actor)
+                    .and_modify(|owner| *owner = None)
+                    .or_insert(Some((state.id, camera)));
+            }
+        }
+        (sources, players)
+    }
+
     /// Refresh the server's view for each observer after movement and removals.
     /// Two owners of one trial GUID cannot supply an unambiguous position.
     ///
@@ -53,18 +77,7 @@ impl Sessions {
     /// self is never a remote source.
     pub(crate) fn refresh_remote_positions(&mut self, radius: f64) -> Vec<(SocketAddr, String)> {
         let mut queued_lines = Vec::new();
-        let mut sources = BTreeMap::new();
-        for state in self.by_peer.values() {
-            if let Some(actor) = state.actor
-                && state.has_live_position()
-                && let Some(camera) = state.camera
-            {
-                sources
-                    .entry(actor)
-                    .and_modify(|owner| *owner = None)
-                    .or_insert(Some((state.id, camera)));
-            }
-        }
+        let (sources, players) = self.remote_sources();
         let mut desired = Vec::with_capacity(self.by_peer.len());
         for (&peer, state) in &self.by_peer {
             let mut positions = BTreeMap::new();
@@ -103,9 +116,13 @@ impl Sessions {
                         ));
                     }
                     Some(&(point, height)) if (point, height) != previous => {
+                        let Some(player) = players.get(&actor) else {
+                            continue;
+                        };
                         state.changes.moved += 1;
                         changes.push(RemoteActorChange::Present {
                             actor,
+                            player: Arc::clone(player),
                             position: point,
                             height,
                         });
@@ -126,19 +143,24 @@ impl Sessions {
                 if state.remote_positions.contains_key(&actor) {
                     continue;
                 }
+                let Some(player) = players.get(&actor) else {
+                    continue;
+                };
                 state.changes.entered += 1;
                 changes.push(RemoteActorChange::Present {
                     actor,
+                    player: Arc::clone(player),
                     position,
                     height,
                 });
                 queued_lines.push((
                     peer,
                     format!(
-                        "remote-actor enter actor={} x={:.3} y={:.3} z={height:.3}",
+                        "remote-actor enter actor={} x={:.3} y={:.3} z={height:.3} name={}",
                         actor_hex(actor),
                         position.x,
-                        position.y
+                        position.y,
+                        player.name
                     ),
                 ));
             }

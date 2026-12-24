@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+everfall-identity = { path = "../everfall-identity" }
 # Preserves JSON object key order, which the client parses by field order in
 # places and which byte-compatibility with the Python gateway requires.
 serde_json = { version = "1", features = ["preserve_order"] }

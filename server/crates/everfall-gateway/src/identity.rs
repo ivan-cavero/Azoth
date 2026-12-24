@@ -6,17 +6,20 @@
 //! from the one handed to the world server.
 
 use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use sha2::{Digest, Sha256};
 
+pub(crate) use everfall_identity::{character_for_instance, character_name_for_instance};
+
 use crate::etag::hex_lower;
 use crate::http::Headers;
 
-pub(crate) const AZOTH_CHARACTER_ID: &str = "11111111-1111-1111-1111-111111111111";
 pub(crate) const AZOTH_PERSONA: &str =
     "amzn1.developerPersonaId.fc906c07-42a2-2dd1-f59f-9c56cf4f212c";
 pub(crate) const AZOTH_STEAM_ID: &str = "76561197960287930";
@@ -24,52 +27,12 @@ pub(crate) const AZOTH_STEAM_APP_ID: i64 = 1_063_730;
 
 const INSTANCE_PERSONA_PREFIX: &str = "amzn1.developerPersonaId.instance";
 
-/// PER-CLIENT IDENTITY (two clients, one world server).
-///
-/// Every login used to get the same character, so two private clients were the
-/// same player on the wire and neither could ever be "the other peer". A client
-/// now asks for its own identity with the `X-Azoth-Instance` header, which the
-/// launcher sets from its own instance number. Instance 1 (and any request
-/// without the header) keeps the historical id, so a single-client run is
-/// byte-identical to before.
-///
-/// The derived ids are deterministic on purpose: a restart must return the SAME
-/// character, or the client's savedata and the world's session disagree.
-pub(crate) fn character_for_instance(instance: Option<i64>) -> String {
-    let n = instance.unwrap_or(0);
-    if n <= 1 {
-        return AZOTH_CHARACTER_ID.to_owned();
-    }
-    let digest = hex_lower(&Sha256::digest(format!("azoth-character-{n}").as_bytes()));
-    // Keep the RFC-4122 v4 shape the client already accepts, but derive every
-    // group from the instance so the value is stable and unmistakably synthetic.
-    format!(
-        "{}-{}-4{}-8{}-{}",
-        &digest[0..8],
-        &digest[8..12],
-        &digest[13..16],
-        &digest[17..20],
-        &digest[20..32]
-    )
-}
-
 pub(crate) fn persona_for_instance(instance: Option<i64>) -> String {
     let n = instance.unwrap_or(0);
     if n <= 1 {
         return AZOTH_PERSONA.to_owned();
     }
     format!("{INSTANCE_PERSONA_PREFIX}{n}")
-}
-
-/// A derived CharacterId alone is not enough: the client rendered the default
-/// placeholder name at level 1 for a second instance and would not start a
-/// login from it, so the name has to differ too.
-pub(crate) fn character_name_for_instance(instance: Option<i64>, default: &str) -> String {
-    let n = instance.unwrap_or(0);
-    if n <= 1 {
-        return default.to_owned();
-    }
-    format!("{default}_{n}")
 }
 
 /// Map a synthetic persona back to its instance number.
@@ -150,6 +113,36 @@ pub(crate) fn persona_from_headers(headers: &Headers) -> Option<String> {
         }
     }
     None
+}
+
+/// How long an announced login waits for its client to reach the login.
+const ANNOUNCED_LOGIN_LIFE: Duration = Duration::from_secs(300);
+
+/// The instance of the client that is logging in now, when `efm` announced it.
+///
+/// Every client on this PC sends the same saved token, so nothing in the request
+/// tells them apart. `efm` leaves an empty file named after the instance just
+/// before it launches one. The oldest file is the client that logs in first.
+pub(crate) fn take_announced_login(discovery_dir: &Path) -> Option<i64> {
+    let mut waiting: Vec<(SystemTime, i64, PathBuf)> =
+        fs::read_dir(discovery_dir.join("next-logins"))
+            .ok()?
+            .filter_map(|entry| {
+                let entry = entry.ok()?;
+                let instance = entry.file_name().to_str()?.parse().ok()?;
+                Some((
+                    entry.metadata().ok()?.modified().ok()?,
+                    instance,
+                    entry.path(),
+                ))
+            })
+            .collect();
+    waiting.sort();
+    waiting.into_iter().find_map(|(at, instance, path)| {
+        fs::remove_file(path).ok()?;
+        let fresh = at.elapsed().is_ok_and(|age| age <= ANNOUNCED_LOGIN_LIFE);
+        (fresh && instance >= 1).then_some(instance)
+    })
 }
 
 /// Allocate stable per-login game instances without a client header.

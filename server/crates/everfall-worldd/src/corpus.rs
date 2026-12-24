@@ -156,7 +156,7 @@ pub(crate) fn post_v3_ladder(actor_guid: Option<[u8; 16]>) -> Result<PostV3Ladde
     .map_err(|error| error.to_string())?;
     let remote = state_bundle_body(&bundles, "0x8a_T0x8_R.bin")
         .ok_or("remote-actor record-90 fixture 0x8a_T0x8_R.bin absent")?;
-    let template = RemoteActorTemplate::from_captured(&remote)
+    let template = RemoteActorTemplate::from_captured(&remote, &spawn_baseline)
         .map_err(|error| format!("remote-actor template: {error}"))?;
     ladder.set_remote_actor_template(template);
     Ok(ladder)

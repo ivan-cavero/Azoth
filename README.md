@@ -68,6 +68,7 @@ an elevated shell.
 | Path | What it is |
 | --- | --- |
 | `server/crates/everfall-gateway` | The HTTP the client needs before it opens a world |
+| `server/crates/everfall-identity` | The id and name of each local character |
 | `services/launcher` | The Steam stub of the private client |
 | `platform/` | Client manager (`efm`): starts the services and the private clients |
 | `research/atlas` | Facts: concept cards, builds, client functions |

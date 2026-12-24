@@ -36,7 +36,8 @@
 use crate::framing::{Reader, WireError, Writer};
 use crate::generated::{
     CodecAlcReplicatedState, CodecEntitlementReplicatedState, CodecObjectivesReplicatedState,
-    CodecPlayerComponentReplicatedState, CodecSeasonsRewardsReplicatedState,
+    CodecPlayerComponentReplicatedState, CodecRemotePlayerIdentity, CodecRemotePlayerLevel,
+    CodecRemotePlayerPaperdoll, CodecSeasonsRewardsReplicatedState,
     CodecSeasonsRewardsTrackedStatReplicatedState, CodecSocialReplicatedState,
     CodecStatusEffectsComponentReplicatedState, CodecTransmogReplicatedState,
 };
@@ -819,18 +820,6 @@ const SPAWN_PLAYER_PREFIX_ID: &str = "envelope.state-bundle.spawn-baseline.playe
 const SPAWN_PLAYER_SUFFIX_ID: &str = "envelope.state-bundle.spawn-baseline.player-suffix";
 const SPAWN_GDE_PREFIX_ID: &str = "envelope.state-bundle.spawn-baseline.gde-prefix";
 
-fn read_guid16(
-    reader: &mut Reader<'_>,
-    field: &'static str,
-) -> Result<[u8; GUID16_LEN], WireError> {
-    let raw = reader.take(field, GUID16_LEN)?;
-    raw.try_into().map_err(|_| WireError::Truncated {
-        field,
-        need: GUID16_LEN,
-        have: raw.len(),
-    })
-}
-
 /// Fragment key 9 (type index 3935) of the spawn baseline record.
 ///
 /// The spawn layout is 33 opaque bytes, the 16-byte `local_player_uuid`, and 39
@@ -883,7 +872,7 @@ impl SpawnPlayerComponent {
             SPAWN_PLAYER_PREFIX_ID,
             Self::PREFIX_LEN,
         )?;
-        let local_player_uuid = read_guid16(reader, "local_player_uuid")?;
+        let local_player_uuid = reader.guid16("local_player_uuid")?;
         let suffix = reader.opaque(
             "local_player_suffix",
             SPAWN_PLAYER_SUFFIX_ID,
@@ -942,7 +931,7 @@ impl SpawnGdeMetadata {
 
     fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
         let prefix = reader.opaque("gde_metadata_prefix", SPAWN_GDE_PREFIX_ID, Self::PREFIX_LEN)?;
-        let actor_id = read_guid16(reader, "actor_id")?;
+        let actor_id = reader.guid16("actor_id")?;
         Ok(Self { prefix, actor_id })
     }
 
@@ -1148,9 +1137,9 @@ impl RemoteAlcState {
     }
 }
 
-/// The two typed components of the remote-actor record-90 state bundle.
+/// The typed components of the remote-actor record-90 state bundle.
 ///
-/// The remaining fourteen fragments of the measured record stay unrecovered
+/// The remaining twelve fragments of the measured record stay unrecovered
 /// opaque runs with their own type indices.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RemoteActorState {
@@ -1158,9 +1147,21 @@ pub enum RemoteActorState {
     GdeMetadata(SpawnGdeMetadata),
     /// Fragment key 16, type index 11, the partial ALC movement body.
     Alc(RemoteAlcState),
+    /// Fragment key 9, type index 3935, who the player is.
+    Player(CodecRemotePlayerIdentity),
+    /// Fragment key 70, type index 899, the player's level.
+    Level(CodecRemotePlayerLevel),
+    /// Fragment key 62, type index 3183, the visible gear the server sends. A
+    /// captured one has another width, so reading leaves it an opaque run.
+    Paperdoll(CodecRemotePlayerPaperdoll),
 }
 
 impl RemoteActorState {
+    /// `wire-type:899`, the progression replicated state.
+    const LEVEL_TYPE_INDEX: u64 = 899;
+    /// `wire-type:3183`, the paperdoll replicated state.
+    const PAPERDOLL_TYPE_INDEX: u64 = 3183;
+
     /// The measured fragment extents of record 90 in `0x8a_T0x8_R.bin`.
     pub const EXTENTS: [FragmentExtent; 16] = [
         FragmentExtent {
@@ -1249,7 +1250,7 @@ impl RemoteActorState {
     pub const fn gde_metadata(&self) -> Option<&SpawnGdeMetadata> {
         match self {
             Self::GdeMetadata(value) => Some(value),
-            Self::Alc(_) => None,
+            _ => None,
         }
     }
 
@@ -1257,23 +1258,39 @@ impl RemoteActorState {
     pub fn gde_metadata_mut(&mut self) -> Option<&mut SpawnGdeMetadata> {
         match self {
             Self::GdeMetadata(value) => Some(value),
-            Self::Alc(_) => None,
+            _ => None,
         }
     }
 
     /// The ALC movement fragment, if present.
     pub const fn alc(&self) -> Option<&RemoteAlcState> {
         match self {
-            Self::GdeMetadata(_) => None,
             Self::Alc(value) => Some(value),
+            _ => None,
         }
     }
 
     /// The ALC movement fragment, mutably.
     pub fn alc_mut(&mut self) -> Option<&mut RemoteAlcState> {
         match self {
-            Self::GdeMetadata(_) => None,
             Self::Alc(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// Who the player is, mutably.
+    pub fn player_mut(&mut self) -> Option<&mut CodecRemotePlayerIdentity> {
+        match self {
+            Self::Player(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// The player's level, mutably.
+    pub fn level_mut(&mut self) -> Option<&mut CodecRemotePlayerLevel> {
+        match self {
+            Self::Level(value) => Some(value),
+            _ => None,
         }
     }
 }
@@ -1282,13 +1299,21 @@ impl StateComponent for RemoteActorState {
     const UID: &'static str = "envelope.state-bundle.remote-actor";
 
     fn type_indices() -> &'static [u64] {
-        &[SpawnGdeMetadata::TYPE_INDEX, RemoteAlcState::TYPE_INDEX]
+        &[
+            SpawnGdeMetadata::TYPE_INDEX,
+            RemoteAlcState::TYPE_INDEX,
+            SpawnPlayerComponent::TYPE_INDEX,
+            Self::LEVEL_TYPE_INDEX,
+        ]
     }
 
     fn type_index(&self) -> u64 {
         match self {
             Self::GdeMetadata(_) => SpawnGdeMetadata::TYPE_INDEX,
             Self::Alc(_) => RemoteAlcState::TYPE_INDEX,
+            Self::Player(_) => SpawnPlayerComponent::TYPE_INDEX,
+            Self::Level(_) => Self::LEVEL_TYPE_INDEX,
+            Self::Paperdoll(_) => Self::PAPERDOLL_TYPE_INDEX,
         }
     }
 
@@ -1298,6 +1323,10 @@ impl StateComponent for RemoteActorState {
                 Ok(Self::GdeMetadata(SpawnGdeMetadata::read_from(reader)?))
             }
             RemoteAlcState::TYPE_INDEX => Ok(Self::Alc(RemoteAlcState::read_from(reader)?)),
+            SpawnPlayerComponent::TYPE_INDEX => {
+                Ok(Self::Player(CodecRemotePlayerIdentity::read_from(reader)?))
+            }
+            Self::LEVEL_TYPE_INDEX => Ok(Self::Level(CodecRemotePlayerLevel::read_from(reader)?)),
             other => Err(WireError::UnsupportedType { type_index: other }),
         }
     }
@@ -1309,6 +1338,9 @@ impl StateComponent for RemoteActorState {
                 Ok(())
             }
             Self::Alc(value) => value.write_to(writer),
+            Self::Player(value) => value.write_to(writer),
+            Self::Level(value) => value.write_to(writer),
+            Self::Paperdoll(value) => value.write_to(writer),
         }
     }
 }

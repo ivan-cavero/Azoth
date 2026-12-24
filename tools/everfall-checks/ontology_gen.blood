@@ -479,9 +479,9 @@ pub fn og_rust_element(codec: str, name: str, atlas_id: str) -> Option<RustEleme
     }
     if codec == "guid16" {
         return .Some(RustElement {
-            rust_type: "Opaque",
-            read: "reader.opaque(\"${name}\", \"${atlas_id}\", 16)?",
-            write: "writer.opaque({});",
+            rust_type: "[u8; 16]",
+            read: "reader.guid16(\"${name}\")?",
+            write: "writer.raw({});",
             deref: false,
         })
     }
@@ -713,9 +713,9 @@ pub fn og_rust_field(field: GenField) -> RustField {
         return result
     }
     if codec == "guid16" {
-        result.rust_type = "Opaque"
-        result.decode = ["reader.opaque(\"${name}\", \"${atlas_id}\", 16)?"]
-        result.encode = ["writer.opaque(&self.${result.ident});"]
+        result.rust_type = "[u8; 16]"
+        result.decode = ["reader.guid16(\"${name}\")?"]
+        result.encode = ["writer.raw(&self.${result.ident});"]
         return result
     }
     if codec.starts_with("nested(") && codec.ends_with(")") {

@@ -2,7 +2,7 @@ use std::fs;
 
 use serde_json::{Value, json};
 
-use crate::identity::{AZOTH_CHARACTER_ID, AZOTH_PERSONA, AZOTH_STEAM_ID};
+use crate::identity::{AZOTH_PERSONA, AZOTH_STEAM_ID};
 use crate::json;
 use crate::settings::data_dir;
 use crate::test_support::{
@@ -260,7 +260,7 @@ fn getlogininfo_mock_shape() {
     );
     assert_eq!(
         character["CharacterId"],
-        Value::String(AZOTH_CHARACTER_ID.to_owned())
+        Value::String(everfall_identity::FIRST_CHARACTER_ID.to_owned())
     );
     assert_eq!(
         character["PersonaId"],
@@ -348,7 +348,7 @@ fn queue_v2_initial_and_refresh() {
     assert_eq!(ticket["WorldId"], world["id"]);
     assert_eq!(
         ticket["CharacterId"],
-        Value::String(AZOTH_CHARACTER_ID.to_owned())
+        Value::String(everfall_identity::FIRST_CHARACTER_ID.to_owned())
     );
     assert_eq!(ticket["PersonaId"], Value::String(AZOTH_PERSONA.to_owned()));
     assert_eq!(
@@ -385,7 +385,7 @@ fn characters_list_and_validator() {
     let list = doc.as_array().expect("list");
     assert_eq!(
         list[0]["characterId"],
-        Value::String(AZOTH_CHARACTER_ID.to_owned())
+        Value::String(everfall_identity::FIRST_CHARACTER_ID.to_owned())
     );
     assert!(list[0]["name"].as_str().is_some_and(|v| !v.is_empty()));
     assert_eq!(list[0]["worldId"], Value::String(WORLD_ID.to_owned()));

@@ -8,12 +8,13 @@ mod trial;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 #[cfg(test)]
 use everfall_world::Decision;
 use everfall_world::{
-    CameraToFeet, PeerId, PeerMovement, PlanarPoint, PostV3Ladder, RepAnswer, RepError, RepSession,
-    WorldState,
+    CameraToFeet, PeerId, PeerMovement, PlanarPoint, PostV3Ladder, RemotePlayer, RepAnswer,
+    RepError, RepSession, WorldState,
 };
 
 pub(crate) use self::remote::RemoteChanges;
@@ -29,6 +30,8 @@ struct PeerState {
     id: PeerId,
     actor: Option<[u8; 16]>,
     session: RepSession,
+    /// Who other players see, once the client registered.
+    player: Option<Arc<RemotePlayer>>,
     movement: PeerMovement,
     stream_flowing: bool,
     /// Height and camera offset of the client's newest movement. The movement
@@ -52,6 +55,14 @@ impl Camera {
         let feet = PlanarPoint::new(point.x + self.to_feet.dx, point.y + self.to_feet.dy);
         (feet, self.height + self.to_feet.dz)
     }
+}
+
+/// Who others see for a character. One that is not ours still gets a name, so the
+/// player is not invisible to them.
+fn remote_player(character_id: [u8; 16]) -> Arc<RemotePlayer> {
+    let name =
+        everfall_identity::character_name(character_id).unwrap_or_else(|| "Unknown".to_owned());
+    Arc::new(RemotePlayer { character_id, name })
 }
 
 impl PeerState {
@@ -211,6 +222,7 @@ impl Sessions {
             id,
             actor,
             session,
+            player: None,
             movement,
             stream_flowing: true,
             camera: None,
@@ -269,6 +281,9 @@ impl Sessions {
                 let connect_answered =
                     (connect_replies != connect_replies_before).then_some(connect_replies);
                 let v3_answered_now = !was_answered && session.v3_responded();
+                if v3_answered_now {
+                    state.player = session.character_id().map(remote_player);
+                }
                 Outgoing::Answered {
                     answer,
                     retained_objectives,

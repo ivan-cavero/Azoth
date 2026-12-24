@@ -794,7 +794,7 @@ impl PostV3Ladder {
     /// position, or the bundle cannot be framed.
     pub fn remote_actor_chunks(
         &mut self,
-        update: RemoteActorUpdate,
+        update: &RemoteActorUpdate,
     ) -> Result<Vec<StateChunk>, LadderError> {
         let template = self
             .remote_actor

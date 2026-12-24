@@ -84,6 +84,8 @@ pub struct RepSession {
     journal: Option<Journal>,
     handshake_done: bool,
     v3_responded: bool,
+    /// The character the client registered with, once the registration was answered.
+    character_id: Option<[u8; 16]>,
     inbound_count: u32,
     ack_window: u16,
     ack_coalesce_ms: u32,
@@ -149,6 +151,7 @@ impl RepSession {
             journal: None,
             handshake_done: false,
             v3_responded: false,
+            character_id: None,
             inbound_count: 0,
             ack_window: Self::DEFAULT_ACK_WINDOW,
             ack_coalesce_ms: Self::DEFAULT_ACK_COALESCE_MS,
@@ -190,6 +193,12 @@ impl RepSession {
     #[must_use]
     pub const fn v3_responded(&self) -> bool {
         self.v3_responded
+    }
+
+    /// The character UUID the client registered with, in RFC byte order.
+    #[must_use]
+    pub const fn character_id(&self) -> Option<[u8; 16]> {
+        self.character_id
     }
 
     /// How many `SM_CONNECT_REQUEST` datagrams this session has answered.
@@ -278,6 +287,7 @@ impl RepSession {
             let character_id = outcome.character_id.ok_or(LadderError::SpawnIdentity {
                 field: "character_id",
             })?;
+            self.character_id = Some(character_id);
             if let Some(ladder) = self.ladder.as_mut() {
                 let journal_actor = self.journal.as_ref().map(|journal| journal.guid);
                 let actor_guid = journal_actor.unwrap_or_else(|| ladder.actor_guid());

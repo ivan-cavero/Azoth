@@ -369,6 +369,15 @@ fn remove_old_captures(run: &Path, now: u64) -> Result<()> {
     }
     Ok(())
 }
+/// Tells the gateway which client logs in next, so A is always character 1, B is
+/// character 2 and so on. The clients share one saved login and cannot say it.
+fn announce_login(slot: Slot) -> Result<()> {
+    let instance = 1 + SLOTS.iter().position(|s| *s == slot).unwrap_or_default();
+    let dir = repo().join(".azoth/gateway/mock_discovery/next-logins");
+    fs::create_dir_all(&dir)?;
+    Ok(fs::write(dir.join(instance.to_string()), "")?)
+}
+
 pub(crate) fn start(slot: Slot, owner: Owner) -> Result<String> {
     let base = sessions();
     fs::create_dir_all(&base)?;
@@ -410,6 +419,7 @@ pub(crate) fn start(slot: Slot, owner: Owner) -> Result<String> {
         fs::write(run.join("profile-before.json"), before)?;
         control::set(slot, owner)
     };
+    announce_login(slot)?;
     let id = if owner == Owner::Manual {
         desktop::launch_manual(&path, &temp, record)?
     } else {

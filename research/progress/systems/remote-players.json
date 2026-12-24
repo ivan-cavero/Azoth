@@ -50,7 +50,7 @@
         "finding:finding-2026-12-24-remote-state-clock",
         "run:run-20261224-remote-drawn"
       ],
-      "missing": "The body has the look of the captured template, not of its player."
+      "missing": "Fragments such as health, status effects and guild are still the captured player's."
     },
     {
       "id": "remote-animation",
@@ -67,25 +67,28 @@
     {
       "id": "nameplate",
       "title": "Other players show a name above their head",
-      "knowledge": "identified",
-      "server": "none",
+      "knowledge": "decoded",
+      "server": "verified",
       "evidence": [
-        "finding:finding-2026-10-25-presence-addactor-type-121",
-        "finding:finding-2026-10-26-spawn-fragments-named"
+        "server/crates/everfall-world/src/remote.rs",
+        "card:codec.remote-player-identity",
+        "card:codec.remote-player-level",
+        "finding:finding-2026-12-24-remote-player-identity",
+        "run:run-20261224-remote-identity"
       ],
-      "missing": "Layout of PlayerNameTagComponentReplicatedState (type 100) and its creation path."
+      "missing": "Guild and title under the name."
     },
     {
       "id": "remote-appearance",
       "title": "Other players show their own gear and looks",
       "knowledge": "identified",
-      "server": "none",
+      "server": "partial",
       "evidence": [
-        "finding:finding-2026-10-26-fragment-payload-not-fixed-layout",
-        "finding:finding-2026-12-19-spawn-baseline-extents-and-remote-actor-partial",
-        "server/README.md"
+        "server/crates/everfall-wire/src/remote_look.rs",
+        "finding:finding-2026-12-24-remote-player-identity",
+        "run:run-20261224-remote-identity"
       ],
-      "missing": "Decode appearance and paperdoll fragments; the remote template is a mostly opaque capture."
+      "missing": "Decode the members of the appearance and the paperdoll: every player still has the look of our one spawn baseline."
     }
   ]
 }

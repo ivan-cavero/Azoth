@@ -41,6 +41,13 @@ document: `javelin.enable-agid-account-linking` is served as `false` in
 `src/routes/s3.rs`, which is the check the landing screen reads before it
 shows the modal.
 
+## Which character a client gets
+
+All clients on one PC share the same saved login. `efm` writes an empty file named
+after the client's number (A is 1, B is 2) in `<discovery_dir>/next-logins/` just before
+it launches one, and the next login takes it. A client launched any other way gets the
+number in its saved login. `everfall-identity` turns the number into an id and a name.
+
 ## Captures
 
 The gateway appends request/response summaries to

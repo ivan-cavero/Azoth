@@ -293,25 +293,65 @@
 | --- | --- | --- | --- | --- | --- |
 | elements | tracked_list(nested(codec.objectives-tracked-objective)) | — | partial | layout-only | Nonzero count selects masked changes. Zero selects an optional prefix_varint64 member counter (strict flag) and a prefix count of at most eight u64be objective IDs. Zero IDs clears the list. |
 
+## codec.player-account-in-probation — PlayerAccountInProbation
+
+- kind: codec; status: verified; confidence: layout
+- codegen: **ready** — wire code emitted
+
+| field | type | offset | evidence | meaning | note |
+| --- | --- | --- | --- | --- | --- |
+| value | bool_byte | — | measured | layout-only | One raw byte read by 0x1417b4c20 through FUN_1408787b0; the reader stores it only when it is below 2. The measured 0x9e body carries 00. The name comes from the ctor's registration order; what the client does with it is not proven, so the field stays layout-only. |
+
 ## codec.player-component-replicated-state — PlayerComponentReplicatedState
 
 - kind: codec; status: verified; confidence: layout
 - presence: two-level mask — group `group_mask` (8 bits), member `entry_mask` (7 bits, continuation 128)
-  - group 1 member 3: `lookingThroughLoadout` (`nested(codec.player-looking-through-loadout)`)
+  - group 1 member 3: `accountInProbation` (`nested(codec.player-account-in-probation)`)
 - codegen: **ready** — wire code emitted
 
 | field | type | offset | evidence | meaning | note |
 | --- | --- | --- | --- | --- | --- |
-| lookingThroughLoadout | nested(codec.player-looking-through-loadout) | — | measured | layout-only | Group 1 member 3, named by the ctor's reflection string at 0x14855a500 (ctor member offset 0x159). The member object's vtable is 0x148040208 and its reader is vtable +0x30 = 0x1417b4c20. The measured body is 02 08 00: group 1, member 3, then the one bool byte 00. The other members are not declared because no measured body sets them. |
+| accountInProbation | nested(codec.player-account-in-probation) | — | measured | layout-only | Group 1 member 3, by the order in which the ctor 0x146713160 registers group 1. An earlier version of this card called it lookingThroughLoadout, which is member 4 of group 2. The member's reader is 0x1417b4c20, one strict bool byte. The measured body is 02 08 00. |
 
-## codec.player-looking-through-loadout — PlayerLookingThroughLoadout
+## codec.remote-player-identity — RemotePlayerIdentity
 
 - kind: codec; status: verified; confidence: layout
 - codegen: **ready** — wire code emitted
 
 | field | type | offset | evidence | meaning | note |
 | --- | --- | --- | --- | --- | --- |
-| value | bool_byte | — | measured | layout-only | One raw byte read by 0x1417b4c20 through FUN_1408787b0; the reader stores it only when it is below 2. The measured 0x9e body carries 00. The reflection string at 0x14855a500 says lookingThroughLoadout; what the flag enables is not proven, so the field stays layout-only. |
+| group_mask | u8 | — | measured | known | Bit 2 alone, 0x04: only the public group is present. |
+| first_mask | u8 | — | measured | known | Members 0 to 6 of group 2. 0x8f: characterId, characterName, homeWorldId, playerConnected, and the top bit, which says another mask byte follows. A second capture carries 0x9f, which adds lookingThroughLoadout; this card does not model it. |
+| character_id_format | u8 | — | measured | known | Flags of the UUID reader 0x14087ac50. Bit 0: the 16 binary bytes follow. Bits 1 to 3 choose how the id is written as text. Measured 0x05. |
+| character_id | guid16 | — | measured | known | characterId, member 0, in RFC order. |
+| character_name | prefixed_string | — | measured | known | characterName, member 1. It is the name the client draws above the player. |
+| home_world_id_format | u8 | — | measured | known | The same UUID flags. Measured 0x05. |
+| home_world_id | guid16 | — | measured | known | homeWorldId, member 2. Zero in both captures. |
+| player_connected | bool_byte | — | measured | known | playerConnected, member 3. Measured 01. |
+| second_mask | u8 | — | measured | known | Members 7 and 8 of group 2: 0x03, both present. |
+| platform_account_id | u64be | — | measured | known | platformAccountId, member 7, read by 0x14087af30. The account of the player on its platform: never copy a captured one. The local player baseline carries zero. |
+| platform_type | u8 | — | measured | layout-only | platformType, member 8. Measured 0x0e and 0x01 in two remote players and 0x01 in the local baseline. The values are not named. |
+
+## codec.remote-player-level — RemotePlayerLevel
+
+- kind: codec; status: verified; confidence: layout
+- codegen: **ready** — wire code emitted
+
+| field | type | offset | evidence | meaning | note |
+| --- | --- | --- | --- | --- | --- |
+| group_mask | u8 | — | measured | known | Group 0 alone: 0x01. |
+| entry_mask | u8 | — | measured | known | Member 0 alone: 0x01. |
+| level_index | u32be | — | measured | known | The level minus one. Measured 0x45 in a player the client draws at level 70, and 0x40 in the local baseline, which the client shows at 65. |
+
+## codec.remote-player-paperdoll — RemotePlayerPaperdoll
+
+- kind: codec; status: verified; confidence: layout
+- codegen: **ready** — wire code emitted
+
+| field | type | offset | evidence | meaning | note |
+| --- | --- | --- | --- | --- | --- |
+| group_mask | u8 | — | measured | known | Group 2 alone: 0x04. The state the player itself gets carries groups 1 and 2, 0x06. |
+| public_members | bytes(156) | — | measured | layout-only | Member mask 0x1f and the five members it selects. In the local spawn baseline they are the last 156 bytes of the fragment, from payload offset 1891. The captured remote player carries 173 bytes with the same first five, 1f 00 02 00 3f. |
 
 ## codec.seasons-rewards-replicated-state — SeasonsRewardsReplicatedState
 

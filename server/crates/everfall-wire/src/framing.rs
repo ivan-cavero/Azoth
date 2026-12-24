@@ -376,6 +376,11 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// Read a 16-byte identifier, in wire order.
+    pub fn guid16(&mut self, field: &'static str) -> Result<[u8; 16], WireError> {
+        self.take_array(field)
+    }
+
     /// Read a prefix-varint-counted string.
     pub fn prefixed_string(&mut self, field: &'static str) -> Result<String, WireError> {
         let len = self.prefixed_len(field)?;

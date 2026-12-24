@@ -317,7 +317,8 @@ fn login_world_gate(world: &Value) -> Value {
 /// (measured 2026-10-22, screenshots of both windows).
 fn seed_character(world: &Value, instance: Option<i64>) -> Value {
     let now = utc_iso_now();
-    let default_name = str_field(world, "characterName").unwrap_or("Azoth_Dev");
+    let default_name =
+        str_field(world, "characterName").unwrap_or(everfall_identity::DEFAULT_CHARACTER_NAME);
     json!({
         "CharacterId": character_for_instance(instance),
         "Name": character_name_for_instance(instance, default_name),

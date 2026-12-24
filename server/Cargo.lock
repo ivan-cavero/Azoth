@@ -85,7 +85,15 @@ name = "everfall-gateway"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "everfall-identity",
  "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "everfall-identity"
+version = "0.1.0"
+dependencies = [
  "sha2",
 ]
 
@@ -117,6 +125,7 @@ dependencies = [
 name = "everfall-worldd"
 version = "0.1.0"
 dependencies = [
+ "everfall-identity",
  "everfall-net",
  "everfall-world",
  "time",

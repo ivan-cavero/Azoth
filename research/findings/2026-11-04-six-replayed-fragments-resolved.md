@@ -8,7 +8,7 @@ evidence: [decompile, static-data, capture]
 builds: [30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033]
 wires: []
 functions: [0x141728b30, 0x1417b4c20, 0x1417b5080, 0x14279ec10, 0x14293da60, 0x142a33830, 0x142a36d50, 0x142a3d290, 0x142a3f120, 0x142a44650, 0x142d98f60, 0x142f9b430, 0x142f9d1d0, 0x14365f1e0, 0x14377a160, 0x143d92660, 0x143daa030, 0x143db73c0, 0x143dc86f0, 0x143dd25c0, 0x143ddb0f0, 0x143eba9d0, 0x143ed8270, 0x143eeff80, 0x143ff8020, 0x1440063c0, 0x144014a60, 0x144026db0, 0x144044720, 0x1440454e0, 0x14657acd0, 0x146713160, 0x1468174b0]
-cards: [codec.player-component-replicated-state, codec.player-looking-through-loadout]
+cards: [codec.player-component-replicated-state, codec.player-account-in-probation]
 runs: []
 source: research/atlas/meanings.md:4150-4196
 ---
@@ -63,3 +63,9 @@ cards are not written yet, not because the layout is unknown.
 ## Correction
 
 `research/findings/2026-11-04-types-4176-4236-authored.md` proves that the 4236 group 1 member 1 reader is `0x144043b20` with zero branch `0x144045080`, not `0x144044720` / `0x1440454e0`.
+
+2026-12-24.
+
+The member of type 3935 set by `02 08 00` is `accountInProbation`, not `lookingThroughLoadout`. The
+ctor registers two groups; the names listed above are in group 2 and the body sets group 1. The card is
+now `codec.player-account-in-probation`. See `finding-2026-12-24-remote-player-identity`.

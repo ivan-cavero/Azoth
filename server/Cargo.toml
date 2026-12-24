@@ -11,6 +11,7 @@
 resolver = "2"
 members = [
     "crates/everfall-gateway",
+    "crates/everfall-identity",
     "crates/everfall-net",
     "crates/everfall-sim",
     "crates/everfall-wire",
