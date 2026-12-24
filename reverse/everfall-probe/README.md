@@ -8,6 +8,7 @@ Attaches Frida to the private 1.460 client and measures it while it runs.
 efm probe B -- reverse/everfall-probe/target/release/everfall-probe.exe call-rate 0x145ee3b90
 efm probe B -- reverse/everfall-probe/target/release/everfall-probe.exe unmarshal --timeout 600
 efm probe B -- reverse/everfall-probe/target/release/everfall-probe.exe remote-render-shim --dry-run
+efm probe A -- reverse/everfall-probe/target/release/everfall-probe.exe watch-write --target local --offset 0x240
 ```
 
 Each accepts `--pid PID`, then uses `EVERFALL_CLIENT_PID`, then the only client running. With
@@ -17,6 +18,14 @@ probe's addresses belong to.
 
 `remote-render-shim` without `--dry-run` writes client memory. It shows what the client can
 do, not what the server makes it do.
+
+`watch-write` sets a Frida hardware write watchpoint on every client thread (and on new
+threads every 400 ms) for one word: `--target local|remote` resolves the CCCharInstance helper
+through the render gate, or `--address 0xRUNTIME` watches an absolute address. It reports each
+distinct writer by its next-instruction address/RVA, count and short FUZZY stack, stops after
+`--hits` (default 8) or `--seconds` (default 8), unsets the watchpoints and then tears down.
+`--offset` is hexadecimal (default `0x240`, or 0 with `--address`); `--size` is 1, 2, 4 or 8. It does not write
+client memory.
 
 ## An address belongs to one build
 

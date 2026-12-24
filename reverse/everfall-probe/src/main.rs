@@ -20,6 +20,7 @@ mod pe;
 mod probe;
 mod render_shim;
 mod unmarshal;
+mod watch_write;
 
 use std::process::ExitCode;
 
@@ -37,6 +38,9 @@ everfall-probe <command> [options]
                      [--min-remotes 1] [--dry-run] [--out FILE] [--poll 1.0]
                      [--attach-delay 0.0]
       Make remote players visible; writes client memory unless --dry-run
+  watch-write (--target local|remote | --address HEX) [--offset 0x240]
+              [--size 4] [--seconds 8] [--hits 8] [--pid PID] [--out FILE]
+      Report writes to one word with hardware watchpoints and short stacks
 
 The client address is --pid, then EVERFALL_CLIENT_PID, then the only NewWorld.exe
 running. The probe refuses to attach unless Easy Anti-Cheat is stopped, the
@@ -69,6 +73,7 @@ fn run(command: &str, args: &mut Args) -> Result<()> {
         "call-rate" => call_rate::run(args),
         "unmarshal" => unmarshal::run(args),
         "remote-render-shim" => render_shim::run(args),
+        "watch-write" => watch_write::run(args),
         other => Err(Error::new(format!("unknown command {other}\n\n{HELP}"))),
     }
 }
