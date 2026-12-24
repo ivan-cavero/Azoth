@@ -77,14 +77,6 @@
       "path": "pak/luac.py",
       "kind": "pak"
     },
-    "endpoints": {
-      "path": "type/endpoints.py",
-      "kind": "type"
-    },
-    "net": {
-      "path": "wire/net.py",
-      "kind": "wire"
-    },
     "common": {
       "path": "common.py",
       "kind": "shared"

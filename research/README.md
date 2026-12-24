@@ -8,7 +8,6 @@ function facts.
 | --- | --- |
 | `atlas/` | Curated protocol facts, observed endpoint data, client functions |
 | `docs/` | Decompilation, protocol, capture, and world investigation references |
-| `tools/capture/` | Official-session capture tools and ingestion |
 | `fixtures/` | Small reproducible inputs; redact account/session data |
 | `schemas/live/` | Captured client JSON responses |
 | `derived/` | Small catalogs, listings and candidate summaries; large decompilation output is under `reverse/builds/` |

@@ -23,12 +23,10 @@ Once we have **our** REP and the client no longer talks to Amazon, protocol reve
 | Source | What you get | Does EAC see it? |
 | --- | --- | --- |
 | Official client: `%LOCALAPPDATA%\AGS\New World\Game.log` | The whole state machine, URLs, Omni, REP IP:port, spawn | No. The game itself writes it |
-| Private client: `%LOCALAPPDATA%\AGS\New World\Game.log` | Same client state from the repo-local runtime. The client ignores the launcher's `LOCALAPPDATA` override, so the path is the real profile (see [PRIVATE-CLIENT-RUNBOOK.md](PRIVATE-CLIENT-RUNBOOK.md)) | No. Pass `-PrivateClient` to the capture script |
 | `pktmon` at the NIC (`--comp nics`) | Encrypted UDP/DTLS + TCP 443. IPs, ports, sizes, handshake timing | It does not inject into the process. It is Windows' packet monitor |
 | `netstat -ano` filtered by PID | Launcher/client connections | An OS query, does not open the process with `VM_READ` |
 | DNS cache | CloudFront / API Gateway / Vivox resolution | Same |
 | Files on disk | channel config, local EAC logs, settings, Steam `runprocess_log` | File reads |
-| Strings of `NewWorld.exe` **as a file** | Embedded URLs and Javelin names | Not process memory |
 
 The REP's UDP is encrypted (DTLS). The pcap does **not** give you the protocol in the clear. It gives you:
 
@@ -41,14 +39,17 @@ The **clear** part of auth is in `Game.log` (the client prints it). That is wort
 ## How to use it
 
 1. Close weird overlays (not the Steam overlay; that one is already in). Do not have Cheat Engine open "just in case".
-2. Run `python ef.py run research/tools/capture/Start-NwCapture.ps1 -SkipStatic`
-   (or the `.bat` next to it) for the official Steam client; add
-   `-PrivateClient` when invoking `Start-NwCapture.ps1` directly for the private
-   runtime. Accept the UAC prompt (pktmon needs admin).
-3. Two windows open: orchestrator (press **Q** to finish) and watcher (live events).
+2. Build it once: `cargo build --release` in `reverse/everfall-capture`.
+3. In an administrator PowerShell at the repository root (pktmon needs it), run
+   `reverse\everfall-capture\target\release\everfall-capture.exe start`. Check that it prints
+   that it is running as administrator and that pktmon started.
 4. Open Steam, launch New World **as always**, log in, enter the world.
-5. Play **5–15 minutes** for real: walk, hit a mob, open inventory, swap weapon, talk if you can. The more systems you touch, the more RMI names show up in the log.
-6. Back at the orchestrator, press **Q**. Wait for `REPORT.md`.
+5. Play **5-15 minutes** for real: walk, hit a mob, open inventory, swap weapon, talk if you can. The more systems you touch, the more RMI names show up in the log.
+6. Press **Q** or Enter in that window, or run `everfall-capture.exe stop` in another one. Wait for `REPORT.md`.
+   Do not close the window instead: the packets would stay unconverted.
+
+Real pktmon recording and its conversion have not been tested with this version. Make a short
+trial session first. For the private client, use `efm snapshot`.
 
 Output:
 
@@ -63,7 +64,6 @@ sessions/YYYYMMDD_HHMMSS/
   extracted/identities.json      ← player, world, REP
   extracted/urls.txt
   extracted/state_machine.jsonl
-  static/                        ← exe strings (if you didn't use -SkipStatic)
 ```
 
 ## What to record in each session (priority)
@@ -84,11 +84,11 @@ Rename the folder if you want: `sessions/20260906_ingame_combate`.
 ## Flags
 
 ```text
-Start-NwCapture.ps1
-  -SkipPktmon     logs only (if you can't get admin)
-  -SkipStatic     don't extract exe strings (saves CPU at startup)
-  -HashExe        SHA-256 of NewWorld.exe (slow, ~179 MB)
-  -SessionName X  fixed folder name
+everfall-capture start
+  --skip-pktmon      logs only (if you can't get admin)
+  --hash-exe         SHA-256 of NewWorld.exe (~179 MB)
+  --session-name X   fixed folder name
+  --seconds N        stop by itself
 ```
 
 ## After the capture

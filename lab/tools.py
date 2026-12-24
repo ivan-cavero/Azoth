@@ -78,7 +78,6 @@ def reverse_tool(args: list[str]) -> int:
         for name, meta in workflows.items()
         if (tools / meta["path"]).is_file()
     }
-    commands["ingest-log"] = ROOT / "research" / "tools" / "capture" / "nw_capture.py"
     descriptions = {
         "pak-index": "index game package directories",
         "pak-read": "inspect or decode entries from a game package",
@@ -87,7 +86,6 @@ def reverse_tool(args: list[str]) -> int:
         "lyshine": "name a LyShine canvas, render an HTML preview, edit a named field, or build a patch pak",
         "dds": "decode a New World .dds texture to PNG",
         "luac": "disassemble a LyShine UI .luac (compiled Lua 5.1) script",
-        "ingest-log": "turn an existing Game.log into a structured session",
     }
     if not args or args[0] in {"list", "--help", "-h"}:
         print("usage: python ef.py re <workflow> [args]")

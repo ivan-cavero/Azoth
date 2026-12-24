@@ -13,7 +13,6 @@ This folder keeps:
 - `runtime-tools/patch-exit-to-menu.py`: the one memory patch not retired yet, because the
   client still left the world after 20 minutes on 2026-12-23
   ([pending](../../research/pending/in-game-timeout.md)). `efm` does not apply it.
-- `src/Get-NwPrivateRoot.ps1`: used by the capture kit in `research/tools/capture/`.
 
 Two facts about the client:
 

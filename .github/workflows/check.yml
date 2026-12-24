@@ -68,6 +68,17 @@ jobs:
       - run: cargo clippy --all-targets --all-features --locked -- -D warnings
       - run: cargo test --locked
 
+  everfall-capture:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: reverse/everfall-capture
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --locked
+
   everfall-ghidra:
     runs-on: windows-latest
     defaults:
