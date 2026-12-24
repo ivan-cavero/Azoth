@@ -52,6 +52,8 @@ pub(crate) struct Entry {
     pub(crate) gear_score_fixed: Option<f64>,
     /// Master `Weight`.
     pub(crate) weight: Option<f64>,
+    /// Shown weight in tenths: floor of the definition row's `WeightOverride`.
+    pub(crate) shown_weight_tenths: Option<i32>,
     /// Master `Durability`.
     pub(crate) durability: Option<f64>,
     /// Light, Medium or Heavy when the data says it.
@@ -122,6 +124,11 @@ impl Entry {
             ("rarity", opt_number(self.rarity)),
             ("gear_score", gear_score),
             ("weight", opt_number(self.weight)),
+            (
+                "shown_weight",
+                self.shown_weight_tenths
+                    .map_or(Json::Null, |tenths| Json::Float(f64::from(tenths) / 10.0)),
+            ),
             ("durability", opt_number(self.durability)),
             ("weight_class", opt_string(self.weight_class.as_deref())),
             ("appearance", appearance),
@@ -165,6 +172,24 @@ pub(crate) fn number_cell(row: &Row, column: &str) -> Option<f64> {
             .filter(|number| number.is_finite()),
         _ => None,
     }
+}
+
+/// Shown weight in tenths: floor of `WeightOverride`, never rounded.
+pub(crate) fn shown_weight_tenths(weight_override: f64) -> i32 {
+    weight_override.floor() as i32
+}
+
+/// Look up `ItemStatsRef` case-insensitively in armour then weapon definitions.
+pub(crate) fn shown_weight_from_tables(
+    armor: &crate::equipment::tables::RowTable,
+    weapons: &crate::equipment::tables::RowTable,
+    stats_ref: Option<&str>,
+) -> Option<i32> {
+    let key = stats_ref?;
+    let row = armor
+        .get_ignore_case(key)
+        .or_else(|| weapons.get_ignore_case(key))?;
+    number_cell(row, "WeightOverride").map(shown_weight_tenths)
 }
 
 /// Convert one typed cell to JSON.
@@ -638,6 +663,7 @@ mod tests {
             gear_score_max: Some(200.0),
             gear_score_fixed: None,
             weight: Some(3.0),
+            shown_weight_tenths: Some(47),
             durability: Some(500.0),
             weight_class: None,
             male: None,
@@ -668,6 +694,7 @@ mod tests {
             "\"name_es\": null",
             "\"rarity\": null",
             "\"weight_class\": null",
+            "\"shown_weight\": 4.7",
             "\"icon\": \"TestHatchet.png\"",
             "\"fixed\": null",
             "\"male\": null",
@@ -709,6 +736,59 @@ mod tests {
             ["EquippableTool"]
         );
         assert_eq!(server_slots("HeartGem"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn shown_weight_cuts_tenths_without_rounding() {
+        for (value, want) in [
+            (47.381_061_553_955_1, 47),
+            (110.555_809_020_996, 110),
+            (63.174_747_467_041, 63),
+            (27.225_000_381_469_7, 27),
+            (0.0, 0),
+            (4.999, 4),
+        ] {
+            assert_eq!(shown_weight_tenths(value), want, "value {value}");
+        }
+    }
+
+    #[test]
+    fn shown_weight_lookup_ignores_case_and_misses_cleanly() {
+        let row = |id: &str, weight: Option<f64>| {
+            let mut cells = vec![("WeaponID".to_owned(), Cell::Str(id.to_owned()))];
+            if let Some(value) = weight {
+                cells.push(("WeightOverride".to_owned(), Cell::Float(value)));
+            }
+            Row::from_cells(cells)
+        };
+        let armor = crate::equipment::tables::RowTable::from_rows(
+            vec![
+                row("HeavyHead_Balanced", Some(47.381_061_553_955_1)),
+                row("Blank_Weight", None),
+            ],
+            "WeaponID",
+        );
+        let weapons = crate::equipment::tables::RowTable::from_rows(
+            vec![row("2hGreatSwordT5", Some(85.0))],
+            "WeaponID",
+        );
+        assert_eq!(
+            shown_weight_from_tables(&armor, &weapons, Some("heavyhead_balanced")),
+            Some(47)
+        );
+        assert_eq!(
+            shown_weight_from_tables(&armor, &weapons, Some("2HGREATSWORDT5")),
+            Some(85)
+        );
+        assert_eq!(
+            shown_weight_from_tables(&armor, &weapons, Some("NoSuchRow")),
+            None
+        );
+        assert_eq!(shown_weight_from_tables(&armor, &weapons, None), None);
+        assert_eq!(
+            shown_weight_from_tables(&armor, &weapons, Some("blank_weight")),
+            None
+        );
     }
 
     #[test]

@@ -56,7 +56,9 @@ and `perk_details` (`number`, `id`, `name_es`, `name_en`).
 `number`, `id`, comma-separated `slots` (Equippable words plus Bag, Ammo,
 Consumable), `max_durability`, `weight`, `tier`, `min_gear_score`,
 `max_gear_score`, `weight_class` or `-`, `two_handed` 0/1, `perks` (comma
-separated). `server-perks.tsv` has header `number`, `id`, `name_es`, `name_en`,
+separated), `shown_weight_tenths` (`floor(WeightOverride)` of the case-insensitive
+`ItemStatsRef` lookup in armour/weapon definitions, empty when none; JSON also
+has `shown_weight` as tenths / 10). `server-perks.tsv` has header `number`, `id`, `name_es`, `name_en`,
 1,821 rows sorted by number (names empty when there is none). `--no-icons`
 skips decoding while still checking existing PNG files; `equipment OUT
 [--no-icons]` writes to another folder; `equipment find FILE [--number N]

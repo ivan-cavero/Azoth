@@ -198,6 +198,8 @@ pub(crate) struct RowTable {
     pub(crate) rows: Vec<Row>,
     /// Key to row index.
     by_key: HashMap<String, usize>,
+    /// Lowercase key to row index.
+    by_key_lower: HashMap<String, usize>,
 }
 
 impl RowTable {
@@ -209,17 +211,30 @@ impl RowTable {
     /// Index a list of rows by a string column, keeping the first row per key.
     pub(crate) fn from_rows(rows: Vec<Row>, key: &str) -> Self {
         let mut by_key = HashMap::new();
+        let mut by_key_lower = HashMap::new();
         for (index, row) in rows.iter().enumerate() {
             if let Some(value) = crate::equipment::model::str_cell(row, key) {
+                by_key_lower.entry(value.to_lowercase()).or_insert(index);
                 by_key.entry(value).or_insert(index);
             }
         }
-        Self { rows, by_key }
+        Self {
+            rows,
+            by_key,
+            by_key_lower,
+        }
     }
 
     /// Look up one row by key.
     pub(crate) fn get(&self, key: &str) -> Option<&Row> {
         self.by_key.get(key).map(|&index| &self.rows[index])
+    }
+
+    /// Look up one row by key, ignoring ASCII case.
+    pub(crate) fn get_ignore_case(&self, key: &str) -> Option<&Row> {
+        self.by_key_lower
+            .get(&key.to_lowercase())
+            .map(|&index| &self.rows[index])
     }
 }
 

@@ -468,6 +468,11 @@ fn build_master_entry(
     let tsv_slots = server_slots(&ctx.item_class);
     let fixed_perks = perks_for(row, ctx.perks);
     let perk_details = perk_details_for(&fixed_perks, ctx.perks);
+    let shown_weight_tenths = model::shown_weight_from_tables(
+        &ctx.joined.armor,
+        &ctx.joined.weapons,
+        ctx.stats_ref.as_deref(),
+    );
     Some(Entry {
         id: id.to_owned(),
         number: number.map(|(value, _)| value),
@@ -485,6 +490,7 @@ fn build_master_entry(
         gear_score_max: number_cell(row, "MaxGearScore"),
         gear_score_fixed: number_cell(row, "GearScoreOverride").filter(|value| *value != 0.0),
         weight: number_cell(row, "Weight"),
+        shown_weight_tenths,
         durability: number_cell(row, "Durability"),
         weight_class: wc,
         male,
@@ -605,6 +611,7 @@ fn standalone_rune_entry(id: &str, row: &crate::datasheet::Row) -> Entry {
         gear_score_max: None,
         gear_score_fixed: None,
         weight: None,
+        shown_weight_tenths: None,
         durability: None,
         weight_class: None,
         male: None,
@@ -750,7 +757,7 @@ fn write_server_tsv(path: &Path, entries: &[Entry]) -> Result<()> {
     let mut out = BufWriter::new(file);
     writeln!(
         out,
-        "number\tid\tslots\tmax_durability\tweight\ttier\tmin_gear_score\tmax_gear_score\tweight_class\ttwo_handed\tperks"
+        "number\tid\tslots\tmax_durability\tweight\ttier\tmin_gear_score\tmax_gear_score\tweight_class\ttwo_handed\tperks\tshown_weight_tenths"
     )?;
     let mut rows: Vec<&Entry> = entries
         .iter()
@@ -766,9 +773,12 @@ fn write_server_tsv(path: &Path, entries: &[Entry]) -> Result<()> {
                 .iter()
                 .any(|slot| slot == "EquippableTwoHand"),
         );
+        let shown_weight = entry
+            .shown_weight_tenths
+            .map_or_else(String::new, |value| value.to_string());
         writeln!(
             out,
-            "{number}\t{}\t{slots}\t{}\t{}\t{}\t{}\t{}\t{}\t{two_handed}\t{}",
+            "{number}\t{}\t{slots}\t{}\t{}\t{}\t{}\t{}\t{}\t{two_handed}\t{}\t{shown_weight}",
             entry.id,
             int_text(entry.durability),
             int_text(entry.weight),
