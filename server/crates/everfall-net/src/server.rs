@@ -155,6 +155,7 @@ impl Server {
     /// [`NetError::Stack`] if the OpenSSL context cannot be configured.
     pub fn bind(addr: SocketAddr, identity: &RsaIdentity) -> Result<Self, NetError> {
         let socket = UdpSocket::bind(addr)?;
+        socket.set_nonblocking(true)?;
         let context = dtls_context(identity)?;
 
         Ok(Self {
@@ -220,12 +221,28 @@ impl Server {
     /// Read at most one datagram from the shared socket, waiting up to
     /// `max_wait`. A timeout leaves no datagram so OpenSSL can still run its
     /// retransmit timers.
+    ///
+    /// The wait polls instead of using a socket timeout: Windows rounds that
+    /// timeout to its 15.6 ms timer, and the 4 ms chunk gap measured 15.4 ms.
+    /// `thread::sleep` uses a high-resolution timer.
     fn receive(&mut self, max_wait: Duration) -> Result<Option<(SocketAddr, Vec<u8>)>, NetError> {
-        self.socket.set_read_timeout(Some(max_wait))?;
-        match self.socket.recv_from(&mut self.recv_buffer) {
-            Ok((bytes, from)) => Ok(Some((from, self.recv_buffer[..bytes].to_vec()))),
-            Err(error) if is_no_datagram_error(&error) => Ok(None),
-            Err(error) => Err(NetError::Io(error)),
+        const POLL: Duration = Duration::from_millis(1);
+        let deadline = Instant::now() + max_wait;
+        loop {
+            match self.socket.recv_from(&mut self.recv_buffer) {
+                Ok((bytes, from)) => {
+                    return Ok(Some((from, self.recv_buffer[..bytes].to_vec())));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        return Ok(None);
+                    }
+                    std::thread::sleep(left.min(POLL));
+                }
+                Err(error) if is_no_datagram_error(&error) => return Ok(None),
+                Err(error) => return Err(NetError::Io(error)),
+            }
         }
     }
 
@@ -511,6 +528,26 @@ mod tests {
 
     fn loopback() -> UdpSocket {
         UdpSocket::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).expect("bind loopback")
+    }
+
+    /// A socket timeout never waits less than about 15 ms on Windows. The best of
+    /// several tries is compared, so a busy machine does not fail the test.
+    #[test]
+    fn a_short_wait_is_not_rounded_up_to_the_windows_timer() {
+        let identity = RsaIdentity::generate().expect("identity");
+        let bind = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+        let mut server = Server::bind(bind, &identity).expect("bind");
+        let wait = Duration::from_millis(4);
+        let best = (0..20)
+            .map(|_| {
+                let started = Instant::now();
+                server.step(wait).expect("step");
+                started.elapsed()
+            })
+            .min()
+            .expect("twenty tries");
+        assert!(best >= wait, "returned early: {best:?}");
+        assert!(best < Duration::from_millis(10), "waited {best:?}");
     }
 
     #[test]
