@@ -84,7 +84,6 @@ Run from the checkout:
 
 ```powershell
 python ef.py setup --core          # once: pinned Python 3.15.3 venv + pyOpenSSL + Caddy
-python ef.py doctor                # generic contributor checklist
 efm install check                  # private copy, assets, gateway, world server and Caddy
 ```
 

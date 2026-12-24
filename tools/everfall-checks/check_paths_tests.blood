@@ -55,11 +55,10 @@ test "check-paths skips archives journals derived dumps scripts and binaries" {
         put(root, "docs/journal/b.md", bad)?
         put(root, "research/derived/c.txt", bad)?
         put(root, "scripts/check/check-paths.py", bad)?
-        put(root, "scripts/toolchain/doctor.py", bad)?
         put(root, "image.png", bad)?
         let tracked: Vec<str> = [
             "docs/archive/a.md", "docs/journal/b.md", "research/derived/c.txt",
-            "scripts/check/check-paths.py", "scripts/toolchain/doctor.py", "image.png",
+            "scripts/check/check-paths.py", "image.png",
         ]
         let outcome: Outcome = check_paths(root, tracked)
         assert outcome.passed

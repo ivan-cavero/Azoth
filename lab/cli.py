@@ -20,10 +20,6 @@ def main(usage: str | None = None) -> int:
         bootstrap = resolve_script("bootstrap")
         assert bootstrap is not None
         return subprocess_call(bootstrap, rest)
-    if head == "doctor":
-        doctor = resolve_script("doctor")
-        assert doctor is not None
-        return subprocess_call(doctor, rest)
     if head == "run":
         return run_script(rest)
     if head == "probe":

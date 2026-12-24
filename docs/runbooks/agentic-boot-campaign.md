@@ -6,7 +6,7 @@ ontology uid and atlas fact — nothing anonymous.
 
 ## Preconditions
 
-- Branch reorg landed; `python ef.py doctor` core OK.
+- Branch reorg landed; `efm install check` OK.
 - Build SHA pinned in `research/atlas/builds.json`.
 - Private client available; EAC state verified (Azoth launch without EAC —
   still verify). No Frida while uncertain.

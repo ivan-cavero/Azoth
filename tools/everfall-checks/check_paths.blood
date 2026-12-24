@@ -35,7 +35,6 @@ priv fn skipped(rel: str) -> bool {
         || rel.starts_with("docs/journal/")
         || rel.starts_with("research/derived/")
         || rel.ends_with("check-paths.py")
-        || rel.ends_with("doctor.py")
 }
 
 priv fn binary_suffix(name: str) -> bool {

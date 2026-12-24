@@ -7,8 +7,8 @@ them under a kind folder and register them in `catalog.json`.
 
 ```text
 python ef.py run list                 # catalog by kind
-python ef.py run <stem> [args]        # e.g. doctor
-python ef.py setup | doctor   # first-class commands (also catalogued)
+python ef.py run <stem> [args]        # e.g. build-audit
+python ef.py setup                    # Python and its packages
 ```
 
 Stems resolve via `scripts/catalog.json`. Prefer `ef.py run` over hard-coded
@@ -18,14 +18,13 @@ paths in docs and agents.
 
 | Folder | Owns |
 | --- | --- |
-| `toolchain/` | `bootstrap`, `doctor`, `zword` (clone-anywhere) |
+| `toolchain/` | `bootstrap`: Python and its packages |
 | `export/` | Capture → fixture exporters for `research/fixtures/` |
 | `measure/` | Logs, ACK, walk, inventory grammar, parity checks |
-| `patch/` | Disk patches for private client copies |
 | `gui/` | `send-input.py`, used only by `patch-exit-to-menu.py` |
 | `wire/` | Decode / inject REP helpers |
 | `re/` | Descriptor/codec helpers (heavy RE stays in `reverse/tools/`) |
-| `ops/` | Caddy CA trust, OpenAPI gen |
+| `ops/` | `build-audit`: checks the records against the client build |
 
 ## No new scripts here
 

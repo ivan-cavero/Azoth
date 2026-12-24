@@ -44,11 +44,6 @@
       "kind": "re",
       "file": "corpus-fn.py"
     },
-    "doctor": {
-      "path": "toolchain/doctor.py",
-      "kind": "toolchain",
-      "file": "doctor.py"
-    },
     "export-spawn-fragments": {
       "path": "export/export-spawn-fragments.py",
       "kind": "export",

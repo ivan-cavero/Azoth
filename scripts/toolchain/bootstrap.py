@@ -295,7 +295,7 @@ def main() -> int:
         print(
             "Windows bootstrap only today. Linux server builds use system packages "
             "+ Docker (see docs/PLAN-master-platform.md §0D). "
-            "Run `python ef.py doctor` for a checklist.",
+            "See docs/runbooks/contributor-loop.md.",
             file=sys.stderr,
         )
         return 2
@@ -325,7 +325,6 @@ def main() -> int:
         print("Configure Zword for OpenCode with: tools/setup.ps1 -Re -Register")
     else:
         print("Core toolchain ready. Add RE tools later with: python ef.py setup --re")
-    print("Verify with: python ef.py doctor")
     return 0
 
 
