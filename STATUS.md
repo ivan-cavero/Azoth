@@ -17,8 +17,9 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 
 ## What does not
 
-- The client leaves the world by itself 20 minutes after entering, twice out of two long
-  runs: [in-game-timeout](research/pending/in-game-timeout.md).
+- A client left idle leaves the world after 20 minutes. It looks like the client's own idle
+  timer: one that walked every 5 minutes stayed for the 25 minutes of the test
+  ([finding](research/findings/2026-12-24-afk-idle-disconnect.md)).
 - Two players do not see each other. Our server announces the other player, but the
   client only draws the body with a temporary memory patch, in a T-pose and without
   a name.

@@ -4,12 +4,12 @@ date: 2026-12-24
 title: The 1.460 client ends the world at 1200 s of local idle time through its own AFK timer, not through a server lifetime or a transport failure
 status: current
 replaced_by:
-evidence: [decompile, inference]
+evidence: [live, decompile, inference]
 builds: [30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033]
 wires: []
 functions: [0x1464218d0, 0x14642e590, 0x1410042a0, 0x141043770, 0x141050db0, 0x141037cc0, 0x14486d870, 0x140febf70, 0x141026150, 0x14486ac00, 0x14487d590]
 cards: []
-runs: [run-20261223-unpatched-soak, run-20261224-chunk-gap-soak]
+runs: [run-20261223-unpatched-soak, run-20261224-chunk-gap-soak, run-20261224-afk-activity]
 source:
 ---
 
@@ -26,6 +26,11 @@ later `Update state InGame to new state Disconnected`, `CGame exiting to main me
 `[ClientContext] Cleanup()` (`run-20261223-unpatched-soak`,
 `run-20261224-chunk-gap-soak`). Changing the message chunk gap from 15.4 ms to 4.5 ms
 did not change the 20-minute exit.
+
+**Tested live afterwards:** the same server and an unpatched client that walked for one second
+every 5 minutes was still in the world after 25 minutes (`run-20261224-afk-activity`). This
+supports the idle timer. It does not show which address chain ran; that part is still read
+from the code.
 
 **Read in the code (decompile, 1.460).**
 
@@ -105,8 +110,9 @@ defaults in the client's own settings object.
 was not named. By the UI tokens, the 0x85b AFK warning handler and the fact that the
 server kept streaming while the idle client reached 1200 s, it is almost certainly local
 player inactivity (no input/action that resets it), not network silence (a network
-timeout would not be 1200 s and would not call RequestDisconnect cleanly). That the
-inactivity clock is reset by local movement/input is inferred, not tested. Also
+timeout would not be 1200 s and would not call RequestDisconnect cleanly). That
+walking resets the inactivity clock fits `run-20261224-afk-activity`; the clock itself was not
+read in memory. Also
 `0x141037260` can copy `+0x318/+0x31c` from another settings object at runtime;
 whether that ever changes the live 1200/900 defaults was not checked. The 1.400
 gap-20-vs-gap-4 difference is not explained by this 1.460 path.
@@ -155,7 +161,7 @@ gap-20-vs-gap-4 difference is not explained by this 1.460 path.
 
 ## Not tested
 
-- A client that moves or acts during 20 minutes (the decisive test above).
+- Which inputs other than walking reset the timer.
 - Which field/value resets the `+0x410 -> +0x118` idle float, and whether any server
   message (including `0x15db ActionListComponentClientFacet_DEBUG_SetAfkTimer`, a
   server->client debug message) can reset or raise it.
@@ -167,7 +173,5 @@ gap-20-vs-gap-4 difference is not explained by this 1.460 path.
 
 - Do not add a 1200 s lifetime to the gateway or world-entry replies; none our side sends
   matches the 20-minute exit.
-- Add a client-side finding/card later only after the move/act test; for now the finding
-  is the record. If the idle-timer reading is confirmed and never resettable by a normal
-  server message, record that the fix is local activity or a client patch, and inspect the
-  `0x15db` debug handler only as a diagnostic (not as a protocol fix).
+- No fix is needed for a player who moves. Long unattended tests must move the character at
+  least once every 15 minutes, before the warning threshold.
