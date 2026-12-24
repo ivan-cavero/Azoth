@@ -35,16 +35,6 @@ def msvc_linker() -> bool:
     return bool(found.stdout.strip())
 
 
-def launcher_shell() -> str:
-    """PowerShell that can run Start-NwPrivate.ps1.
-
-    Measured 2026-10-14: Windows PowerShell 5.1 on this machine loads
-    Microsoft.PowerShell.Utility but does not expose Get-FileHash, so the
-    launcher died before the game window appeared. PowerShell 7 does.
-    """
-    return shutil.which("pwsh") or "powershell.exe"
-
-
 def app_python() -> str:
     """Repo-local interpreter after setup, otherwise the one running ef.py."""
     candidate = ROOT / ".azoth" / "venv" / "Scripts" / "python.exe"

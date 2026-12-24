@@ -113,11 +113,3 @@ def dev(action: str) -> int:
                 stop(started_name)
             return code
     return 0
-
-
-def call_script(stem: str, args: list[str]) -> int:
-    script = resolve_script(stem)
-    if script is None:
-        print(f"script not found: {stem}")
-        return 2
-    return subprocess.call([app_python(), str(script), *args], cwd=ROOT, env=local_env())

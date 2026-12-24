@@ -45,7 +45,8 @@ virtualenv, and Caddy under `.azoth/`.
 python ef.py setup
 python ef.py doctor
 python ef.py dev
-python ef.py game
+efm start A
+efm enter A
 python ef.py status
 python ef.py stop
 ```

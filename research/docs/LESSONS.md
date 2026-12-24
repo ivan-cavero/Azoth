@@ -124,8 +124,8 @@ not consumed anywhere.
 
 **Rule:** background input without stealing the user's mouse is NOT
 possible via window messages. The only channel is SendInput
-(`click-window.py`/`send-input.py`), which steals mouse+focus — ask the
-user before firing. For UI iteration, restarting the game (`ef.py game`)
+(the old GUI scripts), which steals mouse+focus — ask the
+user before firing. For UI iteration, restarting the game (`efm restart`)
 is the no-steal alternative. Screenshot channel: `python ef.py shot`
 (GDI PrintWindow → `%TEMP%\azoth_shot.png`) + `shrink-image.py`.
 

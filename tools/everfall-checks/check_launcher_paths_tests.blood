@@ -2,7 +2,6 @@ namespace everfall_checks;
 
 priv fn launcher_fixture(root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     put(root, "services/launcher/runtime-tools/tool.py", "from pathlib import Path\nHERE = Path(__file__).resolve().parent\nREPO = HERE.parents[2]\nHELPER = HERE.parents[2] / \"scripts\" / \"gui\" / \"send-input.py\"\nSCRIPT_HELPER = REPO / \"scripts\" / \"gui\" / \"send-input.py\"\nsys.path.insert(0, str(REPO / \"reverse\" / \"tools\" / \"corpus\"))\nfrom catalog import PE\nimport os\nimport frida\n")?
-    put(root, "scripts/session/tool2.py", "from pathlib import Path\nHERE = Path(__file__).resolve().parent\nHELPER = HERE.parents[1] / \"scripts\" / \"gui\" / \"send-input.py\"\n")?
     put(root, "scripts/gui/send-input.py", "")?
     put(root, "reverse/tools/corpus/catalog.py", "PE = 1\n")?
     put(root, "deploy/Caddyfile.json", "{\"dial\": \"127.0.0.1:8080\"}")?
@@ -11,7 +10,6 @@ priv fn launcher_fixture(root: str) needs { std.sys.Fs } fails { std.sys.IoError
 
 priv fn launcher_dirs(root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(path_of(root, "services/launcher/runtime-tools"))?
-    std.sys.Fs.make_dir_all(path_of(root, "scripts/session"))?
 }
 
 test "check-launcher-paths passes a valid fixture with stdlib and third-party imports" {
@@ -22,7 +20,7 @@ test "check-launcher-paths passes a valid fixture with stdlib and third-party im
         launcher_fixture(root)?
         let outcome: Outcome = check_launcher_paths(root)
         assert outcome.passed
-        assert outcome.stdout.len() == 1 && outcome.stdout[0] == "check-launcher-paths: ok (2 tools, 4 paths)"
+        assert outcome.stdout.len() == 1 && outcome.stdout[0] == "check-launcher-paths: ok (1 tools, 3 paths)"
     }
 }
 

@@ -5,7 +5,7 @@ private client's `runtime/Bin64/` tree, never in the Steam install.
 
 ```
 powershell -File steam_stub\build.ps1
-powershell -File src\Start-NwPrivate.ps1
+efm start A
 ```
 
 ## Why v2 (and why v1 crashed)

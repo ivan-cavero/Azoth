@@ -35,12 +35,8 @@ The checkout selects this tree through the ignored pointer
 
 `AZOTH_PRIVATE_ROOT` overrides the pointer for one process. There is no
 fallback: without either, commands that need the client stop and say how to set
-it. `efm` resolves it itself. For Python, resolution lives in `lab/paths.py` and `services/launcher/runtime-tools/private_paths.py`;
-`Start-NwPrivate.ps1`, `Test-NwInstall.ps1`,
-`private-run.py`, `run-second-client.py`, `capture-world-run.py`,
-`build-audit.py` and the runtime patch tools use it. Game launch logs and
-private-run launcher/snapshot logs go to the portable `logs\` directory;
-gateway/world/Caddy logs stay under the checkout's `.azoth/logs/`.
+it. `efm` resolves it itself; the remaining Python uses `lab/paths.py`. Each client run has
+its folder in `.azoth/sessions/`; gateway, world and Caddy logs are in `.azoth/logs/`.
 
 ## Preparation and integrity
 
@@ -53,7 +49,7 @@ gateway/world/Caddy logs stay under the checkout's `.azoth/logs/`.
   `e91a01000090` at VA `0x145DCF9F5` to the private copy only. Private
   executable SHA-256 `97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c`
   (atlas `runtime_copy` role); source executable hash stayed `30fe6461...`.
-- Independent copy: `Test-NwInstall.ps1` reports the private executable is
+- Independent copy: `efm install check` reports the private executable is
   physically independent, 130 `.pak` files match source paths and sizes and
   are physically independent, and the diagnostic passes.
 - Source-still-intact baseline: `state/source-snapshot.json` records file
@@ -80,10 +76,7 @@ gateway/world/Caddy logs stay under the checkout's `.azoth/logs/`.
 - **Caches/scratch**: launcher TEMP/TMP go to `cache\tmp` (instance N uses
   `cache\tmp\instance-N`); the game's GPU/shader caches remain in its own
   known-folder profile.
-- **Logs**: private client launcher/copy logs and `private-run` snapshots go
-  to portable `logs\`; lab service logs remain `.azoth/logs/`. The client's
-  real `Game.log` is still the known-folder path above; `private-run.py --log`
-  can read an explicit copy.
+- **Logs**: `efm` keeps each run in `.azoth/sessions/`; service logs are in `.azoth/logs/`.
 
 ## Dependencies to check on each computer
 
@@ -93,7 +86,6 @@ Run from the checkout:
 python ef.py setup --core          # once: pinned Python 3.15.3 venv + pyOpenSSL + Caddy
 python ef.py doctor                # generic contributor checklist
 efm install check                  # private copy, assets, gateway, world server and Caddy
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File services\launcher\src\Test-NwInstall.ps1
 ```
 
 `efm install check` changes nothing. `AZOTH_PRIVATE_ROOT` and `AZOTH_GAME_INSTALL`

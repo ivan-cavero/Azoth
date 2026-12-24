@@ -11,7 +11,7 @@ cd <repo>
 python ef.py setup          # Windows, once: pinned Python and Caddy
 python ef.py doctor
 python ef.py dev        # gateway, world, Caddy
-python ef.py game       # private client
+efm start A; efm enter A   # private client
 ```
 
 Logs are under `.azoth/logs/`. `python ef.py setup --re` adds Ghidra. That

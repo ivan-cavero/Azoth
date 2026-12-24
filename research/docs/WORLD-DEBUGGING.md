@@ -29,7 +29,7 @@ cause. Do not repeat a line already closed in STATUS or the atlas.
 5. Change one variable, then capture the attempt:
 
    ```powershell
-   python scripts/session/capture-world-run.py --pid <NewWorld-pid> --session <name>
+   efm snapshot <CLIENT>
    ```
 
 6. Record the first boundary reached: UDP, DTLS, Carrier ACK, application
@@ -37,4 +37,4 @@ cause. Do not repeat a line already closed in STATUS or the atlas.
    source atlas/symbol record with the result.
 
 Never edit an append-only service log while that service is running. Before
-opening a screenshot, shrink it with `python scripts/gui/shrink-image.py`.
+opening a screenshot, shrink it with `efm shrink`.

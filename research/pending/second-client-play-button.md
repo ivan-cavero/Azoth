@@ -9,7 +9,7 @@ system:
 sources: [docs/archive/logs/status.md:45]
 ---
 
-Finished when several starts of two clients enter the world with no manual click, and `run-second-client.py` is retired.
+Finished when several starts of two clients enter the world with no manual click.
 
 ## Notes
 

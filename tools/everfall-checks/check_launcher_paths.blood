@@ -446,9 +446,9 @@ pub fn check_launcher_paths(root: str) -> Outcome needs { std.sys.Fs } {
 }
 
 priv fn check_launcher_paths_inner(root: str) -> Outcome needs { std.sys.Fs } fails { Failure } {
-    let dirs: [str; 2] = ["services/launcher/runtime-tools", "scripts/session"]
+    let dirs: [str; 1] = ["services/launcher/runtime-tools"]
     let files: Vec<ToolFile> = []
-    for d in 0..2 {
+    for d in 0..1 {
         let dir_rel: str = dirs[d].clone()
         let abs: str = path_of(root, dir_rel)
         if !is_dir(abs) {

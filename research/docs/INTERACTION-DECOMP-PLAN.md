@@ -187,7 +187,7 @@ python ef.py re pe str RequestSpendAttributePoints
 python ef.py re decompile --target <va>
 
 # the byte side of step 4
-python ef.py run capture-segments --plan interact --out .azoth/tmp/segments-interact.json
+efm segments A interact .azoth/tmp/segments-interact.json
 everfall-re segment-types --corpus .azoth/logs/world.log --segments .azoth/tmp/segments-interact.json --offset <N>
 everfall-re field-differential --type 0x5de --corpus .azoth/logs/world.log --segments .azoth/tmp/segments-interact.json
 ```

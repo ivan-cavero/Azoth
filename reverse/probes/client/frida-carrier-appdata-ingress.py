@@ -56,10 +56,10 @@ PROBE_BUILD_SHA256 = "97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de83
 
 
 def pe_bytes(va: int, n: int) -> bytes:
-    """Bytes of a VA in the private exe, via the build_sites helpers."""
-    sys.path.insert(0, str(REPO / "services" / "launcher" / "runtime-tools"))
-    import build_sites  # noqa: E402  (only used for read_va)
-    return build_sites.read_va(PRIVATE_EXE, va, n)
+    """Bytes of a VA in the private exe, read from disk."""
+    sys.path.insert(0, str(REPO / "reverse" / "tools" / "corpus"))
+    from catalog import PE  # noqa: E402
+    return PE(PRIVATE_EXE).read_va(va, n)
 
 
 def headers_ok() -> tuple[bool, list[str]]:

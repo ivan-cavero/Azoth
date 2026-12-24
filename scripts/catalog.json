@@ -24,11 +24,6 @@
       "kind": "measure",
       "file": "alc-position.py"
     },
-    "bmp-diff": {
-      "path": "gui/bmp-diff.py",
-      "kind": "gui",
-      "file": "bmp-diff.py"
-    },
     "bootstrap": {
       "path": "toolchain/bootstrap.py",
       "kind": "toolchain",
@@ -38,16 +33,6 @@
       "path": "ops/build-audit.py",
       "kind": "ops",
       "file": "build-audit.py"
-    },
-    "capture-world-run": {
-      "path": "session/capture-world-run.py",
-      "kind": "session",
-      "file": "capture-world-run.py"
-    },
-    "click-window": {
-      "path": "gui/click-window.py",
-      "kind": "gui",
-      "file": "click-window.py"
     },
     "corpus-contains": {
       "path": "re/corpus-contains.py",
@@ -84,21 +69,6 @@
       "kind": "re",
       "file": "find-codec-facet.py"
     },
-    "focus-window": {
-      "path": "gui/focus-window.py",
-      "kind": "gui",
-      "file": "focus-window.py"
-    },
-    "hold-key": {
-      "path": "gui/hold-key.py",
-      "kind": "gui",
-      "file": "hold-key.py"
-    },
-    "icon-timeline": {
-      "path": "measure/icon-timeline.py",
-      "kind": "measure",
-      "file": "icon-timeline.py"
-    },
     "logwire": {
       "path": "wire/logwire.py",
       "kind": "wire",
@@ -109,75 +79,20 @@
       "kind": "re",
       "file": "map-descriptors.py"
     },
-    "measure-cable": {
-      "path": "measure/measure-cable.py",
-      "kind": "measure",
-      "file": "measure-cable.py"
-    },
     "measure-inventory-grammar": {
       "path": "measure/measure-inventory-grammar.py",
       "kind": "measure",
       "file": "measure-inventory-grammar.py"
-    },
-    "ocr-image": {
-      "path": "gui/ocr-image.ps1",
-      "kind": "gui",
-      "file": "ocr-image.ps1"
-    },
-    "prejoin-smoke": {
-      "path": "session/prejoin-smoke.py",
-      "kind": "session",
-      "file": "prejoin-smoke.py"
-    },
-    "private-run": {
-      "path": "session/private-run.py",
-      "kind": "session",
-      "file": "private-run.py"
     },
     "request-response-map": {
       "path": "measure/request-response-map.py",
       "kind": "measure",
       "file": "request-response-map.py"
     },
-    "run-second-client": {
-      "path": "session/run-second-client.py",
-      "kind": "session",
-      "file": "run-second-client.py"
-    },
     "send-input": {
       "path": "gui/send-input.py",
       "kind": "gui",
       "file": "send-input.py"
-    },
-    "shot": {
-      "path": "gui/shot.py",
-      "kind": "gui",
-      "file": "shot.py"
-    },
-    "shrink-image": {
-      "path": "gui/shrink-image.py",
-      "kind": "gui",
-      "file": "shrink-image.py"
-    },
-    "watch-indicator": {
-      "path": "gui/watch-indicator.py",
-      "kind": "gui",
-      "file": "watch-indicator.py"
-    },
-    "watch-session": {
-      "path": "session/watch-session.py",
-      "kind": "session",
-      "file": "watch-session.py"
-    },
-    "winwindow": {
-      "path": "gui/winwindow.py",
-      "kind": "gui",
-      "file": "winwindow.py"
-    },
-    "capture-segments": {
-      "path": "session/capture-segments.py",
-      "kind": "session",
-      "file": "capture-segments.py"
     }
   }
 }

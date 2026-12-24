@@ -55,76 +55,34 @@ Python world that signs with RSA 2048.
   weeks (measured 2026-12-03), the first `caddy start` failed to renew the expired
   ones (`tls.renew ... cannot find the path specified` in `.azoth/logs/caddy.log`)
   and the client again stopped at `Auth manager does not exist`. A second
-  `python ef.py caddy stop` / `caddy start` reissued all 34. Check the log for
+  stop and start of Caddy reissued all 34. Check the log for
   `"level":"error"` before launching the client.
-
-## The -Watch Frida set and 1.460
-
-`python ef.py game` always launches the launcher with `-Watch`, which runs the
-Frida patch tools. Measured 2026-11-09: on this 1.460 build every `-Watch`
-launch died at `Initializing Render Module RenderD3D12` (`0xc0000005`,
-ntdll+0x166447) about 5 s after spawn, while the same executable launched with
-no `-Watch` reached character select and stayed up. The cause was one stale
-address: `frida-eos-stub.py` replaced the 1.400 resolver VA `0x1444F79E0`,
-which on 1.460 is a `call qword [rip+0x39d2a1a]` inside another function. The
-stub is now build-scoped (`build_sites.identify()`, prologue
-`48895c2418564883ec20488bd9488d153c67e503` at `0x1444F8B20`) and refuses on an
-unknown build; it attaches to a loaded client and the client stays up.
-
-A second timing bug made it unsafe for the same build. The launcher attached
-Frida tools once the process passed 50 MB working set, which is ~1 s into
-mapping, while the frontend and the ClientSDK were still initialising. Attaching
-there killed the client 3 s later, and even attaching 5 s after
-`OnCampfireLoginComplete` was still too early; 45 s and 4 min both survived.
-The launcher now waits for `OnCampfireLoginComplete` AND sleeps
-`-SettleAfterLogin` (default 60 s) before the first Frida call. Measured
-2026-11-09 on 1.460: with both fixes, `python ef.py game` reached character
-select, Play, the whole 14→17 ladder and `InGame` with a rendered body, and the
-process stayed alive. Known open item from that run: 0 `Slice:` lines, i.e. the
-terrain never streams (gate 6).
-
-## Running the lab against the private client: the gateway must be warm
-
-The gateway scans its schema corpus for **~74 s** before it binds
-`127.0.0.1:8080` (measured 2026-11-09: `curl /ping` refused until +74 s). The
-client reaches its auth call ~50 s after launch, so launching both at once
-fails with `Unable to call JavelinGame::RequestHandleLoginSteps - Auth manager
-does not exist`, and Caddy logs a 502 for `127.0.0.1:8080`. Start the gateway
-FIRST, wait for `GET /ping` to answer 200, and only then launch the client.
-
-Two traps that cost a session: `ef.py gateway stop` leaves the recorded pid
-file behind when the process already died, so a later `start` can leave a
-second gateway that never binds; and a gateway started with a bare `&` in the
-Bash tool dies with the shell. Use `python ef.py gateway start`, then verify
-the port with `curl` before the client.
 
 ## Commands
 
 ```powershell
-# 1. free 127.0.0.1:9000 — stop the world (and anything else on the stack)
-python ef.py dev status
-python ef.py dev stop
+# 1. gateway, world server and Caddy; each one is waited for before the next
+efm services start <32-hex actor GUID> <objective ids...>
+efm services status
 
-# 2. start the gateway (port 8080) and Caddy (443); the world stays down
-python ef.py gateway start
-python ef.py gateway status
-python ef.py caddy start
+# 2. the client, up to the world
+efm start A
+efm enter A
 
-# 3. start the REP server on 127.0.0.1:9000 (leave it in the foreground)
-cd server
-cargo run -p everfall-worldd -- [port] <32-hex actor GUID> <objective ids...>
-#    trial build:    .\target\debug\everfall-worldd.exe [port] <actor> <ids...>
-#    port override:  cargo run -p everfall-worldd -- 9000
-#    or:             $env:EVERFALL_NET_PORT = '9000'
-
-# 4. in a second shell, launch the private client and drive it to character select
-python ef.py game
-#    unattended driver:
-#    python scripts/session/private-run.py
-
-# 5. when done: Ctrl-C the server, then
-python ef.py gateway stop
+# 3. when done
+efm close A
+efm services stop
 ```
+
+`efm` is `platform/client-manager/target/release/efm.exe`. Logs are
+`.azoth/logs/{gateway,world,caddy}.log`; the previous ones end in `.previous.log`.
+To run the world server by hand, use `cargo run -p everfall-worldd -- 9000 <actor> <ids...>`
+in `server/` after `efm services start`'s other two services are up.
+
+Until 2026-12-24 a PowerShell launcher patched the client's memory at this point. `efm`
+patches nothing in memory. What those patches did is in
+[RUNTIME-PATCHES.md](../../docs/archive/1.460/RUNTIME-PATCHES.md), and what the old scripts
+measured is in [CLIENT-SCRIPTS.md](../../docs/archive/1.460/CLIENT-SCRIPTS.md).
 
 ## Two-client recipe (2026-12-20)
 
@@ -145,13 +103,11 @@ $env:EVERFALL_MOVEMENT_FORCE_FILE = '<path to force file>'
 #    Practical caution: use GUIDs with byte 8 in 0x80..=0xbf (RFC variant 10)
 #    and avoid a 00 last byte; see the failed-GUID note below.
 
-# terminal B: client 1 (default instance), then wait until it is InGame
-python scripts/session/private-run.py
-
-# terminal C: client 2 (instance 2)
-python scripts/session/private-run.py --instance 2 --settle 60 --render-timeout 20
-#    or use the dedicated script (adds scripts/gui to the import path; fixed in 0e29b945):
-#    python scripts/session/run-second-client.py
+# terminal B: both clients
+efm start A
+efm enter A
+efm start B
+efm enter B
 ```
 
 Measured 2026-12-20 (`.azoth/logs/runs/run-20261220-two-client/`; per-peer
@@ -159,11 +115,8 @@ actors in `run-20261220-two-actors-b/` with `EVERFALL_PEER_ACTORS` A/B above):
 clients connected as separate DTLS peers `127.0.0.1:27000` and
 `127.0.0.1:27001` (local ephemeral ports; do not hardcode them in assertions),
 both rendered world/HUD and both logged `registration answered: character_id=...`
-(same gateway character_id in both runs). `scripts/session/run-second-client.py`
-failed during that run with `ModuleNotFoundError: No module named 'winwindow'`;
-fixed in `0e29b945` (adds `scripts/gui` to its import path), so it now imports
-`winwindow`. The `private-run.py --instance 2 --settle 60 --render-timeout 20`
-form above remains valid and is what produced the measured client 2.
+(same gateway character_id in both runs). The clients were
+started by the scripts `efm` replaced.
 
 - **`worldd.log` is the authority** for per-peer behavior: every per-peer line
   ends with ` (peer <addr>)`. `Game.log` is shared and locked by client 1;

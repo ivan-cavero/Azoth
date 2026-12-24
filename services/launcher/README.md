@@ -1,58 +1,26 @@
 # Launcher
 
-The current private launcher is
-[`src/Start-NwPrivate.ps1`](src/Start-NwPrivate.ps1). It uses the private root
-named by `AZOTH_PRIVATE_ROOT` or `.azoth/private-install.json` and stops when
-neither is set. On this PC that is
-`D:\Games\New World Private\runtime\`; it copies the executable and
-writable configuration files from the operator's install and requires a
-separate copy of the installation's entire `assets` directory under the
-selected runtime. `config/`, `profile/`, `cache/`, `logs/` and `state/` are
-separate directories under the selected root. See
-[`portable-private-install.md`](../../docs/runbooks/portable-private-install.md).
-Prepare that copy before launch. The launcher refuses a missing or linked
-assets root. Discovery includes Steam libraries and `Games\New World` on
-mounted local drives. Use `-InstallRoot` to resolve multiple installations.
-Run `./services/launcher/src/Test-NwInstall.ps1` from the repository root
-for a read-only check. Its automatic search covers `Games\New World`; pass
-`-InstallRoot` for a Steam library or a custom path. It checks executable
-hashes against the atlas, file identities and asset paths and sizes.
-It does not rehash every package or launch the client.
+The private client is started by `efm`, the client manager in
+[`platform/client-manager/`](../../platform/client-manager/README.md). It runs the copy of
+the game named by `AZOTH_PRIVATE_ROOT` or `.azoth/private-install.json`, never the Steam
+one. [`portable-private-install.md`](../../docs/runbooks/portable-private-install.md) says
+how to prepare that copy; `efm install check` checks it.
 
-The `python ef.py game` supervisor hides the launcher console and records
-lifecycle state under `.azoth/state/` and launcher output under the selected
-private root's `logs/` directory.
+This folder keeps:
 
-Two environment facts measured 2026-10-07, both in
-[`PRIVATE-CLIENT-RUNBOOK.md`](../../docs/archive/1.400/PRIVATE-CLIENT-RUNBOOK.md):
+- [`steam_stub/`](steam_stub/README.md): the `steam_api64.dll` the private client loads
+  instead of Steam's.
+- `runtime-tools/patch-exit-to-menu.py`: the one memory patch not retired yet, because the
+  client still left the world after 20 minutes on 2026-12-23
+  ([pending](../../research/pending/in-game-timeout.md)). `efm` does not apply it.
+- `src/Get-NwPrivateRoot.ps1`: used by the capture kit in `research/tools/capture/`.
 
-- The launcher sets `$env:LOCALAPPDATA` to `<private root>/profile/Local`, but
-  **the game ignores it** and resolves its profile through the Windows
-  known-folder API. `Game.log` and `savedata` land under the real
-  `%LOCALAPPDATA%\AGS\New World` and `%APPDATA%\AGS\New World\savedata`.
-- The client validates gateway TLS through Schannel, so Windows must trust
-  Caddy's current local CA before a private run. Run
-  `efm services trust` once after Caddy has created its PKI.
+Two facts about the client:
 
-`python ef.py migrate` moves the previous per-user runtime/profile into those
-private root. Run it once after closing the game and any Ghidra process
-using the old analysis workspace. Existing private executables are preserved;
-pass `-RefreshExe` to the PowerShell launcher only when you want a fresh copy
-from Steam.
+- It finds `Game.log` and `savedata` through the Windows known-folder API and ignores
+  `LOCALAPPDATA` and `APPDATA` (measured 2026-10-07).
+- It checks the gateway's certificate with Windows, so Windows must trust Caddy's current
+  root. `efm services status` says if it does; `efm services trust` adds it.
 
-The seven instrumentation and build-bound patch helpers used during private
-startup live in [`runtime-tools/`](runtime-tools/). General operator scripts
-stay in the root `scripts/` directory; one-off client probes live under
-`reverse/probes/client/`.
-
-**`-Watch` timing.** The watch flow applies the world-phase memory patches once
-the process has mapped. Applying them during load hung the client
-(`WaitingForQueuedLogin`, `Not Responding`) in the 2026-10-07 A/B; the same
-build reached the world without them. The DTLS bypass now runs as a pre-launch
-disk patch (the Frida trust-patch crashed the client during startup mapping),
-but the world-phase patches still need the client to be at character select.
-For a controlled attempt, launch without `-Watch` and apply the patches
-manually at char select; see the runbook.
-
-The fuller launcher/update client is a future product direction, not an
-implemented service. See [launcher notes](docs/LAUNCHER.md).
+The memory patches and scripts of the old launch path are described in
+[`docs/archive/1.460/`](../../docs/archive/1.460/).

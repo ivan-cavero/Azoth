@@ -51,7 +51,7 @@ These answer "which message does this surface send" and "what shape is it on the
 python ef.py re input-contract --surfaces        # surface -> keys -> message families
 python ef.py re input-contract --check           # measured bindings, as a regression test
 everfall-re segment-types --corpus <log> --segments <plan.json> --offset <N>
-python ef.py run capture-segments --plan panels   # drive the panels, label the windows
+efm segments A panels   # drive the panels, label the windows
 everfall-re field-differential --type 0x5de --corpus <log> --segments <plan.json>
 ```
 

@@ -7,8 +7,6 @@
   python ef.py dev                # gateway, world and Caddy in the background
 
   python ef.py dev stop           # stop the server stack
-  python ef.py game               # launch the private client without a console
-  python ef.py game restart       # cleanly replace the private client
   python ef.py status             # inspect managed processes
   python ef.py stop               # stop all Everfall-managed processes
   python ef.py gateway test       # run gateway checks

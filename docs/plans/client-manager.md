@@ -31,8 +31,8 @@ Cliente privado observado: `1.460.6033.6024067`, SHA-256 `97F17DF315AEF97BED1303
 
 | Punto de partida | Consecuencia para el manager |
 | --- | --- |
-| [Launcher privado](../../services/launcher/src/Start-NwPrivate.ps1): PID y temporales por instancia, primera instancia con reglas especiales, archivos del runtime compartidos. | Sustituir la numeración especial por perfiles reservados antes de arrancar. Preparar archivos comunes una vez, sin escrituras concurrentes. |
-| [Automatización actual](../../scripts/session/private-run.py): algunas operaciones por PID y otras dependientes del foco. El log compartido ya confundió el momento de pulsar Jugar. | Asociar toda acción y evidencia a una instancia verificada. Prohibir seleccionar la primera ventana por título. |
+| Launcher privado (`Start-NwPrivate.ps1`, borrado el 2026-12-24): PID y temporales por instancia, primera instancia con reglas especiales, archivos del runtime compartidos. | Sustituir la numeración especial por perfiles reservados antes de arrancar. Preparar archivos comunes una vez, sin escrituras concurrentes. |
+| Automatización anterior (`private-run.py`, borrada el 2026-12-24): algunas operaciones por PID y otras dependientes del foco. El log compartido ya confundió el momento de pulsar Jugar. | Asociar toda acción y evidencia a una instancia verificada. Prohibir seleccionar la primera ventana por título. |
 | El juego resuelve carpetas conocidas de Windows. Cambiar APPDATA y LOCALAPPDATA en el entorno ya falló. | Probar aislamiento real antes de declarar independientes dos perfiles. |
 | Launcher público: había un prototipo visual Rust/Rune con estado simulado (`platform/launcher`, retirado; último presente en el commit `f52f29d1`). | Reutilizar estilo y componentes que funcionen. Mantener aplicaciones y ciclos de publicación separados. |
 | [ADR 0010](../adr/0010-rust-authoritative-python-oracle.md): laboratorio de referencia congelado. | Todo desarrollo nuevo en Rust. Conservar temporalmente los servicios existentes necesarios para comparar resultados. |
