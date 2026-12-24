@@ -1,5 +1,5 @@
 {
- "$comment": "The client's own input contract and the message families that serve it, derived from the shipped PAK profiles, action lists and wire-type registry. Regenerate with `python ef.py re input-contract`. 'keys' are raw keyboard names, not scan codes; scan codes live in scripts/gui/hold-key.py. In `surface_contract`, server_messages are what the CLIENT sends (XComponentServerFacet_M); the server's answers are XComponentClientFacet_M and are listed under facet_families.",
+ "$comment": "The client's own input contract and the message families that serve it, derived from the shipped PAK profiles, action lists and wire-type registry. Regenerate with `everfall-pak input-contract`. 'keys' are raw keyboard names, not scan codes; the scan codes used so far are in docs/archive/1.460/CLIENT-SCRIPTS.md. In `surface_contract`, server_messages are what the CLIENT sends (XComponentServerFacet_M); the server's answers are XComponentClientFacet_M and are listed under facet_families.",
  "profiles": [
   "libs/config/defaultprofile.xml",
   "libs/config/advancedprofile.xml",

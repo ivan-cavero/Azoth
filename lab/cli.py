@@ -7,7 +7,7 @@ import sys
 from lab.catalog import resolve_script
 from lab.env import local_env
 from lab.paths import ROOT
-from lab.tools import reverse_tool, run_probe, run_script
+from lab.tools import run_probe, run_script
 
 
 def main(usage: str | None = None) -> int:
@@ -24,8 +24,6 @@ def main(usage: str | None = None) -> int:
         return run_script(rest)
     if head == "probe":
         return run_probe(rest)
-    if head == "re":
-        return reverse_tool(rest)
     print(usage or "usage: python ef.py <command>")
     return 2
 

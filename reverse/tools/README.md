@@ -1,15 +1,9 @@
 # reverse/tools
 
-Static analysis CLIs for the New World client. Prefer:
-
-```text
-python ef.py re list
-python ef.py re <workflow> …
-```
-
-Layout is by kind (`corpus/`, `pe/`, `type/`, `pak/`, `wire/`). The type scanners, the
-message names and the log analysis are Rust: `reverse/everfall-re`.
-Shared helpers live in `common.py`. Workflows are declared in `catalog.json`.
+What is left here: the Java that Ghidra runs (`ghidra/`), and `common.py` and
+`corpus/catalog.py`, which the last Python probes import. The tools are Rust now:
+`reverse/everfall-re`, `reverse/everfall-ghidra`, `reverse/everfall-pak` and
+`reverse/everfall-capture`. This file says what replaced each old script.
 
 Do not commit build output; write under `reverse/builds/<sha256>/`.
 
@@ -133,3 +127,17 @@ git: `git show 0e60d429:<path>`.
 | `reverse/tools/pe/peutil.py` | `everfall-re pe` |
 | `scripts/re/corpus-fn.py`, `corpus-contains.py` | Zword `decompile` and `function_at`. Not compared: the scripts read a Ghidra corpus that does not exist for 1.460 |
 | `scripts/re/find-codec-facet.py`, `map-descriptors.py` | No replacement. Their method is in `research/atlas/presence-codecs.json` |
+
+Deleted on 2026-12-24 with the PAK readers, now `reverse/everfall-pak`. Build with
+`cargo build --release` there. The code is in git: `git show a1e1e28e:<path>`.
+
+| Path under `reverse/tools/` | `everfall-pak` command |
+| --- | --- |
+| `pak/pakread.py`, `pak/pakindex.py`, `pak/pakwrite.py` | `pak-read`, `pak-index`, `pakwrite` |
+| `pak/datasheet.py`, `pak/dds.py`, `pak/luac.py` | `datasheet`, `dds`, `luac` |
+| `pak/uicanvas.py`, `pak/uiassets.py`, `pak/lyshine.py` | `uicanvas`, `uiassets`, `lyshine` |
+| `pak/input-contract.py` | `input-contract` |
+| `vendor/ooz/` | `src/kraken.rs`, a Rust port under the same licence, GPL v3 or later |
+
+2,000 entries spread over 121 PAKs decoded with the right CRC-32, and 164 of 164 canvases came
+back byte for byte. 101,700 damaged copies of 339 real Kraken entries caused no panic.

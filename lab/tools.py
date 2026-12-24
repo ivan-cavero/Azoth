@@ -1,4 +1,4 @@
-"""Script, probe, and reverse-engineering dispatch."""
+"""Script and probe dispatch."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import ast
 import subprocess
 from pathlib import Path
 
-from lab.catalog import resolve_script, reverse_catalog, script_catalog
+from lab.catalog import resolve_script, script_catalog
 from lab.env import app_python, local_env
 from lab.paths import ROOT
 
@@ -68,35 +68,3 @@ def _running_clients() -> int:
         capture_output=True, text=True, check=True,
     ).stdout
     return listing.lower().count('"newworld.exe"')
-
-
-def reverse_tool(args: list[str]) -> int:
-    tools = ROOT / "reverse" / "tools"
-    workflows = reverse_catalog()
-    commands: dict[str, Path] = {
-        name: tools / meta["path"]
-        for name, meta in workflows.items()
-        if (tools / meta["path"]).is_file()
-    }
-    descriptions = {
-        "pak-index": "index game package directories",
-        "pak-read": "inspect or decode entries from a game package",
-        "uicanvas": "read and re-serialize LyShine UI canvases (.dynamicuicanvas)",
-        "uiassets": "classify UI assets from the PAK index into a derived inventory",
-        "lyshine": "name a LyShine canvas, render an HTML preview, edit a named field, or build a patch pak",
-        "dds": "decode a New World .dds texture to PNG",
-        "luac": "disassemble a LyShine UI .luac (compiled Lua 5.1) script",
-    }
-    if not args or args[0] in {"list", "--help", "-h"}:
-        print("usage: python ef.py re <workflow> [args]")
-        for name in sorted(commands):
-            description = descriptions.get(name, workflows.get(name, {}).get("kind", ""))
-            print(f"  {name:12} {description}")
-        return 0
-    name, *rest = args
-    script = commands.get(name)
-    if script is None:
-        print(f"unknown RE workflow: {name}")
-        print("run `python ef.py re list` to see available workflows")
-        return 2
-    return subprocess.call([app_python(), str(script), *rest], cwd=ROOT, env=local_env())

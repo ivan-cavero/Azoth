@@ -1,11 +1,11 @@
-"""Resolve helpers from scripts/catalog.json and the RE workflow catalog."""
+"""Resolve helpers from scripts/catalog.json."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from lab.paths import ROOT, SCRIPTS
+from lab.paths import SCRIPTS
 
 _SCRIPT_CATALOG: dict[str, dict] | None = None
 
@@ -50,11 +50,3 @@ def resolve_script(name: str) -> Path | None:
     if len(matches) == 1:
         return matches[0]
     return None
-
-
-def reverse_catalog() -> dict[str, dict]:
-    path = ROOT / "reverse" / "tools" / "catalog.json"
-    if not path.is_file():
-        return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return dict(data.get("workflows") or {})

@@ -13,7 +13,7 @@ cheaper than a live one, and it can be repeated.
 | Who writes the field at `+0x240`? | Zword `search_instructions` | An offset is shared by unrelated classes. Check the object type |
 | What is this wire id or type called? | `research/derived/wire-type-names.json`, then `everfall-re message-names <wire>` | `everfall-re` is built with `cargo build --release` in `reverse/everfall-re` |
 | Where does one field end and the next begin? | `everfall-re field-differential` over many captured bodies | Compares bodies of one width only |
-| Which message does this key or panel send? | `ef.py re input-contract`, then `everfall-re segment-types` on a labelled run | A Rust server log does not name record types; use a Python world log |
-| What do the game's tables, UI or scripts say? | `ef.py re pak-index`, `pak-read`, `uicanvas`, `luac` | Read-only on the install. Never commit the assets |
+| Which message does this key or panel send? | `everfall-pak input-contract`, then `everfall-re segment-types` on a labelled run | A Rust server log does not name record types; use a Python world log |
+| What do the game's tables, UI or scripts say? | `everfall-pak pak-index`, `pak-read`, `datasheet`, `uicanvas`, `luac` (`cargo build --release` in `reverse/everfall-pak`) | Read-only on the install. Never commit the assets |
 | Which address does this code have in a new build? | Zword `search_bytes` (through `invoke_tool`) with a pattern such as `48 83 bf ?? ?? 00 00 00 0f 84` | Match the content, never the old number |
 | What value does it have while the game runs? Is this code reached at all? | Frida: see the `everfall-live` skill | Only when no row above can answer |

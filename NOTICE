@@ -16,3 +16,11 @@ The historical working title “Azoth” collides with another community project
 (https://projectazoth.com/). A rename is planned; do not confuse the two.
 
 See docs/LEGAL.md for the full posture. This notice is not legal advice.
+
+Third-party code
+----------------
+
+reverse/everfall-pak contains a Rust port of the Kraken decoder of ooz
+(https://github.com/powzix/ooz), Copyright (C) 2016 Powzix, licensed under the
+GNU General Public License, version 3 or later. That crate is distributed under
+the same licence: see reverse/everfall-pak/LICENSE.

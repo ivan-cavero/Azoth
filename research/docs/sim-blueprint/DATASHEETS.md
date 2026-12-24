@@ -123,7 +123,7 @@ describe level composition/triggers — relevant for spawn placement later.
 
 1. **The server can load the game's own data tables.** Any table we can decode
    becomes server truth without datamining by hand. Format work: one
-   `.datasheet` decoder (see `reverse/tools/pakindex.py` for extraction).
+   `.datasheet` decoder (see `everfall-pak pak-read` for extraction).
 2. **The balance tables per PvP mode** (`pvpbalance_*`) are exactly what our
    "vanilla vs custom params" feature needs: we can diff and override.
 3. **The XP curve, damage tables, loot tables, mutation ranks, season tracks**
@@ -135,7 +135,7 @@ describe level composition/triggers — relevant for spawn placement later.
 Write a `.datasheet` format decoder (reverse the reader in the client — likely
 a simple tagged record format given `javelindata` naming), then extract a
 handful of key tables (xpamountsbylevel, territorydefinitions, pvpbalance_war)
-as fixtures. Add `reverse/tools/datasheet.py` for extraction.
+as fixtures. Use `everfall-pak datasheet` for extraction.
 
 
 ## Spawn placement data (dynamicslice files)
@@ -163,7 +163,7 @@ mission graph, e.g. frontend: 126 CGFs).
 
 Conclusion: spawn placement is fully data-driven per subworld; the emulator
 can load these instead of hand-placing NPCs. The slice format reader is the
-missing tool (see `pakread.py` for extraction; format = CRYENGINE component
+missing tool (see `everfall-pak pak-read` for extraction; format = CRYENGINE component
 entity slices, already partially understood from the `.slice` ext count).
 
 

@@ -22,7 +22,7 @@ loot tables, per-PvP-mode balance tables, territory definitions, mutation
 ranks, season tracks 1–10, invasion definitions, house types, mounts,
 encumbrance, trade-skill tables for all 16 skills, and the procedural dungeon
 grammar for Catacombs. The reader is already built and verified
-(`reverse/tools/datasheet.py`). **We do not have to invent or datamine the
+(`everfall-pak datasheet`). **We do not have to invent or datamine the
 game's rules — we can load them.**
 
 ## Server responsibilities by layer (what the evidence shows)

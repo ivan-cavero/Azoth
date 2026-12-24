@@ -2,7 +2,6 @@
 """What is left of the Python lab. `efm` starts and stops the game and its services.
 
   python ef.py setup [--core|--re|--all|--purge]  # Python and its packages (core = default)
-  python ef.py re list            # list maintained RE workflows
   python ef.py probe <name>       # run a client reverse-engineering probe
   python ef.py run list|<stem> …  # helpers under scripts/<kind>/ (catalog.json)
 

@@ -5,7 +5,11 @@ client. It does not contain runtime server code.
 
 | Path | Purpose |
 | --- | --- |
-| `tools/` | PE/xref analysis, Ghidra decompilation, PAK and asset readers |
+| `everfall-re/` | Executable, type and message scanners, and log analysis |
+| `everfall-ghidra/` | Ghidra driver: one function, a campaign or the whole executable |
+| `everfall-pak/` | PAK, table, texture, script and UI readers |
+| `everfall-capture/` | Recorder for sessions on the official servers |
+| `tools/` | The Java that Ghidra runs, and the last shared Python helpers |
 | `probes/client/` | Build-specific live client probes, separate from routine scripts and server startup |
 | `builds/<full-executable-sha256>/` | Ignored Ghidra project, function corpus, pseudocode, indexes, and logs for one client build |
 
@@ -14,7 +18,8 @@ Run `tools\setup.ps1 -Re` once to install the current locked Ghidra and JDK unde
 `.azoth/tools/`. Use `everfall-ghidra decompile --symbol <confirmed-name>` for
 a targeted function, or `everfall-ghidra corpus` for full function coverage.
 Generated output is local, keyed by the full executable SHA-256, and
-regenerable. Run `python ef.py re list` for the maintained workflow catalog.
+regenerable. Which tool answers which question:
+[`TOOLS.md`](../.agents/skills/everfall-decompile/references/TOOLS.md).
 
 Run `python ef.py probe list` to browse one-off client probes and
 `python ef.py probe <name>` to execute one with the repo-local Python tools.

@@ -12,7 +12,7 @@ today), `DECOMP-PLAN.md` (the program), `DECOMPILATION.md` (the command surface)
 ## 1. Where this plan starts from
 
 The **names** are done. `research/derived/wire-type-names.json` maps 2,559 of this build's
-7,052 wire types to a name, and `python ef.py re input-contract --surfaces` derives the
+7,052 wire types to a name, and `everfall-pak input-contract --surfaces` derives the
 twelve menus and joins them to the 179 component facet families behind them. The message
 *identity* — which wire type is `AttributeComponentServerFacet_RequestSpendAttributePoints`
 — is settled and regressible.
