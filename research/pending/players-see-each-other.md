@@ -4,7 +4,7 @@ title: Make two clients see each other move in real time
 area: replication
 priority: next
 state: blocked
-blocked_by: pending-remote-animation
+blocked_by: pending-camera-distance
 system:
 sources: [docs/archive/logs/roadmap.md:515, user request 2026-12-22]
 ---
@@ -15,6 +15,8 @@ and position error.
 
 ## Notes
 
+- 2026-12-24: B runs, stops and backs away in A (`run-20261224-remote-run`). Left: the wrong place
+  when the camera comes close, jumping, smoothness and the delay.
 - 2026-12-24: A and B draw each other, and B's body is within 0.04 units of where B stands, before and after a
   walk (`run-20261224-remote-drawn`). Left: the walk animation (the body slides,
   `run-20261224-remote-walk`), which way it faces, running, jumping, smoothness and the delay.

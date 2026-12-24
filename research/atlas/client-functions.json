@@ -1793,5 +1793,71 @@
     "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
     "what": "THE IN-GROUP MEMBER MASK IS A CONTINUATION SEQUENCE, CONFIRMED IN THE READER AND USED TO AUTHOR TYPE 5485. FUN_1417b5080 (the group reader) reads one raw mask byte per chunk of eight group descriptors with FUN_14087a330 and, per set group bit, calls FUN_1417b5330. FUN_1417b5330 (the in-group reader) is the proof of the continuation rule: it reads a mask byte into abStackX_10, iterates its low SEVEN bits (uVar5 = 7 when more than eight members remain, else the remainder) calling each SET bit's member reader at member vtable +0x30 (1 << uVar4, uVar4 = 0..6, with the member descriptor index lVar3 advancing alongside it), then tests `(abStackX_10[0] & 0x80) == 0` and RETURNS when bit 7 is clear; when bit 7 is set the do/while loops and reads a FURTHER mask byte. So bit 7 (0x80) is a continuation flag, each byte contributes seven member bits, and member index m lives in byte m//7 at bit m%7. An unterminated sequence -- the last mask byte carried with 0x80 set and no byte after it -- fails the underlying byte reader (cStatus == 0) and FUN_1417b5330 returns 0, so the whole body is REFUSED, never truncated or accepted. MEASURED: type 5485 SeasonsRewardsReplicatedState (record fn 0x143db73c0, facet 0x1482baa90 +8 0x143d92660, class vtable 0x1482bc3c8, ctor 0x143daa030) has group-0 entry mask bytes fd 06: 0xfd is bits 0,2,3,4,5,6 plus the continuation, 0x06 is bits 8 and 9, so the reader selects members {0,2,3,4,5,6,8,9}. Read as one byte the model consumes 104 bytes and breaks at offset 19 (0xd3); with the sequence the real 194-byte body closes field by field and re-encodes byte-exactly. The ctor registers twenty group-0 members: the twelve-member activities block 0x143d8b1b0 (cardTemplate, claimedTasks, stampedSquares, wildStampedSquares, rewardClaimed, rerollCount, activitiesTasks, cardCount, wildStampCount, wildStampAwardBound, wildStampAwardsThisSession, wildStampAwardRemaining) then IsInitialized, SeasonIds, SeasonBitmaskCount, SeasonXpBySeason, RedeemBitmask, EscrowBitmask, ForeignEscrowBitmask and firstCharacterConnectTime. The eight selected members' measured bodies: cardTemplate 00 01 08 01 00 (u8-set zero branch, one byte 0), stampedSquares 00 00 01 08 (one byte 8), wildStampedSquares 01, rewardClaimed 00, rerollCount 00, activitiesTasks 00 00 15 + 21 u64, wildStampCount 18 06 86 93, wildStampAwardBound 65 4f 30 38. The card codec.seasons-rewards-replicated-state binds into LocalPlayerState, so fragment key 72 / type 5485 is now authored, not replayed.",
     "found_by": "static: disassembly of FUN_1417b5080 and FUN_1417b5330 (build 30fe6461), the ctor FUN_143daa030 and the activities-block identifier strings in research/derived/field-tables.json, cross-checked byte-exactly against research/fixtures/wire/state-fragment-5485.hex (fragment 4 of record 1 of 0x9e_T0x8_R.bin), 2026-11-05"
+  },
+  "alc_decode_replicated_state": {
+    "va": "0x142a2bc70",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Name inferred. Builds the decoded state (0x6b0 bytes) from an ALCReplicatedState: id, time, position, rotation and the slayer layers {state - 1, started, sequence - 1, time = abs + rel}.",
+    "found_by": "2026-12-24: Zword pseudocode, finding-2026-12-24-slayer-state-chooses-the-motion."
+  },
+  "alc_apply_decoded_state": {
+    "va": "0x142a2cbc0",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Name inferred. Applies the decoded state to the actor and passes its layers to the slayer script instance.",
+    "found_by": "2026-12-24: Zword pseudocode, finding-2026-12-24-slayer-state-chooses-the-motion."
+  },
+  "alc_blend_states": {
+    "va": "0x142a23280",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Name inferred. Interpolates position, rotation, time and each layer's sequence time between two states.",
+    "found_by": "2026-12-24: Zword pseudocode, finding-2026-12-24-slayer-state-chooses-the-motion."
+  },
+  "alc_extrapolate_state": {
+    "va": "0x142a2a800",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Name inferred. Projects the last state forward when no newer one has arrived.",
+    "found_by": "2026-12-24: Zword pseudocode, finding-2026-12-24-slayer-state-chooses-the-motion."
+  },
+  "alc_remote_playback_update": {
+    "va": "0x144872150",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Name inferred. Per-frame playback of a remote actor's buffered states; calls 0x144871ad0.",
+    "found_by": "2026-12-24: Zword pseudocode, finding-2026-12-24-slayer-state-chooses-the-motion."
+  },
+  "slayer_set_replicated_layers": {
+    "va": "0x146083e80",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Name inferred. SlayerScriptInstance vtable 0x1484bb6d8 slot 32. For each layer it changes the state or the sequence if they differ; with the same sequence it only writes the time.",
+    "found_by": "2026-12-24: Zword pseudocode, finding-2026-12-24-slayer-state-chooses-the-motion."
+  },
+  "slayer_set_state": {
+    "va": "0x14608c480",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Name inferred. SlayerScriptInstance vtable 0x1484bb6d8 slot 56. Sets the script state of one layer.",
+    "found_by": "2026-12-24: Zword pseudocode, finding-2026-12-24-slayer-state-chooses-the-motion."
+  },
+  "slayer_start_sequence": {
+    "va": "0x14608d770",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Name inferred. Starts a sequence on one layer at a given time.",
+    "found_by": "2026-12-24: Zword pseudocode, finding-2026-12-24-slayer-state-chooses-the-motion."
+  },
+  "slayer_update_instance": {
+    "va": "0x14608b2b0",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Name inferred. Updates a SlayerScriptInstance. Its layers are at +0x190, stride 0x2a8: time +0x24, sequence +0x58, state +0x1f8, started +0x220.",
+    "found_by": "2026-12-24: Zword pseudocode, finding-2026-12-24-slayer-state-chooses-the-motion. Layers read live in run-20261224-local-pose-timeline."
+  },
+  "read_half_float_be": {
+    "va": "0x14087b030",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Reads a big-endian u16 as an IEEE half float.",
+    "found_by": "2026-12-24: Zword pseudocode, finding-2026-12-24-slayer-state-chooses-the-motion. Confirmed in the instructions."
+  },
+  "read_packed_quaternion": {
+    "va": "0x14087aa70",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Name inferred. Reads a quaternion of 1 to 4 bytes: a flag byte, then one byte per component that is neither zero nor the omitted largest.",
+    "found_by": "2026-12-24: Zword pseudocode, finding-2026-12-24-slayer-state-chooses-the-motion."
   }
 }

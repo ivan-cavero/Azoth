@@ -36,10 +36,35 @@ tools\blood.ps1 checks all
 Say what was measured and what was inferred, the client's SHA-256, and what was not
 tested. Do not read `docs/archive/` or `docs/journal/raw/` whole: search them.
 
+## Always record (every session)
+
+Useful records only: don't save data for the sake of it. Save what changes a decision or the
+model of the game/server: a measured fact, a failure/error (for the error-rate history), a
+decision and its reason, a server consequence, a validated test. Skip noise, duplicates and
+chat filler. It must be readable in the internal web and queryable by an AI.
+
+This is not optional and does not wait for the end of a task:
+
+- Write to `research/` **as you go** the useful things: every measured fact, command, probe output,
+  failed attempt, crash, anomaly, decision and server consequence. A chat message is not a record.
+  If it is not in a file under `research/`, it is lost.
+- **Every analysis must reach a file.** For any question about client memory, the binary, offsets,
+  vtables/RTTI, codecs, build/compiler references or what the server must do, invoke the
+  `everfall-internals` subagent (or follow its contract yourself) and make sure it returns the
+  written finding/card/function/pending files, not only an answer.
+- **Never lose an execution.** Every test, probe, live run or server run, including failed ones,
+  gets its `research/runs/<id>.md` with Question, Setup, Result, Not tested; its logs, photos and
+  probe outputs stay under `.azoth/logs/runs/<id>/`. Record the build and server SHA-256.
+- Before saying something is done, update `research/pending/`, `research/progress/systems/`,
+  `STATUS.md` if the next step changed, then run `tools\blood.ps1 records check`,
+  `tools\blood.ps1 checks all`, and `tools\blood.ps1 records record <today>`.
+- A session is only finished when the next session can continue from the files alone, without
+  asking what happened or what was tried.
+
 ## Code
 
 - **Server**: Rust, in `server/`. It encodes a field only after its concept card names it.
-- **Client manager** (`efm`): Rust, in `platform/client-manager/`.
+- **Everfall Console** (`efm`): Rust, in `platform/client-manager/`.
 - **Records tool and repository checks**: Blood, in `tools/`. Read `docs/blood.md`.
 - **Analysis tools**: Rust, in `reverse/everfall-re` (types, messages, logs),
   `everfall-ghidra`, `everfall-pak` (game files), `everfall-capture` (official sessions) and
@@ -71,6 +96,7 @@ tested. Do not read `docs/archive/` or `docs/journal/raw/` whole: search them.
 | `blood` | any `.blood` file |
 | `security` | secrets, login, Easy Anti-Cheat, probes, dependencies |
 | `naming` | a new file, type, function or crate |
+| `everfall-internals` (subagent) | client memory, binary, build references, addresses, wire codecs or server contract: **always**, it writes the records |
 
 ## Never
 

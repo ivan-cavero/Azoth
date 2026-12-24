@@ -56,7 +56,7 @@
         "group": 0,
         "member": 2
       },
-      "note": "The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 0). One raw byte, measured 0xbf. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330."
+      "note": "The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 0). One raw byte, measured 0xbf. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330. Correction to slayerSeqTimeAbs: 127 is zero, one step about 1/64 s (inferred). See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerSeqTimeAbs0",
@@ -68,7 +68,7 @@
         "group": 0,
         "member": 3
       },
-      "note": "The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 0). One big-endian u16, measured 0x480c. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read."
+      "note": "The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 0). One big-endian u16, measured 0x480c. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. Seconds since the sequence began, a half float. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerSeqTimeRel1",
@@ -80,7 +80,7 @@
         "group": 0,
         "member": 4
       },
-      "note": "The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 1). One raw byte, measured 0x7f. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330."
+      "note": "The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 1). One raw byte, measured 0x7f. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330. Correction to slayerSeqTimeAbs: 127 is zero, one step about 1/64 s (inferred). See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerSeqTimeAbs1",
@@ -92,7 +92,7 @@
         "group": 0,
         "member": 5
       },
-      "note": "The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 1). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read."
+      "note": "The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 1). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. Seconds since the sequence began, a half float. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerSeqTimeRel2",
@@ -104,7 +104,7 @@
         "group": 0,
         "member": 6
       },
-      "note": "The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 2). One raw byte, measured 0x7f. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330."
+      "note": "The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 2). One raw byte, measured 0x7f. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330. Correction to slayerSeqTimeAbs: 127 is zero, one step about 1/64 s (inferred). See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerSeqTimeAbs2",
@@ -116,7 +116,7 @@
         "group": 0,
         "member": 7
       },
-      "note": "The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 2). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read."
+      "note": "The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 2). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. Seconds since the sequence began, a half float. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerSeqTimeRel3",
@@ -128,7 +128,7 @@
         "group": 0,
         "member": 8
       },
-      "note": "The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 3). One raw byte, measured 0x7f. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330."
+      "note": "The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 3). One raw byte, measured 0x7f. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330. Correction to slayerSeqTimeAbs: 127 is zero, one step about 1/64 s (inferred). See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerSeqTimeAbs3",
@@ -140,7 +140,7 @@
         "group": 0,
         "member": 9
       },
-      "note": "The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 3). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read."
+      "note": "The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 3). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. Seconds since the sequence began, a half float. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "worldPosRel",
@@ -164,7 +164,7 @@
         "group": 0,
         "member": 12
       },
-      "note": "The client's own reflection string for this member is `lookDir`. Two bytes, measured 39 cc. The reader vtable 0x148100688 +0x30 = 0x142a44450 -> 0x14087b180 is a BIT-PACKED quaternion (variable width, not a vocabulary codec), so the card's width is the byte-exact parse's, not a resolved fixed reader's."
+      "note": "The client's own reflection string for this member is `lookDir`. Two bytes, measured 39 cc. The reader vtable 0x148100688 +0x30 = 0x142a44450 -> 0x14087b180 is a BIT-PACKED quaternion (variable width, not a vocabulary codec), so the card's width is the byte-exact parse's, not a resolved fixed reader's. A flag byte, then one byte per component that is neither zero nor the omitted largest one. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerStateId0",
@@ -176,7 +176,7 @@
         "group": 0,
         "member": 13
       },
-      "note": "The client's own reflection string for this member is `slayerStateId`. (member slot 0). A prefix varint, measured 31. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760."
+      "note": "The client's own reflection string for this member is `slayerStateId`. (member slot 0). A prefix varint, measured 31. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script state of layer 0 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerStateIdStarted0",
@@ -188,7 +188,7 @@
         "group": 0,
         "member": 14
       },
-      "note": "The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 0). A big-endian u16, measured 0x0003. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360."
+      "note": "The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 0). A big-endian u16, measured 0x0003. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. The state id at which this layer's script state began. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerSequenceId0",
@@ -200,7 +200,7 @@
         "group": 0,
         "member": 15
       },
-      "note": "The client's own reflection string for this member is `slayerSequenceId`. (member slot 0). A prefix varint, measured 1081. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760."
+      "note": "The client's own reflection string for this member is `slayerSequenceId`. (member slot 0). A prefix varint, measured 1081. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script sequence (animation) of layer 0 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerStateId1",
@@ -212,7 +212,7 @@
         "group": 0,
         "member": 16
       },
-      "note": "The client's own reflection string for this member is `slayerStateId`. (member slot 1). A prefix varint, measured 45. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760."
+      "note": "The client's own reflection string for this member is `slayerStateId`. (member slot 1). A prefix varint, measured 45. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script state of layer 1 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerStateIdStarted1",
@@ -224,7 +224,7 @@
         "group": 0,
         "member": 17
       },
-      "note": "The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 1). A big-endian u16, measured 0x0003. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360."
+      "note": "The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 1). A big-endian u16, measured 0x0003. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. The state id at which this layer's script state began. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerSequenceId1",
@@ -236,7 +236,7 @@
         "group": 0,
         "member": 18
       },
-      "note": "The client's own reflection string for this member is `slayerSequenceId`. (member slot 1). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760."
+      "note": "The client's own reflection string for this member is `slayerSequenceId`. (member slot 1). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script sequence (animation) of layer 1 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerStateId2",
@@ -248,7 +248,7 @@
         "group": 0,
         "member": 19
       },
-      "note": "The client's own reflection string for this member is `slayerStateId`. (member slot 2). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760."
+      "note": "The client's own reflection string for this member is `slayerStateId`. (member slot 2). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script state of layer 2 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerStateIdStarted2",
@@ -260,7 +260,7 @@
         "group": 0,
         "member": 20
       },
-      "note": "The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 2). A big-endian u16, measured 0x0000. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360."
+      "note": "The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 2). A big-endian u16, measured 0x0000. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. The state id at which this layer's script state began. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerSequenceId2",
@@ -272,7 +272,7 @@
         "group": 0,
         "member": 21
       },
-      "note": "The client's own reflection string for this member is `slayerSequenceId`. (member slot 2). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760."
+      "note": "The client's own reflection string for this member is `slayerSequenceId`. (member slot 2). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script sequence (animation) of layer 2 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerStateId3",
@@ -284,7 +284,7 @@
         "group": 0,
         "member": 22
       },
-      "note": "The client's own reflection string for this member is `slayerStateId`. (member slot 3). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760."
+      "note": "The client's own reflection string for this member is `slayerStateId`. (member slot 3). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script state of layer 3 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerStateIdStarted3",
@@ -296,7 +296,7 @@
         "group": 0,
         "member": 23
       },
-      "note": "The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 3). A big-endian u16, measured 0x0000. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360."
+      "note": "The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 3). A big-endian u16, measured 0x0000. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. The state id at which this layer's script state began. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "slayerSequenceId3",
@@ -308,7 +308,7 @@
         "group": 0,
         "member": 24
       },
-      "note": "The client's own reflection string for this member is `slayerSequenceId`. (member slot 3). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760."
+      "note": "The client's own reflection string for this member is `slayerSequenceId`. (member slot 3). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script sequence (animation) of layer 3 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion."
     },
     {
       "name": "idAbs",

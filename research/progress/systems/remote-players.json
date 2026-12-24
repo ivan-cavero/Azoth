@@ -60,9 +60,11 @@
       "evidence": [
         "card:flow.presence",
         "finding:finding-2026-12-24-animation-counter-writer",
-        "run:run-20261224-remote-walk"
+        "finding:finding-2026-12-24-slayer-state-chooses-the-motion",
+        "run:run-20261224-remote-walk",
+        "run:run-20261224-remote-run"
       ],
-      "missing": "The body slides in a standing pose; find the state fields that choose the walk."
+      "missing": "Running, stopping and backing away play. A wrong strafe shows when the camera comes close to the player. Jumping, dodging and fighting are not sent."
     },
     {
       "id": "nameplate",
