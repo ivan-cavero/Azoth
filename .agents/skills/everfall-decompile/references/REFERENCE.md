@@ -8,7 +8,7 @@ How to look. Not a license to decompile past the one question in `STATUS.md`.
 2. Check `research/atlas/ontology/`, `research/atlas/`, and the focused
    reference under `research/docs/` before rediscovering a known fact.
 3. Pick the cheapest tool that can answer: `TOOLS.md`.
-4. `python ef.py setup` installs Ghidra and its JDK in `.azoth/tools/`. Keep each
+4. `tools\setup.ps1 -Re` installs Ghidra and its JDK in `.azoth/tools/`. Keep each
    project, pseudocode and cache under `reverse/builds/<full-executable-sha256>/`.
 5. Stop when the evidence answers the decision at hand. Do not expand a focused
    question into naming or validating the whole executable.

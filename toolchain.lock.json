@@ -1,13 +1,6 @@
 {
   "format": 1,
   "updated": "2026-12-23",
-  "runtime": {
-    "python": {
-      "version": "3.15.3",
-      "url": "https://www.python.org/ftp/python/3.15.3/python-3.15.3-amd64.exe",
-      "sha256": "fe13ff24929b14629d05df373260205465162c847e940ecd00afe7a30b182403"
-    }
-  },
   "tools": {
     "ghidra": {
       "version": "12.2",
@@ -29,10 +22,5 @@
       "url": "https://github.com/sai2fast/zword/releases/download/v0.2.4/zword-v0.2.4-x86_64-pc-windows-msvc.zip",
       "sha256": "c05e379e4aa4bff5a2a45cf4117b1c5998e27c1670c566e9cf01c7ffcdbf9179"
     }
-  },
-  "python": {
-    "pyOpenSSL": "26.5.1",
-    "frida": "17.32.2",
-    "Pillow": "13.0.0"
   }
 }

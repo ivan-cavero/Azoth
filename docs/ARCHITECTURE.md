@@ -1,14 +1,14 @@
 # Architecture
 
 Everfall is a private New World server. The authoritative server is Rust, in
-`server/`. The Python lab still serves the HTTP side and can replay a capture for
-comparison. A message is encoded only after its concept card names the fields.
+`server/`, and so is the HTTP gateway. The old Python world can still replay a capture
+for comparison. A message is encoded only after its concept card names the fields.
 
 ```text
 New World client
     |  HTTPS
     v
-  Caddy  ----  Python gateway     channel document, login, world list
+  Caddy  ----  everfall-gateway (Rust)     channel document, login, world list
     |
     |  DTLS
     v
@@ -19,7 +19,7 @@ New World client
 | Path | Owns |
 | --- | --- |
 | `server/crates/everfall-gateway` | HTTP the client needs before it opens the world |
-| `services/world` | DTLS lab and the current entry ladder |
+| `services/world` | The old Python world, kept as a control |
 | `services/launcher` | Private client copy and launch |
 | `platform/client-manager` | `efm`: starts and drives the private clients. Developer tool |
 | `research/atlas` | Facts: concept cards, builds, client functions |
@@ -28,7 +28,7 @@ New World client
 | `research/pending` | What is left to do |
 | `server/` | The authoritative world server |
 | `tools/` | Internal tools in Blood |
-| `reverse/` | Decompilation tools, probes, per-build corpora |
+| `reverse/` | Analysis tools and probes in Rust, per-build corpora |
 | `deploy/` | Caddy, local certificates, host routing |
 | `docs/archive/` | Older plans, including the Rust workspace design |
 

@@ -1,0 +1,86 @@
+namespace everfall_checks;
+
+const BUILDS_REL: str = "research/atlas/builds.json"
+
+priv fn parse_file(root: str, rel: str) -> std.json.Value needs { std.sys.Fs } fails { Failure } {
+    let text: str = read_text(path_of(root, rel))?
+    try {
+        std.json.Value.parse(text)?
+    } catch {
+        e => fail Failure { message: "${rel}: ${e.format()}" },
+    }
+}
+
+priv fn text_field(value: std.json.Value, key: str) -> Option<str> {
+    match json_field(value, key) {
+        .Some(field) => field.as_str(),
+        .None => .None,
+    }
+}
+
+/// Every record that says which client build it came from must name the installed one.
+/// Addresses move between builds, so a record of an older build is stale. A null build means
+/// that the record does not say, and it is not counted.
+pub fn check_builds(root: str) -> Outcome needs { std.sys.Fs } {
+    try {
+        check_builds_inner(root)?
+    } catch {
+        Failure { message } => outcome_err("check-builds: FAIL: ${message}"),
+    }
+}
+
+priv fn check_builds_inner(root: str) -> Outcome needs { std.sys.Fs } fails { Failure } {
+    let installed: str = match json_field(parse_file(root, BUILDS_REL)?, "installed") {
+        .Some(value) => text_field(value, "sha256") ?? "",
+        .None => "",
+    }
+    if installed.len() != 64 {
+        fail Failure { message: "${BUILDS_REL} has no installed.sha256" }
+    }
+    let problems: Vec<str> = []
+    let checked: u64 = 0
+    let folders: [str; 2] = ["research/atlas", "research/derived"]
+    for i in 0..2 {
+        let folder: str = folders[i].clone()
+        let entries: Vec<std.sys.DirEntry> = try {
+            std.sys.Fs.list(path_of(root, folder))?
+        } catch {
+            std.sys.IoError { .. } => fail Failure { message: "cannot list ${folder}" },
+        }
+        let names: Vec<str> = []
+        for entry in entries {
+            if entry.name.ends_with(".json") { names.push(entry.name.clone()) }
+        }
+        names.sort()
+        for name in names {
+            let rel: str = "${folder}/${name}"
+            let record: std.json.Value = parse_file(root, rel)?
+            match text_field(record, "build_sha256") {
+                .Some(declared) => {
+                    checked += 1
+                    if declared != installed {
+                        problems.push("${rel}: build_sha256 is ${py_repr(declared)}, the installed build is ${installed}")
+                    }
+                },
+                .None => {},
+            }
+            match text_field(record, "exe_sha256_prefix") {
+                .Some(declared) => {
+                    checked += 1
+                    if declared.len() == 0 || !matches_at(installed, 0, declared) {
+                        problems.push("${rel}: exe_sha256_prefix is ${py_repr(declared)}, the installed build is ${installed}")
+                    }
+                },
+                .None => {},
+            }
+        }
+    }
+    if problems.len() > 0 {
+        let lines: Vec<str> = []
+        for problem in problems {
+            lines.push("check-builds: FAIL: ${problem}")
+        }
+        return Outcome { passed: false, stdout: [], stderr: lines }
+    }
+    outcome_ok("check-builds: ok (${checked} records)")
+}

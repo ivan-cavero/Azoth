@@ -1,7 +1,6 @@
 # reverse/tools
 
-The Python left here is `common.py` and the tests of `scripts/ops/build-audit.py`, which
-imports it. The tools are Rust now:
+The analysis tools are Rust now:
 `reverse/everfall-re`, `reverse/everfall-ghidra`, `reverse/everfall-pak` and
 `reverse/everfall-capture`. This file says what replaced each old script.
 

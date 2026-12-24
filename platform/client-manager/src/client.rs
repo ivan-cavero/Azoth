@@ -78,7 +78,6 @@ pub(crate) fn repo() -> PathBuf {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     std::path::absolute(&path).unwrap_or(path)
 }
-/// The same words as `lab/paths.py`, so both tools tell the operator the same thing.
 const LOCATION_HELP: &str = "the private client's location is not set: write \
     {\"root\": \"<folder>\", \"source\": \"<Steam New World folder>\"} to \
     .azoth/private-install.json, or set AZOTH_PRIVATE_ROOT";

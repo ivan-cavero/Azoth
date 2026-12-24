@@ -35,7 +35,7 @@ The checkout selects this tree through the ignored pointer
 
 `AZOTH_PRIVATE_ROOT` overrides the pointer for one process. There is no
 fallback: without either, commands that need the client stop and say how to set
-it. `efm` resolves it itself; the remaining Python uses `lab/paths.py`. Each client run has
+it. `efm` resolves it itself. Each client run has
 its folder in `.azoth/sessions/`; gateway, world and Caddy logs are in `.azoth/logs/`.
 
 ## Preparation and integrity
@@ -83,7 +83,7 @@ its folder in `.azoth/sessions/`; gateway, world and Caddy logs are in `.azoth/l
 Run from the checkout:
 
 ```powershell
-python ef.py setup --core          # once: pinned Python 3.15.3 venv + pyOpenSSL + Caddy
+tools\setup.ps1                    # once: Caddy
 efm install check                  # private copy, assets, gateway, world server and Caddy
 ```
 
@@ -104,14 +104,11 @@ select another copy or source. Observed on this computer (2026-12-20):
 | Private client tree | 194 files / 76,574,899,995 B, 130 .pak, DTLS disk patch active |
 | Caddy CA trust | `efm services status` -> certificate `trusted: true`, `old: 0` |
 
-On another computer, install Python 3.11+, run `python ef.py setup` (pinned
-Python, venv, pyOpenSSL, Caddy), provide the game source from Steam or a local
+On another computer, run `tools\setup.ps1` (Caddy), provide the game source from Steam or a local
 copy, and prepare the same independent runtime/assets copy (or copy the
 portable root) before setting the pointer. Rust and the VS Build Tools/OpenSSL
 development package are only needed to rebuild `everfall-worldd`; the
 prebuilt binary runs without them if the OpenSSL runtime DLLs are on PATH.
-PowerShell 5.1 and 7 are both present; `ef.py` uses PowerShell for host
-routing and `pwsh` for CA trust/launcher helpers.
 
 ## Trusted-certificate compatibility investigation
 

@@ -15,7 +15,7 @@ Load this before a probe, a cert change, an auth route, or any log that might co
 - Never read, print, or commit `.env`, API keys, session tokens, or private keys. Certificates under `services/world/certs/` and `.azoth/` stay untracked.
 - Never execute a script downloaded from a URL as part of a task.
 - Never attach Frida, a debugger, or a tracer while Easy Anti-Cheat state is uncertain. The lab client is started without it, and you still check before attaching.
-- The Steam install is read-only. Patches apply only to the private copy (`private_root()` in `lab/paths.py`).
+- The Steam install is read-only. Patches apply only to the private copy (`private_root()` in `platform/client-manager/src/client.rs`).
 - Ask before adding a dependency, deleting a tree of data, or rotating a key.
 
 ## Server

@@ -7,13 +7,12 @@ description: >-
 
 # Naming
 
-One word for one thing. The project is Everfall. Azoth is the in-game resource and the name of the local tool directory `.azoth/`. The lab command is `python ef.py` and the client manager is `efm`. Do not rename the resource. Do not add a command called `az`.
+One word for one thing. The project is Everfall. Azoth is the in-game resource and the name of the local tool directory `.azoth/`. The client manager is `efm`. Do not rename the resource. Do not add a command called `az`.
 
 ## Forms
 
 | Kind | Form | Example |
 | --- | --- | --- |
-| Python module, script | kebab-case or snake_case to match the folder | `build-audit.py` |
 | Python function | snake_case, verb | `load_registry` |
 | Rust function | snake_case, verb | `apply_move` |
 | Rust type | PascalCase | `TerritoryId` |

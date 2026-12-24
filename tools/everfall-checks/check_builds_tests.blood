@@ -1,0 +1,39 @@
+namespace everfall_checks;
+
+const BUILD: str = "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033"
+
+priv fn builds_outcome(root: str, record: str) -> Outcome needs { std.sys.Fs } fails { std.sys.IoError } {
+    put(root, "research/atlas/builds.json", "{\"installed\": {\"sha256\": \"${BUILD}\"}}")?
+    put(root, "research/derived/record.json", record)?
+    check_builds(root)
+}
+
+test "check-builds accepts the installed build, its prefix and records without a build" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-builds")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let full: Outcome = builds_outcome(root, "{\"build_sha256\": \"${BUILD}\"}")?
+        assert full.passed && full.stdout[0] == "check-builds: ok (1 records)"
+        let prefix: Outcome = builds_outcome(root, "{\"exe_sha256_prefix\": \"30fe6461\"}")?
+        assert prefix.passed && prefix.stdout[0] == "check-builds: ok (1 records)"
+        let none: Outcome = builds_outcome(root, "[1]")?
+        assert none.passed && none.stdout[0] == "check-builds: ok (0 records)"
+        let unknown: Outcome = builds_outcome(root, "{\"build_sha256\": null}")?
+        assert unknown.passed && unknown.stdout[0] == "check-builds: ok (0 records)"
+    }
+}
+
+test "check-builds rejects another build, an empty prefix and broken JSON" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-builds")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        let other: Outcome = builds_outcome(root, "{\"build_sha256\": \"8654f01d\"}")?
+        assert !other.passed && other.stderr[0].contains("research/derived/record.json: build_sha256 is '8654f01d'")
+        let empty: Outcome = builds_outcome(root, "{\"exe_sha256_prefix\": \"\"}")?
+        assert !empty.passed
+        let broken: Outcome = builds_outcome(root, "{")?
+        assert !broken.passed && broken.stderr[0].contains("research/derived/record.json")
+    }
+}

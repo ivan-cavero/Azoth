@@ -1,5 +1,4 @@
-//! Where the checkout, the game and the private client are. Same order as
-//! `lab/paths.py` and `reverse/tools/common.py`. Nothing here writes.
+//! Where the checkout, the game and the private client are. Nothing here writes.
 
 use std::env;
 use std::path::{Path, PathBuf};

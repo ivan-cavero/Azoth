@@ -16,7 +16,7 @@ Stop if you cannot show the process was launched without EAC. Do not document a 
 
 ## Supply chain
 
-`python ef.py setup` installs pinned tools under `.azoth/`. Do not point those downloads at a mirror. If a checksum fails, stop.
+`tools\setup.ps1` installs pinned tools under `.azoth/`. Do not point those downloads at a mirror. If a checksum fails, stop.
 
 Do not pipe a remote script into a shell.
 

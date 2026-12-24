@@ -66,14 +66,10 @@ either, commands that need the client stop and say how to set it). Logs are
 Zword to OpenCode. `deploy\switch-mode.ps1 private` switches host routing and needs
 an elevated shell.
 
-What is left of the Python lab (`python ef.py`) is being retired. Only its remaining
-analysis tools and probes need `python ef.py setup`.
-
 ## Where things live
 
 | Path | What it is |
 | --- | --- |
-| `ef.py`, `lab/` | What is left of the Python lab. It is being retired |
 | `server/crates/everfall-gateway` | The HTTP the client needs before it opens a world |
 | `services/world` | The old Python world, kept as a control |
 | `services/launcher` | The Steam stub of the private client |
@@ -86,7 +82,7 @@ analysis tools and probes need `python ef.py setup`.
 | `tools/` | Internal tools, in Blood (`docs/blood.md`) |
 | `reverse/` | Decompilation and live probes |
 | `deploy/` | Caddy and local certificates |
-| `scripts/` | Helpers behind `python ef.py run` |
+| `scripts/` | The last Python helpers. They read the old Python world and go with it |
 
 ## Names
 

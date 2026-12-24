@@ -1,4 +1,4 @@
-# --- project-local runtime (wipe with: python ef.py setup --purge) ---
+# --- project-local tools, logs and builds ---
 .azoth/
 *.log
 *.log.*

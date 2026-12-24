@@ -16,8 +16,6 @@ pub fn required_docs() -> Vec<str> {
     items.push(".agents/skills/everfall-server/SKILL.md")
     items.push(".agents/skills/rust/SKILL.md")
     items.push(".agents/skills/rust/references/REFERENCE.md")
-    items.push(".agents/skills/python/SKILL.md")
-    items.push(".agents/skills/python/references/REFERENCE.md")
     items.push(".agents/skills/protocols/SKILL.md")
     items.push(".agents/skills/protocols/references/REFERENCE.md")
     items.push(".agents/skills/security/SKILL.md")
@@ -25,8 +23,6 @@ pub fn required_docs() -> Vec<str> {
     items.push(".agents/skills/naming/SKILL.md")
     items.push("research/KNOWLEDGE.md")
     items.push("docs/archive/logs/README.md")
-    items.push("scripts/catalog.json")
-    items.push("scripts/README.md")
     items
 }
 

@@ -9,7 +9,7 @@ client. It does not contain runtime server code.
 | `everfall-ghidra/` | Ghidra driver: one function, a campaign or the whole executable |
 | `everfall-pak/` | PAK, table, texture, script and UI readers |
 | `everfall-capture/` | Recorder for sessions on the official servers |
-| `tools/` | The Java that Ghidra runs, and the last shared Python helpers |
+| `tools/` | The Java that Ghidra runs, and what replaced each old script |
 | `everfall-probe/` | Frida probes for the private client while it runs |
 | `builds/<full-executable-sha256>/` | Ignored Ghidra project, function corpus, pseudocode, indexes, and logs for one client build |
 
@@ -20,6 +20,10 @@ a targeted function, or `everfall-ghidra corpus` for full function coverage.
 Generated output is local, keyed by the full executable SHA-256, and
 regenerable. Which tool answers which question:
 [`TOOLS.md`](../.agents/skills/everfall-decompile/references/TOOLS.md).
+
+After a client update, `tools\blood.ps1 checks check-builds` lists the records of an older
+build, and `everfall-re <command> --check` compares one with the installed client (`az-types`,
+`traits`, `messages`, `wire-names`, `facets`, `rtti`).
 
 Start a probe with `efm probe`. Read [its README](everfall-probe/README.md) first: an
 address belongs to one build.
