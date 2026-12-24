@@ -36,6 +36,12 @@ tools\blood.ps1 checks all
 Say what was measured and what was inferred, the client's SHA-256, and what was not
 tested. Do not read `docs/archive/` or `docs/journal/raw/` whole: search them.
 
+## Compare what players see
+
+What one player sees of another is judged with pictures, not only numbers: both clients at the same moment,
+side by side, labelled (`efm compare-now`, `efm compare`; how is in the `everfall-live` skill). Do it in both
+directions, look at the sheet full size before saying it matches, and keep it in the folder of the run.
+
 ## Always record (every session)
 
 Useful records only: don't save data for the sake of it. Save what changes a decision or the

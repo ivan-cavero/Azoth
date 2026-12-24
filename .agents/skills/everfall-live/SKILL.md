@@ -58,6 +58,24 @@ Rules:
   restarting the server affects everyone, so ask the other holders first.
 - Do not compare timings taken while something was compiling.
 
+## Compare what two clients show
+
+`efm compare-now OUT.png LABEL` captures clients A and B at the same moment and writes a
+one-row sheet; `efm compare OUT.png ROW...` builds a sheet from pictures already on disk
+(`LABEL|LEFT.png|RIGHT.png`, optionally with a crop per side). Before judging a sheet:
+
+- Take both pictures at the same moment. A few hundred milliseconds apart is normal network
+  jitter; the sheet marks anything over 250 ms in the warning colour, and that gap alone can
+  explain a mismatch.
+- The watcher needs a free view: lying down or stepped to one side, with its own weapon not
+  covering the other character.
+- One row per action, with the label naming the action, not the client.
+- Look at the sheet at full size before saying it matches or not. A thumbnail hides the
+  small differences this exists to catch.
+- Say which rows cannot be judged (view blocked, wrong moment, picture missing) instead of
+  guessing.
+- Keep the sheet in `.azoth/logs/runs/<run id>/` and name it in the run record.
+
 ## Frida
 
 Attaching does not slow the game. The work done on every call does, and it can freeze it

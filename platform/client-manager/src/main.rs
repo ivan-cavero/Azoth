@@ -4,8 +4,10 @@ mod bar;
 mod capture;
 mod chart;
 mod client;
+mod compare;
 mod control;
 mod demo;
+mod font;
 mod image;
 mod input;
 mod install;
@@ -74,6 +76,11 @@ const USAGE: &str = "Usage: efm COMMAND
   players                          who is connected to the world server, and where they stand
   install check|patch              check the private game copy, or write its one change on disk
   shrink FILE [OUT] [MAXPX] | diff BEFORE AFTER   offline picture tools
+  compare OUT.png [--crop X,Y,W,H] [--left TITLE] [--right TITLE] ROW...
+                                   one labelled side-by-side sheet per ROW (LABEL|LEFT|RIGHT or
+                                   LABEL|LEFT|RIGHT|X,Y,W,H|X,Y,W,H); splits into OUT-2.png etc.
+  compare-now OUT.png LABEL        captures clients A and B at the same moment and writes
+                                   a one-row sheet; no client reservation, like capture
   probe CLIENT -- PROGRAM ARGS...  runs a measuring program with EVERFALL_CLIENT_PID set; the client
                                    stays reserved until it ends, and `efm` returns its exit code
   lock CLIENT SECONDS | unlock CLIENT   (commands reserve the client for 2 minutes by themselves)
@@ -138,6 +145,33 @@ fn run_segments(
         })
     );
     Ok(())
+}
+
+fn parse_compare_args(rest: &[&str]) -> client::Result<(compare::Options, Vec<compare::Row>)> {
+    let mut options = compare::Options::default();
+    let mut rows = Vec::new();
+    let mut words = rest.iter();
+    while let Some(&word) = words.next() {
+        match word {
+            "--crop" => {
+                let value = words.next().ok_or("--crop needs X,Y,W,H")?;
+                options.crop = Some(compare::Crop::parse(value)?);
+            }
+            "--left" => {
+                (*words.next().ok_or("--left needs a TITLE")?).clone_into(&mut options.left_title);
+            }
+            "--right" => {
+                (*words.next().ok_or("--right needs a TITLE")?)
+                    .clone_into(&mut options.right_title);
+            }
+            _ if word.starts_with("--") => return Err(format!("Unknown option {word}").into()),
+            _ => rows.push(compare::Row::parse(word)?),
+        }
+    }
+    if rows.is_empty() {
+        return Err("At least one ROW is required".into());
+    }
+    Ok((options, rows))
 }
 
 fn change_services(verb: &str, words: &[&str]) -> client::Result<Vec<services::Changed>> {
@@ -283,6 +317,19 @@ fn cli(args: &[String]) -> client::Result<()> {
             let code = probe::run(slot.parse()?, program, rest)?;
             if code != 0 {
                 std::process::exit(code);
+            }
+        }
+        ["compare", out, ref rest @ ..] => {
+            let (options, rows) = parse_compare_args(rest)?;
+            let paths = compare::compare(std::path::Path::new(out), &options, &rows)?;
+            for (page, path) in paths.iter().enumerate() {
+                print(json!({"result": path.display().to_string(), "page": page + 1}));
+            }
+        }
+        ["compare-now", out, label] => {
+            let paths = compare::compare_now(std::path::Path::new(out), label)?;
+            for path in &paths {
+                print(json!({"result": path.display().to_string()}));
             }
         }
         [command, slot, ref rest @ ..] => {

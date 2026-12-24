@@ -102,6 +102,30 @@ its input and output connected to yours, waits, and returns its exit code.
   control, and `status`, the window and the bar say that a probe is attached.
 - Only the process `efm` starts is followed: a program that leaves a child behind and exits frees the client.
 
+## Comparing what two clients show
+
+`efm compare` builds a labelled side-by-side picture sheet from pictures already on disk, so
+the owner can judge synchronisation by eye instead of running an ad-hoc script:
+
+```text
+efm compare OUT.png [--crop X,Y,W,H] [--left TITLE] [--right TITLE] ROW...
+efm compare-now OUT.png LABEL
+```
+
+Each `ROW` is `LABEL|LEFT.png|RIGHT.png`, or `LABEL|LEFT.png|RIGHT.png|X,Y,W,H|X,Y,W,H` to
+crop the left and the right picture separately. `--crop` sets the default crop for any row
+that names none of its own. `--left` and `--right` name the two columns; they default to
+"Owner's screen" and "Seen by the other".
+
+The sheet draws both pictures of a row at the same size, each one letterboxed to keep its own
+aspect ratio rather than stretched. A bar above each row shows the label, both pictures' capture
+times (read from their file name in milliseconds, when it is one), and the time between them;
+a gap over 250 ms is drawn in a warning colour. The sheet is capped at about 1600 px wide and
+splits into `OUT-2.png`, `OUT-3.png` and so on rather than growing past about 2400 px tall.
+
+`efm compare-now OUT.png LABEL` captures clients A and B at the same moment (in parallel) and
+writes a one-row sheet of the result, with no reservation beyond what `capture` already uses.
+
 ## For people
 
 Take control shows the client's own desktop. The bar at the top, or Ctrl+F12, brings you back.
