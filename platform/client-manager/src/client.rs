@@ -75,7 +75,11 @@ impl std::str::FromStr for Slot {
 pub(crate) const HASH: &str = "97F17DF315AEF97BED1303BB9D57330BE67E9E0C9E22ACB59DDE68DE837B743C";
 
 pub(crate) fn repo() -> PathBuf {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    // Tests point this at a scratch folder with services of their own.
+    let path = std::env::var_os("EFM_REPO").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        PathBuf::from,
+    );
     std::path::absolute(&path).unwrap_or(path)
 }
 const LOCATION_HELP: &str = "the private client's location is not set: write \
@@ -378,11 +382,18 @@ fn announce_login(slot: Slot) -> Result<()> {
     Ok(fs::write(dir.join(instance.to_string()), "")?)
 }
 
+/// Held while a client is launched and while the services change, so neither happens under the
+/// other.
+pub(crate) fn exclusive() -> Result<fs::File> {
+    fs::create_dir_all(sessions())?;
+    let lock = fs::File::create(sessions().join("manager.lock"))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
 pub(crate) fn start(slot: Slot, owner: Owner) -> Result<String> {
     let base = sessions();
-    fs::create_dir_all(&base)?;
-    let lock = fs::File::create(base.join("manager.lock"))?;
-    lock.lock()?;
+    let _lock = exclusive()?;
     if pid(slot).is_ok() {
         return Err(format!("Client {slot} is already running").into());
     }

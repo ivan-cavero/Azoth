@@ -1,27 +1,72 @@
-# Everfall Client Manager
+# Everfall Console
 
-Runs up to four private New World clients (A to D) for agents and people, on Windows.
-Internal tool. It never uses the retail install and never moves the user's mouse or keyboard.
+Everfall Console is the team's internal operations app for the Everfall project. It runs up to four
+private New World clients (A to D) for agents and people on Windows, controls the gateway, world
+server and Caddy, shows every connected player on a live map, and keeps each launch and capture.
+Its command-line tool is `efm`, the Everfall Console CLI. The CLI keeps the name `efm` from before
+the app was called Everfall Console, so existing commands, scripts and repository checks keep working.
+With no command, `efm` opens the Everfall Console window. It never uses the retail install and never moves the user's
+mouse or keyboard.
 
 ```text
 cargo build --release
-target/release/efm.exe            # the window
+target/release/efm.exe            # the Everfall Console window
 target/release/efm.exe status     # any command; prints one JSON object per line
 ```
 
-Gateway, world server and Caddy must be running:
+## The window
+
+| Page | What it is for |
+| --- | --- |
+| Clients | Every client's card: live picture, who has it, what it uses, and all that was done and logged. |
+| Preview | Every running client side by side: live picture, name, state and stage, position and who holds it. The grid lays out however many are running and scrolls when they do not fit. |
+| One client (`Details`) | Its picture, every button, how long each stage took, its character and position, its use over the last ten minutes, its logs and its captures. |
+| Map | Where the connected players stand, their paths, and which client each one is. Paths and view sectors can be switched off as layers. |
+| Server | Gateway, world server and Caddy: state, start, stop, restart, logs, host names and certificate. |
+| Sessions | Every launch, with its pictures and what was logged about it. |
+
+Ctrl+1 to Ctrl+5 open the pages (Clients, Preview, Map, Server, Sessions), and Escape leaves a client.
+On the map, drag or use the arrow keys to move, the wheel or `+` and `-` to zoom, and Home to see
+everybody. A button that waits says why. The Preview grid takes any number of running clients from the
+sample; today Everfall Console launches the four slots A to D.
+
+## The services
+
+Gateway, world server and Caddy must be running. The Server page and these commands do the same:
 
 ```text
-efm services status                       # what runs, and host names that do not point here
-efm services start [ACTOR [OBJECTIVE...]] # starts what is missing, in order
-efm services stop                         # refuses while a client runs
+efm services status                            # what runs, host names that do not point here, certificate
+efm services start                             # starts what is missing, in order
+efm services restart [gateway|world|caddy...]  # all of them without a name
+efm services stop [gateway|world|caddy...]
+efm services start ACTOR [OBJECTIVE...]        # the world server plays with this actor
+efm services logs gateway|world|caddy [COUNT]  # without tokens
+efm players                                    # who is connected, and where they stand
 ```
 
-Without `ACTOR`, two clients get one actor each and can see each other. With it, every client
-shares that actor. `EVERFALL_PEER_ACTORS` replaces the list.
+- `stop` and `restart` are refused while a client runs, and `start` when another program has the
+  port of a service. The answer names who it is.
+- A restart keeps the arguments the world server was started with.
+- Without `ACTOR`, two clients get one actor each and can see each other. With it, every client
+  shares that actor. `EVERFALL_PEER_ACTORS` replaces the list.
+- Their logs are `.azoth/logs/{gateway,world,caddy}.log`; each start keeps the one before as
+  `NAME.previous.log`.
 
-Their logs are `.azoth/logs/{gateway,world,caddy}.log`; each start keeps the one before as
-`NAME.previous.log`.
+## What the map knows
+
+It draws what the world server logs, and never guesses.
+
+- A position is where the server puts the character for other players: 3 units ahead of the camera
+  the client sends and half a unit to its left (`feet` in `src/server.rs`).
+- After 3 s without news the mark becomes a dashed ring and says when it was last heard.
+- A path has a gap where nobody walked: a teleport, or time without news.
+- The server logs a character's name only when another player comes near. Until then it is unknown.
+- While the server rejects a player's moves, a red mark shows where it keeps the character.
+- A server started by hand needs `EVERFALL_INPUT_VERBOSE=1`, or it does not write positions.
+- Each mark has a kind (today only players) and a selection key, and the chart keeps layers, the
+  camera, zoom and stale places apart from the drawing. `research/pending/manager-map-server-world.md`
+  lists what the server must log or expose before NPCs, resource nodes, items, mobs and spawn timers
+  can appear there.
 
 ## For agents
 
@@ -43,7 +88,7 @@ Set `EFM_AGENT` to your name. Commands reserve the client for two minutes.
 ## Probes
 
 ```text
-efm probe A -- python probe.py --seconds 600
+efm probe A -- reverse/everfall-probe/target/release/everfall-probe.exe unmarshal --timeout 600
 ```
 
 It reserves the client, starts the program with `EVERFALL_CLIENT_PID` set to the game's process id and
@@ -68,7 +113,6 @@ Agents can use the client again once you leave, unless you choose to keep it.
 - All clients share one settings profile in `%APPDATA%/AGS/New World`, also with your own private client.
 - Captures older than 7 days are deleted at the next launch. Copy the ones you want to keep.
 - The world server drops a client after 30 s without hearing from it.
-- Walking and position come from the world server log and need `EVERFALL_INPUT_VERBOSE=1`.
 
 ## Private client
 
@@ -77,5 +121,15 @@ Its folder is `AZOTH_PRIVATE_ROOT`, else `root` in `.azoth/private-install.json`
 ## Tests
 
 `cargo test` includes `tests/e2e.rs`, which presses the window's buttons without showing it and checks the locks.
+No test starts, stops or restarts a real service or client.
+
+To look at a page without opening the window:
+
+```text
+efm --scene demo --size 1120x720 --scale 1 --at 0.5 --snap page.png
+```
+
+`src/demo.rs` has the scenes with fixed data: `demo`, `asking`, `idle`, `quiet` and `loading`. `monitor` has
+the real clients and services. `--script` presses buttons first, as the tests do.
 
 Build only into `target/debug` and `target/release`. Never add another target folder: each one takes gigabytes. With clients running, build with `-j 8`: a build that takes every core makes the world server drop them.

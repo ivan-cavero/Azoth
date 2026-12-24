@@ -5,7 +5,7 @@
 //! single gateway request (measured 2026-10-07). The game checks certificates with Schannel, so
 //! the current user's store is enough.
 use crate::client::{self, Result};
-use serde_json::{Value, json};
+use serde::Serialize;
 use std::fs;
 use windows::{
     Win32::Security::Cryptography::{
@@ -119,28 +119,40 @@ fn current_root() -> Result<Vec<u8>> {
     decode(&pem)
 }
 
-/// Whether Windows trusts the root Caddy uses now, and how many old ones it still trusts.
-pub(crate) fn status() -> Value {
-    let read = || -> Result<Value> {
+/// The root certificate Caddy signs with, as Windows sees it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(tag = "service", rename = "certificate")]
+pub(crate) struct Certificate {
+    /// Windows trusts the root Caddy uses now.
+    pub trusted: bool,
+    /// Roots of earlier installations that Windows still trusts.
+    pub old: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+pub(crate) fn status() -> Certificate {
+    let read = || -> Result<Certificate> {
         let root = current_root()?;
-        let (mut trusted, mut old) = (false, 0);
+        let mut found = Certificate::default();
         Store::open()?.each_caddy_root(|_, encoded| {
             if encoded == root {
-                trusted = true;
+                found.trusted = true;
             } else {
-                old += 1;
+                found.old += 1;
             }
             Ok(())
         })?;
-        Ok(json!({"service": "certificate", "trusted": trusted, "old": old}))
+        Ok(found)
     };
-    read().unwrap_or_else(
-        |e| json!({"service": "certificate", "trusted": false, "error": e.to_string()}),
-    )
+    read().unwrap_or_else(|e| Certificate {
+        error: Some(e.to_string()),
+        ..Certificate::default()
+    })
 }
 
 /// Trusts the root Caddy uses now and removes the old ones. Windows may ask the user to confirm.
-pub(crate) fn apply() -> Result<Value> {
+pub(crate) fn apply() -> Result<Certificate> {
     let root = current_root()?;
     let store = Store::open()?;
     // SAFETY: the store is open and the slice carries its length.

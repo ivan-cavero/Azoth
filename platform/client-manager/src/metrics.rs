@@ -2,6 +2,7 @@ use crate::{
     client::{SLOTS, Slot, pid},
     control::{Holder, Probe, holder, probe},
     progress::{self, Progress},
+    services::{self, Report},
 };
 use serde::Serialize;
 use std::{collections::HashMap, time::Instant};
@@ -62,6 +63,8 @@ pub(crate) struct Sample {
     pub manager: Usage,
     pub manager_and_clients: Usage,
     pub clients: Vec<Client>,
+    #[serde(flatten)]
+    pub services: Report,
 }
 
 pub(crate) struct Query {
@@ -119,6 +122,21 @@ fn array(counter: Option<PDH_HCOUNTER>) -> Values {
             .filter_map(|v| Some((v.szName.to_string().ok()?, v.FmtValue.Anonymous.doubleValue)))
             .collect()
     }
+}
+
+/// The memory in use on this computer, in MiB.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "bytes shown to a person in megabytes"
+)]
+fn used_memory() -> Option<f64> {
+    let mut memory = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: a local record that says its own size.
+    unsafe { GlobalMemoryStatusEx(&raw mut memory) }.ok()?;
+    Some((memory.ullTotalPhys - memory.ullAvailPhys) as f64 / MIB)
 }
 
 fn peak(engines: &Values, pids: Option<&[u32]>) -> Option<f64> {
@@ -179,19 +197,10 @@ impl Query {
         reason = "counts and times shown to a person; far below 2^23"
     )]
     pub(crate) fn sample(&mut self) -> Result<Sample, String> {
-        let mut mem = MEMORYSTATUSEX {
-            dwLength: size_of::<MEMORYSTATUSEX>() as u32,
-            ..Default::default()
-        };
-        // SAFETY: query stays alive and memory status has the required size.
-        let ram = unsafe {
-            if !self.handle.is_invalid() && PdhCollectQueryData(self.handle) != 0 {
-                return Err("Performance counters unavailable".into());
-            }
-            GlobalMemoryStatusEx(&raw mut mem)
-                .ok()
-                .map(|()| (mem.ullTotalPhys - mem.ullAvailPhys) as f64 / MIB)
-        };
+        // SAFETY: the query stays open until it is dropped.
+        if !self.handle.is_invalid() && unsafe { PdhCollectQueryData(self.handle) } != 0 {
+            return Err("Performance counters unavailable".into());
+        }
         let scalar = |i: usize| {
             let mut v = PDH_FMT_COUNTERVALUE::default();
             // SAFETY: requesting a double selects the matching union member on success.
@@ -205,7 +214,7 @@ impl Query {
         let engines = array(self.counters[3]);
         let system = Usage {
             cpu_percent: scalar(0),
-            ram_mib: ram,
+            ram_mib: used_memory(),
             gpu_percent: peak(&engines, None),
             vram_mib: array(self.counters[4])
                 .values()
@@ -274,11 +283,16 @@ impl Query {
             });
         }
         self.frames = frames;
+        let mut services = services::report().unwrap_or_default();
+        for service in services.services.iter_mut().filter(|s| s.running) {
+            service.usage = Some(usage(&service.pids));
+        }
         Ok(Sample {
             system,
             manager: usage(&pids[..1]),
             manager_and_clients: usage(&pids),
             clients,
+            services,
         })
     }
 }

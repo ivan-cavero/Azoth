@@ -86,8 +86,9 @@ sidebar "instrument" with an engraved chart plate, verdigris accent) is retired 
 | Surface | Path | State |
 | --- | --- | --- |
 | Native launcher: install, updates, worlds, account | not built | The Rune prototype is in git history, last present in `f52f29d1` |
-| Client manager (`efm`), developer tool | `platform/client-manager/` | In use |
-| Accounts on the web, internal tools | not built | Follow this file when they start |
+| Everfall Console (`efm`), internal operations app | `platform/client-manager/` | In use |
+| Intranet: progress, stability, activity, dictionary, records and a JSON API | `platform/intranet/` | In use. The Intranet view of `docs/design/brand.html`, paper by default |
+| Accounts on the web | not built | Follow this file when they start |
 
 ## Overview
 

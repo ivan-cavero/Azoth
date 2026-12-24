@@ -259,7 +259,7 @@ pub(crate) fn lock() -> Result<fs::File> {
     Ok(file)
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[expect(
     clippy::struct_field_names,
     reason = "`event` is the key in events.jsonl"
@@ -301,9 +301,9 @@ pub(crate) fn tail(path: &std::path::Path, bytes: u64) -> std::io::Result<String
     Ok(String::from_utf8_lossy(&data).into_owned())
 }
 
-/// The newest events, oldest first. Reads only the end of the file.
-pub(crate) fn recent(count: usize) -> Result<Vec<Event>> {
-    let text = match tail(&sessions().join("events.jsonl"), 256 * 1024) {
+/// The events in the last `bytes` of the log, oldest first.
+fn events(bytes: u64) -> Result<Vec<Event>> {
+    let text = match tail(&sessions().join("events.jsonl"), bytes) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
         text => text?,
     };
@@ -312,8 +312,19 @@ pub(crate) fn recent(count: usize) -> Result<Vec<Event>> {
         .filter_map(|l| serde_json::from_str(l).ok())
         .collect();
     events.sort_by_key(|e| e.at_ms);
+    Ok(events)
+}
+
+/// The newest events, oldest first. Reads only the end of the file.
+pub(crate) fn recent(count: usize) -> Result<Vec<Event>> {
+    let mut events = events(256 * 1024)?;
     events.drain(..events.len().saturating_sub(count));
     Ok(events)
+}
+
+/// Every event since the first launch, oldest first.
+pub(crate) fn history() -> Result<Vec<Event>> {
+    events(u64::MAX)
 }
 
 #[test]

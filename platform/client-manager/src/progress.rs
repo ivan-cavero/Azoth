@@ -2,7 +2,7 @@
 use crate::{
     client::{self, Result, Slot},
     control::{self, tail},
-    input, server,
+    ports, server,
 };
 use serde::Serialize;
 use std::{fs, path::PathBuf};
@@ -102,7 +102,13 @@ pub(crate) struct Progress {
     pub moving: Option<bool>,
     /// Why somebody has to look at it: the automatic way in stopped here.
     pub attention: Option<String>,
+    /// Where the character stands, as the world server places it for other players.
     pub position: Option<[f32; 2]>,
+    #[serde(skip)]
+    pub launched_ms: u64,
+    /// Every stage since the launch and when it began, in Unix milliseconds.
+    #[serde(skip)]
+    pub timeline: Vec<(Stage, u64)>,
 }
 
 #[expect(
@@ -129,7 +135,7 @@ pub(crate) fn read(slot: Slot) -> Result<Progress> {
         }
         before = *at;
     }
-    let world = input::port(pid)?.and_then(|port| server::position(port, now));
+    let place = ports::game(pid)?.and_then(|port| server::place(port, now));
     Ok(Progress {
         stage: seen.last().map_or(Stage::Starting, |s| s.0),
         stage_seconds: now.saturating_sub(before) / 1000,
@@ -138,11 +144,13 @@ pub(crate) fn read(slot: Slot) -> Result<Progress> {
             .iter()
             .find(|s| s.0 == Stage::InWorld)
             .map(|s| s.1.saturating_sub(created) as f64 / 1000.),
-        moving: world.map(|w| w.0),
+        moving: place.map(|place| place.moving),
         attention: fs::read_to_string(run.join("attention"))
             .ok()
             .and_then(|text| attention(&text, seen.len())),
-        position: world.map(|w| w.1),
+        position: place.map(|place| place.position),
+        launched_ms: created,
+        timeline: seen,
     })
 }
 /// Marks the client as waiting for someone to decide, until the game moves on by itself.
@@ -223,9 +231,11 @@ fn game_log(slot: Slot, created: u64) -> Option<PathBuf> {
     (written.as_millis() as u64 >= created).then_some(path)
 }
 
-#[derive(Clone, Serialize)]
+/// A line of the game's log, or of a service's.
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub(crate) struct Line {
-    pub at_ms: u64,
+    /// Unknown when the program does not write the time.
+    pub at_ms: Option<u64>,
     pub level: String,
     pub text: String,
 }
@@ -236,7 +246,7 @@ fn parse_line(line: &str) -> Option<Line> {
     let text = text.trim_start_matches(':').trim();
     let text = text.strip_prefix("(AZCore): ").unwrap_or(text);
     Some(Line {
-        at_ms: parse_time(time)?,
+        at_ms: Some(parse_time(time)?),
         level: level.into(),
         text: text.into(),
     })

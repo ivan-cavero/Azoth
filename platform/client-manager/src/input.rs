@@ -240,54 +240,6 @@ fn duration(ms: &str) -> Result<u64> {
     Ok(ms)
 }
 
-/// The client opens its game socket (local port 27000 and up) when it starts entering a world.
-/// The world server sees the same port, which is how its log lines are matched to a client.
-#[expect(
-    clippy::multiple_unsafe_ops_per_block,
-    reason = "one Win32 call sequence under one SAFETY argument"
-)]
-pub(crate) fn port(pid: u32) -> Result<Option<u16>> {
-    use windows::Win32::{
-        NetworkManagement::IpHelper::{GetExtendedUdpTable, UDP_TABLE_OWNER_PID},
-        Networking::WinSock::AF_INET,
-    };
-    let mut size = 0;
-    // SAFETY: first call only reports the size; the second fills an aligned buffer of that size.
-    unsafe {
-        GetExtendedUdpTable(
-            None,
-            &raw mut size,
-            false,
-            AF_INET.0.into(),
-            UDP_TABLE_OWNER_PID,
-            0,
-        );
-        let mut words = vec![0u32; size as usize / 4 + 64];
-        size = words.len() as u32 * 4;
-        let status = GetExtendedUdpTable(
-            Some(words.as_mut_ptr().cast()),
-            &raw mut size,
-            false,
-            AF_INET.0.into(),
-            UDP_TABLE_OWNER_PID,
-            0,
-        );
-        if status != 0 {
-            return Err(format!("UDP table unavailable: {status}").into());
-        }
-        // Rows of address, port in network order, owner.
-        let rows = words[0] as usize;
-        Ok(words[1..]
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .take(rows)
-            .map(|[_, port, owner]| (u16::from_be(*port as u16), *owner))
-            .find(|(port, owner)| *owner == pid && (27000..27100).contains(port))
-            .map(|(port, _)| port))
-    }
-}
-
 /// Shrinks a bot's window. Its saved resolution is shared with the user's own settings,
 /// so the size is set on the window and not in the game.
 #[expect(

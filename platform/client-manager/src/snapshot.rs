@@ -2,7 +2,7 @@
 use crate::{
     client::{self, Result, Slot},
     control::now_ms,
-    input,
+    ports,
     progress::{format_utc, parse_time},
     server,
 };
@@ -197,7 +197,7 @@ pub(crate) fn snapshot(slot: Slot) -> Result<Snapshot> {
         "captured_utc": format_utc(now),
         "run_started_utc": launch_ts,
         "pid": pid,
-        "client_port": input::port(pid)?,
+        "client_port": ports::game(pid)?,
         "process_image": plain(&exe).display().to_string(),
         "process_sha256": client::sha256(&exe)?,
         "process_size": fs::metadata(&exe)?.len(),
