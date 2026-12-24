@@ -20,9 +20,8 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 - A client left idle leaves the world after 20 minutes. It looks like the client's own idle
   timer: one that walked every 5 minutes stayed for the 25 minutes of the test
   ([finding](research/findings/2026-12-24-afk-idle-disconnect.md)).
-- Two players do not see each other. Our server announces the other player, but the
-  client only draws the body with a temporary memory patch, in a T-pose and without
-  a name.
+- Two players do not see each other. The client now receives, applies and animates the
+  other player's states, but keeps the body hidden: its "ready" byte never turns on.
 - Everything was measured on a private patched copy, not on the stock client.
 - Part of the player's spawn is still captured data.
 
@@ -33,9 +32,9 @@ Two clients that see each other move in real time:
 
 ## Next step
 
-Find what moves remote bodies out of the T-pose:
-[remote-animation](research/pending/remote-animation.md). It starts by catching the
-code that writes `helper+0x240` while the client runs.
+Find what makes a remote body ready to draw:
+[remote-render-route](research/pending/remote-render-route.md). It starts at
+`0x146e62ec0`, which sets the ready byte for the local body and never runs for the other.
 
 ## Rules for this phase
 

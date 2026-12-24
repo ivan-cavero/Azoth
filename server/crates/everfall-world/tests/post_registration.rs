@@ -962,6 +962,74 @@ fn queued_remote_actor_sends_record_90_and_client_remove_entry() {
     assert_eq!(remove_body, actor, "remove body is the 16-byte actor id");
 }
 
+/// The client applies a remote state only when its time is near the client's own
+/// clock, so a state must carry that clock and not the captured time.
+#[test]
+fn a_still_remote_actor_keeps_sending_states_on_the_clients_clock() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let last_offset = ladder()
+        .records()
+        .last()
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("the plan has records");
+    let time_synch_offset = ladder()
+        .records()
+        .iter()
+        .find(|record| record.rung() == Rung::TimeSynch)
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("the plan sends the world time");
+    for elapsed in 0..=last_offset {
+        session.tick(clock + elapsed).expect("drain plan");
+    }
+    session.set_player_state_flowing(false, clock + last_offset);
+    let actor = [0x5a; 16];
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        position: PlanarPoint::new(9342.75, 2787.5),
+    });
+
+    let mut states = Vec::new();
+    for elapsed in last_offset + 1..last_offset + 800 {
+        for datagram in session.tick(clock + elapsed).expect("tick") {
+            let Ok(decoded) = Datagram::decode(&datagram) else {
+                continue;
+            };
+            let Some(record) = decoded.records().first() else {
+                continue;
+            };
+            let payload = record.payload();
+            let vlq_len = 1 + payload[0].leading_ones() as usize;
+            let Ok(bundle) =
+                Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &RemoteActorState::EXTENTS)
+            else {
+                continue;
+            };
+            let alc = bundle
+                .components()
+                .find_map(RemoteActorState::alc)
+                .expect("movement");
+            states.push((elapsed, alc.state_id(), alc.world_time_us()));
+        }
+    }
+
+    assert!(states.len() >= 3, "the state repeats: {states:?}");
+    for (index, &(elapsed, id, time_us)) in states.iter().enumerate() {
+        assert_eq!(usize::from(id), 0x88f3 + index, "ids advance by one");
+        // The send that opens the actor is one chunk after its state was made.
+        let synch_us = 0x0b88_8d68_8141_abb4 / 1000;
+        let sent_us = synch_us + u64::from(elapsed - time_synch_offset) * 1000;
+        assert!(
+            sent_us.abs_diff(time_us) <= 5_000,
+            "state {index} is {} us from the client's clock",
+            sent_us.abs_diff(time_us)
+        );
+    }
+    for pair in states.windows(2) {
+        assert!(pair[1].0 - pair[0].0 <= 300, "too long between states");
+    }
+}
+
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -2160,8 +2228,7 @@ fn the_new_rungs_reencode_their_generated_cards_and_carry_the_actor() {
         .encode(&mut re_encoded)
         .expect("0x14f card encodes");
     assert_eq!(re_encoded, *time_body);
-    assert_eq!(time_card.time_high, 0x8d68);
-    assert_eq!(time_card.time_low, 0x8141_abb4);
+    assert_eq!(time_card.world_time_ns, 0x0b88_8d68_8141_abb4);
 
     let grid_records = record_bodies(&plan, Rung::GridTracking);
     assert_eq!(grid_records.len(), 1);

@@ -1,10 +1,28 @@
 //! The periodic local-player state stream and remote-actor presence.
 
 use crate::ladder::{CHUNK_GAP_MS, PostV3Ladder, STATE_STREAM_PERIOD_MS, chunk_state_record};
-use crate::remote::{RemoteActorChange, client_add_entry_record, client_remove_entry_record};
+use crate::remote::{
+    RemoteActorChange, RemoteActorUpdate, client_add_entry_record, client_remove_entry_record,
+};
+
+use everfall_sim::PlanarPoint;
 
 use super::RepSession;
 use super::exchange::RepError;
+
+/// How often an observer gets the state of a remote actor that does not move.
+///
+/// The client draws remote actors 350 ms in the past, between two states. A
+/// shorter period keeps a newer state than that ready.
+pub(super) const REMOTE_REFRESH_MS: u32 = 250;
+
+/// The last state of one remote actor this observer was sent.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct SentRemote {
+    position: PlanarPoint,
+    updates: u16,
+    at_ms: u32,
+}
 
 /// When the state stream's first bundle is due, counted from the V3 answer.
 ///
@@ -68,6 +86,43 @@ impl RepSession {
         }
     }
 
+    /// Queue again every remote actor whose last state is `REMOTE_REFRESH_MS` old.
+    fn queue_remote_refreshes(&mut self, clock_ms: u32) {
+        let due: Vec<_> = self
+            .registered_remote
+            .iter()
+            .filter(|(actor, sent)| {
+                clock_ms.wrapping_sub(sent.at_ms) >= REMOTE_REFRESH_MS
+                    && !self
+                        .pending_remote
+                        .iter()
+                        .any(|queued| queued.actor() == **actor)
+            })
+            .map(|(&actor, sent)| RemoteActorChange::Present {
+                actor,
+                position: sent.position,
+            })
+            .collect();
+        self.pending_remote.extend(due);
+    }
+
+    /// When the next remote-actor send is due.
+    pub(super) fn next_remote_at_ms(&self, clock_ms: u32) -> Option<u32> {
+        if !self.pending_remote.is_empty() {
+            return Some(clock_ms);
+        }
+        self.registered_remote
+            .values()
+            .map(|sent| sent.at_ms.wrapping_add(REMOTE_REFRESH_MS))
+            .min_by_key(|due| due.wrapping_sub(clock_ms).cast_signed())
+    }
+
+    /// The client's world clock now, in microseconds, once `TimeSynchMsg` started it.
+    fn client_world_time_us(&self, clock_ms: u32) -> Option<u64> {
+        let elapsed_ms = clock_ms.wrapping_sub(self.time_synch_at_ms?);
+        Some(self.ladder.as_ref()?.world_time_ns() / 1000 + u64::from(elapsed_ms) * 1000)
+    }
+
     /// Number of unsent remote-actor presence changes for this observer.
     #[must_use]
     pub fn pending_remote_len(&self) -> usize {
@@ -128,6 +183,7 @@ impl RepSession {
             return Ok(Vec::new());
         }
         if self.state_burst.is_empty() && self.remote_burst.is_empty() {
+            self.queue_remote_refreshes(clock_ms);
             let local_due = !self.player_state_paused
                 && self
                     .next_state_at_ms
@@ -146,27 +202,38 @@ impl RepSession {
                 self.state_burst = ladder.state_stream_chunks()?;
                 self.next_state_at_ms = Some(clock_ms.wrapping_add(STATE_STREAM_PERIOD_MS));
             } else if !self.pending_remote.is_empty() {
-                if self.ladder.is_none() {
+                let Some(world_time_us) = self.client_world_time_us(clock_ms) else {
                     return Ok(Vec::new());
-                }
+                };
                 let change = self.pending_remote.remove(0);
                 match change {
                     RemoteActorChange::Present { actor, position } => {
-                        let register = !self.registered_remote.contains(&actor);
+                        let sent = self.registered_remote.get(&actor).copied();
+                        let index = sent.map_or(0, |sent| sent.updates);
                         let state_chunks = {
                             let Some(ladder) = self.ladder.as_mut() else {
                                 return Ok(Vec::new());
                             };
-                            ladder.remote_actor_chunks(actor, position)?
+                            ladder.remote_actor_chunks(RemoteActorUpdate {
+                                actor,
+                                position,
+                                index,
+                                world_time_us,
+                            })?
                         };
                         let mut chunks = Vec::new();
-                        if register {
+                        if sent.is_none() {
                             chunks.extend(chunk_state_record(client_add_entry_record(actor)?));
                         }
                         chunks.extend(state_chunks);
-                        if register {
-                            self.registered_remote.insert(actor);
-                        }
+                        self.registered_remote.insert(
+                            actor,
+                            SentRemote {
+                                position,
+                                updates: index.wrapping_add(1),
+                                at_ms: clock_ms,
+                            },
+                        );
                         self.remote_burst = chunks;
                     }
                     RemoteActorChange::Absent { actor } => {

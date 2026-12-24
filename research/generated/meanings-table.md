@@ -46,8 +46,10 @@
   - group 0 member 22: `slayerStateId3` (`prefix_varint`)
   - group 0 member 23: `slayerStateIdStarted3` (`u16be`)
   - group 0 member 24: `slayerSequenceId3` (`prefix_varint`)
+  - group 0 member 25: `idAbs` (`u8`)
   - group 0 member 26: `timeOffsetAbs` (`u8`)
   - group 0 member 36: `wpnaccrystance` (`u16be`)
+  - group 0 member 40: `timeAnchor` (`u64be`)
   - group 0 member 47: `slayerScriptLayers` (`u8`)
   - group 0 member 48: `slayerScriptFlags` (`prefix_varint`)
 - codegen: **ready** — wire code emitted
@@ -78,8 +80,10 @@
 | slayerStateId3 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerStateId`. (member slot 3). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
 | slayerStateIdStarted3 | u16be | — | measured | known | The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 3). A big-endian u16, measured 0x0000. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. |
 | slayerSequenceId3 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerSequenceId`. (member slot 3). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
+| idAbs | u8 | — | measured | known | High byte of the state id: id = idAbs * 256 + idRel. Measured 0x88 with idRel 0xf3 in 0x8a_T0x8_R.bin, and the client held 35059 = 0x88f3 for it (component +0x438). Absent from the 0x9e body. |
 | timeOffsetAbs | u8 | — | measured | known | The client's own reflection string for this member is `timeOffsetAbs`. One raw byte, measured 0x22. Reader vtable 0x1481004b0 +0x30 = 0x142a43d40 -> 0x14087a330. |
 | wpnaccrystance | u16be | — | measured | known | The client's own reflection string for this member is `wpnaccrystance`. One big-endian u16, measured 0x4a20. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. |
+| timeAnchor | u64be | — | measured | known | Base of the state time, in microseconds on the clock TimeSynchMsg (0x14f) sets. State time = timeAnchor + (timeOffsetAbs * 256 + timeOffsetRel) * 1000. Measured 0x0002f3da7856d57b in 0x8a_T0x8_R.bin; the client held the same value (component +0x450). The member number is inferred from the bit table (39 there, one lower than this card from 11 on) and fits the fixture. Absent from the 0x9e body. |
 | slayerScriptLayers | u8 | — | measured | known | The client's own reflection string for this member is `slayerScriptLayers`. One raw byte, measured 0x04. Reader vtable 0x1480bab50 +0x30 = 0x14279f1b0 -> 0x14087a330. |
 | slayerScriptFlags | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerScriptFlags`. A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
 
@@ -1141,14 +1145,12 @@
 ## msg.time-synch-0x14f — TimeSynchMsg
 
 - wire 0x14f, S2C
-- kind: message; status: candidate; confidence: layout
+- kind: message; status: candidate; confidence: semantic
 - codegen: **ready** — wire code emitted
 
 | field | type | offset | evidence | meaning | note |
 | --- | --- | --- | --- | --- | --- |
-| unresolved_prefix | bytes(2) | 0x00 | measured | layout-only | Measured `0b 88` in all four committed 0x14f bodies. Constant across the four samples, so it is carried as a fixed 2-byte run rather than interpreted as an integer. It is NOT the same prefix PingMsg carries (`00 03`), so the two messages are distinguishable by their own first two body bytes as well as by wire id. |
-| time_high | u16be | 0x02 | measured | known | Top 16 bits of the 48-bit counter. Read with time_low as ONE 48-bit big-endian nanosecond counter, the same split PingMsg uses because the closed codec vocabulary has no 48-bit integer. Measured 8d68 in seq 0x0a/0x27 and 8d69 in seq 0x3c/0x54, and the step between those two halves is what the 3 s gaps predict. |
-| time_low | u32be | 0x04 | measured | known | Low 32 bits of the same counter. The four samples are 0x7b13001a, 0x8141abb4, 0x365cc1e0, 0xe92f11ff and their gaps are 103721882 ns, 3038451244 ns and 3000127519 ns - i.e 0.104 s, 3.038 s, 3.000 s. The two long gaps each span exactly three captured PingMsg records, whose measured period is 1.000 s (nine consecutive gaps between 1.0005 and 1.0019 s), so two independent series agree on the scale. |
+| world_time_ns | u64be | 0x00 | measured | known | Nanoseconds. Measured live 2026-12-24: a client that received the 0x27 value read that value plus its elapsed session time (339.5 s) from 0x142a28270. The captured timeAnchor (microseconds) is 10.4 s before it on the same axis. The epoch is not known. |
 
 ## msg.traversal-sync-auto-traversal-enabled — TraversalComponentServerFacet_SyncIsAutoTraversalEnabled
 

@@ -2,7 +2,7 @@
 id: finding-2026-12-03-time-messages-shared-host
 date: 2026-12-03
 title: The 0x1096 and 0x1097 time replies write one shared host, but their units and enum remain unnamed
-status: current
+status: corrected
 replaced_by:
 evidence: [live, decompile, capture, inference]
 builds: [30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033]
@@ -62,3 +62,11 @@ the 1.460 client treats as activity). Authoring a NEW `0x1096` needs the units a
 of `time_of_day`, neither of which is named yet; authoring a NEW `0x1097` needs the phase and
 its enum is unnamed too. `0x1098` itself needs no reply at all: it is 16 bytes of head, and the
 server's only job is to read its first `u64` and remember it as the reply's target.
+
+## Correction
+
+2026-12-24.
+
+The part about `0x14f` is wrong. Its first two bytes are not a prefix: the body is one u64 big
+endian in nanoseconds, and it sets the client's world clock. It is not an uptime counter. See
+`finding-2026-12-24-remote-state-clock`. The rest, about `0x1096` and `0x1097`, still stands.

@@ -2,12 +2,17 @@
   "uid": "msg.time-synch-0x14f",
   "kind": "message",
   "name": "TimeSynchMsg",
-  "aliases": ["wire:0x14f", "TimeSynchMsg"],
-  "summary": "Server-to-client time sync, wire 0x14f (type index 335). A 12-byte record: the 4-byte typed header (00 01 then the prefix varint 8f 05) followed by an 8-byte body. The body is a constant 2-byte prefix `0b 88` and a 48-bit big-endian counter that counts NANOSECONDS. Four captured samples advance at real time: 0.104 s, 3.038 s and 3.000 s across seqs 0x0a/0x27/0x3c/0x54, and the two long gaps each span exactly three captured pings, whose own 1 s period cross-checks the scale. The counter does NOT share an axis with PingMsg: both advance at 1 s per second but the ping sits at 122.0e12 and this message at 155.5e12, so they are two independent uptime clocks, not one session clock and not wall clock (no known epoch produces a real date).",
-  "purpose": "Named by the client's own type registry as a time sync. What the client DOES with the value is not measured: the counter's base (9.3 h offset from the ping) is unresolved, so no claim is made about which clock it carries.",
+  "aliases": [
+    "wire:0x14f",
+    "TimeSynchMsg"
+  ],
+  "summary": "Server-to-client world time, wire 0x14f (type index 335). A 12-byte record: the 4-byte typed header (00 01 then the prefix varint 8f 05) and one u64 big endian. The value is the world clock in nanoseconds. Four captured samples advance at real time: 0.104 s, 3.038 s and 3.000 s across seqs 0x0a/0x27/0x3c/0x54.",
+  "purpose": "Sets the client's synchronised world clock (0x142a28270 returns it in microseconds). ALC state times are on this clock (codec.alc-replicated-state, timeAnchor), so a state stamped on another clock is stale for the client and is not applied.",
   "authority": "server",
   "lifecycle": {
-    "created_when": ["the capture sends it at seq 0x0a, after the registration rungs and before the level info"],
+    "created_when": [
+      "the capture sends it at seq 0x0a, after the registration rungs and before the level info"
+    ],
     "if_absent": "not measured; the ladder above does not record this message as the one that moves any rung"
   },
   "wire": {
@@ -18,45 +23,25 @@
   "envelope": "Record envelope (owned by javelin/frame.py, not a body field): the type marker 00 01 followed by the prefix varint 8f 05 = 335 = 0x14f, so the 8-byte body starts at record offset 0x04. The measured prefix varint table gives 0x14f = 8f 05, and all four committed records carry that header verbatim.",
   "fields": [
     {
-      "name": "unresolved_prefix",
-      "meaning": "layout-only",
+      "name": "world_time_ns",
+      "meaning": "known",
       "where": "wire",
       "offset": "0x00",
-      "size": 2,
-      "type": "bytes(2)",
-      "evidence": "measured",
-      "note": "Measured `0b 88` in all four committed 0x14f bodies. Constant across the four samples, so it is carried as a fixed 2-byte run rather than interpreted as an integer. It is NOT the same prefix PingMsg carries (`00 03`), so the two messages are distinguishable by their own first two body bytes as well as by wire id.",
-      "provenance": "PingMsg's card (flow.world-entry.rung.ping) carries the same measured shape with a different constant: `00 03` then the 48-bit counter"
-    },
-    {
-      "name": "time_high",
-      "meaning": "known",
-      "where": "wire",
-      "offset": "0x02",
-      "size": 2,
+      "size": 8,
       "endian": "be",
-      "type": "u16be",
+      "type": "u64be",
       "evidence": "measured",
-      "note": "Top 16 bits of the 48-bit counter. Read with time_low as ONE 48-bit big-endian nanosecond counter, the same split PingMsg uses because the closed codec vocabulary has no 48-bit integer. Measured 8d68 in seq 0x0a/0x27 and 8d69 in seq 0x3c/0x54, and the step between those two halves is what the 3 s gaps predict.",
-      "provenance": "research/findings/2026-10-25-first-typed-exchange.md 'The first typed exchange, measured' (seq 0x0a R 0x14f 12 bytes TimeSynchMsg); the 48-bit split follows the measured 0x15d tick"
-    },
-    {
-      "name": "time_low",
-      "meaning": "known",
-      "where": "wire",
-      "offset": "0x04",
-      "size": 4,
-      "endian": "be",
-      "type": "u32be",
-      "evidence": "measured",
-      "note": "Low 32 bits of the same counter. The four samples are 0x7b13001a, 0x8141abb4, 0x365cc1e0, 0xe92f11ff and their gaps are 103721882 ns, 3038451244 ns and 3000127519 ns - i.e 0.104 s, 3.038 s, 3.000 s. The two long gaps each span exactly three captured PingMsg records, whose measured period is 1.000 s (nine consecutive gaps between 1.0005 and 1.0019 s), so two independent series agree on the scale.",
-      "provenance": "capture: the four 0x14f_R records and the ten 0x15d_R pings in research/fixtures/replay/messages-redacted.txt"
+      "note": "Nanoseconds. Measured live 2026-12-24: a client that received the 0x27 value read that value plus its elapsed session time (339.5 s) from 0x142a28270. The captured timeAnchor (microseconds) is 10.4 s before it on the same axis. The epoch is not known.",
+      "provenance": "research/findings/2026-12-24-remote-state-clock.md"
     }
   ],
   "relations": [
-    { "op": "part_of", "to": "flow.world-entry" }
+    {
+      "op": "part_of",
+      "to": "flow.world-entry"
+    }
   ],
-  "confidence": "layout",
+  "confidence": "semantic",
   "status": "candidate",
   "evidence": [
     {
@@ -73,9 +58,12 @@
     },
     {
       "type": "log",
-      "ref": "the two counters do not share an axis: PingMsg spans 122005786537332..122014795345732 ns over the capture while 0x14f spans 155479880957978..155486023258623 ns at the same sequence positions, a 9.3 h offset, and neither offset resolves to a real date under the 1970, 2001 or 1601 epochs. Recorded as measured and NOT interpreted"
+      "ref": "PingMsg (0x15d) is another clock: it spans 122005786537332..122014795345732 ns over the capture, and this message spans 0x0b888d687b13001a..0x0b888d69e92f11ff ns at the same positions."
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
-  "owners": { "crate": null, "module": null }
+  "owners": {
+    "crate": null,
+    "module": null
+  }
 }

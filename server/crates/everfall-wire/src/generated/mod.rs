@@ -237,12 +237,8 @@ impl MsgClientAddEntry {
 /// Message card, wire id `335`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MsgTimeSynch0x14f {
-    /// Body field `unresolved_prefix` (`bytes(2)`); meaning unnamed.
-    pub unresolved_prefix: Opaque,
-    /// Body field `time_high` (`u16be`).
-    pub time_high: u16,
-    /// Body field `time_low` (`u32be`).
-    pub time_low: u32,
+    /// Body field `world_time_ns` (`u64be`).
+    pub world_time_ns: u64,
 }
 
 impl MsgTimeSynch0x14f {
@@ -270,13 +266,7 @@ impl MsgTimeSynch0x14f {
     /// card states.
     pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
         Ok(Self {
-            unresolved_prefix: reader.opaque(
-                "unresolved_prefix",
-                "msg.time-synch-0x14f.unresolved_prefix",
-                2,
-            )?,
-            time_high: reader.u16be("time_high")?,
-            time_low: reader.u32be("time_low")?,
+            world_time_ns: reader.u64be("world_time_ns")?,
         })
     }
 
@@ -294,9 +284,7 @@ impl MsgTimeSynch0x14f {
     /// # Errors
     /// Returns [`WireError`] when a value exceeds a width the card states.
     pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
-        writer.opaque(&self.unresolved_prefix);
-        writer.u16be(self.time_high);
-        writer.u32be(self.time_low);
+        writer.u64be(self.world_time_ns);
         Ok(())
     }
 }
@@ -2982,10 +2970,14 @@ pub enum CodecAlcReplicatedStateEntry {
     SlayerStateIdStarted3(u16),
     /// Group 0 member 24, `slayerSequenceId3`.
     SlayerSequenceId3(u64),
+    /// Group 0 member 25, `idAbs`.
+    IdAbs(u8),
     /// Group 0 member 26, `timeOffsetAbs`.
     TimeOffsetAbs(u8),
     /// Group 0 member 36, `wpnaccrystance`.
     Wpnaccrystance(u16),
+    /// Group 0 member 40, `timeAnchor`.
+    TimeAnchor(u64),
     /// Group 0 member 47, `slayerScriptLayers`.
     SlayerScriptLayers(u8),
     /// Group 0 member 48, `slayerScriptFlags`.
@@ -3028,7 +3020,7 @@ impl CodecAlcReplicatedState {
         if group_mask & 0b1 != 0 {
             let entry_mask = reader.mask_varint("entry_mask")?;
             let unknown =
-                entry_mask & !0b1_1000_0000_0001_0000_0000_0101_1111_1111_1111_0111_1111_1111;
+                entry_mask & !0b1_1000_0001_0001_0000_0000_0111_1111_1111_1111_0111_1111_1111;
             if unknown != 0 {
                 return Err(WireError::UnknownPresence {
                     what: "member",
@@ -3133,6 +3125,10 @@ impl CodecAlcReplicatedState {
                 let value = reader.prefix_varint("slayerSequenceId3")?;
                 entries.push(CodecAlcReplicatedStateEntry::SlayerSequenceId3(value));
             }
+            if entry_mask & (1_u64 << 25) != 0 {
+                let value = reader.u8("idAbs")?;
+                entries.push(CodecAlcReplicatedStateEntry::IdAbs(value));
+            }
             if entry_mask & (1_u64 << 26) != 0 {
                 let value = reader.u8("timeOffsetAbs")?;
                 entries.push(CodecAlcReplicatedStateEntry::TimeOffsetAbs(value));
@@ -3140,6 +3136,10 @@ impl CodecAlcReplicatedState {
             if entry_mask & (1_u64 << 36) != 0 {
                 let value = reader.u16be("wpnaccrystance")?;
                 entries.push(CodecAlcReplicatedStateEntry::Wpnaccrystance(value));
+            }
+            if entry_mask & (1_u64 << 40) != 0 {
+                let value = reader.u64be("timeAnchor")?;
+                entries.push(CodecAlcReplicatedStateEntry::TimeAnchor(value));
             }
             if entry_mask & (1_u64 << 47) != 0 {
                 let value = reader.u8("slayerScriptLayers")?;
@@ -3182,6 +3182,7 @@ impl CodecAlcReplicatedState {
                     | CodecAlcReplicatedStateEntry::SlayerSeqTimeRel1(value)
                     | CodecAlcReplicatedStateEntry::SlayerSeqTimeRel2(value)
                     | CodecAlcReplicatedStateEntry::SlayerSeqTimeRel3(value)
+                    | CodecAlcReplicatedStateEntry::IdAbs(value)
                     | CodecAlcReplicatedStateEntry::TimeOffsetAbs(value)
                     | CodecAlcReplicatedStateEntry::SlayerScriptLayers(value) => {
                         writer.u8(*value);
@@ -3211,6 +3212,9 @@ impl CodecAlcReplicatedState {
                     | CodecAlcReplicatedStateEntry::SlayerSequenceId3(value)
                     | CodecAlcReplicatedStateEntry::SlayerScriptFlags(value) => {
                         writer.prefix_varint(*value)?;
+                    }
+                    CodecAlcReplicatedStateEntry::TimeAnchor(value) => {
+                        writer.u64be(*value);
                     }
                 }
             }

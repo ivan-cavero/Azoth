@@ -2,7 +2,7 @@
 id: finding-2026-10-26-alc-delta-format-measured
 date: 2026-10-26
 title: ALC delta format measured: no length field, presence mask is the delta, closed position formula
-status: current
+status: corrected
 replaced_by:
 evidence: [decompile, capture, live, inference]
 builds: [30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033]
@@ -192,3 +192,11 @@ fit, but no raw update payload exists locally to confirm it. The per-field codec
 Neither blocks a position encoder: the byte layout and the delta arithmetic are both
 measured, and an encoder that writes `worldPosAbs` with three `0x7F` delta bytes needs
 none of the codec detail.
+
+## Correction
+
+2026-12-24.
+
+The bit numbers in the table are one too low from bit 11 on. The card
+`codec.alc-replicated-state` has the right ones: `idAbs` 25, `timeOffsetAbs` 26,
+`worldPosAbs` 27, `timeAnchor` 40. See `finding-2026-12-24-remote-state-clock`.

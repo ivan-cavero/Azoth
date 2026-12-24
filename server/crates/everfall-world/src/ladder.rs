@@ -69,7 +69,7 @@ use everfall_wire::{
 };
 
 use crate::emitter::{Emission, EmitError, emit};
-use crate::remote::{RemoteActorError, RemoteActorTemplate};
+use crate::remote::{RemoteActorError, RemoteActorTemplate, RemoteActorUpdate};
 
 /// When the heartbeat is due after the registration answer: at once.
 ///
@@ -382,6 +382,8 @@ pub struct PostV3Ladder {
     /// The session actor GUID `0xa4` names, used as the no-journal fallback
     /// when sealing the spawn.
     actor_guid: [u8; 16],
+    /// The world time `TimeSynchMsg` gives this client, which starts its clock.
+    world_time_ns: u64,
     /// Optional remote-actor record template; absent in unit ladders that do
     /// not load the fixture.
     remote_actor: Option<RemoteActorTemplate>,
@@ -536,6 +538,7 @@ impl PostV3Ladder {
         client_add_entry.encode(&mut body)?;
         let client_add = framed(MsgClientAddEntry::WIRE_ID, &body)?;
 
+        let world_time_ns = time_synch.world_time_ns;
         let mut body = Vec::new();
         time_synch.encode(&mut body)?;
         let time_synch = framed(MsgTimeSynch0x14f::WIRE_ID, &body)?;
@@ -587,6 +590,7 @@ impl PostV3Ladder {
             spawn: Some(spawn_baseline),
             spawn_sealed: false,
             actor_guid,
+            world_time_ns,
             remote_actor: None,
         })
     }
@@ -769,6 +773,12 @@ impl PostV3Ladder {
         Ok(())
     }
 
+    /// The world time this client's clock starts at when it receives `TimeSynchMsg`.
+    #[must_use]
+    pub const fn world_time_ns(&self) -> u64 {
+        self.world_time_ns
+    }
+
     /// Install the remote-actor record template used by [`Self::remote_actor_chunks`].
     pub fn set_remote_actor_template(&mut self, template: RemoteActorTemplate) {
         self.remote_actor = Some(template);
@@ -784,8 +794,7 @@ impl PostV3Ladder {
     /// position, or the bundle cannot be framed.
     pub fn remote_actor_chunks(
         &mut self,
-        actor: [u8; 16],
-        position: PlanarPoint,
+        update: RemoteActorUpdate,
     ) -> Result<Vec<StateChunk>, LadderError> {
         let template = self
             .remote_actor
@@ -794,7 +803,7 @@ impl PostV3Ladder {
         let seq = self.next_state_seq;
         self.next_state_seq = self.next_state_seq.wrapping_add(1);
         let bundle = template
-            .render(actor, position, seq)
+            .render(update, seq)
             .map_err(LadderError::RemoteActor)?;
         let payload = state_record_payload(&bundle)?;
         Ok(chunk_state_record(payload))

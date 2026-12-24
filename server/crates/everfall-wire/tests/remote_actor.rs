@@ -127,6 +127,38 @@ fn remote_actor_bundle_round_trips_and_edits_only_actor_and_position() {
     );
 }
 
+/// The two expected values are what a live client held for these bytes
+/// (`run-20261224-two-actors-default`).
+#[test]
+fn state_id_and_time_read_as_the_client_reads_them_and_can_be_replaced() {
+    let body = captured("0x8a_T0x8_R.bin");
+    let mut bundle =
+        Bundle::<RemoteActorState>::decode(&body, &RemoteActorState::EXTENTS).expect("record 90");
+    let alc = bundle
+        .components_mut()
+        .find_map(RemoteActorState::alc_mut)
+        .expect("alc");
+    assert_eq!(alc.state_id(), 35_059);
+    assert_eq!(alc.world_time_us(), 831_069_619_905_075);
+
+    // The largest offset, one step before the anchor moves.
+    alc.set_state_id(0x1234);
+    alc.set_world_time_us(831_069_659_999_999);
+    let encoded = bundle.encode().expect("edited bake");
+    let decoded =
+        Bundle::<RemoteActorState>::decode(&encoded, &RemoteActorState::EXTENTS).expect("edited");
+    let alc = decoded
+        .components()
+        .find_map(RemoteActorState::alc)
+        .expect("alc");
+    assert_eq!(alc.state_id(), 0x1234);
+    assert_eq!(
+        alc.world_time_us(),
+        831_069_659_999_000,
+        "the wire keeps milliseconds"
+    );
+}
+
 #[test]
 fn remote_identity_is_independent_of_the_other_fifteen_fragments() {
     let body = captured("0x8a_T0x8_R.bin");

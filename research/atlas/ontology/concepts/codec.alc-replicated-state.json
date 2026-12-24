@@ -311,6 +311,18 @@
       "note": "The client's own reflection string for this member is `slayerSequenceId`. (member slot 3). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760."
     },
     {
+      "name": "idAbs",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "presence": {
+        "group": 0,
+        "member": 25
+      },
+      "note": "High byte of the state id: id = idAbs * 256 + idRel. Measured 0x88 with idRel 0xf3 in 0x8a_T0x8_R.bin, and the client held 35059 = 0x88f3 for it (component +0x438). Absent from the 0x9e body."
+    },
+    {
       "name": "timeOffsetAbs",
       "meaning": "known",
       "where": "wire",
@@ -333,6 +345,18 @@
         "member": 36
       },
       "note": "The client's own reflection string for this member is `wpnaccrystance`. One big-endian u16, measured 0x4a20. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read."
+    },
+    {
+      "name": "timeAnchor",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u64be",
+      "evidence": "measured",
+      "presence": {
+        "group": 0,
+        "member": 40
+      },
+      "note": "Base of the state time, in microseconds on the clock TimeSynchMsg (0x14f) sets. State time = timeAnchor + (timeOffsetAbs * 256 + timeOffsetRel) * 1000. Measured 0x0002f3da7856d57b in 0x8a_T0x8_R.bin; the client held the same value (component +0x450). The member number is inferred from the bit table (39 there, one lower than this card from 11 on) and fits the fixture. Absent from the 0x9e body."
     },
     {
       "name": "slayerScriptLayers",

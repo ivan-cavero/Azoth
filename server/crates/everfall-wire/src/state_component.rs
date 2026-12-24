@@ -977,17 +977,20 @@ impl StateComponent for SpawnGdeMetadata {
 pub const REMOTE_ACTOR_RECORD_ID: u64 = 90;
 
 /// Partial remote-actor ALC body for the fixture's measured group-0 mask
-/// `0x21ff3fafffffff`. The measured `worldPosAbs` field (group-0 member 27,
-/// two big-endian f32) is mutable; the surrounding fields stay opaque until
-/// their individual codecs are named.
+/// `0x21ff3fafffffff`. The named members are `codec.alc-replicated-state`'s;
+/// the others stay opaque until their individual codecs are named.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemoteAlcState {
-    group_mask: u8,
-    entry_mask: u64,
-    before_position: Opaque,
+    id_rel: u8,
+    time_offset_rel: u8,
+    before_id_abs: Opaque,
+    id_abs: u8,
+    time_offset_abs: u8,
     world_pos_x: f32,
     world_pos_y: f32,
-    after_position: Opaque,
+    before_time_anchor: Opaque,
+    time_anchor_us: u64,
+    after_time_anchor: Opaque,
 }
 
 impl RemoteAlcState {
@@ -997,39 +1000,25 @@ impl RemoteAlcState {
     pub const GROUP_MASK: u8 = 1;
     /// The measured group-0 member mask of the remote fixture body.
     pub const ENTRY_MASK: u64 = 0x0021_ff3f_afff_ffff;
-    /// Bytes before the measured `worldPosAbs` field, after the mask.
-    pub const BEFORE_POSITION_LEN: usize = 41;
-    /// Bytes after the measured `worldPosAbs` field.
-    pub const AFTER_POSITION_LEN: usize = 50;
-    /// Total measured body bytes.
-    pub const PAYLOAD_LEN: usize = 1 + 8 + Self::BEFORE_POSITION_LEN + 8 + Self::AFTER_POSITION_LEN;
-    const BEFORE_POSITION_ID: &'static str = "envelope.state-bundle.remote-actor.before-position";
-    const AFTER_POSITION_ID: &'static str = "envelope.state-bundle.remote-actor.after-position";
-
-    /// Build a body with opaque runs around the two measured f32 coordinates.
-    #[must_use]
-    pub fn new(before_position: Opaque, x: f32, y: f32, after_position: Opaque) -> Self {
-        Self {
-            group_mask: Self::GROUP_MASK,
-            entry_mask: Self::ENTRY_MASK,
-            before_position,
-            world_pos_x: x,
-            world_pos_y: y,
-            after_position,
-        }
-    }
-
-    /// The measured absolute wire-frame X coordinate.
-    #[must_use]
-    pub const fn world_pos_x(&self) -> f32 {
-        self.world_pos_x
-    }
-
-    /// The measured absolute wire-frame Y coordinate.
-    #[must_use]
-    pub const fn world_pos_y(&self) -> f32 {
-        self.world_pos_y
-    }
+    /// Total measured body bytes: masks, state id and time, position, anchor, opaque runs.
+    pub const PAYLOAD_LEN: usize = 1
+        + 8
+        + 4
+        + 8
+        + 8
+        + Self::BEFORE_ID_ABS_LEN
+        + Self::BEFORE_TIME_ANCHOR_LEN
+        + Self::AFTER_TIME_ANCHOR_LEN;
+    const BEFORE_ID_ABS_LEN: usize = 37;
+    const BEFORE_TIME_ANCHOR_LEN: usize = 26;
+    const AFTER_TIME_ANCHOR_LEN: usize = 16;
+    const BEFORE_ID_ABS_ID: &'static str = "envelope.state-bundle.remote-actor.before-id-abs";
+    const BEFORE_TIME_ANCHOR_ID: &'static str =
+        "envelope.state-bundle.remote-actor.before-time-anchor";
+    const AFTER_TIME_ANCHOR_ID: &'static str =
+        "envelope.state-bundle.remote-actor.after-time-anchor";
+    /// The anchor moves once a minute, so the millisecond offset always fits its `u16`.
+    const ANCHOR_STEP_US: u64 = 60_000_000;
 
     /// Replace the measured `worldPosAbs` X/Y pair.
     pub fn set_position(&mut self, x: f32, y: f32) {
@@ -1043,60 +1032,83 @@ impl RemoteAlcState {
         (self.world_pos_x, self.world_pos_y)
     }
 
-    /// The opaque bytes before `worldPosAbs`.
+    /// The number of this state; the client expects each one to be the previous plus one.
     #[must_use]
-    pub const fn before_position(&self) -> &Opaque {
-        &self.before_position
+    pub const fn state_id(&self) -> u16 {
+        u16::from_be_bytes([self.id_abs, self.id_rel])
     }
 
-    /// The opaque bytes after `worldPosAbs`.
+    /// Replace the state number.
+    pub fn set_state_id(&mut self, id: u16) {
+        [self.id_abs, self.id_rel] = id.to_be_bytes();
+    }
+
+    /// When this state happened, in microseconds on the observer's world clock.
     #[must_use]
-    pub const fn after_position(&self) -> &Opaque {
-        &self.after_position
+    pub fn world_time_us(&self) -> u64 {
+        let offset_ms = u16::from_be_bytes([self.time_offset_abs, self.time_offset_rel]);
+        self.time_anchor_us
+            .saturating_add(u64::from(offset_ms) * 1000)
+    }
+
+    /// Replace the state's time. The wire keeps whole milliseconds after the anchor.
+    pub fn set_world_time_us(&mut self, time_us: u64) {
+        let past_anchor_us = time_us % Self::ANCHOR_STEP_US;
+        self.time_anchor_us = time_us - past_anchor_us;
+        let offset_ms = (past_anchor_us / 1000) as u16;
+        [self.time_offset_abs, self.time_offset_rel] = offset_ms.to_be_bytes();
     }
 
     fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
-        let group_mask = reader.u8("group_mask")?;
-        if group_mask != Self::GROUP_MASK {
+        if reader.u8("group_mask")? != Self::GROUP_MASK {
             return Err(WireError::Unexpected {
                 field: "remote_actor_group_mask",
             });
         }
-        let entry_mask = reader.mask_varint("entry_mask")?;
-        if entry_mask != Self::ENTRY_MASK {
+        if reader.mask_varint("entry_mask")? != Self::ENTRY_MASK {
             return Err(WireError::Unexpected {
                 field: "remote_actor_entry_mask",
             });
         }
-        let before_position = reader.opaque(
-            "before_position",
-            Self::BEFORE_POSITION_ID,
-            Self::BEFORE_POSITION_LEN,
-        )?;
-        let world_pos_x = reader.f32be("worldPosAbs.x")?;
-        let world_pos_y = reader.f32be("worldPosAbs.y")?;
-        let after_position = reader.opaque(
-            "after_position",
-            Self::AFTER_POSITION_ID,
-            Self::AFTER_POSITION_LEN,
-        )?;
         Ok(Self {
-            group_mask,
-            entry_mask,
-            before_position,
-            world_pos_x,
-            world_pos_y,
-            after_position,
+            id_rel: reader.u8("idRel")?,
+            time_offset_rel: reader.u8("timeOffsetRel")?,
+            before_id_abs: reader.opaque(
+                "before_id_abs",
+                Self::BEFORE_ID_ABS_ID,
+                Self::BEFORE_ID_ABS_LEN,
+            )?,
+            id_abs: reader.u8("idAbs")?,
+            time_offset_abs: reader.u8("timeOffsetAbs")?,
+            world_pos_x: reader.f32be("worldPosAbs.x")?,
+            world_pos_y: reader.f32be("worldPosAbs.y")?,
+            before_time_anchor: reader.opaque(
+                "before_time_anchor",
+                Self::BEFORE_TIME_ANCHOR_ID,
+                Self::BEFORE_TIME_ANCHOR_LEN,
+            )?,
+            time_anchor_us: reader.u64be("timeAnchor")?,
+            after_time_anchor: reader.opaque(
+                "after_time_anchor",
+                Self::AFTER_TIME_ANCHOR_ID,
+                Self::AFTER_TIME_ANCHOR_LEN,
+            )?,
         })
     }
 
     fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
-        writer.u8(self.group_mask);
-        writer.mask_varint(self.entry_mask)?;
-        writer.opaque(&self.before_position);
+        writer.u8(Self::GROUP_MASK);
+        writer.mask_varint(Self::ENTRY_MASK)?;
+        writer.u8(self.id_rel);
+        writer.u8(self.time_offset_rel);
+        writer.opaque(&self.before_id_abs);
+        writer.u8(self.id_abs);
+        writer.u8(self.time_offset_abs);
         writer.f32be(self.world_pos_x);
         writer.f32be(self.world_pos_y);
-        writer.opaque(&self.after_position);
+        writer.opaque(&self.before_time_anchor);
+        writer.u64be(self.time_anchor_us);
+        writer.opaque(&self.after_time_anchor);
         Ok(())
     }
 }

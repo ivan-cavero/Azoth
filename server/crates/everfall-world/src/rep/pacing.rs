@@ -94,6 +94,9 @@ impl RepSession {
         {
             return Err(LadderError::UnsealedSpawn.into());
         }
+        if record.rung() == crate::ladder::Rung::TimeSynch {
+            self.time_synch_at_ms = Some(clock_ms);
+        }
         let (payload, chunk, offset) = (
             record.payload().to_vec(),
             record.chunk(),
@@ -168,13 +171,9 @@ impl RepSession {
             self.next_state_at_ms
                 .filter(|_| self.next_release_at_ms.is_none())
         };
-        let remote_due = (!self.pending_remote.is_empty()
-            && !chunked
-            && self.next_release_at_ms.is_none()
-            && self.state_burst.is_empty()
-            && self.remote_burst.is_empty()
-            && self.ladder.is_some())
-        .then_some(clock_ms);
+        let remote_due = (!chunked && self.next_release_at_ms.is_none() && self.ladder.is_some())
+            .then(|| self.next_remote_at_ms(clock_ms))
+            .flatten();
         [
             heartbeat_due,
             plan_due,

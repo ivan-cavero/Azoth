@@ -367,17 +367,15 @@ fn time_synch_counter_round_trips_and_advances_at_real_time() {
         let mut out = Vec::new();
         decoded.encode(&mut out).expect("encode 0x14f body");
         assert_eq!(out, body, "0x14f did not round-trip byte for byte");
-        counters.push((u64::from(decoded.time_high) << 32) | u64::from(decoded.time_low));
+        counters.push(decoded.world_time_ns);
     }
     // The counter is nanoseconds on a real-time scale: the two long gaps are
     // ~3 s, and each of them spans exactly three captured PingMsg records whose
     // period is 1.000 s. Asserted as a range, not an exact value, because the
     // capture's own timing is not sample-perfect.
-    // Counters are 48-bit nanosecond values, so they fit an f64 exactly: the
-    // mantissa holds 53 bits and the divide below is what makes the unit seconds.
     #[expect(
         clippy::cast_precision_loss,
-        reason = "a 48-bit nanosecond counter is exactly representable in f64"
+        reason = "the gaps are a few seconds, far below 2^53 ns"
     )]
     let gaps: Vec<f64> = counters
         .windows(2)

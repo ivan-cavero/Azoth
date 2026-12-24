@@ -38,7 +38,7 @@ pub use crate::ladder::{
 pub use crate::movement::{MAX_PENDING_CLAIMS, PeerMovement, SUMMARY_PERIOD_MS};
 pub use crate::remote::{
     CLIENT_REMOVE_ENTRY_WIRE_ID, RemoteActorChange, RemoteActorError, RemoteActorTemplate,
-    client_remove_entry_record,
+    RemoteActorUpdate, client_remove_entry_record,
 };
 pub use crate::rep::{
     CONNECT_REPLY_COOLDOWN_MS, ConnectReply, InputObservation, RECORD_HEAD_BYTES,

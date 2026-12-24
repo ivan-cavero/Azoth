@@ -49,7 +49,7 @@ mod stream;
 mod test_support;
 mod time;
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use everfall_wire::Envelope;
 
@@ -59,7 +59,7 @@ use crate::remote::RemoteActorChange;
 use self::exchange::process;
 use self::journal::Journal;
 use self::reliable::InFlight;
-use self::stream::state_stream_start_ms;
+use self::stream::{SentRemote, state_stream_start_ms};
 
 pub use everfall_wire::REGISTRATION_REQUEST_WIRE_ID;
 
@@ -115,8 +115,11 @@ pub struct RepSession {
     remote_burst: Vec<StateChunk>,
     /// Remote-actor presence changes not sent yet, coalesced per actor.
     pending_remote: Vec<RemoteActorChange>,
-    /// Remote actors already registered with the client via `ClientAddEntryMsg`.
-    registered_remote: BTreeSet<[u8; 16]>,
+    /// Remote actors registered with the client via `ClientAddEntryMsg`, and the
+    /// last state each one was sent.
+    registered_remote: BTreeMap<[u8; 16], SentRemote>,
+    /// When `TimeSynchMsg` left, which started the client's world clock.
+    time_synch_at_ms: Option<u32>,
     /// When the next chunk of the active burst leaves.
     state_burst_at_ms: Option<u32>,
     /// Whether starting new periodic local-player state bursts is paused.
@@ -170,7 +173,8 @@ impl RepSession {
             state_burst: Vec::new(),
             remote_burst: Vec::new(),
             pending_remote: Vec::new(),
-            registered_remote: BTreeSet::new(),
+            registered_remote: BTreeMap::new(),
+            time_synch_at_ms: None,
             state_burst_at_ms: None,
             player_state_paused: false,
         }

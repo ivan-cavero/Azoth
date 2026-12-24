@@ -37,6 +37,30 @@ pub enum RemoteActorChange {
     },
 }
 
+impl RemoteActorChange {
+    /// The actor this change is about, in wire order.
+    #[must_use]
+    pub const fn actor(&self) -> [u8; 16] {
+        match self {
+            Self::Present { actor, .. } | Self::Absent { actor } => *actor,
+        }
+    }
+}
+
+/// One state of a remote actor, as one observer must receive it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RemoteActorUpdate {
+    /// Actor GUID in wire order.
+    pub actor: [u8; 16],
+    /// Authoritative wire-frame position.
+    pub position: PlanarPoint,
+    /// How many states of this actor the observer was sent before this one.
+    pub index: u16,
+    /// Now, in microseconds on the observer's own world clock. The client drops
+    /// a state whose time is too far behind that clock.
+    pub world_time_us: u64,
+}
+
 /// The decoded record-90 template used to render remote-actor state bundles.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemoteActorTemplate {
@@ -114,18 +138,20 @@ impl RemoteActorTemplate {
         Ok(Self { bundle })
     }
 
-    /// Render one remote-actor bundle with the supplied actor id, position, and
-    /// fresh replication counter.
+    /// Render one remote-actor bundle with a fresh replication counter.
+    ///
+    /// State numbers continue from the captured one, because the opaque members
+    /// may refer to it.
     ///
     /// # Errors
     /// Refuses an invalid coordinate or a template that lost a required
     /// component.
     pub fn render(
         &self,
-        actor: [u8; 16],
-        position: PlanarPoint,
+        update: RemoteActorUpdate,
         replication_seq: u64,
     ) -> Result<Bundle<RemoteActorState>, RemoteActorError> {
+        let position = update.position;
         if !valid_position(position) {
             return Err(RemoteActorError::InvalidPosition);
         }
@@ -134,11 +160,13 @@ impl RemoteActorTemplate {
         let mut has_movement = false;
         for component in bundle.components_mut() {
             if let Some(gde) = component.gde_metadata_mut() {
-                gde.set_actor_id(actor);
+                gde.set_actor_id(update.actor);
                 has_actor = true;
             }
             if let Some(alc) = component.alc_mut() {
                 alc.set_position(position.x, position.y);
+                alc.set_state_id(alc.state_id().wrapping_add(update.index));
+                alc.set_world_time_us(update.world_time_us);
                 has_movement = true;
             }
         }

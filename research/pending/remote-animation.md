@@ -34,7 +34,11 @@ Finished when the writer of helper+0x240 is known and a remote body plays a walk
   measured without a world server with trial actors (services were not restarted).
 - 2026-12-24, with two actors (`run-20261224-two-actors-default`): a remote body has
   `helper+0x240` = 2 and 0 writes in 8 s. The two gates above are still unread for it.
-- Next: with a worldd started with actor GUIDs (or two peers with distinct actors),
+- 2026-12-24: the counter now runs (`run-20261224-remote-state-clock`). The server sent every
+  state with one captured time, and the client drops a state behind its clock
+  (`finding-2026-12-24-remote-state-clock`). The walk cannot be checked until the body is drawn:
+  see `pending-remote-render-route`.
+- Old next step, no longer needed: with a worldd started with actor GUIDs (or two peers with distinct actors),
   read node flags and helper owner+0x1c0 for several 61-component remote entities,
   watch `--target remote --offset 0x240` expecting 0 hits, then test the one
   failing gate in client memory with labelled before/after captures. Also record
