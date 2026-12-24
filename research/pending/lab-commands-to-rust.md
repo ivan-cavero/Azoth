@@ -14,3 +14,4 @@ Finished when every command still in use has a Rust equivalent, and `ef.py` and 
 ## Notes
 
 - Client and server control already belong to `efm` (`efm services`). List what remains before writing anything, and drop unused commands.
+- 2026-12-24: `ef.py` keeps `setup` (Python and its packages), `run` and `probe`. They go with the last script and the last probe.

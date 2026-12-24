@@ -2,8 +2,8 @@
 name: python
 description: >-
   Rules for changing or retiring the Everfall Python lab: ef.py, lab/, services/
-  and scripts/. Use when fixing the gateway, the replay world, the launcher or a
-  helper script, or when deleting one.
+  and scripts/. Use when fixing the replay world, a probe or a helper script, or
+  when deleting one.
 paths:
   - "ef.py"
   - "lab/**/*.py"
@@ -13,7 +13,7 @@ paths:
 
 # Python
 
-The lab is being retired (ADR 0012). The real server is Rust, in `server/`; the login and world list still come from the Python gateway. Fix what is in use, and write nothing new in Python: a new tool is Rust or Blood. Before deleting a file, record what it measured (`research/KNOWLEDGE.md`) and check that nothing calls it.
+The lab is being retired (ADR 0012). The world server and the gateway are Rust, in `server/`. Fix what is in use, and write nothing new in Python: a new tool is Rust or Blood. Before deleting a file, record what it measured (`research/KNOWLEDGE.md`) and check that nothing calls it.
 
 Load `protocols` when a change sends or parses a client message, and `security` when it touches tickets, certs, or the private client.
 
@@ -23,7 +23,7 @@ Detail and the `ef.py` map: [REFERENCE.md](references/REFERENCE.md).
 
 - `python ef.py` is the only command of the lab.
 - Helpers live in `scripts/<kind>/` and `scripts/catalog.json`. A file under `scripts/` that is not in the catalog fails CI.
-- Gateway code stays on the standard library. The world may use pyOpenSSL for DTLS.
+- The replay world may use pyOpenSSL for DTLS.
 - Type hints on new functions. Match the file's quote and import style.
 
 ## ef.py

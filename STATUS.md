@@ -4,7 +4,7 @@ Everfall is a private New World server. This page says where it stands and the o
 next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 `tools\blood.ps1 records pending`.
 
-## What works (checked 2026-12-23)
+## What works (checked 2026-12-24)
 
 - The Rust server (`server/`, binary `everfall-worldd`) takes a 1.460 client from
   character select into the world, with a fixed 20 ms tick.
@@ -12,10 +12,13 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 - Two clients play at once, each with its own actor. One can be frozen without
   touching the other.
 - The client manager (`efm`) starts and drives up to four private clients.
-- The login and world list still come from the Python gateway.
+- The login and world list come from the Rust gateway. `efm services start` starts it,
+  the world server and Caddy. No Python service is needed to play.
 
 ## What does not
 
+- The client leaves the world by itself 20 minutes after entering, twice out of two long
+  runs: [in-game-timeout](research/pending/in-game-timeout.md).
 - Two players do not see each other. Our server announces the other player, but the
   client only draws the body with a temporary memory patch, in a T-pose and without
   a name.
