@@ -3,8 +3,8 @@
 //! See envelope.state-bundle.remote-actor. Widths apply only to this fixture.
 
 use everfall_wire::{
-    Bundle, BundleError, FragmentExtent, REMOTE_ACTOR_RECORD_ID, Reader, RemoteActorState,
-    RemoteAlcState, SpawnGdeMetadata,
+    Bundle, BundleError, FragmentExtent, PackedQuaternion, REMOTE_ACTOR_RECORD_ID, Reader,
+    RemoteActorState, SequenceTime, SlayerLayer, SpawnGdeMetadata,
 };
 use std::fs;
 use std::path::Path;
@@ -67,7 +67,6 @@ fn remote_actor_bundle_round_trips_and_edits_only_actor_and_position() {
     assert_eq!(record.record_id(), REMOTE_ACTOR_RECORD_ID);
     assert_eq!(record.fragments().len(), 16);
     assert_eq!(bundle.encode().expect("round trip"), body);
-    assert_eq!(RemoteAlcState::PAYLOAD_LEN, 108);
 
     let original_actor = bundle
         .components()
@@ -173,6 +172,48 @@ fn state_id_and_time_read_as_the_client_reads_them_and_can_be_replaced() {
         831_069_659_999_000,
         "the wire keeps milliseconds"
     );
+}
+
+/// The captured player had stood for 4476 states of 50 ms, which is the time its
+/// sequence had played.
+#[test]
+fn the_full_body_layer_reads_as_a_standing_player_and_can_be_replaced() {
+    let body = captured("0x8a_T0x8_R.bin");
+    let mut bundle =
+        Bundle::<RemoteActorState>::decode(&body, &RemoteActorState::EXTENTS).expect("record 90");
+    let alc = bundle
+        .components_mut()
+        .find_map(RemoteActorState::alc_mut)
+        .expect("alc");
+    let (layer, time) = alc.full_body();
+    assert_eq!(
+        layer,
+        SlayerLayer {
+            state: Some(30),
+            started: 30_583,
+            sequence: Some(1080),
+        }
+    );
+    let played = f32::from(alc.state_id() - layer.started) / 20.0;
+    assert!((time.seconds() - played).abs() < 0.05, "{time:?}");
+
+    let running = SlayerLayer {
+        state: Some(25),
+        started: 35_059,
+        sequence: Some(3049),
+    };
+    alc.set_full_body(running, SequenceTime::from_seconds(1.5));
+    alc.set_rotation(PackedQuaternion::from_yaw(0.5));
+    let encoded = bundle.encode().expect("edited bake");
+    let decoded =
+        Bundle::<RemoteActorState>::decode(&encoded, &RemoteActorState::EXTENTS).expect("edited");
+    let (layer, time) = decoded
+        .components()
+        .find_map(RemoteActorState::alc)
+        .expect("alc")
+        .full_body();
+    assert_eq!(layer, running);
+    assert!((time.seconds() - 1.5).abs() < 0.01, "{time:?}");
 }
 
 #[test]

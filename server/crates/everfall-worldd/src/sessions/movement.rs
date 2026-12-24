@@ -2,7 +2,7 @@
 
 use std::net::SocketAddr;
 
-use everfall_world::{CameraToFeet, InputObservation, ReceivedRecord, WorldState};
+use everfall_world::{CameraToFeet, InputObservation, Look, ReceivedRecord, WorldState};
 
 use crate::config::MovementForce;
 
@@ -57,6 +57,10 @@ impl Sessions {
                 claimed_movement = true;
                 state.camera = Some(Camera {
                     height: *height,
+                    look: Look {
+                        yaw: *yaw,
+                        pitch: *pitch,
+                    },
                     to_feet: CameraToFeet::new(*yaw, *pitch),
                 });
             }

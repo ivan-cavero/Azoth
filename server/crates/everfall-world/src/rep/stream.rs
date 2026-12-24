@@ -1,5 +1,6 @@
 //! The periodic local-player state stream and remote-actor presence.
 
+use crate::gait::Pose;
 use crate::ladder::{CHUNK_GAP_MS, PostV3Ladder, STATE_STREAM_PERIOD_MS, chunk_state_record};
 use crate::remote::{
     RemoteActorChange, RemoteActorUpdate, RemotePlayer, client_add_entry_record,
@@ -7,11 +8,12 @@ use crate::remote::{
 };
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use everfall_sim::PlanarPoint;
 
-use super::RepSession;
 use super::exchange::RepError;
+use super::{RepSession, StateChunk};
 
 /// How often an observer gets the state of a remote actor that does not move.
 ///
@@ -19,12 +21,18 @@ use super::exchange::RepError;
 /// shorter period keeps a newer state than that ready.
 pub(super) const REMOTE_REFRESH_MS: u32 = 250;
 
+/// How long one ALC state lasts for the client that owns the body: it makes 20 per second.
+const OWNER_STATE_MS: u32 = 50;
+
 /// The last state of one remote actor this observer was sent.
 #[derive(Debug, Clone)]
 pub(super) struct SentRemote {
     player: Arc<RemotePlayer>,
     position: PlanarPoint,
     height: f32,
+    pose: Pose,
+    /// Which of the states sent began the script state of `pose`.
+    state_began_index: u16,
     updates: u16,
     at_ms: u32,
 }
@@ -40,6 +48,12 @@ pub(super) fn state_stream_start_ms(ladder: &PostV3Ladder) -> u32 {
             .offset_ms()
             .saturating_add(crate::ladder::MESSAGE_INTERVAL_MS)
     })
+}
+
+/// How many states the owner's client made since `since_ms`, as state numbers wrap.
+fn states_since(since_ms: u32, clock_ms: u32) -> u16 {
+    let states = clock_ms.wrapping_sub(since_ms) / OWNER_STATE_MS;
+    (states % (u32::from(u16::MAX) + 1)) as u16
 }
 
 impl RepSession {
@@ -108,6 +122,7 @@ impl RepSession {
                 player: Arc::clone(&sent.player),
                 position: sent.position,
                 height: sent.height,
+                pose: sent.pose,
             })
             .collect();
         self.pending_remote.extend(due);
@@ -173,6 +188,67 @@ impl RepSession {
         self.player_state_paused
     }
 
+    /// The chunks that tell this observer about `change`.
+    fn remote_chunks(
+        &mut self,
+        change: RemoteActorChange,
+        clock_ms: u32,
+        world_time_us: u64,
+    ) -> Result<Vec<StateChunk>, RepError> {
+        let (actor, player, position, height, pose) = match change {
+            RemoteActorChange::Absent { actor } => {
+                self.registered_remote.remove(&actor);
+                return Ok(chunk_state_record(client_remove_entry_record(actor)?));
+            }
+            RemoteActorChange::Present {
+                actor,
+                player,
+                position,
+                height,
+                pose,
+            } => (actor, player, position, height, pose),
+        };
+        let Some(ladder) = self.ladder.as_mut() else {
+            return Ok(Vec::new());
+        };
+        let sent = self.registered_remote.get(&actor);
+        let index = sent.map_or(0, |sent| sent.updates);
+        let state_began_index = match sent {
+            Some(sent) if sent.pose.state_since_ms == pose.state_since_ms => sent.state_began_index,
+            Some(_) => index,
+            None => index.wrapping_sub(states_since(pose.state_since_ms, clock_ms)),
+        };
+        let motion_ms = clock_ms.wrapping_sub(pose.motion_since_ms);
+        let mut chunks = Vec::new();
+        if sent.is_none() {
+            chunks.extend(chunk_state_record(client_add_entry_record(actor)?));
+        }
+        chunks.extend(ladder.remote_actor_chunks(&RemoteActorUpdate {
+            actor,
+            player: Arc::clone(&player),
+            position,
+            height,
+            pose,
+            index,
+            state_began_index,
+            motion_seconds: Duration::from_millis(motion_ms.into()).as_secs_f32(),
+            world_time_us,
+        })?);
+        self.registered_remote.insert(
+            actor,
+            SentRemote {
+                player,
+                position,
+                height,
+                pose,
+                state_began_index,
+                updates: index.wrapping_add(1),
+                at_ms: clock_ms,
+            },
+        );
+        Ok(chunks)
+    }
+
     /// Send the next datagram of the periodic local-player state stream.
     ///
     /// After the plan drains the server must not go quiet: the client simulates
@@ -213,51 +289,7 @@ impl RepSession {
                     return Ok(Vec::new());
                 };
                 let change = self.pending_remote.remove(0);
-                match change {
-                    RemoteActorChange::Present {
-                        actor,
-                        player,
-                        position,
-                        height,
-                    } => {
-                        let sent = self.registered_remote.get(&actor).map(|sent| sent.updates);
-                        let index = sent.unwrap_or(0);
-                        let state_chunks = {
-                            let Some(ladder) = self.ladder.as_mut() else {
-                                return Ok(Vec::new());
-                            };
-                            ladder.remote_actor_chunks(&RemoteActorUpdate {
-                                actor,
-                                player: Arc::clone(&player),
-                                position,
-                                height,
-                                index,
-                                world_time_us,
-                            })?
-                        };
-                        let mut chunks = Vec::new();
-                        if sent.is_none() {
-                            chunks.extend(chunk_state_record(client_add_entry_record(actor)?));
-                        }
-                        chunks.extend(state_chunks);
-                        self.registered_remote.insert(
-                            actor,
-                            SentRemote {
-                                player,
-                                position,
-                                height,
-                                updates: index.wrapping_add(1),
-                                at_ms: clock_ms,
-                            },
-                        );
-                        self.remote_burst = chunks;
-                    }
-                    RemoteActorChange::Absent { actor } => {
-                        self.registered_remote.remove(&actor);
-                        let payload = client_remove_entry_record(actor)?;
-                        self.remote_burst = chunk_state_record(payload);
-                    }
-                }
+                self.remote_burst = self.remote_chunks(change, clock_ms, world_time_us)?;
             } else {
                 return Ok(Vec::new());
             }
@@ -290,6 +322,7 @@ impl RepSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gait::Look;
 
     fn present(actor: [u8; 16], position: PlanarPoint) -> RemoteActorChange {
         RemoteActorChange::Present {
@@ -300,6 +333,13 @@ mod tests {
             }),
             position,
             height: 87.5,
+            pose: Pose::standing(
+                Look {
+                    yaw: 0.0,
+                    pitch: 0.0,
+                },
+                0,
+            ),
         }
     }
 

@@ -13,11 +13,12 @@ use std::sync::Arc;
 #[cfg(test)]
 use everfall_world::Decision;
 use everfall_world::{
-    CameraToFeet, PeerId, PeerMovement, PlanarPoint, PostV3Ladder, RemotePlayer, RepAnswer,
-    RepError, RepSession, WorldState,
+    CameraToFeet, Gait, Look, PeerId, PeerMovement, PlanarPoint, PostV3Ladder, RemotePlayer,
+    RepAnswer, RepError, RepSession, WorldState,
 };
 
 pub(crate) use self::remote::RemoteChanges;
+use self::remote::RemoteView;
 pub(crate) use self::trial::{TrialConfig, trial_config};
 
 fn collect_objectives(ids: impl Iterator<Item = u64>) -> Vec<u64> {
@@ -37,8 +38,10 @@ struct PeerState {
     /// Height and camera offset of the client's newest movement. The movement
     /// policy checks only x and y, so other players see the height unchecked.
     camera: Option<Camera>,
-    /// Position and height of each remote actor, as last queued for this peer.
-    remote_positions: BTreeMap<[u8; 16], (PlanarPoint, f32)>,
+    /// The movement animation others see, once the client moved.
+    gait: Option<Gait>,
+    /// Each remote actor, as last queued for this peer.
+    remote_views: BTreeMap<[u8; 16], RemoteView>,
     changes: RemoteChanges,
 }
 
@@ -46,6 +49,7 @@ struct PeerState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Camera {
     height: f32,
+    look: Look,
     to_feet: CameraToFeet,
 }
 
@@ -226,7 +230,8 @@ impl Sessions {
             movement,
             stream_flowing: true,
             camera: None,
-            remote_positions: BTreeMap::new(),
+            gait: None,
+            remote_views: BTreeMap::new(),
             changes: RemoteChanges::default(),
         };
         self.by_peer.insert(peer, state);

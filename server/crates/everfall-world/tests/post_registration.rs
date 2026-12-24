@@ -36,7 +36,19 @@ use everfall_world::ladder::{
     MESSAGE_INTERVAL_MS, PostV3Ladder, Rung,
 };
 use everfall_world::rep::{RepParseError, RepSession};
-use everfall_world::{Decision, PlanarPoint, RemoteActorChange, RemoteActorTemplate, RemotePlayer};
+use everfall_world::{
+    Decision, Look, PlanarPoint, Pose, RemoteActorChange, RemoteActorTemplate, RemotePlayer,
+};
+
+/// Looks along no axis: a component that is zero takes no byte, and
+/// `sent_remote_extents` expects the captured number of bytes.
+fn standing(since_ms: u32) -> Pose {
+    let look = Look {
+        yaw: 0.5,
+        pitch: 0.2,
+    };
+    Pose::standing(look, since_ms)
+}
 
 const PING_WIRE_ID: u32 = 0x15d;
 const CALENDAR_WIRE_ID: u32 = 0x40a;
@@ -938,6 +950,7 @@ fn queued_remote_actor_sends_record_90_and_client_remove_entry() {
         player: player(),
         position,
         height: 87.5,
+        pose: standing(clock),
     });
     assert_eq!(session.pending_remote_len(), 1);
     let added = session.tick(now).expect("remote add-entry tick");
@@ -1030,9 +1043,11 @@ fn a_still_remote_actor_keeps_sending_states_on_the_clients_clock() {
         player: player(),
         position: PlanarPoint::new(9342.75, 2787.5),
         height: 87.5,
+        pose: standing(clock),
     });
 
     let mut states = Vec::new();
+    let mut poses = Vec::new();
     for elapsed in last_offset + 1..last_offset + 800 {
         for datagram in session.tick(clock + elapsed).expect("tick") {
             let Ok(decoded) = Datagram::decode(&datagram) else {
@@ -1053,6 +1068,7 @@ fn a_still_remote_actor_keeps_sending_states_on_the_clients_clock() {
                 .find_map(RemoteActorState::alc)
                 .expect("movement");
             states.push((elapsed, alc.state_id(), alc.world_time_us()));
+            poses.push(alc.full_body());
         }
     }
 
@@ -1070,6 +1086,10 @@ fn a_still_remote_actor_keeps_sending_states_on_the_clients_clock() {
     }
     for pair in states.windows(2) {
         assert!(pair[1].0 - pair[0].0 <= 300, "too long between states");
+    }
+    for pair in poses.windows(2) {
+        assert_eq!(pair[0].0, pair[1].0, "a new start would restart the idle");
+        assert!(pair[0].1.seconds() < pair[1].1.seconds(), "time goes on");
     }
 }
 
@@ -1101,12 +1121,14 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
         player: player(),
         position: p1,
         height: 87.5,
+        pose: standing(clock),
     });
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
         player: player(),
         position: p2,
         height: 87.5,
+        pose: standing(clock),
     });
     assert_eq!(
         session.pending_remote_len(),
@@ -1147,6 +1169,7 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
         player: player(),
         position: p3,
         height: 87.5,
+        pose: standing(clock),
     });
     session.queue_remote_change(RemoteActorChange::Absent { actor });
     assert_eq!(session.pending_remote_len(), 1);
@@ -1170,6 +1193,7 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
         player: player(),
         position: p1,
         height: 87.5,
+        pose: standing(clock),
     });
     let readded = session
         .tick(now + 3 * CHUNK_GAP_MS)
@@ -1221,6 +1245,7 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
         player: player(),
         position: p1,
         height: 87.5,
+        pose: standing(clock),
     });
     let added = session.tick(now).expect("entry add tick");
     assert_eq!(record_payload(&added[0]).0, 0xa4);
@@ -1233,6 +1258,7 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
         player: player(),
         position: p2,
         height: 87.5,
+        pose: standing(clock),
     });
     let moved = session
         .tick(now + 2 * CHUNK_GAP_MS)
@@ -1253,6 +1279,7 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
         player: player(),
         position: p1,
         height: 87.5,
+        pose: standing(clock),
     });
     let readded = session
         .tick(now + 4 * CHUNK_GAP_MS)
@@ -1289,6 +1316,7 @@ fn local_state_stream_goes_first_and_remote_state_shares_the_counter() {
         player: player(),
         position,
         height: 87.5,
+        pose: standing(clock),
     });
     assert_eq!(session.pending_remote_len(), 1);
 

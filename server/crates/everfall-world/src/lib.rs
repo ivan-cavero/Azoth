@@ -23,6 +23,7 @@
 mod camera;
 mod dispatcher;
 pub mod emitter;
+mod gait;
 pub mod ladder;
 mod movement;
 pub mod remote;
@@ -33,6 +34,7 @@ pub use crate::dispatcher::{
     DecisionRecord, DispatchError, FrameError, OBJECTIVES_REPLY_WIRE_ID, World,
 };
 pub use crate::emitter::{Emission, EmitError, emit};
+pub use crate::gait::{Gait, Look, Motion, Pose};
 pub use crate::ladder::{
     CapturedRungs, HEARTBEAT_OFFSET_MS, HEARTBEAT_PERIOD_MS, HEARTBEAT_TICK_STEP, Heartbeat,
     LadderError, PlannedRecord, PostV3Ladder, Rung,

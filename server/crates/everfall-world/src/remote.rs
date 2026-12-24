@@ -12,9 +12,12 @@ use std::sync::Arc;
 use everfall_sim::PlanarPoint;
 use everfall_wire::generated::MsgClientAddEntry;
 use everfall_wire::{
-    Bundle, BundleError, POSITION_MAX, POSITION_MIN, REMOTE_ACTOR_RECORD_ID, RemoteActorState,
-    RemoteLook, SPAWN_BASELINE_EXTENTS, SpawnBaselineState, WireError, typed_record,
+    Bundle, BundleError, POSITION_MAX, POSITION_MIN, PackedQuaternion, REMOTE_ACTOR_RECORD_ID,
+    RemoteActorState, RemoteLook, SPAWN_BASELINE_EXTENTS, SequenceTime, SlayerLayer,
+    SpawnBaselineState, WireError, typed_record,
 };
+
+use crate::gait::Pose;
 
 /// `ClientRemoveEntryMsg`, wire 0xa8: the removal counterpart of `0xa4`.
 ///
@@ -43,6 +46,8 @@ pub enum RemoteActorChange {
         position: PlanarPoint,
         /// World height of the actor's feet, from its own client's camera.
         height: f32,
+        /// What its body does.
+        pose: Pose,
     },
     /// The actor left AOI or disconnected; remove it from the observer.
     Absent {
@@ -72,8 +77,15 @@ pub struct RemoteActorUpdate {
     pub position: PlanarPoint,
     /// World height.
     pub height: f32,
+    /// What its body does.
+    pub pose: Pose,
     /// How many states of this actor the observer was sent before this one.
     pub index: u16,
+    /// The `index` of the state in which the script state of `pose` began. It must
+    /// not change while that script state lasts: the client would start it again.
+    pub state_began_index: u16,
+    /// For how long the animation of `pose` has played, in seconds.
+    pub motion_seconds: f32,
     /// Now, in microseconds on the observer's own world clock. The client drops
     /// a state whose time is too far behind that clock.
     pub world_time_us: u64,
@@ -203,7 +215,19 @@ impl RemoteActorTemplate {
             }
             if let Some(alc) = component.alc_mut() {
                 alc.set_position(position.x, position.y, update.height);
-                alc.set_state_id(alc.state_id().wrapping_add(update.index));
+                let first_id = alc.state_id();
+                alc.set_state_id(first_id.wrapping_add(update.index));
+                let pose = &update.pose;
+                alc.set_rotation(PackedQuaternion::from_yaw(pose.yaw));
+                alc.set_look_dir(PackedQuaternion::from_direction(pose.look.direction()));
+                alc.set_full_body(
+                    SlayerLayer {
+                        state: Some(pose.motion.state()),
+                        started: first_id.wrapping_add(update.state_began_index),
+                        sequence: Some(pose.motion.sequence()),
+                    },
+                    SequenceTime::from_seconds(update.motion_seconds),
+                );
                 alc.set_world_time_us(update.world_time_us);
                 has_movement = true;
             }

@@ -33,6 +33,7 @@
 //! OWN pair because its member mask is a wide prefix-varint bitmask, not the shared
 //! seven-bit continuation sequence.
 
+use crate::alc_pose::{PackedQuaternion, SequenceTime, SlayerLayer};
 use crate::framing::{Reader, WireError, Writer};
 use crate::generated::{
     CodecAlcReplicatedState, CodecEntitlementReplicatedState, CodecObjectivesReplicatedState,
@@ -973,9 +974,11 @@ pub const REMOTE_ACTOR_RECORD_ID: u64 = 90;
 pub struct RemoteAlcState {
     id_rel: u8,
     time_offset_rel: u8,
-    before_world_pos_rel: Opaque,
+    slayer_seq_times: [SequenceTime; 4],
     world_pos_rel: [u8; 3],
-    before_id_abs: Opaque,
+    rotation: PackedQuaternion,
+    look_dir: PackedQuaternion,
+    slayer_layers: [SlayerLayer; 4],
     id_abs: u8,
     time_offset_abs: u8,
     world_pos_x: f32,
@@ -993,26 +996,10 @@ impl RemoteAlcState {
     pub const GROUP_MASK: u8 = 1;
     /// The measured group-0 member mask of the remote fixture body.
     pub const ENTRY_MASK: u64 = 0x0021_ff3f_afff_ffff;
-    /// Total measured body bytes: masks, state id and time, position, anchor, opaque runs.
-    pub const PAYLOAD_LEN: usize = 1
-        + 8
-        + 4
-        + 3
-        + 10
-        + 8
-        + Self::BEFORE_WORLD_POS_REL_LEN
-        + Self::BEFORE_ID_ABS_LEN
-        + Self::BEFORE_TIME_ANCHOR_LEN
-        + Self::AFTER_TIME_ANCHOR_LEN;
-    const BEFORE_WORLD_POS_REL_LEN: usize = 12;
-    const BEFORE_ID_ABS_LEN: usize = 22;
     const BEFORE_TIME_ANCHOR_LEN: usize = 24;
     const AFTER_TIME_ANCHOR_LEN: usize = 16;
     /// `worldPosRel` for no offset from `worldPosAbs`.
     const NO_OFFSET: [u8; 3] = [127; 3];
-    const BEFORE_WORLD_POS_REL_ID: &'static str =
-        "envelope.state-bundle.remote-actor.before-world-pos-rel";
-    const BEFORE_ID_ABS_ID: &'static str = "envelope.state-bundle.remote-actor.before-id-abs";
     const BEFORE_TIME_ANCHOR_ID: &'static str =
         "envelope.state-bundle.remote-actor.before-time-anchor";
     const AFTER_TIME_ANCHOR_ID: &'static str =
@@ -1038,6 +1025,28 @@ impl RemoteAlcState {
     #[must_use]
     pub const fn position(&self) -> (f32, f32) {
         (self.world_pos_x, self.world_pos_y)
+    }
+
+    /// Which way the body faces.
+    pub const fn set_rotation(&mut self, rotation: PackedQuaternion) {
+        self.rotation = rotation;
+    }
+
+    /// Which way the head looks.
+    pub const fn set_look_dir(&mut self, look_dir: PackedQuaternion) {
+        self.look_dir = look_dir;
+    }
+
+    /// The `FullBody` layer of the slayer script, and how long its sequence has played.
+    #[must_use]
+    pub const fn full_body(&self) -> (SlayerLayer, SequenceTime) {
+        (self.slayer_layers[0], self.slayer_seq_times[0])
+    }
+
+    /// Replace what the whole body plays.
+    pub const fn set_full_body(&mut self, layer: SlayerLayer, time: SequenceTime) {
+        self.slayer_layers[0] = layer;
+        self.slayer_seq_times[0] = time;
     }
 
     /// The number of this state; the client expects each one to be the previous plus one.
@@ -1081,21 +1090,25 @@ impl RemoteAlcState {
         Ok(Self {
             id_rel: reader.u8("idRel")?,
             time_offset_rel: reader.u8("timeOffsetRel")?,
-            before_world_pos_rel: reader.opaque(
-                "before_world_pos_rel",
-                Self::BEFORE_WORLD_POS_REL_ID,
-                Self::BEFORE_WORLD_POS_REL_LEN,
-            )?,
+            slayer_seq_times: [
+                SequenceTime::read_from(reader)?,
+                SequenceTime::read_from(reader)?,
+                SequenceTime::read_from(reader)?,
+                SequenceTime::read_from(reader)?,
+            ],
             world_pos_rel: [
                 reader.u8("worldPosRel.x")?,
                 reader.u8("worldPosRel.y")?,
                 reader.u8("worldPosRel.z")?,
             ],
-            before_id_abs: reader.opaque(
-                "before_id_abs",
-                Self::BEFORE_ID_ABS_ID,
-                Self::BEFORE_ID_ABS_LEN,
-            )?,
+            rotation: PackedQuaternion::read_from(reader, "rotation")?,
+            look_dir: PackedQuaternion::read_from(reader, "lookDir")?,
+            slayer_layers: [
+                SlayerLayer::read_from(reader)?,
+                SlayerLayer::read_from(reader)?,
+                SlayerLayer::read_from(reader)?,
+                SlayerLayer::read_from(reader)?,
+            ],
             id_abs: reader.u8("idAbs")?,
             time_offset_abs: reader.u8("timeOffsetAbs")?,
             world_pos_x: reader.f32be("worldPosAbs.x")?,
@@ -1120,11 +1133,17 @@ impl RemoteAlcState {
         writer.mask_varint(Self::ENTRY_MASK)?;
         writer.u8(self.id_rel);
         writer.u8(self.time_offset_rel);
-        writer.opaque(&self.before_world_pos_rel);
+        for time in self.slayer_seq_times {
+            time.write_to(writer);
+        }
         for axis in self.world_pos_rel {
             writer.u8(axis);
         }
-        writer.opaque(&self.before_id_abs);
+        self.rotation.write_to(writer);
+        self.look_dir.write_to(writer);
+        for layer in self.slayer_layers {
+            layer.write_to(writer)?;
+        }
         writer.u8(self.id_abs);
         writer.u8(self.time_offset_abs);
         writer.f32be(self.world_pos_x);

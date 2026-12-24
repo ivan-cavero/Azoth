@@ -27,6 +27,7 @@
 //! field.
 
 mod action_list_input;
+mod alc_pose;
 mod carrier;
 mod framing;
 mod lz4;
@@ -51,6 +52,7 @@ pub use crate::action_list_input::{
     MOVEMENT_X_OFFSET, MOVEMENT_Y_OFFSET, MOVEMENT_YAW_OFFSET, POSITION_MAX, POSITION_MIN,
     parse_action_list_input,
 };
+pub use crate::alc_pose::{PackedQuaternion, SequenceTime, SlayerLayer};
 pub use crate::carrier::{
     CarrierError, Compression, Datagram, Envelope, MF_CHUNKS, MF_CONNECTING, MF_DATA_CHANNEL,
     MF_NO_LENGTH, MF_RELIABLE, MF_SEQUENTIAL_ID, MF_SEQUENTIAL_REL_ID, MessageRecord,
