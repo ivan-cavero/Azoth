@@ -8,6 +8,7 @@ mod args;
 #[expect(dead_code, reason = "shared with everfall-re, which uses the rest")]
 mod bytes;
 mod call_rate;
+mod call_values;
 #[path = "../../everfall-re/src/error.rs"]
 mod error;
 mod frida_ffi;
@@ -38,6 +39,8 @@ everfall-probe <command> [options]
                      [--min-remotes 1] [--dry-run] [--out FILE] [--poll 1.0]
                      [--attach-delay 0.0]
       Make remote players visible; writes client memory unless --dry-run
+  call-values VA[@ARG]... [--fields 1cd3:1,8>20] [--seconds 5] [--pid PID] [--out FILE]
+      What the functions return and those fields hold, for each object
   watch-write (--target local|remote | --address HEX) [--offset 0x240]
               [--size 4] [--seconds 8] [--hits 8] [--pid PID] [--out FILE]
       Report writes to one word with hardware watchpoints and short stacks
@@ -71,6 +74,7 @@ fn fail(error: &Error) -> ExitCode {
 fn run(command: &str, args: &mut Args) -> Result<()> {
     match command {
         "call-rate" => call_rate::run(args),
+        "call-values" => call_values::run(args),
         "unmarshal" => unmarshal::run(args),
         "remote-render-shim" => render_shim::run(args),
         "watch-write" => watch_write::run(args),
