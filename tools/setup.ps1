@@ -89,6 +89,11 @@ function Register-Zword([string]$folder) {
     $skill = Join-Path $config 'skills/zword'
     New-Item -ItemType Directory -Force $skill | Out-Null
     Copy-Item -Recurse -Force (Join-Path $folder 'skills/zword/*') $skill
+    # An agent that is already there may have been changed for this PC.
+    $agents = Join-Path $config 'agents'
+    New-Item -ItemType Directory -Force $agents | Out-Null
+    Get-ChildItem (Join-Path $root 'docs/agents/*.md') |
+        Where-Object { -not (Test-Path (Join-Path $agents $_.Name)) } | Copy-Item -Destination $agents
 }
 
 $lock = Get-Content -Raw -LiteralPath $lockFile | ConvertFrom-Json

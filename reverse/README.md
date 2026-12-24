@@ -9,6 +9,7 @@ client. It does not contain runtime server code.
 | `everfall-ghidra/` | Ghidra driver: one function, a campaign or the whole executable |
 | `everfall-pak/` | PAK, table, texture, script and UI readers |
 | `everfall-capture/` | Recorder for sessions on the official servers |
+| `client-map/` | Make the decompiled client, its map and the item numbers on a new PC |
 | `tools/` | The Java that Ghidra runs, and what replaced each old script |
 | `everfall-probe/` | Frida probes for the private client while it runs |
 | `builds/<full-executable-sha256>/` | Ignored Ghidra project, function corpus, pseudocode, indexes, and logs for one client build |
@@ -37,7 +38,7 @@ source; verify the behavior Azoth depends on against independent evidence.
 
 One command builds everything a player can equip from the installed client:
 
-    .azoth\build\equipment\release\everfall-pak.exe equipment
+    reverse\everfall-pak\target\release\everfall-pak.exe equipment
 
 It reads the game folder from `.azoth/private-install.json` (`source`), writes
 `.azoth/items/equipment.jsonl` first, then `.azoth/items/server-items.tsv` and
@@ -66,4 +67,4 @@ skips decoding while still checking existing PNG files; `equipment OUT
 searches a written catalogue and prints the number. The catalogue is game data
 and stays in git-ignored `.azoth/`. To rebuild the tool:
 
-    $env:CARGO_TARGET_DIR='D:\Dev\Azoth\.azoth\build\equipment'; cargo build --release --manifest-path reverse\everfall-pak\Cargo.toml
+    cargo build --release --manifest-path reverse\everfall-pak\Cargo.toml
