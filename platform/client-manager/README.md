@@ -17,6 +17,9 @@ efm services start [ACTOR [OBJECTIVE...]] # starts what is missing, in order
 efm services stop                         # refuses while a client runs
 ```
 
+Without `ACTOR`, two clients get one actor each and can see each other. With it, every client
+shares that actor. `EVERFALL_PEER_ACTORS` replaces the list.
+
 Their logs are `.azoth/logs/{gateway,world,caddy}.log`; each start keeps the one before as
 `NAME.previous.log`.
 

@@ -29,6 +29,9 @@ use windows::Win32::{
 
 const WORLD_PORT: &str = "9000";
 const START_LIMIT: Duration = Duration::from_secs(10);
+/// One actor per client, or the server cannot show one player to another. These two entered the
+/// world together (run-20261220-two-actors-b). With `ffeeddcc...1100` the client stayed black.
+const PEER_ACTORS: &str = "00112233445566778899aabbccddeeff,0a1b2c3d4e5f60718293a4b5c6d7e8f9";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Service {
@@ -91,6 +94,9 @@ impl Service {
                 // `efm status` reads each client's position from these lines.
                 if std::env::var_os("EVERFALL_INPUT_VERBOSE").is_none() {
                     command.env("EVERFALL_INPUT_VERBOSE", "1");
+                }
+                if world_args.is_empty() && std::env::var_os("EVERFALL_PEER_ACTORS").is_none() {
+                    command.env("EVERFALL_PEER_ACTORS", PEER_ACTORS);
                 }
             }
             Self::Caddy => {
@@ -208,6 +214,7 @@ pub(crate) fn status() -> Result<Vec<Value>> {
 }
 
 /// Starts what is missing. `world_args` are the actor GUID and objective ids of the world server.
+/// Without them, each of two clients gets its own actor.
 pub(crate) fn start(world_args: &[&str]) -> Result<Vec<Value>> {
     if !world_args.is_empty() && !Service::World.pids()?.is_empty() {
         return Err("The world server is already running: stop it to change its arguments".into());
@@ -282,6 +289,21 @@ fn host_names_are_found_at_any_depth_and_once() {
     let mut names = BTreeSet::new();
     host_names(&config, &mut names);
     assert_eq!(names.into_iter().collect::<Vec<_>>(), ["a.test", "b.test"]);
+}
+
+#[test]
+fn each_client_gets_an_actor_unless_one_is_named() {
+    let actors = |args: &[&str]| {
+        Service::World
+            .command(args)
+            .get_envs()
+            .find(|(name, _)| *name == "EVERFALL_PEER_ACTORS")
+            .and_then(|(_, value)| value.map(|value| value.to_string_lossy().into_owned()))
+    };
+    if std::env::var_os("EVERFALL_PEER_ACTORS").is_none() {
+        assert_eq!(actors(&[]).as_deref(), Some(PEER_ACTORS));
+    }
+    assert_eq!(actors(&["1a954abc4b3185bfbe37c3d8592618e0"]), None);
 }
 
 #[test]

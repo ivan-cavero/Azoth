@@ -46,7 +46,7 @@ cd platform\client-manager; cargo build --release; cd ..\..
 
 ```powershell
 efm install check                          # the private client copy and the tools
-efm services start <32-hex actor GUID>     # gateway, world server and Caddy
+efm services start                         # gateway, world server and Caddy
 efm start A
 efm enter A
 efm close A

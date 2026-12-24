@@ -60,7 +60,7 @@ Python world that signs with RSA 2048.
 
 ```powershell
 # 1. gateway, world server and Caddy; each one is waited for before the next
-efm services start <32-hex actor GUID> <objective ids...>
+efm services start      # two clients get one actor each; `start <actor GUID> <objective ids...>` fixes one
 efm services status
 
 # 2. the client, up to the world
@@ -83,6 +83,9 @@ patches nothing in memory. What those patches did is in
 measured is in [CLIENT-SCRIPTS.md](../../docs/archive/1.460/CLIENT-SCRIPTS.md).
 
 ## Two-client recipe (2026-12-20)
+
+Since 2026-12-24 `efm services start` gives two clients these two actors by itself. Starting
+the server by hand is needed only for the force lever.
 
 After the single-client stack works (gateway warm, Caddy up, world stopped,
 `everfall-worldd` on `127.0.0.1:9000`), launch two private clients against the

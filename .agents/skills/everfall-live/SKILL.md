@@ -18,7 +18,8 @@ game, use the table in `../everfall-decompile/references/TOOLS.md` instead.
    `tools/blood.ps1 records search <text>` in case it was already asked.
 2. Confirm that Easy Anti-Cheat is not running. If you cannot tell, stop.
 3. `efm services status`. If something is missing, `efm services start` starts it.
-   The world server's arguments are in `server/README.md`.
+   With no arguments, two clients get different actors and can see each other. The log must
+   say `session actor=<GUID>` for each; `(none)` means they cannot.
 4. `efm status`. Never use a client that another agent or a person holds.
 5. Set `EFM_AGENT` to your name, then `efm start A` and `efm enter A`.
 6. Change one thing. Record the time, the input, the server log and a capture.

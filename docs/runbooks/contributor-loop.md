@@ -10,7 +10,7 @@ git clone <repo>
 cd <repo>
 tools\setup.ps1                    # once: Caddy, checked against toolchain.lock.json
 efm install check                  # the private client copy and the tools
-efm services start <actor GUID>    # gateway, world server, Caddy
+efm services start                 # gateway, world server, Caddy
 efm start A; efm enter A           # private client
 ```
 
