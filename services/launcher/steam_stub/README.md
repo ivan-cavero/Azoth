@@ -14,8 +14,8 @@ efm start A
 (`SteamAPI_Init`, `GetHSteamUser`, `RunCallbacks`, `Shutdown`, `Register/UnregisterCallback`,
 `SteamInternal_ContextInit`, `FindOrCreateUserInterface`) and resolves
 `SteamUser023` / `SteamFriends017` / `SteamUtils010` via `ContextInit`.
-Verify with `pip install pefile` that the built DLL's static imports match
-the list above and that the three interfaces resolve via `ContextInit`.
+Build 1.460 (SHA-256 `30fe6461...`) imports the same 8, and `src/stub.def` exports all of
+them (read from the import table on 2026-12-24).
 v1 exported 1065 symbols with **one shared dummy vtable returning 1 for every slot**.
 Any method returning a pointer then dereferenced `0x1` → random startup crashes.
 v2 exports ~22 symbols (`src/stub.def`) with **3 separate vtables + tiny Apps008**,
@@ -30,7 +30,8 @@ runtime environment (interface versions and ticket diagnostics).
 - `SteamAPI_Init` → 1. `RestartAppIfNecessary` → 0. `IsSteamRunning` → 1.
 - `User023`: `BLoggedOn` → true, `GetSteamID` → **address of a static ID**
   (client 1.400 derefs the slot-2 result as `CSteamID*` at `NewWorld+0x5a7f7ae`;
-  returning the integer faults with `0xc0000005` — proven with `tools/azoth_dbg.py`),
+  returning the integer faults with `0xc0000005` — proven with a small debugger, since deleted:
+  `git show bd88dd4d:services/launcher/steam_stub/tools/azoth_dbg.py`),
   `GetAuthSessionTicket` → 32×`0xA5` + async `163` completion, encrypted-ticket
   and webapi-ticket fakes (`168`) for the Omni login.
 - `Friends017`: `GetPersonaName` → `AzothPlayer`, state → online, no friends (count 0, names `""`, never `NULL`).
@@ -55,8 +56,3 @@ endpoints), not the stub's — the stub's frontier is done.
 ## Layout
 
 - `src/stub.c`, `src/stub.def`, `src/config.h` — hand-written, no generator.
-- `tools/check_imports.py` — exe imports vs `.def`.
-- `tools/azoth_dbg.py` — minimal Windows debugger (ctypes only): launches the game,
-  catches the first `0xc0000005` with registers + stack, or detaches on timeout.
-  How the slot-2/`0x5a7f7ae` crash was proven.
-- `tests/test_stub.py` — minimal-exports + vtable invariants.

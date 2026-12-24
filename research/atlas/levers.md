@@ -35,7 +35,7 @@ Most probes named here were retired with client 1.400: see
 | --- | --- | --- |
 | `g_showHiddenWorlds` | cvar, "UI will show worlds which are flagged as hidden" | `+g_showHiddenWorlds 1` via CLI **did not apply** (`+cvar` args do not apply in retail). Access path pending. |
 | Real synthetic click | `efm click` | `orca computer click` does NOT reach the game; SendInput does (validated: changed tab). |
-| Steam stub debug | `AZOTH_STUB_LOG=1` + `services/launcher/steam_stub/tools/azoth_dbg.py` | Minimal debugger for client 0xC0000005 crashes: RIP, registers, stack walk with NewWorld.exe+X offsets. |
+| Steam stub debug | `AZOTH_STUB_LOG=1` | Logs interface versions and tickets. The debugger that printed RIP, registers and stack at a 0xC0000005 is in git: `bd88dd4d:services/launcher/steam_stub/tools/azoth_dbg.py`. |
 | hosts mode switch | `deploy/switch-mode.ps1` (or `ef.py mode`) | official / private / official-capture: redirects Amazon hosts to 127.0.0.1. |
 | Spawn-gate force 13→14 | `patch-spawn-gate.py` (retired, see `docs/archive/1.460/RUNTIME-PATCHES.md`) (WriteProcessMemory, no Frida) | NOPs `test rax,rax; je` at FSM `0x14644a8ed` (manager virtual returns `[mgr+8]`=NULL). **Client reached InGame 2026-09-19 19:09.** v1 lesson: patching the getter body (`0x146800d10`, 600+ callers) crashes at start — patch the call site only. |
 | Ladder force 11→12→13 | `frida-rep-force-ladder.py` (retired, see `docs/archive/1.460/RUNTIME-PATCHES.md`) | Forces `[carrier+0xA0]==2`, `[+0xBC8]`, `[+0x252]` getters to 1. Stable, part of `ef.py game` watch flow. |
