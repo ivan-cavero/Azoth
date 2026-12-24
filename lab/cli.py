@@ -6,11 +6,7 @@ import sys
 
 from lab.catalog import resolve_script
 from lab.env import local_env
-from lab.host import mode
-from lab.migrate import migrate_appdata
 from lab.paths import ROOT
-from lab.procs import stop
-from lab.services import dev, run_tests, service_action
 from lab.tools import reverse_tool, run_probe, run_script
 
 
@@ -20,11 +16,6 @@ def main(usage: str | None = None) -> int:
         print(usage or "usage: python ef.py <command>")
         return 0
     head, *rest = argv
-    if head == "migrate":
-        if rest:
-            print("usage: python ef.py migrate")
-            return 2
-        return migrate_appdata()
     if head == "setup":
         bootstrap = resolve_script("bootstrap")
         assert bootstrap is not None
@@ -33,24 +24,6 @@ def main(usage: str | None = None) -> int:
         doctor = resolve_script("doctor")
         assert doctor is not None
         return subprocess_call(doctor, rest)
-    if head == "status":
-        for name in ("caddy", "gateway", "world"):
-            service_action(name, "status")
-        return 0
-    if head == "stop":
-        for name in ("world", "gateway", "caddy"):
-            stop(name)
-        return 0
-    if head in {"gateway", "world", "caddy"}:
-        action = rest[0] if rest else "start"
-        if action == "test":
-            return run_tests(head)
-        return service_action(head, action)
-    if head == "dev":
-        action = rest[0] if rest else "start"
-        return dev(action)
-    if head == "mode":
-        return mode(rest)
     if head == "run":
         return run_script(rest)
     if head == "probe":

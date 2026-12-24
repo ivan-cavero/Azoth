@@ -6,10 +6,13 @@ The login queue returns its `RepAddress`; local development defaults to
 `127.0.0.1:9000`.
 
 ```powershell
-python ef.py world start
+$env:PYTHONPATH = 'services/world/src'
+.azoth\venv\Scripts\python.exe -u -m azoth_world --port 9000
 ```
 
-`python ef.py dev` starts the gateway and world together. The world needs
+This world is only a control: `efm services start` starts the Rust one, on the same
+port, so stop that one first. The tests run with
+`python -m unittest discover -s services/world/tests`. The world needs
 pyOpenSSL because Python's standard `ssl` module does not implement DTLS.
 Install it in the interpreter used for the world with
 `python -m pip install pyOpenSSL`.
@@ -35,8 +38,7 @@ component path.
 ## Useful runtime settings
 
 - `AZOTH_LOG_RAW=1` records encrypted UDP datagrams before/after DTLS. Set it
-  in the environment used to start the world process. `python ef.py dev` does
-  not forward changes made in another shell.
+  in the environment used to start the world process.
 - `AZOTH_LOG_OUTBOUND_PAYLOADS=0` disables captured plaintext server sends.
 - `AZOTH_REP_TRAFFIC_JSONL=<path>` redirects the append-only traffic log.
 - `AZOTH_REPLAY_LOCAL_PLAYER_UUID=character` applies the measured replay UUID

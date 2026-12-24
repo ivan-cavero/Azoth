@@ -9,11 +9,6 @@
 | `lab/paths.py` | Checkout paths |
 | `lab/env.py` | Child environment. No Rust toolchain PATH |
 | `lab/catalog.py` | `scripts/catalog.json` and RE workflows |
-| `lab/procs.py` | Pid files, start, stop |
-| `lab/services.py` | Gateway, world, Caddy, static site, `dev` |
-| `lab/game.py` | Private client |
-| `lab/host.py` | `deploy/switch-mode.ps1` |
-| `lab/migrate.py` | One-time AppData move |
 | `lab/tools.py` | `run`, `probe`, `re`, the cargo refusal |
 
 ## Style in this repo
@@ -34,4 +29,4 @@ Helpers that used to write `server/` must exit if `server/Cargo.toml` is absent.
 
 ## Tests
 
-`python ef.py gateway test` and `python ef.py world test`. A new test locks a behavior you can describe. A test that only compares a captured blob does not explain a field.
+`python -m unittest discover -s services/world/tests` and `-s reverse/tools/tests`. A new test locks a behavior you can describe. A test that only compares a captured blob does not explain a field.

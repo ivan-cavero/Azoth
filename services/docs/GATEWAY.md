@@ -5,9 +5,8 @@ TLS on `:443`. It is `everfall-gateway`, a Rust binary that uses the
 standard library for HTTP.
 
 Build it once with `cargo build --release -p everfall-gateway`, in `server/`.
-Start, stop, restart, and inspect through `python ef.py gateway start|stop|restart|status`.
-`python ef.py dev` starts Caddy, gateway, and world in the background; service
-output is stored under `.azoth/logs/`.
+`efm services start|status|stop` starts, inspects and stops it together with the world and
+Caddy. Their output is stored under `.azoth/logs/`.
 
 ## Code map
 

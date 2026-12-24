@@ -38,6 +38,6 @@ A captured blob may stay only while its concept card or `research/UNNAMED.md` ca
 
 ## Before you finish
 
-- [ ] `python ef.py gateway test` or `python ef.py world test` when that service changed
+- [ ] `python -m unittest discover -s services/world/tests` when that world changed
 - [ ] No new machine-specific home path
 - [ ] The script catalog check still passes if you added a helper

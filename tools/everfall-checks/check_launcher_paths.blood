@@ -403,8 +403,10 @@ priv fn unique_u64_sorted(values: Vec<u64>) -> Vec<u64> {
 priv fn wired_port_problems(root: str) -> Vec<str> needs { std.sys.Fs } fails { Failure } {
     let problems: Vec<str> = []
     let caddy_abs: str = path_of(root, "deploy/Caddyfile.json")
-    let services_abs: str = path_of(root, "lab/services.py")
-    if !is_file(caddy_abs) || !is_file(services_abs) {
+    let services_abs: str = path_of(root, "platform/client-manager/src/services.rs")
+    if !is_file(caddy_abs) { return problems }
+    if !is_file(services_abs) {
+        problems.push("platform/client-manager/src/services.rs is missing, so no dial target can be validated")
         return problems
     }
     let services_text: str = read_lossy(services_abs)?
@@ -418,7 +420,7 @@ priv fn wired_port_problems(root: str) -> Vec<str> needs { std.sys.Fs } fails { 
     }
     let served: Vec<u64> = unique_u64_sorted(served_raw)
     if served.len() == 0 {
-        problems.push("lab/services.py declares no --port, so no dial target can be validated")
+        problems.push("platform/client-manager/src/services.rs declares no --port, so no dial target can be validated")
         return problems
     }
     let dials: Vec<str> = unique_sorted(extract_dials(caddy_text))
@@ -431,7 +433,7 @@ priv fn wired_port_problems(root: str) -> Vec<str> needs { std.sys.Fs } fails { 
         } else { false }
         if !found {
             let listed: str = int_list_text(served)
-            problems.push("deploy/Caddyfile.json dials 127.0.0.1:${port} but the lab starts only ${listed}; that route would answer 502")
+            problems.push("deploy/Caddyfile.json dials 127.0.0.1:${port} but efm starts only ${listed}; that route would answer 502")
         }
     }
     problems

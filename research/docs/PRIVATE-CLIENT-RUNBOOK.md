@@ -46,8 +46,8 @@ Python world that signs with RSA 2048.
   the client at the spike server — free that port instead.
 - `services/world` (the Python REP server) also binds `127.0.0.1:9000`, so the
   world must **not** be running.
-- `python ef.py dev` starts gateway **and** world **and** Caddy. Do not use it
-  here; it would bind 9000.
+- `efm services start` starts gateway **and** the Rust world **and** Caddy, and the
+  world binds 9000.
 - Caddy IS needed: the private client resolves the AWS hosts to 127.0.0.1 and
   logs in over HTTPS 443, so without it the login never starts
   (`Auth manager does not exist`, `docs/archive/logs/1.460-frontier.md` L32).

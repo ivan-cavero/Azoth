@@ -1,14 +1,14 @@
 # services/
 
-This is the measuring lab, not the game server.
+The game server is Rust, in [`server/`](../server/). This folder holds what is left around it.
 
 | Path | What it does today |
 | --- | --- |
-| `gateway/` | HTTP before the client opens a world: channel document, login, world list |
 | `world/` | DTLS session. It can replay a capture so the client can be watched |
-| `launcher/` | Starts the private client copy |
+| `launcher/` | The Steam stub of the private client |
+| `docs/` | How the gateway works |
 
-`python ef.py dev` starts Caddy, the gateway, and the world. The replay is
+`efm services start` starts Caddy, the gateway and the Rust world. The replay is
 allowed to emit a captured body while its concept card
 still calls that body unknown. It does not decide position, items, or currency.
 

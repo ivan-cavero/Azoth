@@ -186,7 +186,7 @@ measured key, the measured duration and the focus guard. Guessing costs a
 1. `switch-mode.ps1 status` → in-sync?
 2. One gateway, one world, one caddy? (by command line, not memory)
 3. `efm services status` → caddy CA trusted?
-4. Tests green? (`ef.py gateway test`, `ef.py world test`)
+4. Tests green? (`cargo test --workspace`, in `server/`)
 5. Is the shape I'm about to guess already decompiled — or decompilable
    in one sitting? If yes: decompile, don't guess.
 6. Does the client log what it parsed? If not, hook or raw-log it first.
