@@ -359,6 +359,25 @@ pub(crate) struct Day {
     pub(crate) pending: usize,
 }
 
+/// One UTC day of world server health, aggregated from the world logs.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ServerDay {
+    #[serde(deserialize_with = "date")]
+    pub(crate) date: String,
+    pub(crate) peak_players: Option<u64>,
+    pub(crate) frozen_peak: Option<u64>,
+    pub(crate) peer_samples: u64,
+    pub(crate) tick_samples: u64,
+    pub(crate) tick_avg_us: Option<u64>,
+    pub(crate) tick_max_us: Option<u64>,
+    pub(crate) overruns_max: Option<u64>,
+    pub(crate) ticks_max: Option<u64>,
+    pub(crate) log_files: u64,
+    pub(crate) first_at: String,
+    pub(crate) last_at: String,
+}
+
 /// How many capabilities are in each state.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(bound = "S: Ord + Deserialize<'de>")]
@@ -692,6 +711,10 @@ pub(crate) fn read_json<T: DeserializeOwned>(text: &str) -> Result<T, Failure> {
 /// Reads the saved days, oldest first. One bad line makes the whole history unreadable,
 /// as in the records tool.
 pub(crate) fn read_history(text: &str) -> Result<Vec<Day>, Failure> {
+    text.lines().map(read_json).collect()
+}
+
+pub(crate) fn read_server_history(text: &str) -> Result<Vec<ServerDay>, Failure> {
     text.lines().map(read_json).collect()
 }
 

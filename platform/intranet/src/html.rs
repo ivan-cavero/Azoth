@@ -78,6 +78,18 @@ impl Show for usize {
     }
 }
 
+impl Show for u64 {
+    fn show(&self, out: &mut Formatter<'_>) -> fmt::Result {
+        write!(out, "{self}")
+    }
+}
+
+impl Show for i64 {
+    fn show(&self, out: &mut Formatter<'_>) -> fmt::Result {
+        write!(out, "{self}")
+    }
+}
+
 impl<T: Show + ?Sized> Show for &T {
     fn show(&self, out: &mut Formatter<'_>) -> fmt::Result {
         (**self).show(out)

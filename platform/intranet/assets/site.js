@@ -26,4 +26,17 @@ addEventListener('DOMContentLoaded', () => {
     event.preventDefault()
     document.querySelector('#search').select()
   })
+
+  // Progressive enhancement: the id is plain text and already selectable without this.
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-copy]')
+    if (!button || !navigator.clipboard) return
+    navigator.clipboard.writeText(button.dataset.copy).then(() => {
+      const was = button.textContent
+      button.textContent = 'Copied'
+      setTimeout(() => {
+        button.textContent = was
+      }, 1200)
+    })
+  })
 })

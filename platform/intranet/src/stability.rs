@@ -7,7 +7,7 @@ use crate::{
     html::{Html, counted, html, thousands},
     index::{Entry, Kind},
     page::{Page, Section, counted_link, heading, row, rows},
-    record::{Finding, Pending, PendingState, RunResult},
+    record::{Finding, Pending, PendingState, RunResult, ServerDay},
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -241,9 +241,10 @@ pub(crate) fn page(archive: &Archive) -> Page {
             "{}<p class=\"lead\">Did a run answer its question, or did it fail, come back \
              inconclusive, or refute it? Nothing here is typed in: every number is counted from \
              runs, findings, pending items and decisions in the repository.</p>\
-             {}{}{}{}{}{}{}{}",
+             {}{}{}{}{}{}{}{}{}",
             heading(&[], &html!("Stability")),
             keys(&model),
+            server_section(&archive.server_history),
             rate_section(&model),
             method_section(&model),
             not_confirmed_section(archive, &model),
@@ -307,6 +308,320 @@ fn keys(model: &Model<'_>) -> Html {
     html!(
         "<section aria-label=\"At a glance\"><dl class=\"keys\">{}</dl></section>",
         cards
+    )
+}
+
+/// Totals the server section and its JSON share.
+#[derive(Debug, Default)]
+struct ServerTotals {
+    days: usize,
+    peak_players: Option<u64>,
+    peak_players_date: Option<String>,
+    latest_date: Option<String>,
+    latest_tick_avg_us: Option<u64>,
+    max_tick_us: Option<u64>,
+    max_tick_date: Option<String>,
+    tick_samples: u64,
+    peer_samples: u64,
+    overruns_max: Option<u64>,
+    log_files: u64,
+}
+
+fn server_totals(days: &[ServerDay]) -> ServerTotals {
+    let mut totals = ServerTotals {
+        days: days.len(),
+        ..ServerTotals::default()
+    };
+    for day in days {
+        if let Some(peak) = day.peak_players
+            && totals.peak_players.is_none_or(|current| peak >= current)
+        {
+            totals.peak_players = Some(peak);
+            totals.peak_players_date = Some(day.date.clone());
+        }
+        if let Some(avg) = day.tick_avg_us {
+            totals.latest_tick_avg_us = Some(avg);
+            totals.latest_date = Some(day.date.clone());
+        }
+        if let Some(max) = day.tick_max_us
+            && totals.max_tick_us.is_none_or(|current| max > current)
+        {
+            totals.max_tick_us = Some(max);
+            totals.max_tick_date = Some(day.date.clone());
+        }
+        totals.tick_samples += day.tick_samples;
+        totals.peer_samples += day.peer_samples;
+        if let Some(overruns) = day.overruns_max {
+            totals.overruns_max = Some(totals.overruns_max.unwrap_or_default().max(overruns));
+        }
+        totals.log_files = totals.log_files.max(day.log_files);
+    }
+    totals
+}
+
+/// Microseconds as milliseconds with three decimals and no float rounding.
+fn millis(us: u64) -> String {
+    format!("{}.{:03}", us / 1000, us % 1000)
+}
+
+fn peak_value(day: &ServerDay) -> Option<u64> {
+    day.peak_players
+}
+
+fn peak_detail(day: &ServerDay) -> String {
+    format!(
+        "{}: peak {} players ({} peer samples)",
+        day.date,
+        day.peak_players
+            .map_or_else(|| "—".to_owned(), |value| value.to_string()),
+        day.peer_samples
+    )
+}
+
+fn tick_value(day: &ServerDay) -> Option<u64> {
+    day.tick_avg_us
+}
+
+fn tick_detail(day: &ServerDay) -> String {
+    day.tick_avg_us.map_or_else(
+        || format!("{}: no tick summary", day.date),
+        |avg| {
+            format!(
+                "{}: average tick {avg} µs ({}) ms; slowest {}",
+                day.date,
+                millis(avg),
+                day.tick_max_us
+                    .map_or_else(|| "—".to_owned(), |max| format!("{} ms", millis(max)))
+            )
+        },
+    )
+}
+
+/// One line chart drawn at a fixed scale; the table beside it carries every value.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the axes, grid, labels and markers of one small SVG chart stay together"
+)]
+fn server_chart(
+    days: &[ServerDay],
+    value: fn(&ServerDay) -> Option<u64>,
+    detail: fn(&ServerDay) -> String,
+    unit: &str,
+    label: &str,
+) -> Html {
+    const WIDTH: usize = 720;
+    const HEIGHT: usize = 200;
+    const LEFT: usize = 46;
+    const RIGHT: usize = 18;
+    const TOP: usize = 18;
+    const BOTTOM: usize = 34;
+    let plot_width = WIDTH - LEFT - RIGHT;
+    let plot_height = HEIGHT - TOP - BOTTOM;
+    let first = day_number(&days[0].date).unwrap_or(0);
+    let last = day_number(&days[days.len() - 1].date).unwrap_or(first);
+    let top = days.iter().filter_map(value).max().unwrap_or(1).max(1);
+    let marks: Vec<u64> = if top <= 5 {
+        (0..=top).collect()
+    } else {
+        (0..=4).map(|i| top * i / 4).collect()
+    };
+    let x_of = |date: &str| -> usize {
+        let day = day_number(date).unwrap_or(first);
+        if last == first {
+            LEFT + plot_width / 2
+        } else {
+            LEFT + (day - first) * plot_width / (last - first)
+        }
+    };
+    let y_of = |value: u64| -> usize {
+        let scaled = u64::try_from(plot_height)
+            .ok()
+            .map_or(0, |height| (value * height / top) as usize);
+        TOP + plot_height - scaled.min(plot_height)
+    };
+    let grid: Html = marks
+        .iter()
+        .rev()
+        .map(|mark| {
+            let y = y_of(*mark);
+            html!(
+                "<line class=\"grid-line\" x1=\"{}\" x2=\"{}\" y1=\"{}\" y2=\"{}\"/>
+                 <text class=\"axis-text\" x=\"{}\" y=\"{}\">{}{}</text>",
+                LEFT,
+                WIDTH - RIGHT,
+                y,
+                y,
+                LEFT - 8,
+                y + 4,
+                mark,
+                unit
+            )
+        })
+        .collect();
+    let step = days.len().div_ceil(5).max(1);
+    let labels: Html = days
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| *at == 0 || at + 1 == days.len() || at % step == 0)
+        .map(|(_, day)| {
+            let short = day.date.get(5..).unwrap_or(&day.date);
+            html!(
+                "<text class=\"axis-text\" x=\"{}\" y=\"{}\" text-anchor=\"middle\">{}</text>",
+                x_of(&day.date),
+                HEIGHT - 10,
+                short
+            )
+        })
+        .collect();
+    let points: Vec<(String, usize, usize)> = days
+        .iter()
+        .filter_map(|day| {
+            let value = value(day)?;
+            Some((day.date.clone(), x_of(&day.date), y_of(value)))
+        })
+        .collect();
+    let line = points
+        .iter()
+        .map(|(_, x, y)| format!("{x},{y}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let markers: Html = days
+        .iter()
+        .filter(|day| value(day).is_some())
+        .map(|day| {
+            let value = value(day).unwrap_or_default();
+            html!(
+                "<circle class=\"dot-unconfirmed\" cx=\"{}\" cy=\"{}\" r=\"3.5\">
+                 <title>{}</title></circle>",
+                x_of(&day.date),
+                y_of(value),
+                detail(day)
+            )
+        })
+        .collect();
+    html!(
+        "<figure class=\"rate-figure\"><svg class=\"rate-chart\" viewBox=\"0 0 {} {}\" \
+         role=\"img\" aria-label=\"{}\">{}{}<polyline class=\"line-unconfirmed\" \
+         points=\"{}\"/>{}</svg><figcaption>{}</figcaption></figure>",
+        WIDTH,
+        HEIGHT,
+        label,
+        grid,
+        labels,
+        line,
+        markers,
+        label
+    )
+}
+
+fn server_table(days: &[ServerDay]) -> Html {
+    let rows: Html = days
+        .iter()
+        .map(|day| {
+            let peak = day.peak_players.map_or_else(|| "—".to_owned(), |value| value.to_string());
+            let avg_micros = day.tick_avg_us.map_or_else(|| "—".to_owned(), |value| value.to_string());
+            let avg_millis = day.tick_avg_us.map_or_else(|| "—".to_owned(), millis);
+            let max_millis = day.tick_max_us.map_or_else(|| "—".to_owned(), millis);
+            let overruns = day.overruns_max.map_or_else(|| "—".to_owned(), |value| value.to_string());
+            html!(
+                "<tr><th scope=\"row\">{}</th><td class=\"number\">{}</td><td class=\"number\">{}</td>
+                 <td class=\"number\">{}</td><td class=\"number\">{}</td><td class=\"number\">{}</td>
+                 <td class=\"number\">{}</td><td class=\"number\">{}</td><td class=\"number\">{}</td></tr>",
+                day.date,
+                peak,
+                day.peer_samples,
+                day.tick_samples,
+                avg_micros,
+                avg_millis,
+                max_millis,
+                overruns,
+                day.log_files
+            )
+        })
+        .collect();
+    html!(
+        "<div class=\"table\"><table><thead><tr><th scope=\"col\">Date (UTC)</th>
+         <th scope=\"col\">Peak players</th><th scope=\"col\">Peer samples</th>
+         <th scope=\"col\">Tick summaries</th><th scope=\"col\">Avg tick (µs)</th>
+         <th scope=\"col\">Avg tick (ms)</th><th scope=\"col\">Slowest tick (ms)</th>
+         <th scope=\"col\">Overruns seen</th><th scope=\"col\">Logs</th></tr></thead>
+         <tbody>{}</tbody></table></div>",
+        rows
+    )
+}
+
+fn server_section(days: &[ServerDay]) -> Html {
+    if days.is_empty() {
+        return html!(
+            "<section class=\"rate server\" id=\"server\"><h2>Server health over time</h2>
+             <p>No daily server metrics are recorded yet. Run <code>server_history</code> to
+             write <code>research/progress/server-history.jsonl</code> from the world logs.</p></section>"
+        );
+    }
+    let totals = server_totals(days);
+    let peak = totals.peak_players.map_or_else(
+        || "—".to_owned(),
+        |value| thousands(usize::try_from(value).unwrap_or(usize::MAX)),
+    );
+    let peak_note = match (&totals.peak_players_date, totals.peak_players) {
+        (Some(date), Some(_)) => format!("highest concurrent peers seen · {date}"),
+        _ => "no peer sample recorded".to_owned(),
+    };
+    let latest_avg = totals
+        .latest_tick_avg_us
+        .map_or_else(|| "—".to_owned(), |avg| format!("{} ms", millis(avg)));
+    let latest_note = match &totals.latest_date {
+        Some(date) => format!("average tick duration · {date}"),
+        None => "no tick summary recorded".to_owned(),
+    };
+    let slowest = totals
+        .max_tick_us
+        .map_or_else(|| "—".to_owned(), |us| format!("{} ms", millis(us)));
+    let slowest_note = match &totals.max_tick_date {
+        Some(date) => format!("slowest single tick observed · {date}"),
+        None => "no tick summary recorded".to_owned(),
+    };
+    let keys = html!(
+        "<dl class=\"keys\"><div class=\"key\"><dt>Peak players</dt><dd>{} <small>{}</small></dd></div>
+         <div class=\"key\"><dt>Days recorded</dt><dd>{} <small>daily UTC aggregates from {} world logs</small></dd></div>
+         <div class=\"key\"><dt>Latest average tick</dt><dd>{} <small>{}</small></dd></div>
+         <div class=\"key\"><dt>Slowest tick</dt><dd>{} <small>{}</small></dd></div></dl>",
+        peak,
+        peak_note,
+        thousands(totals.days),
+        totals.log_files,
+        latest_avg,
+        latest_note,
+        slowest,
+        slowest_note
+    );
+    let table = server_table(days);
+    html!(
+        "<section class=\"rate server\" id=\"server\"><h2>Server health over time <small>from the world
+         server summaries</small></h2>{}
+         <h3>Peak players per day</h3>{}
+         <h3>Average server tick over time</h3>{}
+         {}<p class=\"source\">Daily aggregates from
+         <code>research/progress/server-history.jsonl</code>. Peak players is the highest
+         <code>world-state: peers=</code> sample of the day; average and slowest tick come from
+         <code>world tick summary</code> lines; one tick budget is 20 ms. The raw logs stay
+         local and are never read or served by this site.</p></section>",
+        keys,
+        server_chart(
+            days,
+            peak_value,
+            peak_detail,
+            "",
+            "Peak concurrent players per day"
+        ),
+        server_chart(
+            days,
+            tick_value,
+            tick_detail,
+            " µs",
+            "Average server tick duration per day in microseconds"
+        ),
+        table
     )
 }
 
@@ -539,6 +854,13 @@ fn method_section(model: &Model<'_>) -> Html {
          field, so a crash mentioned only in body text is not counted.</li>\
          <li>Open blockers are pending items with state <code>blocked</code>, as of now. Pending \
          records carry no date, so they are not drawn over time.</li>\
+         <li>Server health is aggregated by UTC day in \
+         <code>research/progress/server-history.jsonl</code>, written by the \
+         <code>server_history</code> tool from world server logs. Peak players is the highest \
+         <code>world-state: peers=</code> sample of a day; average tick is the mean of the \
+         <code>world tick summary</code> averages; the slowest tick is the highest \
+         <code>max_us</code>; overruns seen is the highest cumulative <code>overruns</code> \
+         value in a summary. Raw logs are never served.</li>
          <li>Decisions are the architecture decision records, newest first.</li></ul>\
          <p class=\"source\">Machine-readable: <a href=\"/api/stability.json\">/api/stability.json</a> \
          carries the same counts, rates and method.</p></section>",
@@ -754,6 +1076,7 @@ fn method_json() -> Value {
         "crash_findings": "Findings whose title contains 'crash' (case-insensitive, so also 'crashes' or 'crashed'). Findings have no crash field.",
         "open_blockers": "Pending items with state blocked, as of now. Pending records have no date.",
         "decisions": "Architecture decision records, newest date first.",
+        "server_history": "Daily aggregates from research/progress/server-history.jsonl, written by the server_history tool from local world server logs. peak_players is the highest world-state peers sample of a UTC day; tick_avg_us is the mean of the world tick summary cumulative averages; tick_max_us is the highest max_us; overruns_max is the highest cumulative overruns count seen; raw logs are never served.",
     })
 }
 
@@ -798,6 +1121,9 @@ pub(crate) fn data(archive: &Archive) -> Value {
     let closed = closed_json(&model);
     let decisions = decisions_json(&model);
     let open_blockers = blockers.len();
+    let server_totals = server_totals(&archive.server_history);
+    let server_summary = server_summary_json(&server_totals);
+    let server_history = server_history_json(&archive.server_history);
     json!({
         "method": method_json(),
         "summary": {
@@ -824,7 +1150,46 @@ pub(crate) fn data(archive: &Archive) -> Value {
         "open_blockers": blockers,
         "closed_pending": closed,
         "decisions": decisions,
+        "server_summary": server_summary,
+        "server_history": server_history,
     })
+}
+
+fn server_summary_json(totals: &ServerTotals) -> Value {
+    json!({
+        "days": totals.days,
+        "peak_players": totals.peak_players,
+        "peak_players_date": totals.peak_players_date,
+        "latest_date": totals.latest_date,
+        "latest_tick_avg_us": totals.latest_tick_avg_us,
+        "max_tick_us": totals.max_tick_us,
+        "max_tick_date": totals.max_tick_date,
+        "tick_summaries": totals.tick_samples,
+        "peer_samples": totals.peer_samples,
+        "overruns_max": totals.overruns_max,
+        "log_files": totals.log_files,
+    })
+}
+
+fn server_history_json(days: &[ServerDay]) -> Vec<Value> {
+    days.iter()
+        .map(|day| {
+            json!({
+                "date": day.date,
+                "peak_players": day.peak_players,
+                "frozen_peak": day.frozen_peak,
+                "peer_samples": day.peer_samples,
+                "tick_samples": day.tick_samples,
+                "tick_avg_us": day.tick_avg_us,
+                "tick_max_us": day.tick_max_us,
+                "overruns_max": day.overruns_max,
+                "ticks_max": day.ticks_max,
+                "log_files": day.log_files,
+                "first_at": day.first_at,
+                "last_at": day.last_at,
+            })
+        })
+        .collect()
 }
 
 /// One set of counts as JSON, without its date or month.
@@ -857,6 +1222,8 @@ mod tests {
     #[test]
     fn a_rate_needs_runs_and_small_samples_are_marked() {
         assert_eq!(rate(1, 3), Some("33.3%".to_owned()));
+        assert_eq!(millis(48), "0.048");
+        assert_eq!(millis(63_159), "63.159");
         assert_eq!(rate(0, 0), None);
         assert!(
             !Counts::default().is_small(),

@@ -152,6 +152,17 @@ impl Response {
         }
     }
 
+    /// A file read from the disk at request time, such as an item icon.
+    pub(crate) fn owned_file(kind: &'static str, keep: Keep, body: Vec<u8>) -> Self {
+        Self {
+            status: Status::Ok,
+            kind,
+            keep,
+            location: "",
+            body: Cow::Owned(body),
+        }
+    }
+
     /// A JSON document. `Value` always encodes, so the error text is unreachable.
     pub(crate) fn json(status: Status, value: &serde_json::Value) -> Self {
         let body = serde_json::to_vec(value)

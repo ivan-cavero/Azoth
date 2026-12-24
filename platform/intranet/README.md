@@ -18,6 +18,7 @@ cargo run --release -- --port N   # when 8095 is taken
 | Activity (`/activity`) | What did a real client confirm, and what happened each day? |
 | Dictionary (`/dictionary`) | What is this message, field, wire id, address, component or type, and what has no name yet? |
 | Records (`/records`) | What did we find, try, decide and leave for later? |
+| Items (`/items`) | Every piece of equipment a player can wear or wield, with an icon, its tier, slot and weight; `/items/<id>` is one item. Needs `.azoth/items` (below). |
 
 The search box reads all of it: `0x8a`, `FUN_146e65660`, a name, or words. `/` jumps to it.
 
@@ -34,7 +35,9 @@ archive as the pages.
 | --- | --- |
 | `/api/progress.json` | Current totals and measures with counts and percentages, `goal_now` and `next_step` from `STATUS.md`, saved history snapshots, every system and capability, dated findings/runs by month, and the client function inventory. |
 | `/api/stability.json` | Run error rate over time: summary, the last 10-run window, cumulative points, raw counts by month, runs that did not confirm, crash findings, open blockers, closed pending items, recent decisions, and the counting method. |
-| `/api/search.json?q=...` | The same search as `/search`. Add `&kind=cards` (or `fields`, `findings`, `runs`, `pending`, `decisions`, `wires`, `components`, `functions`, `types`, `documents`, `commits`, `systems`) to show every answer of that kind. Each answer has `kind`, `key`, `title`, `url`, `state`, `note`, `fit` (`exact`, `direct`, `related`, `mention`) and `snippet` when there is one. |
+| `/api/search.json?q=...` | The same search as `/search`, plus a small `items` group (at most 8, with `more` and a link to `/items?q=...` for the rest). Add `&kind=cards` (or `fields`, `findings`, `runs`, `pending`, `decisions`, `wires`, `components`, `functions`, `types`, `documents`, `commits`, `systems`) to show every answer of that kind. Each answer has `kind`, `key`, `title`, `url`, `state`, `note`, `fit` (`exact`, `direct`, `related`, `mention`) and `snippet` when there is one. |
+| `/api/items.json` | The equipment catalogue, filtered by `category`, `slot`, `type`, `tier`, `weight_class`, `weight_min`/`weight_max`, `number` and `hide_flagged=1`, and free text in `q` (every word must appear in the id, either name, or be the item's exact number), sorted by `sort` (`name`, `tier` or `weight`) and paged with `page`. Each item carries `url`, its wire `number` and `number_certain` when known, and, when it has a usable icon, `icon_url`. |
+| `/items/icon/<name>` | One item's icon PNG. Only for a name a loaded item actually carries; anything else is 404. |
 | `/llms.txt` | Plain-text index of the pages, endpoints, URL shapes and search syntax. |
 
 `GET` and `HEAD` only. A missing `q` on search returns `400` with a JSON `error` and an example.
@@ -64,6 +67,14 @@ JSON responses carry `Content-Type: application/json; charset=utf-8` and `Cache-
 - No new record format was added. A crash field and dated pending transitions would let crashes
   and blockers be charted without those limits; see
   `research/pending/intranet-stability-fields.md`.
+- **Server health over time** is read from `research/progress/server-history.jsonl`, one UTC day per
+  line, written by `cargo run --release --bin server_history` from the local uncompressed world
+  server logs. The site itself never reads `.azoth/`, only this repository file. Peak players is
+  the highest `world-state: peers=N` sample of the day; average tick is the mean of the
+  `world tick summary` `avg_us` values (cumulative per server run); slowest tick is the highest
+  `max_us`; overruns seen is the highest cumulative `overruns` count in a summary. Only days with
+  at least one matching line appear. Older compressed logs are not included unless decompressed
+  under the logs folder before running the tool.
 
 ### Progress over time (`/`, `/api/progress.json`)
 
@@ -85,6 +96,13 @@ JSON responses carry `Content-Type: application/json; charset=utf-8` and `Cache-
   whatever git ignores, neither in a page, a search, nor a JSON endpoint.
 - Anything outside the two lists of `src/library.rs`. An address is compared with the names on
   those lists and never becomes a path on the disk.
+- **One narrow, named exception for Items.** `/items`, `/items/<id>` and `/api/items.json` read
+  `.azoth/items/equipment.jsonl` and `.azoth/items/summary.json`, written on this computer by
+  `everfall-pak equipment` (game data, never in git), and `/items/icon/<name>` serves a PNG from
+  `.azoth/items/icons/`. Nothing else under `.azoth/` is read anywhere in the site. An icon name
+  is compared against the names the loaded items actually carry (`src/equipment.rs`) before it is
+  ever joined into a path, exactly like `src/library.rs` does for the rest of the repository.
+  Without that folder, `/items` names the command to run and the rest of the site is unaffected.
 
 It listens only on 127.0.0.1 and refuses a request that names another host, so another website
 cannot read it through the browser. A record that breaks a rule of
@@ -101,7 +119,9 @@ on the day of the first confirmed run it cites.
 | Show another file or folder | `FILES` or `FOLDERS` in `src/library.rs` |
 | Read a new field of a record | `src/record.rs`. Until then, a finding, run, system or pending item with that field is a record to repair |
 | Add a page or endpoint | `src/site.rs`, and `src/api.rs` for the endpoint list and `llms.txt` |
+| Change the Items pages or its filters | `src/items.rs`; what is read from `.azoth/items` is `src/equipment.rs` |
 | Change how stability is counted | `src/stability.rs` |
+| Refresh server health from the world logs | `cargo run --release --bin server_history`, then restart |
 | Change how progress over time is drawn | `src/progress.rs` |
 | Change how it looks | `assets/site.css`, after reading [DESIGN.md](../../DESIGN.md) |
 

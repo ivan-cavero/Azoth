@@ -4,9 +4,11 @@
 
 use crate::{
     archive::Archive,
+    equipment::Catalog,
     html::{Html, counted, html, thousands, url_part},
     http::Request,
     index::{Entry, Index, Kind},
+    items,
     page::{Page, counted_link, heading, row, rows},
 };
 use serde_json::{Value, json};
@@ -314,7 +316,7 @@ fn relate(fits: &mut [Option<Fit>], entries: impl Iterator<Item = usize>) {
     }
 }
 
-pub(crate) fn page(archive: &Archive, request: &Request) -> Page {
+pub(crate) fn page(archive: &Archive, catalog: &Catalog, request: &Request) -> Page {
     let index = &archive.index;
     let query = Query::new(request.value("q"));
     if query.terms.is_empty() {
@@ -325,6 +327,7 @@ pub(crate) fn page(archive: &Archive, request: &Request) -> Page {
         };
     }
     let found = find(index, &query);
+    let item_results = items::search_section(catalog, &query.text);
     let only = Kind::of_folder(request.value("kind"));
     let exact: Vec<&Entry> = found
         .answers
@@ -363,14 +366,14 @@ pub(crate) fn page(archive: &Archive, request: &Request) -> Page {
             "<p>Too many direct answers to add what is related to them. Use a more exact text.</p>"
         )
     };
-    let answers = if kinds.is_empty() {
+    let answers = if kinds.is_empty() && item_results.is_empty() {
         html!(
             "<p>Nothing is written about this. Every word must appear, so fewer words find \
              more.</p>{}",
             help()
         )
     } else {
-        html!("{}{}{}", exact, note, kinds)
+        html!("{}{}{}{}", exact, note, kinds, item_results)
     };
     Page {
         title: format!("Search: {}", query.text),
@@ -500,7 +503,7 @@ fn group_json(
 }
 
 /// The same search as the HTML page, as JSON for an AI or a script.
-pub(crate) fn data(archive: &Archive, request: &Request) -> Value {
+pub(crate) fn data(archive: &Archive, catalog: &Catalog, request: &Request) -> Value {
     let index = &archive.index;
     let query = Query::new(request.value("q"));
     let found = find(index, &query);
@@ -515,7 +518,7 @@ pub(crate) fn data(archive: &Archive, request: &Request) -> Value {
     } else {
         Vec::new()
     };
-    let groups: Vec<Value> = Kind::ALL
+    let mut groups: Vec<Value> = Kind::ALL
         .into_iter()
         .filter(|kind| only.is_none_or(|only| only == *kind))
         .filter_map(|kind| {
@@ -527,6 +530,11 @@ pub(crate) fn data(archive: &Archive, request: &Request) -> Value {
             group_json(index, &query, &found, kind, amount)
         })
         .collect();
+    if only.is_none()
+        && let Some(items) = items::search_group(catalog, &query.text)
+    {
+        groups.push(items);
+    }
     json!({
         "query": query.text,
         "kind": only.map(Kind::folder),
@@ -639,12 +647,17 @@ mod tests {
         assert!(answers("counter nothing").is_empty());
     }
 
+    fn empty_catalog() -> Catalog {
+        Catalog::load(&std::env::temp_dir().join("everfall-intranet-search-tests-missing"))
+    }
+
     #[test]
     fn the_json_search_has_the_same_answers_and_links() {
         let mut archive = Archive::default();
         archive.index = index();
+        let catalog = empty_catalog();
         let request = Request::parse("/api/search.json?q=0x8a").unwrap();
-        let value = data(&archive, &request);
+        let value = data(&archive, &catalog, &request);
         assert_eq!(value["query"], "0x8a");
         assert!(value["total"].as_u64().unwrap() >= 2);
         assert_eq!(value["exact"][0]["url"], "/wires/0x8a");
@@ -659,12 +672,13 @@ mod tests {
         assert_eq!(answer["fit"], "related");
         assert!(answer["snippet"].as_str().unwrap().contains("0x8a"));
         let request = Request::parse("/api/search.json?q=0x8a&kind=findings").unwrap();
-        let value = data(&archive, &request);
+        let value = data(&archive, &catalog, &request);
         assert!(value["exact"].as_array().unwrap().is_empty());
         assert_eq!(value["groups"].as_array().unwrap().len(), 1);
         assert_eq!(value["groups"][0]["kind"], "findings");
         let missing = data(
             &Archive::default(),
+            &catalog,
             &Request::parse("/api/search.json?q=absent").unwrap(),
         );
         assert_eq!(missing["total"], 0);

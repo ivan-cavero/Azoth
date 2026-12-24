@@ -23,7 +23,7 @@ const MARKS: &str = r#"<svg class="symbols" aria-hidden="true">
 </svg>"#;
 
 /// How many things one page of a long list shows.
-const PAGE_SIZE: usize = 200;
+pub(crate) const PAGE_SIZE: usize = 200;
 /// A longer list of links starts closed.
 const OPEN_LINKS: usize = 6;
 
@@ -35,15 +35,17 @@ pub(crate) enum Section {
     Activity,
     Dictionary,
     Records,
+    Items,
 }
 
 impl Section {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Progress,
         Self::Stability,
         Self::Activity,
         Self::Dictionary,
         Self::Records,
+        Self::Items,
     ];
 
     pub(crate) const fn name(self) -> &'static str {
@@ -53,6 +55,7 @@ impl Section {
             Self::Activity => "Activity",
             Self::Dictionary => "Dictionary",
             Self::Records => "Records",
+            Self::Items => "Items",
         }
     }
 
@@ -63,6 +66,7 @@ impl Section {
             Self::Activity => "/activity",
             Self::Dictionary => "/dictionary",
             Self::Records => "/records",
+            Self::Items => "/items",
         }
     }
 

@@ -4,10 +4,12 @@ use crate::{
     Failure, activity, api,
     archive::Archive,
     dictionary,
+    equipment::{self, Catalog},
     git::{Commit, Git},
     html::{Html, html, url_part},
     http::{Keep, Request, Response, Status},
     index::Kind,
+    items,
     library::{Library, Listing, Stamp},
     page::{Page, heading},
     progress, records, search, stability,
@@ -23,6 +25,35 @@ use std::{
 pub(crate) struct Site {
     git: Git,
     live: Mutex<Live>,
+    items: Mutex<ItemsLive>,
+}
+
+/// The equipment catalogue, and the stamps that say when to reread it.
+#[derive(Debug)]
+struct ItemsLive {
+    root: PathBuf,
+    stamps: (Option<Stamp>, Option<Stamp>),
+    catalog: Arc<Catalog>,
+}
+
+impl ItemsLive {
+    fn open(root: PathBuf) -> Self {
+        let stamps = equipment::stamps(&root);
+        let catalog = Arc::new(Catalog::load(&root));
+        Self {
+            root,
+            stamps,
+            catalog,
+        }
+    }
+
+    fn refresh(&mut self) {
+        let stamps = equipment::stamps(&self.root);
+        if stamps != self.stamps {
+            self.catalog = Arc::new(Catalog::load(&self.root));
+            self.stamps = stamps;
+        }
+    }
 }
 
 /// What was read, and how to tell that it is old.
@@ -68,6 +99,7 @@ impl Site {
     /// Reads the whole repository once.
     pub(crate) fn open(root: PathBuf) -> Result<Self, Failure> {
         let git = Git::open(root.clone())?;
+        let items = Mutex::new(ItemsLive::open(root.clone()));
         let mut live = Live {
             library: Library::new(root),
             git_state: Vec::new(),
@@ -80,7 +112,15 @@ impl Site {
         Ok(Self {
             git,
             live: Mutex::new(live),
+            items,
         })
+    }
+
+    /// The equipment catalogue of this moment. A page keeps the one it started with.
+    fn catalog(&self) -> Arc<Catalog> {
+        let mut items = self.items.lock().unwrap_or_else(PoisonError::into_inner);
+        items.refresh();
+        Arc::clone(&items.catalog)
     }
 
     /// The archive of this moment. A page keeps the one it started with.
@@ -95,8 +135,14 @@ impl Site {
         if let Some(file) = file(&path) {
             return file;
         }
+        if let Some(response) = self.item_icon(&path) {
+            return response;
+        }
         if api::is_endpoint(&path) {
             return self.endpoint(&path, request);
+        }
+        if items::is_endpoint(&path) {
+            return Response::json(Status::Ok, &items::data(&self.catalog(), request));
         }
         if path == ["systems"] {
             return Response::moved("/#systems");
@@ -112,13 +158,26 @@ impl Site {
         Response::page(status, page.document(request.value("q")))
     }
 
+    /// The bytes of one item's icon, for a `/items/icon/<name>` address. `None` lets the
+    /// request fall through to the rest of the routing (which finds nothing and answers 404),
+    /// except when the path really is this shape, where a missing icon is its own 404.
+    fn item_icon(&self, path: &[&str]) -> Option<Response> {
+        let ["items", "icon", name] = path else {
+            return None;
+        };
+        Some(
+            items::icon_response(&self.catalog(), name)
+                .unwrap_or_else(|| Response::text(Status::NotFound, "No such icon.")),
+        )
+    }
+
     /// The JSON endpoints and the plain-text outline, read from the archive of this moment.
     fn endpoint(&self, path: &[&str], request: &Request) -> Response {
         if path == ["api", "search.json"] && request.value("q").is_empty() {
             return api::missing_query();
         }
         match self.archive() {
-            Ok(archive) => api::answer(&archive, path, request)
+            Ok(archive) => api::answer(&archive, &self.catalog(), path, request)
                 .unwrap_or_else(|| Response::text(Status::NotFound, "Unknown endpoint.")),
             Err(_) if path == ["llms.txt"] => api::failure_text(),
             Err(failure) => api::failure_json(&failure.to_string()),
@@ -137,10 +196,12 @@ impl Site {
             ["activity"] => activity::page(archive, None),
             ["activity", month] => activity::page(archive, Some(month)),
             ["dictionary"] => Some(dictionary::overview(archive)),
+            ["items"] => Some(items::list(&self.catalog(), request)),
             ["records"] => Some(records::overview(archive)),
             ["problems"] => Some(records::problems(archive)),
-            ["search"] => Some(search::page(archive, request)),
+            ["search"] => Some(search::page(archive, &self.catalog(), request)),
             [folder] => Kind::of_folder(folder).map(|kind| records::list(archive, kind, request)),
+            ["items", id] => items::detail(&self.catalog(), id),
             ["systems", id] => records::system(archive, id),
             ["findings", name] => records::finding(archive, name),
             ["runs", name] => records::run(archive, name),
@@ -680,9 +741,18 @@ mod tests {
             assert_ne!(run["result"].as_str(), Some("confirmed"));
             assert!(run["url"].as_str().unwrap().starts_with("/runs/"));
         }
+        assert_eq!(
+            stability["server_history"].as_array().unwrap().len(),
+            archive.server_history.len()
+        );
+        assert_eq!(
+            stability["server_summary"]["days"].as_u64().unwrap() as usize,
+            archive.server_history.len()
+        );
         let (status, page) = get("/stability");
         assert_eq!(status, Status::Ok);
         assert!(page.contains("How this is counted"));
+        assert!(page.contains("Server health over time"));
         assert!(page.contains("/api/stability.json"));
     }
 
