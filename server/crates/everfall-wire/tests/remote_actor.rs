@@ -81,6 +81,15 @@ fn remote_actor_bundle_round_trips_and_edits_only_actor_and_position() {
         .position();
     assert_eq!(original_x.to_bits(), 0x4612_0a19);
     assert_eq!(original_y.to_bits(), 0x4529_f355);
+    let original_height = bundle
+        .components()
+        .find_map(RemoteActorState::alc)
+        .expect("alc movement")
+        .height();
+    assert!(
+        (original_height - 82.69).abs() < 0.01,
+        "height {original_height}"
+    );
 
     let replacement = [0x42; 16];
     let (new_x, new_y) = (9342.75_f32, 2787.5_f32);
@@ -89,7 +98,7 @@ fn remote_actor_bundle_round_trips_and_edits_only_actor_and_position() {
             gde.set_actor_id(replacement);
         }
         if let Some(alc) = component.alc_mut() {
-            alc.set_position(new_x, new_y);
+            alc.set_position(new_x, new_y, 87.5);
         }
     }
     let encoded = bundle.encode().expect("edited bake");
@@ -110,6 +119,12 @@ fn remote_actor_bundle_round_trips_and_edits_only_actor_and_position() {
         .position();
     assert_eq!(x.to_bits(), new_x.to_bits());
     assert_eq!(y.to_bits(), new_y.to_bits());
+    let height = decoded
+        .components()
+        .find_map(RemoteActorState::alc)
+        .expect("alc movement")
+        .height();
+    assert!((height - 87.5).abs() < 0.01, "height {height}");
     let changed: Vec<usize> = body
         .iter()
         .zip(&encoded)
@@ -121,7 +136,8 @@ fn remote_actor_bundle_round_trips_and_edits_only_actor_and_position() {
     assert!(
         changed.iter().all(|index| {
             (*index >= payload + 456 && *index < payload + 472)
-                || (*index >= payload + 374 && *index < payload + 382)
+                || (*index >= payload + 374 && *index < payload + 384)
+                || (*index >= payload + 347 && *index < payload + 350)
         }),
         "unexpected changed offsets: {changed:?}"
     );

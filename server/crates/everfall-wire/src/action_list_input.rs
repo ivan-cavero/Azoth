@@ -13,12 +13,13 @@
 //!   anywhere in the body. It is not at a fixed offset because the body is
 //!   variable-length (measured at body offsets 91 and 93 in two fixtures);
 //!   after the marker come four f32 BE values: camera yaw at `+4`, camera pitch
-//!   at `+8`, world x at `+12`, world y at `+16`. The yaw is measured from +Y
-//!   (forward is `(-sin(yaw), cos(yaw))`); the wire position is 2D;
+//!   at `+8`, world x at `+12`, world y at `+16`, then the height as u16 BE at
+//!   `+20` (`world_height`). The yaw is measured from +Y
+//!   (forward is `(-sin(yaw), cos(yaw))`);
 //! * the newest-first movement buffer anchored at `marker + 12`: the anchor or
 //!   newest `(x, y)` pair followed by up to five samples at variable strides.
 //!   Each further entry carries its `(x, y)` pair; yaw and pitch belong to the
-//!   block head. The named block ends at `marker + 20`; bytes `+20..+28` are an
+//!   block head. The named block ends at `marker + 22`; bytes `+22..+28` are an
 //!   unnamed variable trailer kept inside the `MOVEMENT_BLOCK_SIZE` cut bound.
 //!
 //! Everything else in the body (shared head, delta frames, trailers) is kept as
@@ -40,6 +41,7 @@
 
 use crate::framing::{RECORD_TYPE_MARKER, Reader, WireError};
 use crate::opaque::Opaque;
+use crate::world_height::height_from_wire;
 
 /// The client's channel-1 input message wire id (`ActionListComponentServerFacet_ReceiveInputFromClient`).
 pub const ACTION_LIST_INPUT_WIRE_ID: u32 = 0x635;
@@ -73,10 +75,12 @@ pub const MOVEMENT_X_OFFSET: usize = 12;
 /// Measured over 197,810 samples: the block is marker, yaw, pitch, x, y.
 pub const MOVEMENT_Y_OFFSET: usize = 16;
 
+/// Offset from the marker to the height, u16 BE.
+const MOVEMENT_HEIGHT_OFFSET: usize = 20;
+
 /// Conservative 28-byte cut bound from the marker, matching `alc.py::MOVEMENT_BLOCK_SIZE`.
-/// The named fields occupy `+4..+20` (yaw, pitch, x, y); `+20..+28` is an
-/// unnamed variable trailer measured on 1.460 payloads
-/// (`2c09030000000101`, `2bc1030000000101`), not two measured f32 zeros. It is
+/// The named fields occupy `+4..+22` (yaw, pitch, x, y, height); `+22..+28` is
+/// an unnamed variable trailer measured on 1.460 payloads (`030000000101`). It is
 /// required present by the cut bound and neither named nor exposed.
 pub const MOVEMENT_BLOCK_SIZE: usize = 28;
 
@@ -137,6 +141,9 @@ pub struct InputMovement {
     pub pitch: f32,
     /// Newest sample at `marker + 12`; also `buffer[0]`.
     pub newest: InputMovementSample,
+    /// Height of the newest sample, at `marker + 20`. Like `x` and `y` it is the
+    /// camera's position, not the player's.
+    pub height: f32,
     /// Sliding buffer, newest first. Idle anchor form has one entry; moving up to five.
     pub buffer: Vec<InputMovementSample>,
 }
@@ -360,8 +367,7 @@ fn is_plausible(value: f32) -> bool {
 /// Locate the unique marker and decode the block and its newest-first buffer.
 ///
 /// Requires the `MOVEMENT_BLOCK_SIZE` 28-byte cut bound like `alc.py`, even
-/// though only the four named floats at `+4/+8/+12/+16` are exposed and
-/// `+20..+28` is an unnamed trailer; a body cut at `marker+20..+27` therefore
+/// though only the named fields at `+4..+22` are exposed; a body cut at `marker+20..+27` therefore
 /// fails closed as `TruncatedMovementBlock`.
 fn parse_movement(body: &[u8]) -> Result<Option<InputMovement>, InputError> {
     let mut markers = body
@@ -389,6 +395,11 @@ fn parse_movement(body: &[u8]) -> Result<Option<InputMovement>, InputError> {
     let newest = read_plausible_pair(body, marker_offset + MOVEMENT_X_OFFSET)
         .ok_or(InputError::InvalidCoordinate { field: "x/y" })?;
 
+    let height = height_from_wire(u16::from_be_bytes([
+        body[marker_offset + MOVEMENT_HEIGHT_OFFSET],
+        body[marker_offset + MOVEMENT_HEIGHT_OFFSET + 1],
+    ]));
+
     let mut buffer = Vec::with_capacity(MOVEMENT_BUFFER_MAX_SAMPLES);
     buffer.push(newest);
     let mut cursor = marker_offset + MOVEMENT_X_OFFSET;
@@ -409,6 +420,7 @@ fn parse_movement(body: &[u8]) -> Result<Option<InputMovement>, InputError> {
         yaw,
         pitch,
         newest,
+        height,
         buffer,
     }))
 }

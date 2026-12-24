@@ -20,6 +20,7 @@ pub(super) const REMOTE_REFRESH_MS: u32 = 250;
 #[derive(Debug, Clone, Copy)]
 pub(super) struct SentRemote {
     position: PlanarPoint,
+    height: f32,
     updates: u16,
     at_ms: u32,
 }
@@ -101,6 +102,7 @@ impl RepSession {
             .map(|(&actor, sent)| RemoteActorChange::Present {
                 actor,
                 position: sent.position,
+                height: sent.height,
             })
             .collect();
         self.pending_remote.extend(due);
@@ -207,7 +209,11 @@ impl RepSession {
                 };
                 let change = self.pending_remote.remove(0);
                 match change {
-                    RemoteActorChange::Present { actor, position } => {
+                    RemoteActorChange::Present {
+                        actor,
+                        position,
+                        height,
+                    } => {
                         let sent = self.registered_remote.get(&actor).copied();
                         let index = sent.map_or(0, |sent| sent.updates);
                         let state_chunks = {
@@ -217,6 +223,7 @@ impl RepSession {
                             ladder.remote_actor_chunks(RemoteActorUpdate {
                                 actor,
                                 position,
+                                height,
                                 index,
                                 world_time_us,
                             })?
@@ -230,6 +237,7 @@ impl RepSession {
                             actor,
                             SentRemote {
                                 position,
+                                height,
                                 updates: index.wrapping_add(1),
                                 at_ms: clock_ms,
                             },
@@ -287,10 +295,12 @@ mod tests {
         session.queue_remote_change(RemoteActorChange::Present {
             actor: a,
             position: p1,
+            height: 87.5,
         });
         session.queue_remote_change(RemoteActorChange::Present {
             actor: a,
             position: p2,
+            height: 87.5,
         });
         assert_eq!(
             session.pending_remote_len(),
@@ -301,7 +311,8 @@ mod tests {
             session.pending_remote,
             vec![RemoteActorChange::Present {
                 actor: a,
-                position: p2
+                position: p2,
+                height: 87.5
             }]
         );
 
@@ -309,6 +320,7 @@ mod tests {
         session.queue_remote_change(RemoteActorChange::Present {
             actor: b,
             position: p1,
+            height: 87.5,
         });
         assert_eq!(session.pending_remote_len(), 2);
 
@@ -322,7 +334,8 @@ mod tests {
                 RemoteActorChange::Absent { actor: a },
                 RemoteActorChange::Present {
                     actor: b,
-                    position: p1
+                    position: p1,
+                    height: 87.5
                 },
             ]
         );
@@ -334,6 +347,7 @@ mod tests {
         session.queue_remote_change(RemoteActorChange::Present {
             actor: a,
             position: p3,
+            height: 87.5,
         });
         assert_eq!(session.pending_remote_len(), 3);
         assert_eq!(
@@ -342,11 +356,13 @@ mod tests {
                 RemoteActorChange::Absent { actor: a },
                 RemoteActorChange::Present {
                     actor: b,
-                    position: p1
+                    position: p1,
+                    height: 87.5
                 },
                 RemoteActorChange::Present {
                     actor: a,
-                    position: p3
+                    position: p3,
+                    height: 87.5
                 },
             ]
         );
@@ -355,13 +371,15 @@ mod tests {
         session.queue_remote_change(RemoteActorChange::Present {
             actor: a,
             position: p2,
+            height: 87.5,
         });
         assert_eq!(session.pending_remote_len(), 3);
         assert_eq!(
             session.pending_remote[2],
             RemoteActorChange::Present {
                 actor: a,
-                position: p2
+                position: p2,
+                height: 87.5
             }
         );
 
@@ -375,7 +393,8 @@ mod tests {
                 RemoteActorChange::Absent { actor: a },
                 RemoteActorChange::Present {
                     actor: b,
-                    position: p1
+                    position: p1,
+                    height: 87.5
                 },
             ]
         );

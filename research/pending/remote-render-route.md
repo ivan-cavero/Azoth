@@ -3,7 +3,7 @@ id: pending-remote-render-route
 title: Find how the client itself decides to draw a remote player
 area: replication
 priority: next
-state: open
+state: done
 blocked_by:
 system:
 sources: [docs/archive/logs/status.md:63, research/docs/state-application.md:172]
@@ -21,3 +21,10 @@ Finished when a remote body is drawn with no writes to client memory.
 - 2026-12-24, after the state clock fix: one input still hides the body. `0x14485c420` hides it
   while `CCCharInstance+0xd50` is 0. Only `0x146e62ec0` sets that byte, and it does not run for the
   remote body. Next: find what calls it for the local body and not for the remote one.
+
+## Closed
+
+- 2026-12-24: client A draws B with no writes to client memory (`run-20261224-remote-drawn`). The
+  body was hidden because every state was too old for the client's clock
+  (`finding-2026-12-24-remote-state-clock`). With states it accepts, the client sets the ready
+  byte itself. The metadata listener in the notes above was not needed.

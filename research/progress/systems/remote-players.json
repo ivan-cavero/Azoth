@@ -33,30 +33,36 @@
       "server": "implemented",
       "evidence": [
         "server/crates/everfall-wire/tests/remote_actor.rs",
-        "server/crates/everfall-world/tests/post_registration.rs"
+        "server/crates/everfall-world/tests/post_registration.rs",
+        "server/crates/everfall-world/src/camera.rs",
+        "run:run-20261224-remote-drawn"
       ],
-      "missing": "Proof that a rendered remote body moves; height and rotation."
+      "missing": "Rotation of the body, and the delay and smoothness of its movement."
     },
     {
       "id": "remote-body-visible",
       "title": "Another player's body is visible",
-      "knowledge": "identified",
-      "server": "none",
+      "knowledge": "decoded",
+      "server": "verified",
       "evidence": [
         "card:flow.presence",
-        "reverse/everfall-probe/js/remote-render-shim.js"
+        "server/crates/everfall-world/src/remote.rs",
+        "finding:finding-2026-12-24-remote-state-clock",
+        "run:run-20261224-remote-drawn"
       ],
-      "missing": "Needs a client memory shim today; find the real listener and metadata route."
+      "missing": "A picture of the other direction, B drawing A."
     },
     {
       "id": "remote-animation",
       "title": "Other players animate instead of standing in T-pose",
       "knowledge": "identified",
-      "server": "none",
+      "server": "partial",
       "evidence": [
-        "card:flow.presence"
+        "card:flow.presence",
+        "finding:finding-2026-12-24-animation-counter-writer",
+        "run:run-20261224-remote-state-clock"
       ],
-      "missing": "Capture the runtime writer of the animation counter and the required replicated state."
+      "missing": "The animation counter runs; whether the walk looks right is not checked."
     },
     {
       "id": "nameplate",

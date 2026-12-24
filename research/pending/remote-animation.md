@@ -38,6 +38,8 @@ Finished when the writer of helper+0x240 is known and a remote body plays a walk
   state with one captured time, and the client drops a state behind its clock
   (`finding-2026-12-24-remote-state-clock`). The walk cannot be checked until the body is drawn:
   see `pending-remote-render-route`.
+- 2026-12-24: the body is now drawn (`run-20261224-remote-drawn`), so the walk can be checked: take
+  pictures in quick succession while the other client walks, and compare the legs.
 - Old next step, no longer needed: with a worldd started with actor GUIDs (or two peers with distinct actors),
   read node flags and helper owner+0x1c0 for several 61-component remote entities,
   watch `--target remote --offset 0x240` expecting 0 hits, then test the one

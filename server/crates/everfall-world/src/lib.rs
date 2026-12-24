@@ -20,6 +20,7 @@
 //! and paced as the capture and the reference send them. It, too, opens no
 //! socket.
 
+mod camera;
 mod dispatcher;
 pub mod emitter;
 pub mod ladder;
@@ -27,6 +28,7 @@ mod movement;
 pub mod remote;
 pub mod rep;
 
+pub use crate::camera::CameraToFeet;
 pub use crate::dispatcher::{
     DecisionRecord, DispatchError, FrameError, OBJECTIVES_REPLY_WIRE_ID, World,
 };

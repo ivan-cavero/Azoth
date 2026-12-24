@@ -636,6 +636,7 @@ mod tests {
             x,
             y,
             samples,
+            ..
         } = observation
         else {
             return;

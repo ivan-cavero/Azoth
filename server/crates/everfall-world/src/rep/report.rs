@@ -129,6 +129,8 @@ pub enum InputObservation {
         x: f32,
         /// Newest world y in the wire frame.
         y: f32,
+        /// Newest height, on the same point as `x` and `y`: the camera.
+        height: f32,
         /// Number of measured movement buffer samples (1 idle anchor, up to 5 moving).
         samples: usize,
     },
@@ -285,6 +287,7 @@ fn observe_input(record: &MessageRecord) -> Option<InputObservation> {
                     pitch: movement.pitch,
                     x: movement.newest.x,
                     y: movement.newest.y,
+                    height: movement.height,
                     samples: movement.buffer.len(),
                 }),
                 None => Some(InputObservation::Idle {

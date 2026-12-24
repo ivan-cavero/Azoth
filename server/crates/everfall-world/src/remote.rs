@@ -27,8 +27,10 @@ pub enum RemoteActorChange {
     Present {
         /// Actor GUID in wire order.
         actor: [u8; 16],
-        /// Authoritative wire-frame position.
+        /// Where the actor stands.
         position: PlanarPoint,
+        /// World height of the actor's feet, from its own client's camera.
+        height: f32,
     },
     /// The actor left AOI or disconnected; remove it from the observer.
     Absent {
@@ -54,6 +56,8 @@ pub struct RemoteActorUpdate {
     pub actor: [u8; 16],
     /// Authoritative wire-frame position.
     pub position: PlanarPoint,
+    /// World height.
+    pub height: f32,
     /// How many states of this actor the observer was sent before this one.
     pub index: u16,
     /// Now, in microseconds on the observer's own world clock. The client drops
@@ -152,7 +156,7 @@ impl RemoteActorTemplate {
         replication_seq: u64,
     ) -> Result<Bundle<RemoteActorState>, RemoteActorError> {
         let position = update.position;
-        if !valid_position(position) {
+        if !valid_position(position) || !update.height.is_finite() {
             return Err(RemoteActorError::InvalidPosition);
         }
         let mut bundle = self.bundle.clone().with_replication_seq(replication_seq);
@@ -164,7 +168,7 @@ impl RemoteActorTemplate {
                 has_actor = true;
             }
             if let Some(alc) = component.alc_mut() {
-                alc.set_position(position.x, position.y);
+                alc.set_position(position.x, position.y, update.height);
                 alc.set_state_id(alc.state_id().wrapping_add(update.index));
                 alc.set_world_time_us(update.world_time_us);
                 has_movement = true;

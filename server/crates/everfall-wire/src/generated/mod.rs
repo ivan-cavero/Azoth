@@ -2974,6 +2974,8 @@ pub enum CodecAlcReplicatedStateEntry {
     IdAbs(u8),
     /// Group 0 member 26, `timeOffsetAbs`.
     TimeOffsetAbs(u8),
+    /// Group 0 member 27, `worldPosAbs`.
+    WorldPosAbs(Opaque),
     /// Group 0 member 36, `wpnaccrystance`.
     Wpnaccrystance(u16),
     /// Group 0 member 40, `timeAnchor`.
@@ -3020,7 +3022,7 @@ impl CodecAlcReplicatedState {
         if group_mask & 0b1 != 0 {
             let entry_mask = reader.mask_varint("entry_mask")?;
             let unknown =
-                entry_mask & !0b1_1000_0001_0001_0000_0000_0111_1111_1111_1111_0111_1111_1111;
+                entry_mask & !0b1_1000_0001_0001_0000_0000_1111_1111_1111_1111_0111_1111_1111;
             if unknown != 0 {
                 return Err(WireError::UnknownPresence {
                     what: "member",
@@ -3133,6 +3135,11 @@ impl CodecAlcReplicatedState {
                 let value = reader.u8("timeOffsetAbs")?;
                 entries.push(CodecAlcReplicatedStateEntry::TimeOffsetAbs(value));
             }
+            if entry_mask & (1_u64 << 27) != 0 {
+                let value =
+                    reader.opaque("worldPosAbs", "codec.alc-replicated-state.worldPosAbs", 10)?;
+                entries.push(CodecAlcReplicatedStateEntry::WorldPosAbs(value));
+            }
             if entry_mask & (1_u64 << 36) != 0 {
                 let value = reader.u16be("wpnaccrystance")?;
                 entries.push(CodecAlcReplicatedStateEntry::Wpnaccrystance(value));
@@ -3199,7 +3206,8 @@ impl CodecAlcReplicatedState {
                         writer.u16be(*value);
                     }
                     CodecAlcReplicatedStateEntry::WorldPosRel(value)
-                    | CodecAlcReplicatedStateEntry::LookDir(value) => {
+                    | CodecAlcReplicatedStateEntry::LookDir(value)
+                    | CodecAlcReplicatedStateEntry::WorldPosAbs(value) => {
                         writer.opaque(value);
                     }
                     CodecAlcReplicatedStateEntry::SlayerStateId0(value)

@@ -51,6 +51,7 @@ pub(super) fn movement_observation(x: f32, y: f32) -> everfall_world::InputObser
         pitch: -0.0,
         x,
         y,
+        height: 87.5,
         samples: 5,
     }
 }

@@ -57,29 +57,32 @@ impl Sessions {
         for state in self.by_peer.values() {
             if let Some(actor) = state.actor
                 && state.has_live_position()
+                && let Some(camera) = state.camera
             {
                 sources
                     .entry(actor)
                     .and_modify(|owner| *owner = None)
-                    .or_insert(Some(state.id));
+                    .or_insert(Some((state.id, camera)));
             }
         }
         let mut desired = Vec::with_capacity(self.by_peer.len());
         for (&peer, state) in &self.by_peer {
             let mut positions = BTreeMap::new();
-            let own = state
-                .actor
-                .filter(|actor| sources.get(actor) == Some(&Some(state.id)));
+            let own = state.actor.filter(
+                |actor| matches!(sources.get(actor), Some(Some((id, _))) if *id == state.id),
+            );
             if let Some(own) = own {
                 for (&actor, &owner) in &sources {
-                    let Some(id) = owner else { continue };
+                    let Some((id, camera)) = owner else {
+                        continue;
+                    };
                     if actor == own || !self.world.in_range(state.id, id, radius) {
                         continue;
                     }
                     let Some(point) = self.world.peer(id).and_then(|view| view.position) else {
                         continue;
                     };
-                    positions.insert(actor, point);
+                    positions.insert(actor, camera.feet(point));
                 }
             }
             desired.push((peer, positions));
@@ -99,16 +102,17 @@ impl Sessions {
                             format!("remote-actor leave actor={}", actor_hex(actor)),
                         ));
                     }
-                    Some(&point) if point != previous => {
+                    Some(&(point, height)) if (point, height) != previous => {
                         state.changes.moved += 1;
                         changes.push(RemoteActorChange::Present {
                             actor,
                             position: point,
+                            height,
                         });
                         queued_lines.push((
                             peer,
                             format!(
-                                "remote-actor move actor={} x={:.3} y={:.3}",
+                                "remote-actor move actor={} x={:.3} y={:.3} z={height:.3}",
                                 actor_hex(actor),
                                 point.x,
                                 point.y
@@ -118,16 +122,20 @@ impl Sessions {
                     Some(_) => {}
                 }
             }
-            for (&actor, &position) in &positions {
+            for (&actor, &(position, height)) in &positions {
                 if state.remote_positions.contains_key(&actor) {
                     continue;
                 }
                 state.changes.entered += 1;
-                changes.push(RemoteActorChange::Present { actor, position });
+                changes.push(RemoteActorChange::Present {
+                    actor,
+                    position,
+                    height,
+                });
                 queued_lines.push((
                     peer,
                     format!(
-                        "remote-actor enter actor={} x={:.3} y={:.3}",
+                        "remote-actor enter actor={} x={:.3} y={:.3} z={height:.3}",
                         actor_hex(actor),
                         position.x,
                         position.y
@@ -167,6 +175,13 @@ mod tests {
     use crate::corpus::post_v3_ladder;
     use crate::sessions::TrialConfig;
     use everfall_world::PlanarPoint;
+
+    /// Where `movement_record`'s player stands when its camera is at `(x, y)`.
+    fn feet(x: f32, y: f32) -> (PlanarPoint, f32) {
+        let to_feet = everfall_world::CameraToFeet::new(-2.6885, 0.0);
+        let point = PlanarPoint::new(x + to_feet.dx, y + to_feet.dy);
+        (point, 87.5 + to_feet.dz)
+    }
 
     #[test]
     fn reconnect_after_disconnect_keeps_leave_before_enter_for_observer() {
@@ -340,11 +355,11 @@ mod tests {
             if i == 1 {
                 assert_eq!(
                     sessions.by_peer[&b].remote_positions[&actors[0]],
-                    PlanarPoint::new(ax, ay)
+                    feet(ax, ay)
                 );
                 assert_eq!(
                     sessions.by_peer[&a].remote_positions[&actors[1]],
-                    PlanarPoint::new(x, y)
+                    feet(x, y)
                 );
                 assert_eq!(sessions.by_peer[&b].changes.moved, 1);
                 assert_eq!(sessions.by_peer[&a].changes.moved, 0);

@@ -12,7 +12,8 @@ use std::net::SocketAddr;
 #[cfg(test)]
 use everfall_world::Decision;
 use everfall_world::{
-    PeerId, PeerMovement, PlanarPoint, PostV3Ladder, RepAnswer, RepError, RepSession, WorldState,
+    CameraToFeet, PeerId, PeerMovement, PlanarPoint, PostV3Ladder, RepAnswer, RepError, RepSession,
+    WorldState,
 };
 
 pub(crate) use self::remote::RemoteChanges;
@@ -30,8 +31,27 @@ struct PeerState {
     session: RepSession,
     movement: PeerMovement,
     stream_flowing: bool,
-    remote_positions: BTreeMap<[u8; 16], PlanarPoint>,
+    /// Height and camera offset of the client's newest movement. The movement
+    /// policy checks only x and y, so other players see the height unchecked.
+    camera: Option<Camera>,
+    /// Position and height of each remote actor, as last queued for this peer.
+    remote_positions: BTreeMap<[u8; 16], (PlanarPoint, f32)>,
     changes: RemoteChanges,
+}
+
+/// What it takes to turn a client's reported camera position into its feet.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Camera {
+    height: f32,
+    to_feet: CameraToFeet,
+}
+
+impl Camera {
+    /// Where the player stands when the camera is at `point`.
+    fn feet(self, point: PlanarPoint) -> (PlanarPoint, f32) {
+        let feet = PlanarPoint::new(point.x + self.to_feet.dx, point.y + self.to_feet.dy);
+        (feet, self.height + self.to_feet.dz)
+    }
 }
 
 impl PeerState {
@@ -193,6 +213,7 @@ impl Sessions {
             session,
             movement,
             stream_flowing: true,
+            camera: None,
             remote_positions: BTreeMap::new(),
             changes: RemoteChanges::default(),
         };

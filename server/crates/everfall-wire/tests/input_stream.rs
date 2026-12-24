@@ -181,6 +181,7 @@ fn a_real_1460_stream_loaded_311_payload_keeps_one_anchor() {
     assert_close(block.pitch, -0.292_299, 0.000_1, "pitch");
     assert_close(block.newest.x, 9_341.41, 0.001, "newest x");
     assert_close(block.newest.y, 2_783.58, 0.001, "newest y");
+    assert_close(block.height, 88.01, 0.01, "height");
     assert_eq!(block.buffer.len(), 1, "loaded 311 B form is one anchor");
     assert_eq!(block.buffer[0], block.newest);
 }

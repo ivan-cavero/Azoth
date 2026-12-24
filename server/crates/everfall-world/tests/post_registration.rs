@@ -909,7 +909,11 @@ fn queued_remote_actor_sends_record_90_and_client_remove_entry() {
     let actor = [0x5a; 16];
     let position = PlanarPoint::new(9342.75, 2787.5);
     let now = clock + last_offset + 10;
-    session.queue_remote_change(RemoteActorChange::Present { actor, position });
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        position,
+        height: 87.5,
+    });
     assert_eq!(session.pending_remote_len(), 1);
     let added = session.tick(now).expect("remote add-entry tick");
     assert_eq!(added.len(), 1, "one add-entry datagram");
@@ -987,6 +991,7 @@ fn a_still_remote_actor_keeps_sending_states_on_the_clients_clock() {
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
         position: PlanarPoint::new(9342.75, 2787.5),
+        height: 87.5,
     });
 
     let mut states = Vec::new();
@@ -1056,10 +1061,12 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
         position: p1,
+        height: 87.5,
     });
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
         position: p2,
+        height: 87.5,
     });
     assert_eq!(
         session.pending_remote_len(),
@@ -1099,6 +1106,7 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
         position: p3,
+        height: 87.5,
     });
     session.queue_remote_change(RemoteActorChange::Absent { actor });
     assert_eq!(session.pending_remote_len(), 1);
@@ -1120,6 +1128,7 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
         position: p1,
+        height: 87.5,
     });
     let readded = session
         .tick(now + 3 * CHUNK_GAP_MS)
@@ -1170,6 +1179,7 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
         position: p1,
+        height: 87.5,
     });
     let added = session.tick(now).expect("entry add tick");
     assert_eq!(record_payload(&added[0]).0, 0xa4);
@@ -1180,6 +1190,7 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
         position: p2,
+        height: 87.5,
     });
     let moved = session
         .tick(now + 2 * CHUNK_GAP_MS)
@@ -1198,6 +1209,7 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
         position: p1,
+        height: 87.5,
     });
     let readded = session
         .tick(now + 4 * CHUNK_GAP_MS)
@@ -1229,7 +1241,11 @@ fn local_state_stream_goes_first_and_remote_state_shares_the_counter() {
     let actor = [0x6b; 16];
     let position = PlanarPoint::new(9342.75, 2787.5);
     let stream_due = clock + last_offset + MESSAGE_INTERVAL_MS;
-    session.queue_remote_change(RemoteActorChange::Present { actor, position });
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        position,
+        height: 87.5,
+    });
     assert_eq!(session.pending_remote_len(), 1);
 
     let mut local_chunks = 0usize;

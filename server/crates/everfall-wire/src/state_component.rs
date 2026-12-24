@@ -42,6 +42,7 @@ use crate::generated::{
 };
 use crate::opaque::Opaque;
 use crate::state_bundle::{FragmentExtent, StateComponent};
+use crate::world_height::{height_from_wire, height_to_wire};
 
 impl StateComponent for CodecObjectivesReplicatedState {
     const UID: &'static str = "codec.objectives-replicated-state";
@@ -983,11 +984,14 @@ pub const REMOTE_ACTOR_RECORD_ID: u64 = 90;
 pub struct RemoteAlcState {
     id_rel: u8,
     time_offset_rel: u8,
+    before_world_pos_rel: Opaque,
+    world_pos_rel: [u8; 3],
     before_id_abs: Opaque,
     id_abs: u8,
     time_offset_abs: u8,
     world_pos_x: f32,
     world_pos_y: f32,
+    world_height: u16,
     before_time_anchor: Opaque,
     time_anchor_us: u64,
     after_time_anchor: Opaque,
@@ -1004,14 +1008,21 @@ impl RemoteAlcState {
     pub const PAYLOAD_LEN: usize = 1
         + 8
         + 4
+        + 3
+        + 10
         + 8
-        + 8
+        + Self::BEFORE_WORLD_POS_REL_LEN
         + Self::BEFORE_ID_ABS_LEN
         + Self::BEFORE_TIME_ANCHOR_LEN
         + Self::AFTER_TIME_ANCHOR_LEN;
-    const BEFORE_ID_ABS_LEN: usize = 37;
-    const BEFORE_TIME_ANCHOR_LEN: usize = 26;
+    const BEFORE_WORLD_POS_REL_LEN: usize = 12;
+    const BEFORE_ID_ABS_LEN: usize = 22;
+    const BEFORE_TIME_ANCHOR_LEN: usize = 24;
     const AFTER_TIME_ANCHOR_LEN: usize = 16;
+    /// `worldPosRel` for no offset from `worldPosAbs`.
+    const NO_OFFSET: [u8; 3] = [127; 3];
+    const BEFORE_WORLD_POS_REL_ID: &'static str =
+        "envelope.state-bundle.remote-actor.before-world-pos-rel";
     const BEFORE_ID_ABS_ID: &'static str = "envelope.state-bundle.remote-actor.before-id-abs";
     const BEFORE_TIME_ANCHOR_ID: &'static str =
         "envelope.state-bundle.remote-actor.before-time-anchor";
@@ -1020,13 +1031,21 @@ impl RemoteAlcState {
     /// The anchor moves once a minute, so the millisecond offset always fits its `u16`.
     const ANCHOR_STEP_US: u64 = 60_000_000;
 
-    /// Replace the measured `worldPosAbs` X/Y pair.
-    pub fn set_position(&mut self, x: f32, y: f32) {
+    /// Put the actor exactly at this position, with no relative part.
+    pub fn set_position(&mut self, x: f32, y: f32, height: f32) {
         self.world_pos_x = x;
         self.world_pos_y = y;
+        self.world_height = height_to_wire(height);
+        self.world_pos_rel = Self::NO_OFFSET;
     }
 
-    /// The measured absolute wire-frame `(x, y)` pair.
+    /// The height in `worldPosAbs`.
+    #[must_use]
+    pub fn height(&self) -> f32 {
+        height_from_wire(self.world_height)
+    }
+
+    /// The `(x, y)` pair in `worldPosAbs`.
     #[must_use]
     pub const fn position(&self) -> (f32, f32) {
         (self.world_pos_x, self.world_pos_y)
@@ -1073,6 +1092,16 @@ impl RemoteAlcState {
         Ok(Self {
             id_rel: reader.u8("idRel")?,
             time_offset_rel: reader.u8("timeOffsetRel")?,
+            before_world_pos_rel: reader.opaque(
+                "before_world_pos_rel",
+                Self::BEFORE_WORLD_POS_REL_ID,
+                Self::BEFORE_WORLD_POS_REL_LEN,
+            )?,
+            world_pos_rel: [
+                reader.u8("worldPosRel.x")?,
+                reader.u8("worldPosRel.y")?,
+                reader.u8("worldPosRel.z")?,
+            ],
             before_id_abs: reader.opaque(
                 "before_id_abs",
                 Self::BEFORE_ID_ABS_ID,
@@ -1082,6 +1111,7 @@ impl RemoteAlcState {
             time_offset_abs: reader.u8("timeOffsetAbs")?,
             world_pos_x: reader.f32be("worldPosAbs.x")?,
             world_pos_y: reader.f32be("worldPosAbs.y")?,
+            world_height: reader.u16be("worldPosAbs.z")?,
             before_time_anchor: reader.opaque(
                 "before_time_anchor",
                 Self::BEFORE_TIME_ANCHOR_ID,
@@ -1101,11 +1131,16 @@ impl RemoteAlcState {
         writer.mask_varint(Self::ENTRY_MASK)?;
         writer.u8(self.id_rel);
         writer.u8(self.time_offset_rel);
+        writer.opaque(&self.before_world_pos_rel);
+        for axis in self.world_pos_rel {
+            writer.u8(axis);
+        }
         writer.opaque(&self.before_id_abs);
         writer.u8(self.id_abs);
         writer.u8(self.time_offset_abs);
         writer.f32be(self.world_pos_x);
         writer.f32be(self.world_pos_y);
+        writer.u16be(self.world_height);
         writer.opaque(&self.before_time_anchor);
         writer.u64be(self.time_anchor_us);
         writer.opaque(&self.after_time_anchor);

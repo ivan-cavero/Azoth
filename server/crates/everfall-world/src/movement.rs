@@ -485,6 +485,7 @@ mod tests {
             pitch: -0.0,
             x,
             y,
+            height: 87.5,
             samples: 5,
         }
     }

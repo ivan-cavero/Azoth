@@ -152,7 +152,7 @@
         "group": 0,
         "member": 10
       },
-      "note": "The client's own reflection string for this member is `worldPosRel`. Three raw bytes, measured 7f 7f 7f. Reader vtable 0x148100300 +0x30 = 0x142a442d0 -> 0x1417b2d10, which reads three raw bytes. The absolute worldPosAbs (member 27) is NOT set in this body."
+      "note": "The client's own reflection string for this member is `worldPosRel`. Three raw bytes, measured 7f 7f 7f. One byte per axis, added to worldPosAbs: 127 is zero and one step is about 2/127 of a unit (inferred from one live body: bytes 157, 12, 130 moved it +0.46, -1.81, +0.04). Reader vtable 0x148100300 +0x30 = 0x142a442d0 -> 0x1417b2d10, which reads three raw bytes. The absolute worldPosAbs (member 27) is NOT set in this body."
     },
     {
       "name": "lookDir",
@@ -345,6 +345,18 @@
         "member": 36
       },
       "note": "The client's own reflection string for this member is `wpnaccrystance`. One big-endian u16, measured 0x4a20. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read."
+    },
+    {
+      "name": "worldPosAbs",
+      "meaning": "known",
+      "where": "wire",
+      "type": "bytes(10)",
+      "evidence": "measured",
+      "presence": {
+        "group": 0,
+        "member": 27
+      },
+      "note": "Absolute position: x f32 be, y f32 be, then the height as u16 be, height = value / 65535 * 1100 - 100. Reader vtable 0x148100618 +0x30 = 0x142a44370 (two f32 through 0x14087a410, then 0x14087af90 with the range -100..1000). Measured 0x2a84 = 82.69 in 0x8a_T0x8_R.bin; the client placed the body at 82.73, the rest being worldPosRel. Absent from the 0x9e body."
     },
     {
       "name": "timeAnchor",

@@ -49,6 +49,7 @@
   - group 0 member 25: `idAbs` (`u8`)
   - group 0 member 26: `timeOffsetAbs` (`u8`)
   - group 0 member 36: `wpnaccrystance` (`u16be`)
+  - group 0 member 27: `worldPosAbs` (`bytes(10)`)
   - group 0 member 40: `timeAnchor` (`u64be`)
   - group 0 member 47: `slayerScriptLayers` (`u8`)
   - group 0 member 48: `slayerScriptFlags` (`prefix_varint`)
@@ -66,7 +67,7 @@
 | slayerSeqTimeAbs2 | u16be | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 2). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. |
 | slayerSeqTimeRel3 | u8 | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 3). One raw byte, measured 0x7f. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330. |
 | slayerSeqTimeAbs3 | u16be | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 3). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. |
-| worldPosRel | bytes(3) | — | measured | known | The client's own reflection string for this member is `worldPosRel`. Three raw bytes, measured 7f 7f 7f. Reader vtable 0x148100300 +0x30 = 0x142a442d0 -> 0x1417b2d10, which reads three raw bytes. The absolute worldPosAbs (member 27) is NOT set in this body. |
+| worldPosRel | bytes(3) | — | measured | known | The client's own reflection string for this member is `worldPosRel`. Three raw bytes, measured 7f 7f 7f. One byte per axis, added to worldPosAbs: 127 is zero and one step is about 2/127 of a unit (inferred from one live body: bytes 157, 12, 130 moved it +0.46, -1.81, +0.04). Reader vtable 0x148100300 +0x30 = 0x142a442d0 -> 0x1417b2d10, which reads three raw bytes. The absolute worldPosAbs (member 27) is NOT set in this body. |
 | lookDir | bytes(2) | — | measured | known | The client's own reflection string for this member is `lookDir`. Two bytes, measured 39 cc. The reader vtable 0x148100688 +0x30 = 0x142a44450 -> 0x14087b180 is a BIT-PACKED quaternion (variable width, not a vocabulary codec), so the card's width is the byte-exact parse's, not a resolved fixed reader's. |
 | slayerStateId0 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerStateId`. (member slot 0). A prefix varint, measured 31. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
 | slayerStateIdStarted0 | u16be | — | measured | known | The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 0). A big-endian u16, measured 0x0003. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. |
@@ -83,6 +84,7 @@
 | idAbs | u8 | — | measured | known | High byte of the state id: id = idAbs * 256 + idRel. Measured 0x88 with idRel 0xf3 in 0x8a_T0x8_R.bin, and the client held 35059 = 0x88f3 for it (component +0x438). Absent from the 0x9e body. |
 | timeOffsetAbs | u8 | — | measured | known | The client's own reflection string for this member is `timeOffsetAbs`. One raw byte, measured 0x22. Reader vtable 0x1481004b0 +0x30 = 0x142a43d40 -> 0x14087a330. |
 | wpnaccrystance | u16be | — | measured | known | The client's own reflection string for this member is `wpnaccrystance`. One big-endian u16, measured 0x4a20. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. |
+| worldPosAbs | bytes(10) | — | measured | known | Absolute position: x f32 be, y f32 be, then the height as u16 be, height = value / 65535 * 1100 - 100. Reader vtable 0x148100618 +0x30 = 0x142a44370 (two f32 through 0x14087a410, then 0x14087af90 with the range -100..1000). Measured 0x2a84 = 82.69 in 0x8a_T0x8_R.bin; the client placed the body at 82.73, the rest being worldPosRel. Absent from the 0x9e body. |
 | timeAnchor | u64be | — | measured | known | Base of the state time, in microseconds on the clock TimeSynchMsg (0x14f) sets. State time = timeAnchor + (timeOffsetAbs * 256 + timeOffsetRel) * 1000. Measured 0x0002f3da7856d57b in 0x8a_T0x8_R.bin; the client held the same value (component +0x450). The member number is inferred from the bit table (39 there, one lower than this card from 11 on) and fits the fixture. Absent from the 0x9e body. |
 | slayerScriptLayers | u8 | — | measured | known | The client's own reflection string for this member is `slayerScriptLayers`. One raw byte, measured 0x04. Reader vtable 0x1480bab50 +0x30 = 0x14279f1b0 -> 0x14087a330. |
 | slayerScriptFlags | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerScriptFlags`. A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
@@ -1145,7 +1147,7 @@
 ## msg.time-synch-0x14f — TimeSynchMsg
 
 - wire 0x14f, S2C
-- kind: message; status: candidate; confidence: semantic
+- kind: message; status: candidate; confidence: semantics
 - codegen: **ready** — wire code emitted
 
 | field | type | offset | evidence | meaning | note |

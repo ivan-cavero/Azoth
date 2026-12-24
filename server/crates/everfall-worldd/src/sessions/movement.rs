@@ -2,11 +2,11 @@
 
 use std::net::SocketAddr;
 
-use everfall_world::{InputObservation, ReceivedRecord, WorldState};
+use everfall_world::{CameraToFeet, InputObservation, ReceivedRecord, WorldState};
 
 use crate::config::MovementForce;
 
-use super::Sessions;
+use super::{Camera, Sessions};
 
 /// What one movement drain produced across all peers.
 #[derive(Debug, Default)]
@@ -46,12 +46,19 @@ impl Sessions {
             let Some(observation) = record.input.as_ref() else {
                 continue;
             };
-            if matches!(observation, InputObservation::Movement { .. }) {
+            if let InputObservation::Movement {
+                yaw, pitch, height, ..
+            } = observation
+            {
                 if claimed_movement {
                     events.extend(state.movement.observe_gate(observation, at_ms));
                     continue;
                 }
                 claimed_movement = true;
+                state.camera = Some(Camera {
+                    height: *height,
+                    to_feet: CameraToFeet::new(*yaw, *pitch),
+                });
             }
             events.extend(state.movement.observe_input(observation, at_ms));
         }
