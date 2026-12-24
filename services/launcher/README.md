@@ -9,8 +9,9 @@ how to prepare that copy; `efm install check` checks it.
 This folder keeps [`steam_stub/`](steam_stub/README.md): the `steam_api64.dll` the private
 client loads instead of Steam's.
 
-No memory patch is applied, so the client still leaves the world after 20 minutes
-([pending](../../research/pending/in-game-timeout.md)).
+No memory patch is applied. A client left idle leaves the world after 20 minutes; one that
+walked every 5 minutes stayed
+([finding](../../research/findings/2026-12-24-afk-idle-disconnect.md)).
 
 Two facts about the client:
 
