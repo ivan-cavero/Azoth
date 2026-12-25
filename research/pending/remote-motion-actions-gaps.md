@@ -58,7 +58,8 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
   ([server-side-shots](server-side-shots.md)).
 - 2026-12-25 static: the reload and aim actionlists are mapped (reload 1.0 s default, 0.66 s 1H_Ranged;
   aim uses the aim tag), and the shot body is the 192-byte list 2 of 0x635
-  ([shot record](../findings/2026-12-25-shot-record-and-ammo.md)). Which input bit is reload and whether aim is bit 126 remain unverified.
+  ([shot record](../findings/2026-12-25-shot-record-and-ammo.md)). The shot fields are partly named
+  ([field meanings](../findings/2026-12-25-shot-field-meanings.md)). Which input bit is reload and whether aim is bit 126 remain unverified.
 - When the attacks of a flail and a spear start their chain again.
 - Slow walk: no key for it was found.
 - A run up a high step shows up to 0.45 units too low for under half a second.

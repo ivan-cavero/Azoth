@@ -45,3 +45,9 @@ and read `MaxLoadedAmmo`, `AutoReloadAmmoSeconds` and `RangedAttackProfile` of e
 - Next question: which float triple and which ids are origin, direction, impact, normal, actor and attack/weapon.
   Live: dump the 192 bytes at writer 0x142a29470 for one shot of each weapon from known place/angle; read loaded
   ammo in PaperdollComponent while shooting/reloading; compare 0x635 bits for aim/reload/fire; check 0x63d/0xa9f/0xafe.
+- Round 2 (static, [field meanings](../findings/2026-12-25-shot-field-meanings.md)): +0x10 origin, +0x20 unit
+  direction, +0x40 ray impact, +0x30 candidate offset (not proven normal), +0x70 shooter identity, +0x98 ray-hit
+  identity, +0xc8 aim candidate, +0x110 ranged profile key, +0x10c attack id, +0x114 event id, +0x50/+0x60 named
+  identity. Still unproven: whether +0x30 is ever a normal; exact split of the three ids; +0x50/+0x60 object.
+- Next question: prove +0x30 is zero/candidate offset or a normal, identify +0x10c/+0x110/+0x114 per weapon and
+  attack, and identify what +0x50/+0x60 resolves to. Live dump section is in .azoth/tmp/prioridad/disparos.md 2.7.
