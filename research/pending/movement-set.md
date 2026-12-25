@@ -65,3 +65,8 @@ and height, in a recorded run.
   bonus edges, Fast/Slow distance and duration live.
 - Next question: do unsheathed weapons add weight (+0x0f + IsSheathed), and what slots carry +0x0e/+0x0f?
   Live: compare HUD weight with greatsword sheathed/unsheathed, dump slot map +0x25b0, test bonus values and edges.
+- Live round 3 was stopped by the user and did not answer: raw files in .azoth/logs/runs/run-20261225-unsheathed-weight
+  (client reached in_world, baseline sheathed probe ran). The call-values probe at 0x14684eb80 failed because the
+  private copy's bytes differ from the stock build (live e983146704488974 vs file 48896c2410488974), so that
+  address must be rechecked on the private client. No weight result was recorded; client A closed and world
+  stopped by the director.
