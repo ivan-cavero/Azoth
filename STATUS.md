@@ -42,13 +42,13 @@ One complete server, system by system, starting with movement:
 [movement-set](research/pending/movement-set.md). Zones, layers and 10,000 players come later
 ([server-capacity](research/pending/server-capacity.md)).
 
-## Next step
-
-In this order (agreed 2026-12-25):
-1. A player's panel in the console ([manager-player-inspector](research/pending/manager-player-inspector.md)).
-2. The load worked out by the server, and the dodges by load ([movement-set](research/pending/movement-set.md)).
-3. Study, then one piece for abilities, cooldowns and reloads ([server-side-abilities](research/pending/server-side-abilities.md)).
-4. The first real hit: a sword on an enemy that stands still ([server-side-hits](research/pending/server-side-hits.md)).
+## Next step, in this order (agreed 2026-12-25)
+1. The load worked out by the server, and the dodges by load: now all look medium ([movement-set](research/pending/movement-set.md)).
+2. Others see aim, shots and reload of ranged and magic weapons ([gaps](research/pending/remote-motion-actions-gaps.md)).
+3. A client that stays at the loading screen ([loading-stuck](research/pending/loading-stuck.md)).
+4. A player's panel in the console ([manager-player-inspector](research/pending/manager-player-inspector.md)).
+5. Study, then one piece for abilities, cooldowns and reloads ([server-side-abilities](research/pending/server-side-abilities.md)).
+6. The first real hit: a sword on an enemy that stands still ([server-side-hits](research/pending/server-side-hits.md)).
 
 In the background: the [map of the whole client](research/pending/client-map.md).
 
