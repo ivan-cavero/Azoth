@@ -14,6 +14,7 @@
 //! shortcut: this is for tests. An inventory in the database replaces it.
 
 use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 use std::str::SplitWhitespace;
 use std::sync::Arc;
@@ -339,21 +340,30 @@ fn parse_perks(names: &str, perks: &Perks) -> Result<[u16; MAX_PERKS], &'static 
     Ok(out)
 }
 
-/// One id per character and slot, so that the same item keeps its own.
+/// The id of what a character wears in a slot at the start.
 fn instance(character_id: [u8; 16], slot: u32) -> [u8; 16] {
-    let mut id = character_id;
-    id[0] ^= 0xe0;
-    id[15] ^= slot as u8;
-    id
+    item_id(character_id, "worn", slot)
 }
 
-/// One id per character and bag line, distinct from [`instance`]'s slot-keyed ids.
+/// The id of what a bag line puts in the backpack.
 fn bag_instance(character_id: [u8; 16], line_index: u32) -> [u8; 16] {
-    let mut id = character_id;
-    id[0] ^= 0xb1;
-    for (byte, part) in id[12..16].iter_mut().zip(line_index.to_be_bytes()) {
-        *byte ^= part;
-    }
+    item_id(character_id, "bag", line_index)
+}
+
+/// A UUID that differs in every part from those of the other items. With ids that differ only
+/// in the last byte the client takes several worn pieces for one and does not add up their armour.
+fn item_id(character_id: [u8; 16], from: &str, index: u32) -> [u8; 16] {
+    let half = |part: u8| {
+        let mut hasher = DefaultHasher::new();
+        (character_id, from, index, part).hash(&mut hasher);
+        hasher.finish().to_be_bytes()
+    };
+    let mut id = [0; 16];
+    id[..8].copy_from_slice(&half(0));
+    id[8..].copy_from_slice(&half(1));
+    // Version 4, RFC 9562 variant.
+    id[6] = id[6] & 0x0f | 0x40;
+    id[8] = id[8] & 0x3f | 0x80;
     id
 }
 

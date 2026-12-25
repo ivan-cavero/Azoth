@@ -31,14 +31,15 @@ while one is drawn, and a bow or a musket without ammunition? Why does the panel
 - **Full bag**: with 502 stacks the client never enters. With 500 it does, `Desequipar` is off and says
   `Inventario lleno`, and nothing is sent.
 - **Armour of B** (five plate pieces): 396.3 / 377.4 at the start, 0 / 0 with the helmet or the boots off,
-  297.3 / 283.1 with the helmet back. The helmet alone is 283.1, so the panel counts one piece and not the sum.
+  297.3 / 283.1 with the helmet back: one piece and not the sum. Different gear scores and perks did not help (347.4,
+  the legs alone). With ids that differ in every part, server `4fbb1ce1`: 1981.6 / 1887.2, the sum of the five, and
+  1684.3 / 1604.1 without the helmet, 283.1 less.
 - **Bow**: aims and shoots with no arrows worn or carried, and the screen has no ammunition counter or slot.
-- **Musket**: smoke of a shot is seen with no cartridges worn, but 200 were in the bag, which does not show them.
-- After about 20 minutes without input both clients left the world by themselves; entering again from the menu stayed
+- **Musket**: smoke, recoil and reload with no cartridges worn or carried (`a-musket-no-ammo-*.png`).
   loading for both until they were restarted.
 
 ## Not tested
 
-- The musket with no cartridges at all, the blunderbuss, moving a stack inside the bag, dropping an item.
+- The blunderbuss, moving a stack inside the bag, dropping an item.
 - 501 stacks. The shield with the flail. The other direction, B with a shield seen by A.
 - The sword attack is still drawn with the pose of the greatsword (`sh5.png`).

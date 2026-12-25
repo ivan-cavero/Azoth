@@ -1956,4 +1956,194 @@
                                                   "what":  "PaperdollComponentReplicatedState ctor: 12 private group 1 members (visibleDurability, visibleFullItemData, nonVisibleFullItemData, nonVisiblePaperdollSlots, nonVisibleDurability, bonusEquipLoad, isLocalPlayer, isLoadoutPanelOpen, mainHandOption1LoadedAmmoData, mainHandOption2LoadedAmmoData, loadouts, hideSkins) and 6 public group 2 members; vtable 0x1485539a0. Private group 1 payload [0,1891) of wire-bodies wire 8 key 62 parses exactly; finding-2026-12-24-paperdoll-private-group-and-worn-items.",
                                                   "found_by":  "2026-12-24: zword decompile 0x14670e8e0; parse."
                                               }
+,
+    "paperdoll_loaded_ammo_reader_20261225":  {
+                                                "va":  "0x146952800",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "LoadedAmmoData reader (mainHandOption1/2LoadedAmmoData member vtable 0x1485537f0): reads 1 raw byte (0x14087a330) then u64BE (0x14087af30), storing the u64 at member+0x28 and presence at member+0x58 in the decoded member record; the state apply reads the payload at member+0x10 (byte +0x18, u64 +0x28). Capture: member 8 byte 0, u64 0x18abda37cae0540c; member 9 byte 0, u64 ...57f4. Finding-2026-12-25-loaded-ammo-fields.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            },
+    "paperdoll_loaded_ammo_writer_20261225":  {
+                                                "va":  "0x146856300",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "LoadedAmmoData writer (member vtable 0x1485537f0): writes 1 raw byte via 0x140876e10 then u64BE via 0x140877280 from member+0x18/+0x28; agrees field for field with reader 0x146952800. Finding-2026-12-25-loaded-ammo-fields.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            },
+    "paperdoll_loaded_ammo_apply_20261225":  {
+                                                "va":  "0x1468394a0",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "Applies loaded-ammo state members to the client component (called from paperdoll apply 0x146772d80 with slot alias 0x18 for member 8 and 0x19 for member 9, payload state+0x1848 / state+0x18b0). Maps the alias through g_1485175a8={0x18,0x19,0x1a} to slot index 0..2; per-slot 0x60-stride record at component+0x2860+index*0x60 has active byte/u64 (+0x00/+0x10), pending byte/u64 (+0x30/+0x40), u16 (+0x48) and flag (+0x4a); reads a u16 from the current weapon object (*(component+8)->+0x2668, virtual +0x58/+8) and chooses active vs pending copy. Finding-2026-12-25-loaded-ammo-fields.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            },
+    "paperdoll_loaded_ammo_consume_20261225":  {
+                                                "va":  "0x14693dd20",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "Loaded-ammo consume/update function (tail part 0x14693dd63): for the three 0x60-stride slots at component+0x2860/0x28c0/0x2920, takes a u8 count, compares slot+0x00 stored byte and a u64 at +0x18 (against rsi); when stored count > v3 it reads a u16 from the current weapon object virtual+0x70 (+0xa), moves the pending byte/u64 (+0x30/+0x40) into active (+0x00/+0x10) when flag +0x4a is set, stores the u16 at +0x48, clears +0x4a and writes v3 to +0x00. Finding-2026-12-25-loaded-ammo-fields.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            },
+    "paperdoll_loaded_ammo_rollback_20261225":  {
+                                                "va":  "0x1468ad710",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "Loaded-ammo rollback on the PaperdollComponent: compares a u16 argument with per-slot u16 fields at 0x26f8/0x2758/0x27b8; when rdx>stored and flag 0x26fa/0x275a/0x27ba is 0 logs 'LoadedAmmoData rolledback' (0x148553a70) and copies the pending byte/u64 (+0x30/+0x40 of each slot block, e.g. 0x26e0->0x26b0) into active and sets the flag. Finding-2026-12-25-loaded-ammo-fields.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            },
+    "paperdoll_loaded_ammo_provider_20261225":  {
+                                                "va":  "0x1468edfc0",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "Paperdoll provider registering bus bindings; references GetAmmoCount (0x148554a20) and GetMaxAmmo (0x148554a30), each bound through a tail thunk (0x1405715f4 -> vtable+0x60, 0x1405715fc -> vtable+0x68). No count computation read yet. Finding-2026-12-25-loaded-ammo-fields.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            },
+    "paperdoll_ammo_if_condition_20261225":  {
+                                                "va":  "0x142bef860",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "Evaluate of ActionConditionIfAmmoLoaded (factory 0x142beabb0, name method 0x142be7a50): reads property keys ComparisonAmmoCount (0x148121518) and CompareToFullClip (0x148121530) from the condition data (0x142a4cc70 / 0x142a4d030), stores two booleans at this+0x19/+0x18 and ComparisonType at +0x1c. The condition compares an ammo count against a configured count or full clip; the count source is not decoded. Finding-2026-12-25-loaded-ammo-fields.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            },
+    "paperdoll_ammo_reticle_binding_20261225":  {
+                                                "va":  "0x14428e4d0",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "UI binding function for Hud.LocalPlayer.ReticleAmmo.LoadedAmmo/Arrows/Bullets/SiegeAmmo: references data keys AmmoOverLoad, NoAmmo, AmmoUsed (0x148325008/18/20) in the reticle binding; name strings only, count source not decoded. Finding-2026-12-25-loaded-ammo-fields.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            }
+,
+    "bag_swap_items_codec_20261225":  {
+                                                "va":  "0x14658ad20",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "ServerSwapItems (0xf3c) writer/reader 0x14658ad20 / 0x14658ba80 (message vtable 0x1485234b0): shared 16-byte head + u32BE slot + u32BE slot (both <=0x33 via 0x142d94d20 through 0x1465e8600) + 16 raw bytes + 16 raw bytes + u8 <=0x1e via 0x14692e210 = 57 bytes. Finding-2026-12-25-bag-move-messages.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-bag-move-messages"
+                                            },
+    "bag_swap_items_sender_20261225":  {
+                                                "va":  "0x146681250",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "ServerSwapItems builder (0xf3c): called only from 0x14693c870 (vtable_14853b750 +0xe0 slot_28) with (component, slot rdx, slot r8, context r9<=30); requires component+0x338 nonzero and rdx!=r8; resolves two item descriptors via v2[0x13]+0x360 with the same r9 and takes their 16-byte ids (0x145c495c0); UI action PaperdollSwapItems (string 0x1483e1bb8) thunk 0x142d74fe8 -> vtable+0x3c8. Finding-2026-12-25-bag-move-messages.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-bag-move-messages"
+                                            },
+    "bag_swap_items_caller_20261225":  {
+                                                "va":  "0x14693c870",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "ServerSwapItems send path, vtable_14853b750 +0xe0 (slot 28): validates component+0x338, slot difference, item validity (0x145c6bc00), builds 0xf3c with two item GUIDs, slots and the r9 byte <=30, then calls a virtual notification. Finding-2026-12-25-bag-move-messages.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-bag-move-messages"
+                                            },
+    "bag_server_drop_item_codec_20261225":  {
+                                                "va":  "0x1448b63a0",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "ContainerComponentServerFacet_ServerDropItem (0x7ef) reader; writer is shared 0x1426d64f0, ctor 0x1448b82d0. Body 20 bytes: shared head + u32BE place validated [-1,501] by 0x142e6bae0. Only one code reference to message vtable 0x148393158 (the unmarshal ctor); no client builder found. Finding-2026-12-25-bag-move-messages.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-bag-move-messages"
+                                            },
+    "bag_drop_paperdoll_codec_20261225":  {
+                                                "va":  "0x143275a40",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "ItemDropComponentServerFacet_DropPaperdollItem (0x33a) writer/reader 0x143275a40 / 0x146574af0 (vtable 0x14851c760); builder 0x14667cdf0, only caller 0x1467e0400 (vtable_148556df0 +0xe8 = ItemDropComponent server facet proxy slot 29). Body 24 bytes: shared head + u32BE slot <=0x33 (0x142d94d20) + u32BE quantity <=10000 (0x142d94df0); builder rejects quantity 0. Finding-2026-12-25-bag-move-messages.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-bag-move-messages"
+                                            },
+    "bag_on_equip_item_fail_codec_20261225":  {
+                                                "va":  "0x1426d6530",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "PaperdollComponentClientFacet_OnEquipItemFail (0xe2a, server->client) reader, writer shared 0x1426d64f0 (vtable 0x14851a310); body 20 bytes: shared head + u32BE (meaning unnamed). Finding-2026-12-25-bag-move-messages.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-bag-move-messages"
+                                            },
+    "bag_unequip_all_codec_20261225":  {
+                                                "va":  "0x1425a3070",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "PaperdollComponentServerFacet_UnequipAllItems (0x4e5) writer/reader 0x1425a3070 / 0x1425a30b0 (vtable 0x14852dca8); builder 0x146681e70, only caller 0x14694eb50 sends false when component+0x338 != 0. Body 17 bytes: shared head + strict u8 bool (reader rejects >1 with error 4). Finding-2026-12-25-bag-move-messages.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-bag-move-messages"
+                                            },
+    "bag_initiate_salvage_codec_20261225":  {
+                                                "va":  "0x142df4040",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "CraftingComponentServerFacet_InitiateSalvage (0x6c5) writer/reader 0x142df4040 / 0x142df40f0 (vtable 0x14814e888, helper 0x142df9c80); builder 0x142e230a0, only caller 0x142e6acf0. Body 48 bytes: shared head + u32BE <=4 (0x141788630) + u32BE [-1,65535] (0x142d49390) + 16 raw bytes + u32BE (22 fields? see finding) + u32BE quantity <=10000 (0x142d94df0). Finding-2026-12-25-bag-move-messages.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-bag-move-messages"
+                                            },
+    "bag_salvage_in_inventory_codec_20261225":  {
+                                                "va":  "0x142df72e0",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "CraftingComponentServerFacet_SalvageItemsInInventory (0x182c) writer/reader 0x142df72e0 / 0x142df73a0 (vtable 0x14814f778); builder 0x142e234d0, only caller 0x142e6aec0 (vtable_1481510d8 slot). Body: shared head + prefix-varint32 count <=500 + count * u32BE place each validated [-1,501] by 0x142e6bae0. Finding-2026-12-25-bag-move-messages.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-bag-move-messages"
+                                            },
+    "bag_validators_20261225":  {
+                                                "va":  "0x142e6bae0",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "Variadic field validators used by the bag/paperdoll message readers: 0x142d94d20 <=0x33 (paperdoll slot), 0x142d94df0 <=0x2710 (quantity), 0x142e6bae0 [-1,501] (backpack place), 0x141788630 <=4, 0x142d49390 [-1,65535], 0x14692e210 <=0x1e (30). Each writes the field and returns 0 on range failure, causing reader error code 4. Finding-2026-12-25-bag-move-messages.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-bag-move-messages"
+                                            }
+,
+    "shoot_fire_projectile_codec_20261225":  {
+                                                "va":  "0x14487dc90",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "ActionListComponentServerFacet_FireProjectile (0x63d) writer 0x14487dc90 / reader 0x14487de10 (vtable 0x14838f250); nested body (writer helper 0x142a29470/0x144858940, reader 0x143429500/0x14487fd10). Only reference to vtable is unmarshal ctor 0x14487e740; no client builder found (search-const single hit). Finding-2026-12-25-loaded-ammo-fields step 2.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            },
+    "shoot_request_spreadshot_codec_20261225":  {
+                                                "va":  "0x14481d590",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "ActionListComponentServerFacet_RequestSpreadshot (0xa9f) writer 0x14481d590 / reader 0x14481d7c0 (vtable 0x148386cf8); builder 0x1448260f0 called only from 0x144848bd0 (vtable_148387b70 slot_259); body is a 0x480-byte nested structure (helpers 0x14481ead0/0x144827e20/0x14482e440), not decoded field by field. Finding-2026-12-25-loaded-ammo-fields step 2.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            },
+    "shoot_queue_action_codec_20261225":  {
+                                                "va":  "0x142a57a30",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "ActionListComponentServerFacet_QueueAction (0xafe) reader 0x142a57a30, writer shared 0x1426d64f0 (vtable 0x1483864f8); body = shared 16-byte head + u32BE (object+0x20) = 20 bytes; builder 0x144825f00 called only from 0x144845300 (vtable_148387b70 slot_70). Candidate action id. Finding-2026-12-25-loaded-ammo-fields step 2.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            },
+    "paperdoll_component_ammo_update_20261225":  {
+                                                "va":  "0x14693dd20",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "PaperdollComponent (vtable 0x14853a220, name accessor 0x146825ac0 -> PaperdollComponent) slot 49 (+0x188): consumes/updates loaded ammo for item id rdx: resolves item via 0x145ce4300, reads u8 v6 through component+0x98 virtual +0x60, and when cached item pointer +0x2878 matches v3 and stored byte +0x2860 > v6, updates count (+0x2860), max u16 (+0x28a8 from component+0x2668 virtual+0x70 +0xa), moves pending +0x2890/+0x2898 into active when flag +0x28aa. Finding-2026-12-25-loaded-ammo-fields step 2.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            },
+    "paperdoll_component_name_20261225":  {
+                                                "va":  "0x146825ac0",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "Name accessor of vtable 0x14853a220 returning 'PaperdollComponent' (0x14853aef0); identifies the client component whose +0x2860-stride records hold the loaded ammo state. Finding-2026-12-25-loaded-ammo-fields step 2.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            },
+    "combat_disable_ammo_consumption_20261225":  {
+                                                "va":  "0x1432d1d20",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "Function referencing the DisableAmmoConsumption flag string 0x1481b8a38 (game mode participant flag eGameModeParticipantFlag_DisableAmmoConsumption); role in gating shooting not decoded. Finding-2026-12-25-loaded-ammo-fields step 2.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; finding-2026-12-25-loaded-ammo-fields"
+                                            }
+,
+    "panel_armor_defense_bindings_20261225":  {
+                                                "va":  "0x1468edfc0",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "PaperdollRequestBus/UI provider registering GetPhysicalDefenseRating (0x148554b98) and GetElementalDefenseRating (0x148554bb8) via thunks 0x140571a14 -> vtable+0x300 and 0x140571a20 -> vtable+0x308 (also GetAmmoCount +0x60, GetMaxAmmo +0x68). Handler class not yet identified; panel armor live numbers show one-slot overwrite. Findings-2026-12-25-panel-armour.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; findings-2026-12-25-panel-armour / bag-move-messages / loaded-ammo-fields"
+                                            },
+    "panel_armor_scale_parser_20261225":  {
+                                                "va":  "0x145bb7d90",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "Parses an armour definition row into scales: PhysicalArmorSetScaleFactor (rcx+0x8), ElementalArmorSetScaleFactor (rcx+0xc), ArmorRatingScaleFactor (rcx+0x10), WeightOverride, per-GS scales. Caller 0x14473e530. Armour rating scales with ArmorRatingScaleFactor x GS (head 0.15 -> 283.1, legs 0.20 -> 377.4, chest 0.35 -> 660.6 at GS 600). Finding-2026-12-25-panel-armour.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; findings-2026-12-25-panel-armour / bag-move-messages / loaded-ammo-fields"
+                                            },
+    "panel_armor_stat_keys_20261225":  {
+                                                "va":  "0x145bc3230",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "Parses a stat row by string keys GearScore, PhysicalArmorRating, ElementalArmorRating, etc.; caller 0x14474ada0 (VitalsLevelDataManager loader). Overrides PhysicalArmorRatingOverride/ElementalArmorRatingOverride in 0x145bc1310 (caller 0x14474a7b0). Finding-2026-12-25-panel-armour.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; findings-2026-12-25-panel-armour / bag-move-messages / loaded-ammo-fields"
+                                            },
+    "bag_inventory_move_stack_binding_20261225":  {
+                                                "va":  "0x1405719fc",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "Action binder 0x14513dca0 binds InventoryMoveStack (string 0x1483e1750) to thunk 0x1405719fc -> vtable +0x2f0; InventoryDropItem=0x1405719e4 (+0x2e0), InventoryUseItem=0x140571a14 (+0x300), SalvageItem=0x140571a2c (+0x310), GetRepairableItemSlotList=0x140571a38 (+0x318). Corrects the earlier mislabel. Finding-2026-12-25-bag-move-messages.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; findings-2026-12-25-panel-armour / bag-move-messages / loaded-ammo-fields"
+                                            },
+    "bag_drop_inventory_items_codec_20261225":  {
+                                                "va":  "0x1465b2330",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "ItemDropComponentServerFacet_DropInventoryItems (0x72e) writer 0x1465b2330 / reader 0x1465b2c00 (vtable 0x14852e048), builder 0x14667ca00 called only from 0x1467de7f0 (vtable_148556df0 slot_26): head + prefix-varint32 count <=0x1f5 + count records stride 0x40 (u32BE, 16 raw, u32BE, u32BE) + 0x7d50-byte block via 0x1466e7e50. Finding-2026-12-25-bag-move-messages.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; findings-2026-12-25-panel-armour / bag-move-messages / loaded-ammo-fields"
+                                            },
+    "bag_equip_all_items_codec_20261225":  {
+                                                "va":  "0x1425a3070",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "PaperdollComponentServerFacet_ServerEquipAllItems (0x158b) writer 0x1425a3070 / reader 0x1425a30b0 (vtable 0x14852c998): shared head + strict u8 bool = 17 bytes, same pair as 0x4e5. Only reference is unmarshal ctor 0x1465a3be0; no client builder found. Finding-2026-12-25-bag-move-messages.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; findings-2026-12-25-panel-armour / bag-move-messages / loaded-ammo-fields"
+                                            },
+    "ammoless_config_var_20261225":  {
+                                                "va":  "0x14181b4f0",
+                                                "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+                                                "what":  "Action-condition code reading (*(*r8+0x1498))(r8, 'javelin.enable-ammoless-weapons' 0x1480793e0) to bypass ammo gates; name declared by 0x1400b4cf0/0x1401f2940; default value not found in code or paks (candidate enabled; live client shows no ammo slots/counter and bow shoots unloaded). Finding-2026-12-25-loaded-ammo-fields.",
+                                                "found_by":  "2026-12-25: zword decompile of stock 30fe6461; findings-2026-12-25-panel-armour / bag-move-messages / loaded-ammo-fields"
+                                            }
 }

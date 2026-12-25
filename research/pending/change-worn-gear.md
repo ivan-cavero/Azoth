@@ -19,8 +19,7 @@ A player puts on and takes off items from the menu, and both clients show it
    dodges by load ([movement-set](movement-set.md)).
 4. Moving a stack inside the bag, dropping, 0x4e5 (all off). Drag to a slot, rings and a full bag work
    ([run](../runs/run-20261225-shield-and-bag.md)).
-5. The armour panel counts one worn piece and not the sum.
-6. Ammunition: this client seems to shoot without it. The owner decides if ours should use it up.
+5. Ammunition: this client shoots bow and musket without it. The owner decides if ours should use it up.
 
 Not now (owner, 2026-12-24): keeping it. A player's items live in the server's memory and start again from
 `.azoth/wardrobe/`. One central database comes later, for characters, items and progress together. After that the
