@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use everfall_wire::ItemStack;
 
 use crate::inventory::Inventory;
+use crate::weapon::WeaponKind;
 
 /// What one character wears.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,6 +16,8 @@ pub struct Outfit {
     pub change: u64,
     /// If the first and the second weapon are held together with the shield.
     pub takes_shield: [bool; 2],
+    /// What the first and the second weapon are.
+    pub weapon_kinds: [WeaponKind; 2],
 }
 
 impl From<&Inventory> for Outfit {
@@ -23,6 +26,7 @@ impl From<&Inventory> for Outfit {
             items: inventory.paperdoll(),
             change: inventory.change(),
             takes_shield: [24, 25].map(|slot| inventory.takes_shield(slot)),
+            weapon_kinds: [24, 25].map(|slot| inventory.weapon_kind(slot)),
         }
     }
 }

@@ -10,7 +10,8 @@
 use everfall_sim::PlanarPoint;
 use everfall_wire::{InputAction, InputFrame};
 
-use crate::animation::{Animator, Look, Motion, Pose, Support};
+use crate::animation::{Animator, Look, Motion, Pose, SequenceTable, Support};
+use crate::weapon::WeaponKind;
 
 mod leap;
 mod posture;
@@ -148,9 +149,17 @@ struct Unseen {
 }
 
 impl Body {
-    /// A player who appears at `feet` at server time `now_ms`.
+    /// A player who appears at `feet` at server time `now_ms`, wearing the two weapons
+    /// `kinds` (empty: [`WeaponKind::Unarmed`]), `shields` of which are held with the one
+    /// shield.
     #[must_use]
-    pub fn new(feet: PlanarPoint, look: Look, now_ms: u32) -> Self {
+    pub fn new(
+        feet: PlanarPoint,
+        look: Look,
+        now_ms: u32,
+        kinds: [WeaponKind; 2],
+        shields: [bool; 2],
+    ) -> Self {
         Self {
             frame_id: None,
             at_ms: now_ms,
@@ -178,8 +187,13 @@ impl Body {
             wheel_steps: WHEEL_STEPS,
             look,
             unconfirmed: None,
-            animator: Animator::new(look, now_ms),
+            animator: Animator::new(look, now_ms, kinds, shields),
         }
+    }
+
+    /// Follow an equip or an unequip of either weapon slot, mid-play.
+    pub const fn wear(&mut self, kinds: [WeaponKind; 2], shields: [bool; 2]) {
+        self.animator.wear(kinds, shields);
     }
 
     /// Where the player stands.
@@ -212,6 +226,7 @@ impl Body {
         &mut self,
         frames: &[InputFrame],
         now_ms: u32,
+        sequences: &SequenceTable,
         mut ground: impl FnMut(PlanarPoint) -> Option<f32>,
     ) {
         /// A message holds fewer frames than this, so a larger difference is an old frame.
@@ -228,7 +243,7 @@ impl Body {
             }
             self.frame_id = Some(frame.id);
             self.keep_time(steps, now_ms);
-            self.step(frame);
+            self.step(frame, sequences);
             self.take_height(frame, ground(self.feet));
             self.check_posture(frame);
         }
@@ -252,12 +267,12 @@ impl Body {
         };
     }
 
-    fn step(&mut self, frame: &InputFrame) {
+    fn step(&mut self, frame: &InputFrame, sequences: &SequenceTable) {
         self.turn_wheel(frame);
         let was_jumping = matches!(self.animator.pose().motion, Motion::Jump(_));
         let support = self.support(frame);
         self.animator
-            .step(&frame.actions, self.look, support, self.at_ms);
+            .step(&frame.actions, self.look, support, self.at_ms, sequences);
         if self.animator.pose().motion == Motion::Climb
             && let Some(yaw) = self.rise.heading()
         {
@@ -298,6 +313,8 @@ impl Body {
     fn check_posture(&mut self, frame: &InputFrame) {
         /// Looking further up or down, a wrong camera distance would show another height.
         const LEVEL: f32 = 0.35;
+        /// The furthest a slope lets the camera sink.
+        const SINKS: f32 = 0.25;
         /// The camera has not followed the ground yet.
         const LATE: f32 = 0.04;
         const KEYS: [InputAction; 5] = [
@@ -313,11 +330,13 @@ impl Body {
             return;
         }
         if KEYS.iter().any(|&key| frame.actions.contains(key)) {
-            let check = self
-                .unconfirmed
-                .map_or(Unconfirmed::new(pose.posture, self.on_top), |check| {
-                    check.again(pose.posture)
-                });
+            let check = if let Some(check) = self.unconfirmed {
+                check.again(pose.posture)
+            } else {
+                let expected = self.late_ground.map(|late| late + self.on_top);
+                let sunk = expected.map_or(0.0, |expected| expected - self.seen_height(frame));
+                Unconfirmed::new(pose.posture, self.on_top, sunk.clamp(0.0, SINKS))
+            };
             self.unconfirmed = Some(check);
             return;
         }

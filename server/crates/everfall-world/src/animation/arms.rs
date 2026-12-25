@@ -2,7 +2,9 @@
 
 use core::f32::consts::PI;
 
-use super::{Motion, Weapon};
+use super::sequences::{Cell, SequenceTable};
+use super::{Motion, Weapon, weapon_index};
+use crate::weapon::WeaponKind;
 
 /// What the arms do on top of the motion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,30 +29,64 @@ pub(super) enum Arms {
 
 impl Arms {
     /// The state and sequence of the client's `player` script, on top of this motion.
-    pub(super) const fn script(self, motion: Motion) -> (u16, Option<u16>) {
+    ///
+    /// Tries `sequences` first, keyed by the weapon's own kind and the action's
+    /// [`Cell`]; with no matching row falls back to the numbers measured for the two
+    /// weapons every player spawns with -- shortcut: the greatsword for
+    /// [`Weapon::First`], the hatchet for [`Weapon::Second`]. The inventory's own
+    /// sequences do not vary by weapon.
+    pub(super) fn script(
+        self,
+        motion: Motion,
+        kinds: [WeaponKind; 2],
+        sequences: &SequenceTable,
+    ) -> (u16, Option<u16>) {
         use Weapon::{First, Second};
-        match self {
-            Self::Free => (44, None),
-            Self::Draw(First) => (43, Some(2466)),
-            Self::Draw(Second) => (43, Some(3249)),
-            Self::DrawLow(First) | Self::DrawRising(First) => (43, Some(3187)),
-            Self::DrawLow(Second) => (43, Some(3233)),
-            Self::DrawRising(Second) => (43, Some(1610)),
-            Self::Sheathe(First) => (43, Some(2010)),
-            Self::Sheathe(Second) => (43, Some(2698)),
-            Self::GuardUp(First) => (36, Some(2868)),
-            Self::GuardUp(Second) => (36, Some(4098)),
-            Self::Guard(First) => (36, Some(2350)),
-            Self::Guard(Second) => (36, Some(if motion.is_moving() { 4449 } else { 1048 })),
-            Self::GuardDown(First) => (44, Some(3052)),
-            Self::GuardDown(Second) => (44, Some(5014)),
-            Self::OpenInventory => (34, Some(2773)),
-            Self::Inventory => (34, Some(648)),
-            Self::CloseInventory => (34, Some(2954)),
-            Self::OpenInventoryMoving => (34, Some(1151)),
-            Self::InventoryMoving => (34, Some(614)),
-            Self::CloseInventoryMoving => (34, Some(3698)),
-        }
+        let (state, weapon, cell, legacy): (u16, Option<Weapon>, Option<Cell>, Option<u16>) =
+            match self {
+                Self::Free => (44, None, None, None),
+                Self::Draw(First) => (43, Some(First), Some(Cell::Draw), Some(2466)),
+                Self::Draw(Second) => (43, Some(Second), Some(Cell::Draw), Some(3249)),
+                Self::DrawLow(First) => (43, Some(First), Some(Cell::DrawLow), Some(3187)),
+                Self::DrawRising(First) => (43, Some(First), Some(Cell::DrawRising), Some(3187)),
+                Self::DrawLow(Second) => (43, Some(Second), Some(Cell::DrawLow), Some(3233)),
+                Self::DrawRising(Second) => (43, Some(Second), Some(Cell::DrawRising), Some(1610)),
+                Self::Sheathe(First) => (43, Some(First), Some(Cell::Sheathe), Some(2010)),
+                Self::Sheathe(Second) => (43, Some(Second), Some(Cell::Sheathe), Some(2698)),
+                Self::GuardUp(First) => (36, Some(First), Some(Cell::ArmsGuardUp), Some(2868)),
+                Self::GuardUp(Second) => (36, Some(Second), Some(Cell::ArmsGuardUp), Some(4098)),
+                Self::Guard(First) => (36, Some(First), Some(Cell::ArmsGuard), Some(2350)),
+                Self::Guard(Second) if motion.is_moving() => {
+                    (36, Some(Second), Some(Cell::ArmsGuardWalk), Some(4449))
+                }
+                Self::Guard(Second) => (36, Some(Second), Some(Cell::ArmsGuard), Some(1048)),
+                Self::GuardDown(First) => (44, Some(First), Some(Cell::ArmsGuardDown), Some(3052)),
+                Self::GuardDown(Second) => {
+                    (44, Some(Second), Some(Cell::ArmsGuardDown), Some(5014))
+                }
+                Self::OpenInventory => (34, None, None, Some(2773)),
+                Self::Inventory => (34, None, None, Some(648)),
+                Self::CloseInventory => (34, None, None, Some(2954)),
+                Self::OpenInventoryMoving => (34, None, None, Some(1151)),
+                Self::InventoryMoving => (34, None, None, Some(614)),
+                Self::CloseInventoryMoving => (34, None, None, Some(3698)),
+            };
+        let sequence = match (weapon, cell) {
+            (Some(weapon), Some(cell)) => {
+                let kind = kinds[weapon_index(weapon)];
+                let measured = matches!(
+                    (weapon, kind),
+                    (First, WeaponKind::Greatsword) | (Second, WeaponKind::Hatchet)
+                );
+                if measured {
+                    legacy
+                } else {
+                    sequences.get(kind, cell).or(legacy)
+                }
+            }
+            _ => legacy,
+        };
+        (state, sequence)
     }
 
     /// What follows, and after how long.

@@ -5,13 +5,18 @@
 //! durations are the ones the owner's own body went through in
 //! `run-20261224-input-timeline`, whose steps are the test of this file.
 //!
-//! shortcut: the sequences are those of the two weapons every player spawns with. Other
-//! weapons have their own.
+//! The numbers themselves come from `sequences`, the server's own table built by
+//! `everfall-pak weapon-anims` from the game's files
+//! (`research/findings/2026-12-25-slayer-sequence-id-is-a-table-index.md`), keyed by the
+//! two worn weapons' [`WeaponKind`]s. shortcut: with no table loaded, or for the one cell
+//! a weapon's row is missing, this falls back to the numbers measured for the two
+//! weapons every player spawns with: the greatsword and the hatchet.
 
 mod arms;
 mod hands;
 mod motion;
 mod pose;
+pub(crate) mod sequences;
 mod stance;
 
 use core::f32::consts::{PI, TAU};
@@ -25,8 +30,10 @@ pub(crate) use self::motion::Support;
 use self::motion::direction;
 pub use self::motion::{Motion, Posture, Way};
 pub use self::pose::{Look, Playing, Pose};
+pub use self::sequences::SequenceTable;
 use self::stance::{LAND_MS, START, Stance};
 use crate::stamina::Stamina;
+use crate::weapon::WeaponKind;
 
 /// A run stopped before this, also one that goes on from a jump, ends with a short step.
 const SHORT_RUN_MS: u32 = 250;
@@ -41,6 +48,14 @@ const WEAPON_KEY_MS: u32 = 2400;
 /// Part of the way to the camera's heading that the body still has to turn after a step.
 const TURN_LEFT: f32 = 0.55;
 
+/// `weapon`'s place in a `[T; 2]` indexed by [`Weapon::First`]/[`Weapon::Second`].
+pub(super) const fn weapon_index(weapon: Weapon) -> usize {
+    match weapon {
+        Weapon::First => 0,
+        Weapon::Second => 1,
+    }
+}
+
 /// What a player asked for before their body was free for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Queued {
@@ -53,6 +68,11 @@ enum Queued {
 pub(crate) struct Animator {
     stance: Stance,
     arms: Arms,
+    /// The two worn weapons' kinds, [`Weapon::First`] then [`Weapon::Second`]. Set at
+    /// [`Self::new`] and followed by [`Self::wear`] on every equip or unequip.
+    kinds: [WeaponKind; 2],
+    /// Whether each of the two weapons is held together with the one shield.
+    shields: [bool; 2],
     /// What was asked for during an attack or a dodge and follows it.
     queued: Option<Queued>,
     /// The weapon whose key was pressed and not used yet, and when. The hands of a player
@@ -72,10 +92,12 @@ pub(crate) struct Animator {
 }
 
 impl Animator {
-    pub(crate) const fn new(look: Look, now_ms: u32) -> Self {
+    pub(crate) fn new(look: Look, now_ms: u32, kinds: [WeaponKind; 2], shields: [bool; 2]) -> Self {
         Self {
             stance: START,
             arms: Arms::Free,
+            kinds,
+            shields,
             queued: None,
             wants_weapon: None,
             jumped: false,
@@ -85,6 +107,12 @@ impl Animator {
             turned_from: look.yaw,
             pose: Pose::standing(look, now_ms),
         }
+    }
+
+    /// Follow an equip or an unequip of either weapon slot, mid-play.
+    pub(crate) const fn wear(&mut self, kinds: [WeaponKind; 2], shields: [bool; 2]) {
+        self.kinds = kinds;
+        self.shields = shields;
     }
 
     pub(crate) const fn pose(&self) -> Pose {
@@ -113,6 +141,7 @@ impl Animator {
         look: Look,
         support: Support,
         now_ms: u32,
+        sequences: &SequenceTable,
     ) {
         let before = self.stance;
         self.dodged = false;
@@ -123,14 +152,14 @@ impl Animator {
         let arms = self.follow_stance(motion, arms, now_ms);
         self.stance.tired = self.stamina.is_exhausted(now_ms);
 
-        let sequence = Some(self.stance.sequence(motion));
+        let sequence = Some(self.stance.sequence(motion, self.kinds, sequences));
         if motion != self.pose.motion || self.dodged {
             self.pose.full_body.play(motion.state(), sequence, now_ms);
         } else if self.stance != before {
             // The same motion in another stance goes on where it was.
             self.pose.full_body.sequence = sequence;
         }
-        let (state, sequence) = arms.script(motion);
+        let (state, sequence) = arms.script(motion, self.kinds, sequences);
         if arms != self.arms {
             if arms == Arms::OpenInventory {
                 self.pose.yaw = look.yaw;
@@ -147,7 +176,7 @@ impl Animator {
         } else {
             now_ms.wrapping_sub(self.pose.upper_body.sequence_since_ms)
         };
-        self.pose.weapon = weapon_in_hand(self.stance, arms, elapsed);
+        self.pose.weapon = weapon_in_hand(self.stance, arms, elapsed, self.shields);
         self.pose.motion = motion;
         self.pose.posture = self.stance.posture;
         self.pose.look = look;
@@ -287,7 +316,7 @@ impl Animator {
         let elapsed = now_ms.wrapping_sub(self.pose.full_body.sequence_since_ms);
         let over = self
             .stance
-            .duration_ms(motion)
+            .duration_ms(motion, self.kinds)
             .is_some_and(|duration| elapsed >= duration);
         let pressed = actions.contains(InputAction::AttackPressed);
         let button = pressed || actions.contains(InputAction::AttackHeld);
@@ -315,12 +344,12 @@ impl Animator {
                     self.queued = Some(Queued::Dodge);
                 }
                 if self.queued == Some(Queued::Dodge)
-                    && elapsed >= self.stance.dodge_from_ms()
+                    && elapsed >= self.stance.dodge_from_ms(self.kinds)
                     && let Some(dodge) = self.dodge(actions, now_ms)
                 {
                     return dodge;
                 }
-                if let Some(chain) = self.stance.chain(place) {
+                if let Some(chain) = self.stance.chain(place, self.kinds) {
                     if pressed && elapsed >= chain.press_from_ms {
                         self.queued = Some(Queued::Attack);
                     }
@@ -360,7 +389,12 @@ impl Animator {
                 }
             }
             Motion::Land(_) | Motion::FallEnd(None) if elapsed < LAND_MS => return motion,
-            _ if pressed => return Motion::WindUp(0),
+            // A weapon that is aimed and fired, not swung, has no melee windup yet: the
+            // button leaves the player standing by, until its own aim/shoot sequences are
+            // wired in (`research/pending/`).
+            _ if pressed && !self.stance.kind(self.kinds).is_ranged_or_magic() => {
+                return Motion::WindUp(0);
+            }
             _ => {}
         }
         if actions.contains(InputAction::Dodge)
@@ -392,7 +426,7 @@ impl Animator {
         let motion = self.pose.motion;
         let over = self
             .stance
-            .duration_ms(motion)
+            .duration_ms(motion, self.kinds)
             .is_some_and(|duration| elapsed >= duration);
         let direction = direction(actions);
         if actions.contains(InputAction::Block) && !self.stance.is_prone() {

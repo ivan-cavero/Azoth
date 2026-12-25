@@ -25,12 +25,23 @@ fn feet_follow_the_players_own_position() {
             yaw: first.frame.yaw,
             pitch: first.frame.pitch,
         };
-        let mut body = Body::new(first.feet, look, 0);
+        let mut body = Body::new(
+            first.feet,
+            look,
+            0,
+            [WeaponKind::Greatsword, WeaponKind::Hatchet],
+            [false; 2],
+        );
         let mut before = first;
         let mut aside = Vec::new();
         let mut above = Vec::new();
         for (index, step) in steps.iter().enumerate() {
-            body.observe(&[step.frame], index as u32 * STEP_MS, |_| None);
+            body.observe(
+                &[step.frame],
+                index as u32 * STEP_MS,
+                &SequenceTable::default(),
+                |_| None,
+            );
             // The camera of a step was placed from where the player stood before it.
             let off = minus(body.feet(), before.feet);
             let (off, up) = (off.x.hypot(off.y), body.height() - before.height);
@@ -63,7 +74,13 @@ fn wrong_animations(steps: &[crate::owner_steps::OwnerStep], lost: Option<InputA
         yaw: first.frame.yaw,
         pitch: first.frame.pitch,
     };
-    let mut body = Body::new(first.feet, look, 0);
+    let mut body = Body::new(
+        first.feet,
+        look,
+        0,
+        [WeaponKind::Greatsword, WeaponKind::Hatchet],
+        [false; 2],
+    );
     let mut lost = lost;
     let mut wrong = 0;
     for (index, pair) in steps.windows(2).enumerate() {
@@ -74,7 +91,12 @@ fn wrong_animations(steps: &[crate::owner_steps::OwnerStep], lost: Option<InputA
             frame.actions = InputActions::of(&[]);
             lost = None;
         }
-        body.observe(&[frame], index as u32 * STEP_MS, |_| Some(pair[0].height));
+        body.observe(
+            &[frame],
+            index as u32 * STEP_MS,
+            &SequenceTable::default(),
+            |_| Some(pair[0].height),
+        );
         wrong += usize::from(body.pose().full_body.sequence != pair[1].full_body.1);
     }
     wrong * 100 / steps.len()
@@ -115,7 +137,13 @@ fn standing_body() -> Body {
         yaw: 0.0,
         pitch: 0.0,
     };
-    Body::new(PlanarPoint::new(100.0, 100.0), look, 0)
+    Body::new(
+        PlanarPoint::new(100.0, 100.0),
+        look,
+        0,
+        [WeaponKind::Greatsword, WeaponKind::Hatchet],
+        [false; 2],
+    )
 }
 
 #[test]
@@ -127,6 +155,7 @@ fn nothing_the_camera_does_moves_a_player_who_stands() {
         body.observe(
             &[frame(id, f32::from(id) * 0.1, distance, &[])],
             u32::from(id) * STEP_MS,
+            &SequenceTable::default(),
             |_| None,
         );
         assert!(length(minus(body.feet(), PlanarPoint::new(100.0, 100.0))) < 0.01);
@@ -142,6 +171,7 @@ fn turning_the_camera_corrects_a_wrong_start() {
         body.observe(
             &[frame(id, f32::from(id) * 0.05, DEFAULT_DISTANCE, &[])],
             u32::from(id) * STEP_MS,
+            &SequenceTable::default(),
             |_| None,
         );
     }
@@ -158,6 +188,7 @@ fn repeated_and_old_frames_count_once_and_time_runs_evenly() {
         body.observe(
             &frames,
             u32::from(id) * STEP_MS + u32::from(id % 2) * 30,
+            &SequenceTable::default(),
             |_| None,
         );
         times.push(body.at_ms());
@@ -171,15 +202,21 @@ fn repeated_and_old_frames_count_once_and_time_runs_evenly() {
 fn the_camera_distance_a_player_enters_with_need_not_be_a_wheel_step() {
     let mut body = standing_body();
     for id in 1..40_u16 {
-        body.observe(&[frame(id, 0.0, 2.2, &[])], u32::from(id) * STEP_MS, |_| {
-            None
-        });
+        body.observe(
+            &[frame(id, 0.0, 2.2, &[])],
+            u32::from(id) * STEP_MS,
+            &SequenceTable::default(),
+            |_| None,
+        );
     }
     for id in 40..80_u16 {
         let yaw = f32::from(id - 40) * 0.05;
-        body.observe(&[frame(id, yaw, 2.2, &[])], u32::from(id) * STEP_MS, |_| {
-            None
-        });
+        body.observe(
+            &[frame(id, yaw, 2.2, &[])],
+            u32::from(id) * STEP_MS,
+            &SequenceTable::default(),
+            |_| None,
+        );
     }
     assert!((body.set_distance - 2.2).abs() < 0.01);
     assert!(length(minus(body.feet(), PlanarPoint::new(100.0, 100.0))) < 0.01);
@@ -195,7 +232,12 @@ fn a_body_that_sinks_at_rest_stays_as_high_as_what_it_stands_on() {
             let mut frame = frame(id, 0.0, DEFAULT_DISTANCE, keys);
             let sunk = 0.2 * (f32::from(id) / 20.0).min(1.0);
             frame.camera[2] += box_height - if id < 8 { 0.0 } else { sunk };
-            body.observe(&[frame], u32::from(id) * STEP_MS, |_| Some(50.0));
+            body.observe(
+                &[frame],
+                u32::from(id) * STEP_MS,
+                &SequenceTable::default(),
+                |_| Some(50.0),
+            );
         }
         let height = body.height() - 50.0;
         assert!(
@@ -218,7 +260,13 @@ fn a_jump_and_a_dodge_go_where_the_players_own_went() {
         yaw: first.frame.yaw,
         pitch: first.frame.pitch,
     };
-    let mut body = Body::new(first.feet, look, 0);
+    let mut body = Body::new(
+        first.feet,
+        look,
+        0,
+        [WeaponKind::Greatsword, WeaponKind::Hatchet],
+        [false; 2],
+    );
     let mut before = first;
     let mut ground = first.height;
     let mut aside = Vec::new();
@@ -226,7 +274,12 @@ fn a_jump_and_a_dodge_go_where_the_players_own_went() {
         if !AIR.contains(&before.full_body.0) {
             ground = before.height;
         }
-        body.observe(&[step.frame], index as u32 * STEP_MS, |_| Some(ground));
+        body.observe(
+            &[step.frame],
+            index as u32 * STEP_MS,
+            &SequenceTable::default(),
+            |_| Some(ground),
+        );
         aside.push(length(minus(body.feet(), before.feet)));
         let up = (body.height() - before.height).abs();
         assert!(up < 0.25, "step {index}: {up}");
@@ -248,7 +301,12 @@ fn a_jump_ends_on_the_ground_it_finds() {
             let ground = if id < 20 { 50.0 } else { ground_after };
             let mut frame = frame(id, 0.0, DEFAULT_DISTANCE, keys);
             frame.camera[2] = camera + STANDING;
-            body.observe(&[frame], u32::from(id) * STEP_MS, |_| Some(ground));
+            body.observe(
+                &[frame],
+                u32::from(id) * STEP_MS,
+                &SequenceTable::default(),
+                |_| Some(ground),
+            );
             if id > 1 {
                 camera += (body.height() - camera) * CAMERA_CLIMB;
             }
@@ -275,11 +333,22 @@ fn a_client_that_draws_five_frames_a_second_is_not_left_behind() {
         yaw: first.frame.yaw,
         pitch: first.frame.pitch,
     };
-    let mut body = Body::new(first.feet, look, 0);
+    let mut body = Body::new(
+        first.feet,
+        look,
+        0,
+        [WeaponKind::Greatsword, WeaponKind::Hatchet],
+        [false; 2],
+    );
     let mut before = first;
     let mut aside = Vec::new();
     for (index, step) in steps.iter().enumerate() {
-        body.observe(&[step.frame], index as u32 * STEP_MS, |_| None);
+        body.observe(
+            &[step.frame],
+            index as u32 * STEP_MS,
+            &SequenceTable::default(),
+            |_| None,
+        );
         aside.push(length(minus(body.feet(), before.feet)));
         before = step;
     }
@@ -300,10 +369,21 @@ fn a_player_who_dodges_off_a_crate_comes_down() {
         pitch: first.frame.pitch,
     };
     let ground = steps.last().expect("a step").height;
-    let mut body = Body::new(first.feet, look, 0);
+    let mut body = Body::new(
+        first.feet,
+        look,
+        0,
+        [WeaponKind::Greatsword, WeaponKind::Hatchet],
+        [false; 2],
+    );
     let mut highest = f32::MIN;
     for (index, step) in steps.iter().enumerate() {
-        body.observe(&[step.frame], index as u32 * STEP_MS, |_| Some(ground));
+        body.observe(
+            &[step.frame],
+            index as u32 * STEP_MS,
+            &SequenceTable::default(),
+            |_| Some(ground),
+        );
         highest = highest.max(body.height());
     }
     assert!(highest > ground + 1.8);
@@ -326,12 +406,23 @@ fn a_climb_and_a_fall_look_like_the_players_own() {
             yaw: first.frame.yaw,
             pitch: first.frame.pitch,
         };
-        let mut body = Body::new(first.feet, look, 0);
+        let mut body = Body::new(
+            first.feet,
+            look,
+            0,
+            [WeaponKind::Greatsword, WeaponKind::Hatchet],
+            [false; 2],
+        );
         let mut other = 0;
         let mut turned = 0;
         let mut up: Vec<f32> = Vec::new();
         for (index, pair) in steps.windows(2).enumerate() {
-            body.observe(&[pair[0].frame], index as u32 * STEP_MS, |_| Some(ground));
+            body.observe(
+                &[pair[0].frame],
+                index as u32 * STEP_MS,
+                &SequenceTable::default(),
+                |_| Some(ground),
+            );
             let pose = body.pose();
             other += usize::from(pose.full_body.state != pair[1].full_body.0);
             turned += usize::from((pose.yaw - pair[1].facing).sin().abs() > 0.2);

@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::{env, fs};
 
 use everfall_world::{
-    BACKPACK_PLACES, CAPTURED_CHANGE, Inventory, Item, ItemStack, Stored, Wardrobe,
+    BACKPACK_PLACES, CAPTURED_CHANGE, Inventory, Item, ItemStack, Stored, Wardrobe, WeaponKind,
 };
 
 use crate::items::{ItemDefinition, Items};
@@ -128,6 +128,7 @@ impl Outfits {
                     stack.slot,
                     Stored {
                         takes_shield: self.takes_shield(stack.item.number),
+                        weapon_kind: self.weapon_kind(stack.item.number),
                         item: stack.item,
                         fits,
                     },
@@ -150,12 +151,14 @@ impl Outfits {
                 item.place = Some(place);
                 let fits = self.fits_or(item.number, Vec::new);
                 let takes_shield = self.takes_shield(item.number);
+                let weapon_kind = self.weapon_kind(item.number);
                 (
                     place,
                     Stored {
                         item,
                         fits,
                         takes_shield,
+                        weapon_kind,
                     },
                 )
             })
@@ -167,6 +170,12 @@ impl Outfits {
         self.items
             .get_by_number(number)
             .is_some_and(|definition| definition.takes_shield)
+    }
+
+    fn weapon_kind(&self, number: u32) -> WeaponKind {
+        self.items
+            .get_by_number(number)
+            .map_or(WeaponKind::Unarmed, |definition| definition.weapon_kind)
     }
 
     fn fits_or(&self, number: u32, fallback: impl FnOnce() -> Vec<u32>) -> Vec<u32> {

@@ -28,21 +28,25 @@ pub(super) struct Unconfirmed {
     shown: Option<(Posture, u32)>,
     /// How far above the ground the player stood before.
     pub(super) on_top: f32,
+    /// How far the camera had sunk below its height before the key. On a slope a crouch
+    /// looks as low as lying down on level ground (0.2 units, measured 2026-12-25).
+    sunk: f32,
 }
 
 impl Unconfirmed {
-    pub(super) const fn new(held: Posture, on_top: f32) -> Self {
+    pub(super) const fn new(held: Posture, on_top: f32, sunk: f32) -> Self {
         Self {
             steps: 0,
             held,
             shown: None,
             on_top,
+            sunk,
         }
     }
 
     /// Another key came while this waited: look again, from the same place.
     pub(super) const fn again(self, held: Posture) -> Self {
-        Self::new(held, self.on_top)
+        Self::new(held, self.on_top, self.sunk)
     }
 
     /// Take a step in which the camera orbits `orbit` above the feet, if that is known.
@@ -57,8 +61,10 @@ impl Unconfirmed {
         let Some(orbit) = orbit.filter(|_| self.steps > SETTLES) else {
             return Verdict::Unknown;
         };
-        let shows = |posture| (orbit - height(posture)).abs();
-        if shows(held) < SHOWS {
+        let level = orbit + self.sunk;
+        let shows = |posture| (level - height(posture)).abs();
+        // The player may have left the slope since.
+        if shows(held) < SHOWS || (orbit - height(held)).abs() < SHOWS {
             return Verdict::Holds;
         }
         let other = [Posture::Stand, Posture::Crouch, Posture::Prone]
@@ -97,7 +103,7 @@ mod tests {
     use super::*;
 
     fn verdict(held: Posture, orbit: f32) -> Verdict {
-        let mut check = Unconfirmed::new(held, 0.0);
+        let mut check = Unconfirmed::new(held, 0.0, 0.0);
         (0..GIVES_UP)
             .map(|_| check.take(held, Some(orbit)))
             .find(|&verdict| verdict != Verdict::Unknown)
@@ -113,7 +119,7 @@ mod tests {
 
     #[test]
     fn a_camera_that_rises_past_a_crouch_does_not_show_one() {
-        let mut check = Unconfirmed::new(Posture::Prone, 0.0);
+        let mut check = Unconfirmed::new(Posture::Prone, 0.0, 0.0);
         for _ in 0..SETTLES {
             check.take(Posture::Prone, Some(PRONE));
         }
@@ -122,6 +128,15 @@ mod tests {
             let verdict = check.take(Posture::Stand, Some(orbit));
             assert!(!matches!(verdict, Verdict::Is(_)), "step {step}");
         }
+    }
+
+    #[test]
+    fn a_crouch_on_a_slope_is_not_lying_down() {
+        let mut check = Unconfirmed::new(Posture::Crouch, 0.0, 0.2);
+        let verdict = (0..GIVES_UP)
+            .map(|_| check.take(Posture::Crouch, Some(0.8)))
+            .find(|&verdict| verdict != Verdict::Unknown);
+        assert_eq!(verdict, Some(Verdict::Holds));
     }
 
     #[test]

@@ -37,6 +37,9 @@ struct Previous {
 const POSITION: usize = 10;
 /// A 16-byte entity id and the `u64` that goes with it.
 const ENTITY: usize = 24;
+/// Bytes of one entry in each of the three lists of hits, whose decoders are
+/// `0x142a1b2b0`, `0x142a1b070` and `0x142a1ae00`. The second one is a shot.
+const HIT_LISTS: [usize; 3] = [104, 192, 96];
 
 /// Reads the presence bits of the members that are not always declared: a bit is
 /// spent only when the member's option is on.
@@ -109,10 +112,6 @@ fn skip_head(reader: &mut Reader<'_>) -> Result<(), WireError> {
     Ok(())
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one frame is one flat list of members, read in wire order"
-)]
 fn read_frame(reader: &mut Reader<'_>, previous: Previous) -> Result<Previous, WireError> {
     const FIELD: &str = "input_frame";
     let mut now = previous;
@@ -188,12 +187,9 @@ fn read_frame(reader: &mut Reader<'_>, previous: Previous) -> Result<Previous, W
     if option(14) && presence.take() {
         reader.take(FIELD, 8)?;
     }
-    for _ in 0..3 {
-        // Lists of hits. No capture carries one, so their entries stay unread.
-        if reader.prefix_varint64(FIELD)? != 0 {
-            return Err(WireError::Unexpected {
-                field: "input_frame.hits",
-            });
+    for entry in HIT_LISTS {
+        for _ in 0..reader.prefix_varint64("hits")? {
+            reader.take("hits", entry)?;
         }
     }
     if option(15) && presence.take() {

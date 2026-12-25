@@ -14,7 +14,7 @@ use std::sync::Arc;
 use everfall_world::Decision;
 use everfall_world::{
     Body, InventoryDecision, PeerId, PeerMovement, PlanarPoint, PostV3Ladder, RemotePlayer,
-    RepAnswer, RepError, RepSession, Wardrobe, WorldState,
+    RepAnswer, RepError, RepSession, SequenceTable, Wardrobe, WorldState,
 };
 
 pub(crate) use self::remote::RemoteChanges;
@@ -96,6 +96,7 @@ pub(crate) struct Sessions {
     world: WorldState,
     ground: Terrain,
     outfits: Outfits,
+    sequences: SequenceTable,
     /// Next local peer id counter (saturating, collision-checked).
     next_peer: u64,
     /// Next actor index for connection order (cycles modulo actor count).
@@ -171,6 +172,7 @@ impl Sessions {
             world: WorldState::new(),
             ground: Terrain::default(),
             outfits: Outfits::default(),
+            sequences: SequenceTable::default(),
             next_peer: 0,
             next_actor: 0,
             forced_peers: BTreeSet::new(),
@@ -186,6 +188,11 @@ impl Sessions {
     /// The same sessions, with players who wear these outfits.
     pub(crate) fn dressed_from(self, outfits: Outfits) -> Self {
         Self { outfits, ..self }
+    }
+
+    /// The same sessions, playing this table of animation sequence numbers.
+    pub(crate) fn animated_with(self, sequences: SequenceTable) -> Self {
+        Self { sequences, ..self }
     }
 
     fn allocate_peer_id(&mut self) -> PeerId {
@@ -330,6 +337,9 @@ impl Sessions {
                     }),
                 ) && let Some(outfit) = session.live_outfit()
                 {
+                    if let Some(body) = &mut state.body {
+                        body.wear(outfit.weapon_kinds, outfit.takes_shield);
+                    }
                     state.player = Some(Arc::new(RemotePlayer {
                         outfit: Some(outfit),
                         ..(**player).clone()

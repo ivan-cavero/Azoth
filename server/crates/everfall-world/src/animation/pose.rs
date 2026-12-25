@@ -4,8 +4,10 @@ use everfall_wire::WeaponInHand;
 
 use super::arms::Arms;
 use super::hands::weapon_in_hand;
+use super::sequences::SequenceTable;
 use super::stance::START;
 use super::{Motion, Posture};
+use crate::weapon::WeaponKind;
 
 /// Where a player's camera points, in radians: yaw from +Y, pitch positive downwards.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -73,17 +75,20 @@ pub struct Pose {
 }
 
 impl Pose {
-    /// A player who stands, facing where the camera looks.
+    /// A player who stands, facing where the camera looks. Sheathed, so no weapon kind
+    /// or sequence table changes what this plays.
     #[must_use]
-    pub const fn standing(look: Look, now_ms: u32) -> Self {
-        let (state, sequence) = Arms::Free.script(Motion::Idle);
+    pub fn standing(look: Look, now_ms: u32) -> Self {
+        let sequences = SequenceTable::default();
+        let kinds = [WeaponKind::Unarmed; 2];
+        let (state, sequence) = Arms::Free.script(Motion::Idle, kinds, &sequences);
         Self {
             motion: Motion::Idle,
             posture: Posture::Stand,
             full_body: Playing {
                 state: Motion::Idle.state(),
                 state_since_ms: now_ms,
-                sequence: Some(START.sequence(Motion::Idle)),
+                sequence: Some(START.sequence(Motion::Idle, kinds, &sequences)),
                 sequence_since_ms: now_ms,
             },
             upper_body: Playing {
@@ -92,7 +97,7 @@ impl Pose {
                 sequence,
                 sequence_since_ms: now_ms,
             },
-            weapon: weapon_in_hand(START, Arms::Free, 0),
+            weapon: weapon_in_hand(START, Arms::Free, 0, [false; 2]),
             yaw: look.yaw,
             look,
         }

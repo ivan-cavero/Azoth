@@ -40,7 +40,7 @@ use everfall_world::rep::{RepParseError, RepSession};
 use everfall_world::{
     CAPTURED_CHANGE, Decision, Inventory, ItemStack, LayerProgress, Look, Outfit, PlanarPoint,
     Pose, RemoteActorChange, RemoteActorTemplate, RemoteActorUpdate, RemotePlayer, Stored,
-    Wardrobe,
+    Wardrobe, WeaponKind,
 };
 
 /// Looks along no axis: a component that is zero takes no byte, and
@@ -1050,6 +1050,7 @@ fn a_remote_players_outfit_renders_into_its_own_paperdoll() {
             items: outfit.clone(),
             change: 7,
             takes_shield: [false; 2],
+            weapon_kinds: [WeaponKind::Unarmed; 2],
         }),
     });
     let update = RemoteActorUpdate {
@@ -2627,6 +2628,7 @@ fn a_wardrobe_outfit_of_a_different_length_decodes_from_the_sealed_spawn() {
                     item: stack.item.clone(),
                     fits: vec![stack.slot],
                     takes_shield: false,
+                    weapon_kind: WeaponKind::Unarmed,
                 },
             )
         })
@@ -2641,6 +2643,7 @@ fn a_wardrobe_outfit_of_a_different_length_decodes_from_the_sealed_spawn() {
                         item: item.clone(),
                         fits: Vec::new(),
                         takes_shield: false,
+                        weapon_kind: WeaponKind::Unarmed,
                     },
                 )
             })

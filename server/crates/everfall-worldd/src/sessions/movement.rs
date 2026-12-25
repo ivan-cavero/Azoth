@@ -2,7 +2,10 @@
 
 use std::net::SocketAddr;
 
-use everfall_world::{Body, InputObservation, Look, PlanarPoint, ReceivedRecord, WorldState};
+use everfall_world::{
+    Body, InputObservation, Look, PlanarPoint, ReceivedRecord, SequenceTable, WeaponKind,
+    WorldState,
+};
 
 use crate::config::MovementForce;
 use crate::terrain::Terrain;
@@ -26,6 +29,7 @@ impl PeerState {
         &mut self,
         observation: &InputObservation,
         ground: &mut Terrain,
+        sequences: &SequenceTable,
         clock_ms: u32,
     ) -> Result<Option<PlanarPoint>, Option<String>> {
         let InputObservation::Movement {
@@ -54,10 +58,17 @@ impl PeerState {
         let spawn = self
             .spawn
             .unwrap_or_else(|| feet_from_wire(PlanarPoint::new(*x, *y)));
+        let (kinds, shields) = self
+            .player
+            .as_ref()
+            .and_then(|player| player.outfit.as_ref())
+            .map_or(([WeaponKind::Unarmed; 2], [false; 2]), |outfit| {
+                (outfit.weapon_kinds, outfit.takes_shield)
+            });
         let body = self
             .body
-            .get_or_insert_with(|| Body::new(spawn, look, clock_ms));
-        body.observe(frames, clock_ms, |place| ground.height(place));
+            .get_or_insert_with(|| Body::new(spawn, look, clock_ms, kinds, shields));
+        body.observe(frames, clock_ms, sequences, |place| ground.height(place));
         Ok(Some(body.feet()))
     }
 }
@@ -97,13 +108,19 @@ impl Sessions {
             };
             let mut claim = observation.clone();
             if let InputObservation::Movement { x, y, .. } = &mut claim {
-                match state.follow(observation, &mut self.ground, clock_ms) {
+                match state.follow(observation, &mut self.ground, &self.sequences, clock_ms) {
                     Ok(Some(feet)) => {
                         let claimed = wire_from_feet(feet);
                         (*x, *y) = (claimed.x, claimed.y);
                     }
                     Ok(None) => {}
-                    Err(line) => events.extend(line),
+                    // The camera is no claim of where the player stands, so the body waits
+                    // where it was until an input can be read again.
+                    Err(line) => {
+                        events.extend(line);
+                        events.extend(state.movement.observe_gate(&claim, at_ms));
+                        continue;
+                    }
                 }
                 if claimed_movement {
                     events.extend(state.movement.observe_gate(&claim, at_ms));
@@ -212,7 +229,7 @@ impl Sessions {
 mod tests {
     use super::super::test_support::{
         CLOCK_MS, CONNECT_REQUEST, V3_REGISTRATION, a1_claim, answered_replies, hex_bytes,
-        movement_record, peer, sessions_with_single_ladder,
+        movement_record, peer, sessions_with_single_ladder, walking_record,
     };
     use super::*;
     use crate::corpus::post_v3_ladder;
@@ -223,6 +240,32 @@ mod tests {
             (actual - expected).abs() <= tolerance,
             "expected {expected}, got {actual}"
         );
+    }
+
+    /// A shot fills lists the reader does not know. Its input used to count the camera as a
+    /// claim, and twenty of them disconnected the player (measured 2026-12-25).
+    #[test]
+    fn an_input_that_cannot_be_read_is_no_claim() {
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), None);
+        let shooter = peer(27_010);
+        sessions.connect(shooter).expect("connect");
+        let (x, y) = a1_claim(0);
+        sessions.observe_inputs(shooter, &[walking_record(x, y)], 0, CLOCK_MS);
+        sessions.drain_movement(0, CLOCK_MS);
+        for step in 1..=30_u32 {
+            let mut unread = walking_record(x + 40.0, y);
+            if let Some(InputObservation::Movement { frames, .. }) = &mut unread.input {
+                *frames = Err(everfall_world::WireError::Unexpected {
+                    field: "input_frame.hits",
+                });
+            }
+            let at_ms = u64::from(step) * 50;
+            let clock_ms = CLOCK_MS + step * 50;
+            sessions.observe_inputs(shooter, &[unread], at_ms, clock_ms);
+            let outcome = sessions.drain_movement(at_ms, clock_ms);
+            assert!(outcome.disconnect.is_empty());
+        }
+        assert_eq!(sessions.by_peer[&shooter].movement.violations(), 0);
     }
 
     #[test]

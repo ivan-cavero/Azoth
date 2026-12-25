@@ -8,9 +8,17 @@ use everfall_wire::WeaponInHand;
 use super::Weapon::{First, Second};
 use super::arms::Arms;
 use super::stance::Stance;
+use super::weapon_index;
 
-/// The weapon in the hands of a player whose arms do `arms` for `elapsed_ms`.
-pub(super) const fn weapon_in_hand(stance: Stance, arms: Arms, elapsed_ms: u32) -> WeaponInHand {
+/// The weapon in the hands of a player whose arms do `arms` for `elapsed_ms`. `shields`
+/// is which of the two weapons is held together with the one shield -- see
+/// [`crate::outfit::Outfit::takes_shield`].
+pub(super) const fn weapon_in_hand(
+    stance: Stance,
+    arms: Arms,
+    elapsed_ms: u32,
+    shields: [bool; 2],
+) -> WeaponInHand {
     let drawn = stance.drawn && !stance.stowed;
     let in_hand = match arms {
         Arms::Draw(First) => elapsed_ms >= 533,
@@ -25,7 +33,7 @@ pub(super) const fn weapon_in_hand(stance: Stance, arms: Arms, elapsed_ms: u32) 
         slot: stance.weapon,
         drawn,
         in_hand,
-        with_shield: false,
+        with_shield: drawn && shields[weapon_index(stance.weapon)],
     }
 }
 
@@ -33,7 +41,9 @@ pub(super) const fn weapon_in_hand(stance: Stance, arms: Arms, elapsed_ms: u32) 
 mod tests {
     use super::*;
     use crate::animation::Animator;
+    use crate::animation::sequences::SequenceTable;
     use crate::animation::{Look, Support};
+    use crate::weapon::WeaponKind;
     use everfall_wire::{InputAction, InputActions};
 
     #[test]
@@ -42,7 +52,12 @@ mod tests {
             yaw: 0.0,
             pitch: 0.0,
         };
-        let mut animator = Animator::new(look, 0);
+        let mut animator = Animator::new(
+            look,
+            0,
+            [WeaponKind::Greatsword, WeaponKind::Hatchet],
+            [false; 2],
+        );
         let mut seen = Vec::new();
         for now_ms in (50..4000).step_by(50) {
             let keys: &[InputAction] = match now_ms {
@@ -50,7 +65,13 @@ mod tests {
                 2000 => &[InputAction::SecondWeapon],
                 _ => &[],
             };
-            animator.step(&InputActions::of(keys), look, Support::Ground, now_ms);
+            animator.step(
+                &InputActions::of(keys),
+                look,
+                Support::Ground,
+                now_ms,
+                &SequenceTable::default(),
+            );
             let weapon = animator.pose().weapon;
             let hands = weapon.in_hand.then_some(weapon.slot);
             if seen.last().is_none_or(|&(_, last)| last != hands) {

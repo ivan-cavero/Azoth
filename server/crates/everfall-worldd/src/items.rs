@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::{env, fs};
 
+use everfall_world::WeaponKind;
+
 use crate::perks::Perks;
 
 const FILE_ENV: &str = "EVERFALL_ITEMS_FILE";
@@ -23,6 +25,8 @@ pub(crate) struct ItemDefinition {
     pub(crate) perks: [u16; 5],
     /// A shield is held together with this weapon.
     pub(crate) takes_shield: bool,
+    /// What weapon this is, or [`WeaponKind::Unarmed`] when it is not one.
+    pub(crate) weapon_kind: WeaponKind,
 }
 
 /// Every item that can be worn or carried, by its id in lower case and by its number.
@@ -78,7 +82,10 @@ fn definition(line: &str, perks: &Perks) -> Option<(String, ItemDefinition)> {
     let [_weight_class, _two_handed] = [columns.next()?, columns.next()?];
     // These columns are newer than the rest and may be absent on an older table.
     let perk_names = columns.next().unwrap_or("");
-    let [_shown_weight, _weapon_tag] = [columns.next(), columns.next()];
+    let _shown_weight = columns.next();
+    let weapon_kind = columns
+        .next()
+        .map_or(WeaponKind::Unarmed, WeaponKind::from_tag);
     let takes_shield = columns.next() == Some("1");
     let item = ItemDefinition {
         number,
@@ -87,6 +94,7 @@ fn definition(line: &str, perks: &Perks) -> Option<(String, ItemDefinition)> {
         max_gear_score,
         perks: perk_numbers(perk_names, perks),
         takes_shield,
+        weapon_kind,
     };
     Some((id, item))
 }

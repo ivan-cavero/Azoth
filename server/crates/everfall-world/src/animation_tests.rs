@@ -10,7 +10,12 @@ fn the_body_plays_what_the_owner_plays() {
             yaw: step.frame.yaw,
             pitch: step.frame.pitch,
         };
-        let mut animator = Animator::new(look(first), 0);
+        let mut animator = Animator::new(
+            look(first),
+            0,
+            [WeaponKind::Greatsword, WeaponKind::Hatchet],
+            [false; 2],
+        );
         let sequence = first.full_body.1;
         animator.stance.drawn = !matches!(sequence, Some(1080 | 2793));
         if sequence == Some(4077) {
@@ -21,7 +26,13 @@ fn the_body_plays_what_the_owner_plays() {
         for (index, pair) in steps.windows(2).enumerate() {
             let now_ms = index as u32 * STEP_MS;
             let support = support(pair[0].full_body.0, pair[1].full_body.0);
-            animator.step(&pair[0].frame.actions, look(&pair[0]), support, now_ms);
+            animator.step(
+                &pair[0].frame.actions,
+                look(&pair[0]),
+                support,
+                now_ms,
+                &SequenceTable::default(),
+            );
             let pose = animator.pose();
             let full_body = (pose.full_body.state, pose.full_body.sequence);
             let upper_body = (pose.upper_body.state, pose.upper_body.sequence);
@@ -87,7 +98,12 @@ fn play(steps: &[(&[InputAction], u32)]) -> Vec<Motion> {
         yaw: 0.0,
         pitch: 0.0,
     };
-    let mut animator = Animator::new(look, 0);
+    let mut animator = Animator::new(
+        look,
+        0,
+        [WeaponKind::Greatsword, WeaponKind::Hatchet],
+        [false; 2],
+    );
     let mut seen = vec![Motion::Idle];
     let mut now_ms = 0;
     for &(actions, count) in steps {
@@ -101,7 +117,13 @@ fn play(steps: &[(&[InputAction], u32)]) -> Vec<Motion> {
             } else {
                 Support::Ground
             };
-            animator.step(&InputActions::of(actions), look, support, now_ms);
+            animator.step(
+                &InputActions::of(actions),
+                look,
+                support,
+                now_ms,
+                &SequenceTable::default(),
+            );
             let motion = animator.pose().motion;
             if seen.last() != Some(&motion) {
                 seen.push(motion);

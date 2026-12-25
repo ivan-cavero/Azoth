@@ -38,6 +38,7 @@ mod items;
 mod log;
 mod outbound;
 mod perks;
+mod sequences;
 mod sessions;
 mod terrain;
 mod tick;
@@ -141,7 +142,8 @@ fn main() -> ExitCode {
     log::log(format_args!("{} items to wear", outfits.known_items()));
     let mut sessions = Sessions::new(trial, ladders)
         .on_ground(ground)
-        .dressed_from(outfits);
+        .dressed_from(outfits)
+        .animated_with(sequences::from_env());
     let mut input_logs: HashMap<SocketAddr, InputLog> = HashMap::new();
     let mut tick = TickSchedule::new(Instant::now());
     let mut tick_stats = TickStats::new();

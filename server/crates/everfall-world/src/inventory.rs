@@ -11,6 +11,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use everfall_sim::ActorId;
 use everfall_wire::{Item, ItemStack};
 
+use crate::weapon::WeaponKind;
+
+/// The paperdoll slot of the shield.
+const SHIELD_SLOT: u32 = 27;
+
 /// How many stacks a backpack holds. With this many the client says it is full, and with two more
 /// it never enters the world.
 pub const BACKPACK_PLACES: u16 = 500;
@@ -81,6 +86,8 @@ pub struct Stored {
     pub fits: Vec<u32>,
     /// A shield is held together with this weapon.
     pub takes_shield: bool,
+    /// What weapon this is, or [`WeaponKind::Unarmed`] when it is not one.
+    pub weapon_kind: WeaponKind,
 }
 
 /// A character's worn items and backpack.
@@ -146,6 +153,20 @@ impl Inventory {
         self.worn
             .get(&slot)
             .is_some_and(|stored| stored.takes_shield)
+    }
+
+    /// What weapon is worn in `slot`, or [`WeaponKind::Unarmed`] when the slot is empty
+    /// or holds something else. A worn shield counts for the weapons that take one.
+    #[must_use]
+    pub fn weapon_kind(&self, slot: u32) -> WeaponKind {
+        let Some(stored) = self.worn.get(&slot) else {
+            return WeaponKind::Unarmed;
+        };
+        if stored.takes_shield && self.worn.contains_key(&SHIELD_SLOT) {
+            stored.weapon_kind.with_shield()
+        } else {
+            stored.weapon_kind
+        }
     }
 
     /// What is carried right now, in ascending place order.
@@ -239,8 +260,25 @@ impl Inventory {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_worn_shield_changes_how_a_sword_is_held() {
+        let sword = Stored {
+            takes_shield: true,
+            weapon_kind: WeaponKind::Sword,
+            ..stored(1, 1, &[24])
+        };
+        let mut worn = BTreeMap::from([(24, sword)]);
+        let alone = Inventory::new(worn.clone(), BTreeMap::new(), 1);
+        assert_eq!(alone.weapon_kind(24), WeaponKind::Sword);
+        worn.insert(27, stored(2, 1, &[27]));
+        let shielded = Inventory::new(worn, BTreeMap::new(), 1);
+        assert_eq!(shielded.weapon_kind(24), WeaponKind::SwordShield);
+    }
+
     use super::{BACKPACK_PLACES, Inventory, InventoryError, Stored};
     use std::collections::BTreeMap;
+
+    use crate::weapon::WeaponKind;
 
     use everfall_wire::{Item, ItemStack};
 
@@ -264,6 +302,7 @@ mod tests {
             item: item(instance, quantity),
             fits: fits.to_vec(),
             takes_shield: false,
+            weapon_kind: WeaponKind::Unarmed,
         }
     }
 

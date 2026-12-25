@@ -676,6 +676,7 @@ impl PostV3Ladder {
                     Stored {
                         fits: vec![stack.slot],
                         takes_shield: false,
+                        weapon_kind: crate::weapon::WeaponKind::Unarmed,
                         item: stack.item,
                     },
                 )
@@ -692,6 +693,7 @@ impl PostV3Ladder {
                     Stored {
                         fits: Vec::new(),
                         takes_shield: false,
+                        weapon_kind: crate::weapon::WeaponKind::Unarmed,
                         item,
                     },
                 )

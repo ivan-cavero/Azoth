@@ -33,8 +33,9 @@ mod owner_steps;
 pub mod remote;
 pub mod rep;
 mod stamina;
+mod weapon;
 
-pub use crate::animation::{Look, Motion, Playing, Pose, Way, Weapon};
+pub use crate::animation::{Look, Motion, Playing, Pose, SequenceTable, Way, Weapon};
 pub use crate::body::Body;
 pub use crate::dispatcher::{
     DecisionRecord, DispatchError, FrameError, OBJECTIVES_REPLY_WIRE_ID, World,
@@ -60,10 +61,11 @@ pub use crate::rep::{
     RepParseError, RepRequest, RepSession, SERVER_VERSION, ack_window_first, handle_app_data,
     handle_app_data_reported,
 };
+pub use crate::weapon::WeaponKind;
 pub use everfall_sim::{
     Authority, CorrectionAction, Decision, PeerId, PeerView, PlanarPoint, WorldClock, WorldState,
 };
 pub use everfall_wire::{
     ACTION_LIST_INPUT_WIRE_ID, InputAction, InputActions, InputError, InputFrame, Item, ItemStack,
-    MOVEMENT_FRAME_OFFSET,
+    MOVEMENT_FRAME_OFFSET, WireError,
 };
