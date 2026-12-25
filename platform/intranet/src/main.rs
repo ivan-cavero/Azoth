@@ -6,6 +6,7 @@ mod activity;
 mod api;
 mod archive;
 mod calendar;
+mod desk;
 mod dictionary;
 mod entries;
 mod equipment;

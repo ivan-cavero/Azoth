@@ -3,16 +3,17 @@
 use crate::{
     archive::{Archive, percent},
     calendar::{month, month_title, next_month},
+    desk,
     entries::document_url,
     html::{Html, counted, html, thousands},
     index::Kind,
     library::STATUS,
     markdown::{Reader, section},
-    page::{Page, Section, heading, mark, mark_name, spread, state},
+    page::{Page, Section, heading, mark_name, spread, state},
     record::{Capability, Day, Knowledge, PendingState, Server, State, System},
 };
 use serde_json::{Value, json};
-use std::{cmp::Reverse, collections::BTreeMap};
+use std::collections::BTreeMap;
 
 pub(crate) fn page(archive: &Archive) -> Page {
     let now = archive.now();
@@ -23,10 +24,10 @@ pub(crate) fn page(archive: &Archive) -> Page {
             "{}{}{}{}{}{}{}{}",
             heading(&[], &html!("Progress")),
             next_step(archive),
+            desk::desk(archive),
             measures(archive, &now),
             over_time(archive),
             standing(archive),
-            systems(archive),
             history(archive, &now),
             totals(archive, &now)
         ),
@@ -624,82 +625,6 @@ pub(crate) fn reached(system: &System) -> (usize, usize) {
     (
         count(|found| found.knowledge == Knowledge::Understood),
         count(|found| found.server == Server::Verified),
-    )
-}
-
-fn systems(archive: &Archive) -> Html {
-    let mut systems: Vec<_> = archive.systems.iter().collect();
-    systems.sort_by_key(|(_, system)| {
-        let (understood, served) = reached(system);
-        (Reverse(served), Reverse(understood), system.title.as_str())
-    });
-    let rows: Html = systems
-        .into_iter()
-        .map(|(id, system)| {
-            let (understood, served) = reached(system);
-            let total = system.capabilities.len();
-            html!(
-                "<tr><th scope=\"row\"><a href=\"{}\">{}</a></th>\
-                 <td><span class=\"count\">{} <small>of {}</small></span> {}</td>\
-                 <td><span class=\"count\">{} <small>of {}</small></span> {}</td></tr>",
-                Kind::System.url(id),
-                system.title,
-                understood,
-                total,
-                marks(
-                    &system.capabilities,
-                    |found| found.knowledge,
-                    Knowledge::state
-                ),
-                served,
-                total,
-                marks(&system.capabilities, |found| found.server, Server::state),
-            )
-        })
-        .collect();
-    html!(
-        "<section class=\"systems\" id=\"systems\"><h2>Systems</h2>\
-         <p>{}, the most served first. One mark is one capability: something the game does \
-         that can be checked.</p>\
-         <div class=\"table\"><table><thead><tr><th scope=\"col\">System</th>\
-         <th scope=\"col\">Understood</th><th scope=\"col\">Served</th></tr></thead>\
-         <tbody>{}</tbody></table></div></section>",
-        counted(archive.systems.len(), "system", "systems"),
-        rows
-    )
-}
-
-/// One mark per capability, the best first, with the same thing in words.
-fn marks<S: Ord + Copy>(
-    capabilities: &[Capability],
-    level: fn(&Capability) -> S,
-    shown: fn(S) -> State,
-) -> Html {
-    let mut sorted: Vec<_> = capabilities.iter().collect();
-    sorted.sort_by_key(|capability| Reverse(level(capability)));
-    let marks: Html = sorted
-        .iter()
-        .map(|capability| {
-            let found = shown(level(capability));
-            html!(
-                "<span title=\"{}: {}\">{}</span>",
-                capability.title,
-                found.label.to_ascii_lowercase(),
-                mark(found.mark)
-            )
-        })
-        .collect();
-    let words: Vec<_> = sorted
-        .chunk_by(|a, b| level(a) == level(b))
-        .map(|same| {
-            let label = shown(level(same[0])).label.to_ascii_lowercase();
-            format!("{} {label}", same.len())
-        })
-        .collect();
-    html!(
-        "<span class=\"unseen\">{}</span><span class=\"marks\" aria-hidden=\"true\">{}</span>",
-        words.join(", "),
-        marks
     )
 }
 

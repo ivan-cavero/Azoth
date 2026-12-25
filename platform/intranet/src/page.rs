@@ -132,6 +132,7 @@ impl Page {
 <body>
 <a class="skip" href="#content">Skip to content</a>
 {}
+<div class="stamp" aria-hidden="true">{}</div>
 <header>
 <a class="brand" href="/" aria-label="Everfall">{}{}</a>
 <nav class="ef-tabs" aria-label="Sections">{}</nav>
@@ -147,6 +148,7 @@ impl Page {
 "##,
             self.title,
             drawing(MARKS),
+            drawing(SEAL),
             drawing(SEAL),
             drawing(WORDMARK),
             tabs,

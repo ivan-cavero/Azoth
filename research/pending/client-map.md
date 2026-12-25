@@ -60,3 +60,18 @@ not know, and an agent keeps filling it in without being asked.
 - 2026-12-24: OpenCode's automations stop with "different parent, agent, model or project", as a prompt and as
   code. A background script now runs `map-reader` and `map-checker` in turn every 20 minutes; its log is
   `.azoth/logs/client-map-loop.log`. It ends when OpenCode does and must then be started again.
+
+## Which functions first (proposal, 2026-12-25)
+
+Counted in `functions.jsonl`, confirmed functions only: 16,204 have priority 1 to 3 (10,507 + 1,850 + 3,847), 40,197 are
+engine or library (5) and 367,208 have no clue at all (4). 284,605 have no direct caller, so the call graph alone cannot
+place them: they are called through tables.
+
+1. **What the server needs**: the functions that read or write a message, and what they call. That is priority 1 to 3.
+2. **What runs when the owner plays**: mark the functions that run for the first time during one action (open the bag,
+   create a character, shoot, open the quest panel) and take away those that also run when nothing happens. Each action
+   gives a short list with a name, also for functions reached through tables. To build: a probe that marks each function
+   once and then leaves it alone, on the private client only. Not tested: whether the client bears so many marks; start
+   with one area.
+3. **Order inside a list**: the current step of STATUS.md first, then functions with a message, then the most called.
+4. **Never one by one**: engine and library. Name them in groups by the library they come from.

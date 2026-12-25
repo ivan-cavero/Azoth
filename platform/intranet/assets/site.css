@@ -295,6 +295,32 @@ footer {
   line-height: 20px;
 }
 
+/* The seal pressed into the paper, behind every page. It stays while the page moves. */
+.stamp {
+  position: fixed;
+  z-index: -1;
+  right: -5%;
+  bottom: -15%;
+  width: min(60vw, 600px);
+  color: var(--text);
+  opacity: 0.06;
+  transform: rotate(-18deg);
+  pointer-events: none;
+}
+.stamp svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+:root[data-theme="dark"] .stamp {
+  opacity: 0.035;
+}
+@media print {
+  .stamp {
+    display: none;
+  }
+}
+
 /* --- Pieces ---------------------------------------------------------------- */
 
 .trail {
@@ -627,13 +653,69 @@ details > :not(summary) {
 .standing li {
   margin-bottom: 8px;
 }
-.systems td {
-  white-space: nowrap;
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 0 56px;
+  align-items: start;
+  margin-top: 40px;
 }
-.systems .count {
-  display: inline-block;
-  width: 60px;
-  font-variant-numeric: tabular-nums;
+.desk h2 {
+  margin-top: 0;
+}
+.systems summary {
+  padding: 13px 4px;
+  font: 400 18px/24px var(--serif);
+}
+.systems summary .name {
+  flex: 1;
+  min-width: 0;
+}
+.systems summary small {
+  flex: 0 0 96px;
+  margin: 0;
+  text-align: right;
+}
+.systems details[open] {
+  padding-bottom: 8px;
+}
+.notebook .label {
+  margin: 0;
+  color: var(--link);
+  font: 600 14px/20px var(--sans);
+}
+.notebook h3 {
+  margin: 10px 0 4px;
+  font: 400 20px/26px var(--serif);
+}
+.notebook hr {
+  margin: 20px 0;
+}
+.notebook ol {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.notebook li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 20px;
+}
+.notebook .when {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--soft);
+  font-size: 13px;
+}
+.notebook li a {
+  color: var(--text);
+  text-decoration: none;
+}
+.notebook li a:hover {
+  color: var(--link);
+  text-decoration: underline;
 }
 .systems .marks {
   display: inline-flex;
@@ -1534,6 +1616,7 @@ details > :not(summary) {
   .detail .about {
     margin-bottom: 28px;
   }
+  .desk,
   .measures,
   .standing,
   .next,
@@ -1634,17 +1717,17 @@ details > :not(summary) {
     order: 2;
     max-width: none;
   }
-  .systems :is(th, td) {
-    padding-right: 10px;
+  .systems summary {
+    flex-wrap: wrap;
+    gap: 4px 12px;
   }
-  .systems :is(th, td):last-child {
-    padding-right: 0;
-  }
-  .systems .count {
-    display: block;
+  .systems summary .name {
+    flex-basis: calc(100% - 130px);
   }
   .systems .marks {
-    gap: 2px;
+    order: 1;
+    flex-wrap: wrap;
+    margin-left: 24px;
   }
   .systems .mark {
     width: 12px;
