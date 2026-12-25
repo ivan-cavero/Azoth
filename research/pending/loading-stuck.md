@@ -16,3 +16,13 @@ Finished when the cause is known and a client enters the world in many starts in
   record(s) in flight`). So look first at which records the client did not acknowledge, and why.
 - `efm capture A` hung too, so there is no picture. Whether the client still drew is not known.
 - The entry ladder and the sending again are in `server/crates/everfall-world/src/ladder.rs` and `rep/`.
+
+## Progress (2026-12-25)
+
+- Done: normal entry measured twice ([run](../runs/run-20261225-normal-entry.md)). `InGame` about 1.4 s after
+  registration; visible world about 7.1 s later. All 55 plan records ACKed, max 18 briefly in flight, no
+  `resent:`; during the loading screen the client kept ACKing the periodic stream about every 52 ms.
+- Not checked: the stuck entry was not reproduced; the exact 22 records were not measured. The missing
+  `GridTrackingComponentClientFacet_UpdatePhasing` facet log in both normal entries is not known to cause it.
+- Next question: in a stuck entry, do client ACKs stop right after `InGame`, and which envelopes remain
+  unacknowledged? Save `world.log`, `Game.log`, `efm status`, `efm events` and a screenshot before restarting.
