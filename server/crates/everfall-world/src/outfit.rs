@@ -13,6 +13,8 @@ pub struct Outfit {
     pub items: Vec<ItemStack>,
     /// [`Inventory::change`] of the inventory it is from.
     pub change: u64,
+    /// If the first and the second weapon are held together with the shield.
+    pub takes_shield: [bool; 2],
 }
 
 impl From<&Inventory> for Outfit {
@@ -20,6 +22,7 @@ impl From<&Inventory> for Outfit {
         Self {
             items: inventory.paperdoll(),
             change: inventory.change(),
+            takes_shield: [24, 25].map(|slot| inventory.takes_shield(slot)),
         }
     }
 }

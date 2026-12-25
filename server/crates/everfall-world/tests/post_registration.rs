@@ -1049,6 +1049,7 @@ fn a_remote_players_outfit_renders_into_its_own_paperdoll() {
         outfit: Some(Outfit {
             items: outfit.clone(),
             change: 7,
+            takes_shield: [false; 2],
         }),
     });
     let update = RemoteActorUpdate {
@@ -2625,6 +2626,7 @@ fn a_wardrobe_outfit_of_a_different_length_decodes_from_the_sealed_spawn() {
                 Stored {
                     item: stack.item.clone(),
                     fits: vec![stack.slot],
+                    takes_shield: false,
                 },
             )
         })
@@ -2638,6 +2640,7 @@ fn a_wardrobe_outfit_of_a_different_length_decodes_from_the_sealed_spawn() {
                     Stored {
                         item: item.clone(),
                         fits: Vec::new(),
+                        takes_shield: false,
                     },
                 )
             })

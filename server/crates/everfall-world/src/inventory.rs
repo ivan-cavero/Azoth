@@ -11,8 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use everfall_sim::ActorId;
 use everfall_wire::{Item, ItemStack};
 
-/// One past the highest backpack place; places run `0..BACKPACK_PLACES`.
-pub const BACKPACK_PLACES: u16 = 502;
+/// How many stacks a backpack holds. With this many the client says it is full, and with two more
+/// it never enters the world.
+pub const BACKPACK_PLACES: u16 = 500;
 
 /// The captured starting change number: the client does not need another on an
 /// unmodified spawn, so a live inventory's first real change is one past this.
@@ -78,6 +79,8 @@ pub struct Stored {
     /// The paperdoll slots this item fits. Empty means it fits none (it can be carried
     /// but never equipped).
     pub fits: Vec<u32>,
+    /// A shield is held together with this weapon.
+    pub takes_shield: bool,
 }
 
 /// A character's worn items and backpack.
@@ -135,6 +138,14 @@ impl Inventory {
             item: Item::NOTHING,
         });
         self.worn_items().into_iter().chain(emptied).collect()
+    }
+
+    /// If the weapon worn in `slot` is held together with a shield.
+    #[must_use]
+    pub fn takes_shield(&self, slot: u32) -> bool {
+        self.worn
+            .get(&slot)
+            .is_some_and(|stored| stored.takes_shield)
     }
 
     /// What is carried right now, in ascending place order.
@@ -252,6 +263,7 @@ mod tests {
         Stored {
             item: item(instance, quantity),
             fits: fits.to_vec(),
+            takes_shield: false,
         }
     }
 

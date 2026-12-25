@@ -868,6 +868,7 @@ mod tests {
             crate::inventory::Stored {
                 item: equip_item(instance),
                 fits: fits.to_vec(),
+                takes_shield: false,
             },
         );
         Inventory::new(std::collections::BTreeMap::new(), backpack, 6)
@@ -1002,6 +1003,7 @@ mod tests {
             crate::inventory::Stored {
                 item: equip_item(instance),
                 fits: vec![24],
+                takes_shield: false,
             },
         );
         session.journal.as_mut().expect("journal").inventory =

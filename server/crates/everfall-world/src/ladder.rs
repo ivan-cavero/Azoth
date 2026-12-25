@@ -675,6 +675,7 @@ impl PostV3Ladder {
                     stack.slot,
                     Stored {
                         fits: vec![stack.slot],
+                        takes_shield: false,
                         item: stack.item,
                     },
                 )
@@ -690,6 +691,7 @@ impl PostV3Ladder {
                     place,
                     Stored {
                         fits: Vec::new(),
+                        takes_shield: false,
                         item,
                     },
                 )

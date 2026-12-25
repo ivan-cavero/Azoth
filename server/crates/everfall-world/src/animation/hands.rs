@@ -25,6 +25,7 @@ pub(super) const fn weapon_in_hand(stance: Stance, arms: Arms, elapsed_ms: u32) 
         slot: stance.weapon,
         drawn,
         in_hand,
+        with_shield: false,
     }
 }
 

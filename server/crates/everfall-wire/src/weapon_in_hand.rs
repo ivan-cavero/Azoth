@@ -35,22 +35,32 @@ pub struct WeaponInHand {
     pub drawn: bool,
     /// It is in the hand and not on the body.
     pub in_hand: bool,
+    /// It is a weapon that is held together with the shield.
+    pub with_shield: bool,
 }
 
 /// Every slot that can be put away: the tool in 9, three main hands and three off hands.
 const PUT_AWAY: u64 = 1 << 9 | 0b11_1111 << 24;
 
+/// Where the one shield of a player is, whichever weapon it goes with.
+const SHIELD: u64 = 1 << 27;
+
 impl CodecRemotePlayerPaperdoll {
-    /// Show this weapon as the chosen one.
+    /// Show this weapon as the chosen one, and the shield where the weapon is if they go together.
     pub const fn set_weapon(&mut self, weapon: WeaponInHand) {
         let main_hand = 1 << weapon.slot.main_hand();
+        let held = if weapon.with_shield {
+            main_hand | SHIELD
+        } else {
+            main_hand
+        };
         self.sheathe_map = if weapon.drawn {
-            PUT_AWAY & !main_hand
+            PUT_AWAY & !held
         } else {
             PUT_AWAY
         };
-        self.item_slots_attachment_status = if weapon.in_hand { main_hand } else { 0 };
-        self.active_map = main_hand | 1 << weapon.slot.off_hand();
+        self.item_slots_attachment_status = if weapon.in_hand { held } else { 0 };
+        self.active_map = held | 1 << weapon.slot.off_hand();
     }
 }
 
@@ -80,6 +90,7 @@ mod tests {
             slot: WeaponSlot::First,
             drawn: false,
             in_hand: false,
+            with_shield: false,
         };
         let captured = [[0, 2, 0, 0x3f, 0, 0, 0], [0; 7], [0, 0, 0, 0x09, 0, 0, 0]];
         assert_eq!(maps(weapon), captured.concat());
@@ -91,11 +102,28 @@ mod tests {
             slot: WeaponSlot::Second,
             drawn: true,
             in_hand: true,
+            with_shield: false,
         };
         let expected = [
             [0, 2, 0, 0x3d, 0, 0, 0],
             [0, 0, 0, 0x02, 0, 0, 0],
             [0, 0, 0, 0x12, 0, 0, 0],
+        ];
+        assert_eq!(maps(weapon), expected.concat());
+    }
+
+    #[test]
+    fn the_shield_is_in_the_hand_with_a_weapon_that_takes_it() {
+        let weapon = WeaponInHand {
+            slot: WeaponSlot::Second,
+            drawn: true,
+            in_hand: true,
+            with_shield: true,
+        };
+        let expected = [
+            [0, 2, 0, 0x35, 0, 0, 0],
+            [0, 0, 0, 0x0a, 0, 0, 0],
+            [0, 0, 0, 0x1a, 0, 0, 0],
         ];
         assert_eq!(maps(weapon), expected.concat());
     }

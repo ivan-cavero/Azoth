@@ -126,6 +126,7 @@ impl Outfits {
                 (
                     stack.slot,
                     Stored {
+                        takes_shield: self.takes_shield(stack.item.number),
                         item: stack.item,
                         fits,
                     },
@@ -147,10 +148,24 @@ impl Outfits {
                 let place = index as u16;
                 item.place = Some(place);
                 let fits = self.fits_or(item.number, Vec::new);
-                (place, Stored { item, fits })
+                let takes_shield = self.takes_shield(item.number);
+                (
+                    place,
+                    Stored {
+                        item,
+                        fits,
+                        takes_shield,
+                    },
+                )
             })
             .collect();
         Inventory::new(worn_map, backpack_map, CAPTURED_CHANGE)
+    }
+
+    fn takes_shield(&self, number: u32) -> bool {
+        self.items
+            .get_by_number(number)
+            .is_some_and(|definition| definition.takes_shield)
     }
 
     fn fits_or(&self, number: u32, fallback: impl FnOnce() -> Vec<u32>) -> Vec<u32> {

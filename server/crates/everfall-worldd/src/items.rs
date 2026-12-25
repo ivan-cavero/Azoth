@@ -21,6 +21,8 @@ pub(crate) struct ItemDefinition {
     /// resolved through the perks table. [`everfall_world::Item::perks`] is the
     /// same five-wide array.
     pub(crate) perks: [u16; 5],
+    /// A shield is held together with this weapon.
+    pub(crate) takes_shield: bool,
 }
 
 /// Every item that can be worn or carried, by its id in lower case and by its number.
@@ -74,14 +76,17 @@ fn definition(line: &str, perks: &Perks) -> Option<(String, ItemDefinition)> {
     let [_weight, _tier, _min_gear_score] = [columns.next()?, columns.next()?, columns.next()?];
     let max_gear_score = columns.next()?.parse().ok()?;
     let [_weight_class, _two_handed] = [columns.next()?, columns.next()?];
-    // The last column is newer than the rest and may be absent on an older table.
+    // These columns are newer than the rest and may be absent on an older table.
     let perk_names = columns.next().unwrap_or("");
+    let [_shown_weight, _weapon_tag] = [columns.next(), columns.next()];
+    let takes_shield = columns.next() == Some("1");
     let item = ItemDefinition {
         number,
         slots,
         max_durability,
         max_gear_score,
         perks: perk_numbers(perk_names, perks),
+        takes_shield,
     };
     Some((id, item))
 }

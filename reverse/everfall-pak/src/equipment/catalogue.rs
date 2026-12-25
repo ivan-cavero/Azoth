@@ -7,6 +7,7 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
+use crate::datasheet::Cell;
 use crate::error::{Error, Result};
 use crate::pyjson::{self, Json};
 
@@ -473,6 +474,10 @@ fn build_master_entry(
         &ctx.joined.weapons,
         ctx.stats_ref.as_deref(),
     );
+    let weapon_row = ctx
+        .stats_ref
+        .as_deref()
+        .and_then(|key| ctx.joined.weapons.get_ignore_case(key));
     Some(Entry {
         id: id.to_owned(),
         number: number.map(|(value, _)| value),
@@ -491,6 +496,9 @@ fn build_master_entry(
         gear_score_fixed: number_cell(row, "GearScoreOverride").filter(|value| *value != 0.0),
         weight: number_cell(row, "Weight"),
         shown_weight_tenths,
+        weapon_tag: weapon_row.and_then(|row| str_cell(row, "MannequinTag")),
+        takes_shield: weapon_row
+            .is_some_and(|row| row.get("IsShieldCompatible") == Some(&Cell::Bool(true))),
         durability: number_cell(row, "Durability"),
         weight_class: wc,
         male,
@@ -612,6 +620,8 @@ fn standalone_rune_entry(id: &str, row: &crate::datasheet::Row) -> Entry {
         gear_score_fixed: None,
         weight: None,
         shown_weight_tenths: None,
+        weapon_tag: None,
+        takes_shield: false,
         durability: None,
         weight_class: None,
         male: None,
@@ -757,7 +767,7 @@ fn write_server_tsv(path: &Path, entries: &[Entry]) -> Result<()> {
     let mut out = BufWriter::new(file);
     writeln!(
         out,
-        "number\tid\tslots\tmax_durability\tweight\ttier\tmin_gear_score\tmax_gear_score\tweight_class\ttwo_handed\tperks\tshown_weight_tenths"
+        "number\tid\tslots\tmax_durability\tweight\ttier\tmin_gear_score\tmax_gear_score\tweight_class\ttwo_handed\tperks\tshown_weight_tenths\tweapon_tag\ttakes_shield"
     )?;
     let mut rows: Vec<&Entry> = entries
         .iter()
@@ -778,7 +788,7 @@ fn write_server_tsv(path: &Path, entries: &[Entry]) -> Result<()> {
             .map_or_else(String::new, |value| value.to_string());
         writeln!(
             out,
-            "{number}\t{}\t{slots}\t{}\t{}\t{}\t{}\t{}\t{}\t{two_handed}\t{}\t{shown_weight}",
+            "{number}\t{}\t{slots}\t{}\t{}\t{}\t{}\t{}\t{}\t{two_handed}\t{}\t{shown_weight}\t{}\t{}",
             entry.id,
             int_text(entry.durability),
             int_text(entry.weight),
@@ -787,6 +797,8 @@ fn write_server_tsv(path: &Path, entries: &[Entry]) -> Result<()> {
             int_text(entry.gear_score_max),
             entry.weight_class.as_deref().unwrap_or("-"),
             entry.perks.join(","),
+            entry.weapon_tag.as_deref().unwrap_or(""),
+            u8::from(entry.takes_shield),
         )?;
     }
     out.flush()?;

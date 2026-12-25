@@ -14,7 +14,7 @@ use everfall_wire::generated::MsgClientAddEntry;
 use everfall_wire::{
     Bundle, BundleError, POSITION_MAX, POSITION_MIN, PackedQuaternion, REMOTE_ACTOR_RECORD_ID,
     RemoteActorState, RemoteLook, SPAWN_BASELINE_EXTENTS, SequenceTime, SlayerLayer,
-    SpawnBaselineState, WireError, typed_record,
+    SpawnBaselineState, WeaponSlot, WireError, typed_record,
 };
 
 use crate::animation::{Playing, Pose};
@@ -229,7 +229,15 @@ impl RemoteActorTemplate {
                 if let Some(outfit) = &update.player.outfit {
                     paperdoll.set_worn(&outfit.items, outfit.change);
                 }
-                paperdoll.set_weapon(update.pose.weapon);
+                let mut weapon = update.pose.weapon;
+                weapon.with_shield = update.player.outfit.as_ref().is_some_and(|outfit| {
+                    let [first, second] = outfit.takes_shield;
+                    match weapon.slot {
+                        WeaponSlot::First => first,
+                        WeaponSlot::Second => second,
+                    }
+                });
+                paperdoll.set_weapon(weapon);
             }
             if let Some(alc) = component.alc_mut() {
                 alc.set_position(position.x, position.y, update.height);

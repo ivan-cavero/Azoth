@@ -54,6 +54,10 @@ pub(crate) struct Entry {
     pub(crate) weight: Option<f64>,
     /// Shown weight in tenths: floor of the definition row's `WeightOverride`.
     pub(crate) shown_weight_tenths: Option<i32>,
+    /// `MannequinTag` of its weapon row: which animations it plays.
+    pub(crate) weapon_tag: Option<String>,
+    /// `IsShieldCompatible` of its weapon row: a shield is held with it.
+    pub(crate) takes_shield: bool,
     /// Master `Durability`.
     pub(crate) durability: Option<f64>,
     /// Light, Medium or Heavy when the data says it.
@@ -664,6 +668,8 @@ mod tests {
             gear_score_fixed: None,
             weight: Some(3.0),
             shown_weight_tenths: Some(47),
+            weapon_tag: None,
+            takes_shield: false,
             durability: Some(500.0),
             weight_class: None,
             male: None,
