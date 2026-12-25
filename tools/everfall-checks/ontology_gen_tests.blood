@@ -44,7 +44,7 @@ test "ontology generator emits deterministic artifacts and crate copy" {
         let crate1: str = path_of(std.test.TempDir.path(t1), "crate/mod.rs")
         let r1 = og_generate(og_schema_path(), og_concepts_path(), out1.clone(), .Some(crate1.clone()), false)?
         let r2 = og_generate(og_schema_path(), og_concepts_path(), out2.clone(), .None, false)?
-        assert r1.emitted.len() == 37
+        assert r1.emitted.len() == 38
         assert r1.artifacts.len() == 2
         for name in ["wire.rs", "meanings-table.md"] {
             let p1: str = join_path(out1.clone(), name)
@@ -185,7 +185,7 @@ test "ontology generator real artifacts include seeded spend layout" {
         defer std.test.TempDir.close_quiet(move t)
         let out: str = path_of(std.test.TempDir.path(t), "out")
         let report = og_generate(og_schema_path(), og_concepts_path(), out.clone(), .None, false)?
-        assert report.emitted.len() == 37
+        assert report.emitted.len() == 38
         let wire_rs: str = read_text(join_path(out, "wire.rs"))?
         assert wire_rs.contains("WIRE_ID: u32 = 1502")
         assert wire_rs.contains("msg.request-spend-attribute-points")
