@@ -32,6 +32,7 @@ mod testutil;
 mod uiassets;
 mod uicanvas;
 mod util;
+mod weaponanims;
 mod zip;
 
 const USAGE: &str = r"Usage: everfall-pak <command> ...
@@ -48,7 +49,8 @@ Commands:
   lyshine          render/set/patch a LyShine UI canvas
   input-contract   derive and check the client input contract
   terrain          write the open world's ground heights for the server
-  equipment        write the equippable item catalogue, summary and icons";
+  equipment        write the equippable item catalogue, summary and icons
+  weapon-anims     write the per-weapon Mannequin fragment catalogue";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -70,6 +72,7 @@ fn main() -> ExitCode {
         "input-contract" => input_contract::run(rest),
         "terrain" => terrain::run(rest),
         "equipment" => equipment::run(rest),
+        "weapon-anims" => weaponanims::run(rest),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
             0

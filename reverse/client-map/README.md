@@ -16,4 +16,11 @@ The repository has the tools and what we concluded. The decompiled code and the 
 Items: `everfall-pak equipment` writes the catalogue. For the numbers of the client, start a private client, enter
 the world, run `reverse\client-map\read-numbers.ps1 -Id <pid>` and write the catalogue again.
 
+Weapon animation sequence numbers: start a private client, enter the world with any weapon drawn, run
+`reverse\client-map\read-sequences.ps1 -Id <pid>` to write `.azoth/animations/client-sequences.json` (the
+live, player-script sequence table; same table for every weapon, so one dump covers all of them), then
+`everfall-pak weapon-anims` to resolve `.azoth/animations/server-sequences.tsv` from it. Re-run
+`read-sequences.ps1` after a private client build whose sequence table might have changed; `weapon-anims`
+prints the dump's own `build`/`read` fields so a stale dump is visible, but does not refuse one.
+
 How notes are claimed and checked: [the map](../../research/atlas/map/README.md).
