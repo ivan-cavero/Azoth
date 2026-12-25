@@ -1,6 +1,6 @@
 ---
 id: pending-remote-motion-actions-gaps
-title: Remote players show wrong gait, drift vertically, flicker, and miss attacks and dodges
+title: Show another player's jumps, dodges and the attacks of every weapon
 area: replication
 priority: next
 state: open
@@ -25,21 +25,28 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
 - Position flickers: the remote body sometimes recalculates/jumps position.
 - Dodge/rolls are not reproduced.
 
-## Likely causes to measure before changing
+## Done, 2026-12-24 (`run-20261224-input-timeline`)
 
-- `gait.rs` derives the animation only from distance between camera-derived feet and fixed 0.25 u
-  steps / time thresholds. It cannot tell slow walk from run, a small step from a run, or an attack
-  from moving. It needs the client's own movement mode/action state or keys from the input, not
-  only deltas.
-- Attacks, dodges and many actions live in other Slayer layers or ActionList state; layer 0 may
-  stay Idle/Run. Measure the local body's four layers and frames for attack, dodge, slow walk and
-  run, then carry what changes.
-- Vertical bob/drift: remote height comes from `camera.feet()` (camera height minus 1.66 minus
-  pitch), not from the ground/terrain or the player's real height. When moving or looking the
-  camera, the derived height changes and the body sinks or climbs. Need real feet height and terrain
-  snap, or the client's own state.
-- Flicker/jumps: posição from camera collision/distance and the 250 ms refresh/coalescing; see
-  pending-camera-distance.
-- Order: first make position and height correct (camera-distance/ground), then gait modes from the
-  real client state, then attacks/dodges from the remaining layers; record every run also when the
-  result is negative.
+- Attacks, heavy attacks, block, crouch, drawing, inventory, small steps, runs and backing away come
+  from the player's own actions. 93 to 99 % of the time others see the owner's sequence.
+- The body stays on the ground: height error 0.09 units in 95 % of the steps, was 0.93.
+- No more jumps back and forth: place error 0.09 units in 95 % of the steps, was 0.99, at a steady
+  delay of about 0.2 s.
+
+## Done, 2026-12-24 (`run-20261224-jump-dodge`)
+
+- Jump and dodge: the backpack was too heavy. Both work now, and the other client shows them.
+- The inventory turns the player for others as it does on their own screen.
+- A client that draws 5 times per second no longer looks left behind, and a player who falls off
+  something comes down.
+
+## Left
+
+- Falls and climbing over things. Both were seen (states 12 and 10), and others see the player stand.
+  A jump that lands on something ends too late for others.
+- The first weapon's dodge to the right, most of its landings, diagonal dodges, and how fast stamina
+  comes back.
+- Weapons other than the two of the spawn. Each has its own sequences; find them in the game's files
+  instead of measuring each one.
+- Slow walk: no key for it was found.
+- A run up a high step shows up to 0.45 units too low for under half a second.

@@ -3,7 +3,7 @@ id: pending-input-delta-baseline
 title: Decode the full 0x635 input and not only its movement block
 area: protocol
 priority: later
-state: open
+state: done
 blocked_by:
 system:
 sources: [research/findings/2026-10-26-field-names-not-encodings.md, research/findings/2026-11-09-0x635-delta-input-container.md, research/findings/2026-12-19-channel-1-movement-read-only.md]
@@ -22,3 +22,9 @@ Finished when the baseline of the delta frames is read and a live body decodes w
 - Open question from `finding-2026-12-19-channel-1-movement-read-only`: A live F1c full 121 B body hex is still missing.
 - Open question from `finding-2026-12-19-channel-1-movement-read-only`: The 1.460 accessor/frame-offset check remains partial.
 - Open question from `finding-2026-12-19-channel-1-movement-read-only`: The delta reference baseline remains unread.
+
+## Closed
+
+- 2026-12-24: each frame is a delta against the previous one in the same message, and the first against zero.
+  1992 of 1992 live payloads are read to the end
+  (`finding-2026-12-24-input-frames-carry-the-actions`). The head keeps members without a name.

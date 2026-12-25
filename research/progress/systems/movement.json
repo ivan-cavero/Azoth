@@ -12,9 +12,10 @@
         "card:msg.action-list-receive-input-from-client",
         "server/crates/everfall-wire/src/action_list_input.rs",
         "server/crates/everfall-wire/tests/input_stream.rs",
-        "run:run-20261219-f3d-authority"
+        "run:run-20261219-f3d-authority",
+        "finding:finding-2026-12-24-input-frames-carry-the-actions"
       ],
-      "missing": "Name the rest of the input body: only part of it is used."
+      "missing": "Every frame is read and 16 actions have a name. The head and the other bits do not."
     },
     {
       "id": "walk",
@@ -26,7 +27,7 @@
         "server/crates/everfall-world/src/movement.rs",
         "run:run-20261219-f3d-authority"
       ],
-      "missing": "Running, dodging, swimming and climbing are not listed yet."
+      "missing": "Slow walk, sprint, lying down, swimming and the dodges of other equip loads: see pending-movement-set."
     },
     {
       "id": "speed-teleport-check",
@@ -54,10 +55,13 @@
     {
       "id": "vertical-collision",
       "title": "Height, falls and collision with the terrain",
-      "knowledge": "none",
-      "server": "none",
-      "evidence": [],
-      "missing": "The server only checks X and Y. It needs the terrain data."
+      "knowledge": "identified",
+      "server": "partial",
+      "evidence": [
+        "finding:finding-2026-12-24-ground-heights-in-the-game-files",
+        "server/crates/everfall-worldd/src/terrain.rs"
+      ],
+      "missing": "The ground height is known and shown to others, but nothing checks a player's height. Buildings, bridges and falls are missing."
     },
     {
       "id": "position-correction",

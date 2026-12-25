@@ -17,6 +17,7 @@ not a substitute.
 | `builds.json` | Installed client build identity (full SHA-256), which build each body of evidence was measured on, and per-session official-service facts |
 | `decomp-campaign.json` | Committed phase manifest for the incremental decompilation campaign |
 | `client-map/` | Growing per-screen knowledge plan (launch, login, server select, character select, world entry, in-world) |
+| `map/` | Flat inventory of every named or numbered client thing, with what is known about each ([README](map/README.md)) |
 | `observed-endpoints.json` | Gateway-generated endpoint families and captured examples |
 | `openapi.json` | Gateway-generated OpenAPI view of captured traffic |
 

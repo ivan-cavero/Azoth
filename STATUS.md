@@ -4,47 +4,49 @@ Everfall is a private New World server. This page says where it stands and the o
 next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 `tools\blood.ps1 records pending`.
 
-## What works (checked 2026-12-24)
+## What works (checked 2026-12-25)
 
 - The Rust server (`server/`, binary `everfall-worldd`) takes a 1.460 client from
   character select into the world, with a fixed 20 ms tick.
 - The player walks, and the server checks speed and teleports.
 - Two clients play at once, each with its own actor. One can be frozen without
   touching the other, and they draw each other where they stand.
-- **Remote bodies animate**: state, sequence, start, time and rotation come from the
-  server; running, stopping and backing away play on the other client
-  ([run](research/runs/run-20261224-remote-run.md), [finding](research/findings/2026-12-24-slayer-state-chooses-the-motion.md)).
-- Each player shows its own name, level and gear.
+- **Each client shows the other as they are**: steps, runs, attacks, block, crouch, lying down, jumps, dodges,
+  climbs, falls, inventory and the weapon in the hand come from the player's own actions, 90 to 180 ms late at a steady 20 frames per second.
+  In the open the place is mostly within 0.2 u ([run](research/runs/run-20261224-movement-set.md)).
+- **A player changes its gear while it plays**, from a small backpack of its own with perks we choose, and the
+  other sees it ([run](research/runs/run-20261225-change-gear.md)).
 - **Everfall Console** (`efm`): Clients, Preview (all clients), Map, Server and Sessions; service control.
-- **Internal web** (`platform/intranet/`): progress, stability/error-rate charts, dictionary, records,
-  search and JSON endpoints for AI.
+- **Internal web** (`platform/intranet/`): progress, stability/error-rate and server-health charts
+  (peak players, tick latency), dictionary, records, search and JSON endpoints for AI.
 - The gateway and world list come from the Rust gateway; no Python service is needed.
 
 ## What does not
 
-- Remote gait is wrong for slow walking and small steps (shows run/hops), attacks and dodges are
-  missing, the body bobs/climbs off the ground and position flickers: see
+- Others do not see a player swim, and only the two spawn weapons have their animations:
   [remote-motion-actions-gaps](research/pending/remote-motion-actions-gaps.md).
-- Remote height/position is derived from the camera, not real feet; camera collision and inventory
-  still move it ([camera-distance](research/pending/camera-distance.md)).
+- With the camera held close by a wall the place is about 1 u off until the player stops
+  ([camera-distance](research/pending/camera-distance.md)). Buildings have no height data.
 - A client crashed 122 ms after another player rejoined; a client back at the menu after its AFK
   timeout cannot re-enter until restarted; a closed client stays visible to others for 30.5 s
   ([client-rejoin-crash](research/pending/client-rejoin-crash.md),
   [menu-reenter-stuck](research/pending/menu-reenter-stuck.md),
   [peer-close-ghost](research/pending/peer-close-ghost.md)).
-- All players look the same: they spawn from one captured baseline.
+- Items are not kept: they start again at each entry. All players have the same face and level.
 - Everything was measured on a private patched copy, not on the stock client.
 
 ## Goal now
 
-Two clients that see each other move and act as one:
-[players-see-each-other](research/pending/players-see-each-other.md).
+One complete server, system by system, starting with movement:
+[movement-set](research/pending/movement-set.md). Zones, layers and 10,000 players come later
+([server-capacity](research/pending/server-capacity.md)).
 
 ## Next step
 
-Find the player's real position and height (ground) from the input/client state, then carry the
-real gait and actions: [camera-distance](research/pending/camera-distance.md) and
-[remote-motion-actions-gaps](research/pending/remote-motion-actions-gaps.md).
+Tell the server which weapon each slot holds, so that the shield and the animations are right, and let it work out
+the load ([change-worn-gear](research/pending/change-worn-gear.md)). Then the dodges with a light and a heavy load
+([movement-set](research/pending/movement-set.md)). Water to swim in comes after. In the background: the
+[map of the whole client](research/pending/client-map.md).
 
 ## Rules for this phase
 
