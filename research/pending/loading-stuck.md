@@ -26,3 +26,7 @@ Finished when the cause is known and a client enters the world in many starts in
   `GridTrackingComponentClientFacet_UpdatePhasing` facet log in both normal entries is not known to cause it.
 - Next question: in a stuck entry, do client ACKs stop right after `InGame`, and which envelopes remain
   unacknowledged? Save `world.log`, `Game.log`, `efm status`, `efm events` and a screenshot before restarting.
+- Static 2026-12-25 ([entry states and limits](../findings/2026-12-25-entry-states-and-limits.md)): state 14
+  InGame is set before the level finishes loading; the load screen max is 45 s and only dismisses the UI. InGame
+  has a ~30 s activity timer refreshed by 0x08 bundles (not by ping/keepalive). Exact message setting carrier+0xBC8
+  and carrier+0x252 is still open.

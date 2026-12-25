@@ -18,3 +18,8 @@ with a fresh run and no `C3DEngine::RegisterEntity` assertion.
   Same server and fresh A did not crash.
 - The server currently sends remote-actor leave on timeout, then remote-actor enter on reconnect.
   Verify whether a double enter/leave or a client-side network-thread registration is involved.
+
+## Progress (2026-12-25)
+
+- Not changed: the entry state machine analysis (finding-2026-12-25-entry-states-and-limits) places this crash after
+  the client was already InGame, 122 ms after remote actor enter; not a rung/order problem. Still open, not tested.
