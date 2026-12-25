@@ -32,3 +32,16 @@ Ours is done when the server, from the keys alone:
 
 First: capture what leaves the client on one shot of bow, musket and blunderbuss (0x635 only, or 0xa9f and 0xafe too),
 and read `MaxLoadedAmmo`, `AutoReloadAmmoSeconds` and `RangedAttackProfile` of each weapon.
+
+## Progress (2026-12-25)
+
+- Done (static, build 30fe6461): the 192-byte shot in list 2 of 0x635 has the same body and writer as 0x63d, with its
+  25 field offsets and types; see [finding](../findings/2026-12-25-shot-record-and-ammo.md). Weapon values from the
+  datasheet: Musket 1 loaded shot, Blunderbuss 2 and auto-reload 1.46 s, Bow 0 (arrow ammo), magic none.
+  Reload actionlists use 1.0 s default and 0.66 s for 1H_Ranged; magic spends mana. The client has no builder for
+  0x63d in this build.
+- Not checked: the names of the shot fields (which float triple is start/direction/impact/normal, what the ids are),
+  the reload input bit, whether auto-reload 1.46 s is the interval, and the range data in rangedattackdatabase.radb.
+- Next question: which float triple and which ids are origin, direction, impact, normal, actor and attack/weapon.
+  Live: dump the 192 bytes at writer 0x142a29470 for one shot of each weapon from known place/angle; read loaded
+  ammo in PaperdollComponent while shooting/reloading; compare 0x635 bits for aim/reload/fire; check 0x63d/0xa9f/0xafe.
