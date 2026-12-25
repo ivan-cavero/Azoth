@@ -19,5 +19,5 @@ On the map of the Everfall Console a click on a player opens a panel, live, with
 How: the server gives one player on request, when a panel is open, and not all of them every second. Reading must never
 hold the world tick. Names and icons come from the catalogue the intranet uses.
 
-Only to look, at first. Giving or taking items is another step, with its own permission and a record of who did it.
+Only to look. Giving or taking items is not wanted for now (owner, 2026-12-25).
 Local only, as the console is today.

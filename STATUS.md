@@ -43,10 +43,15 @@ One complete server, system by system, starting with movement:
 
 ## Next step
 
-Tell the server which weapon each slot holds, so that the shield and the animations are right, and let it work out
-the load ([change-worn-gear](research/pending/change-worn-gear.md)). Then the dodges with a light and a heavy load
-([movement-set](research/pending/movement-set.md)). Water to swim in comes after. In the background: the
-[map of the whole client](research/pending/client-map.md).
+In this order (agreed 2026-12-25):
+
+1. Others see the animations of the weapon a player really holds ([change-worn-gear](research/pending/change-worn-gear.md)).
+2. A player's panel in the console ([manager-player-inspector](research/pending/manager-player-inspector.md)).
+3. The load worked out by the server, and the dodges by load ([movement-set](research/pending/movement-set.md)).
+4. Study, then one piece for abilities, cooldowns and reloads ([server-side-abilities](research/pending/server-side-abilities.md)).
+5. The first real hit: a sword on an enemy that stands still ([server-side-hits](research/pending/server-side-hits.md)).
+
+In the background: the [map of the whole client](research/pending/client-map.md).
 
 ## Rules for this phase
 
