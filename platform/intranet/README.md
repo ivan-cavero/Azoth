@@ -19,6 +19,7 @@ cargo run --release -- --port N   # when 8095 is taken
 | Dictionary (`/dictionary`) | What is this message, field, wire id, address, component or type, and what has no name yet? |
 | Records (`/records`) | What did we find, try, decide and leave for later? |
 | Items (`/items`) | Every piece of equipment a player can wear or wield, with an icon, its tier, slot and weight; `/items/<id>` is one item. Needs `.azoth/items` (below). |
+| Map (`/map`) | Every client function the sweep has candidates for, and every named entry this project has listed, as a comic of panels: one per area, cells coloured by how well each piece is known. Hover for a quick card, click for everything on record, arrow keys and search reach the same data. The function sweep needs `.azoth/client-map/functions.jsonl` (below); named entries always load. |
 
 The search box reads all of it: `0x8a`, `FUN_146e65660`, a name, or words. `/` jumps to it.
 
@@ -38,6 +39,11 @@ archive as the pages.
 | `/api/search.json?q=...` | The same search as `/search`, plus a small `items` group (at most 8, with `more` and a link to `/items?q=...` for the rest). Add `&kind=cards` (or `fields`, `findings`, `runs`, `pending`, `decisions`, `wires`, `components`, `functions`, `types`, `documents`, `commits`, `systems`) to show every answer of that kind. Each answer has `kind`, `key`, `title`, `url`, `state`, `note`, `fit` (`exact`, `direct`, `related`, `mention`) and `snippet` when there is one. |
 | `/api/items.json` | The equipment catalogue, filtered by `category`, `slot`, `type`, `tier`, `weight_class`, `weight_min`/`weight_max`, `number` and `hide_flagged=1`, and free text in `q` (every word must appear in the id, either name, or be the item's exact number), sorted by `sort` (`name`, `tier` or `weight`) and paged with `page`. Each item carries `url`, its wire `number` and `number_certain` when known, and, when it has a usable icon, `icon_url`. |
 | `/items/icon/<name>` | One item's icon PNG. Only for a name a loaded item actually carries; anything else is 404. |
+| `/api/map/functions.bin` | Every sweep candidate as a 13-byte binary record (address, size, area, confirmed/complete flags, priority, caller count), cached under `.azoth/client-map/` and rebuilt only when `functions.jsonl`'s size or mtime changes. Empty when there is no sweep on this computer. |
+| `/api/map/meta.json` | Areas and totals for both the function sweep and the named entries, plus the small set of functions this project has already named or written a note for. |
+| `/api/map/entries.json` | Every named entry (id, kind, name, area, state, one-line summary), small enough to send whole. |
+| `/api/map/function.json?va=<hex address>` | One sweep candidate's full record, its neighbours by address, and its name/note if any. `404` when the address is not a candidate. |
+| `/api/map/entry.json?id=<id>` | One named entry's row and its full note, if it has one. `404` for an unknown id. |
 | `/llms.txt` | Plain-text index of the pages, endpoints, URL shapes and search syntax. |
 
 `GET` and `HEAD` only. A missing `q` on search returns `400` with a JSON `error` and an example.

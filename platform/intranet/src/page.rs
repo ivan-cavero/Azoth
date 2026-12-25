@@ -36,16 +36,18 @@ pub(crate) enum Section {
     Dictionary,
     Records,
     Items,
+    Map,
 }
 
 impl Section {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Progress,
         Self::Stability,
         Self::Activity,
         Self::Dictionary,
         Self::Records,
         Self::Items,
+        Self::Map,
     ];
 
     pub(crate) const fn name(self) -> &'static str {
@@ -56,6 +58,7 @@ impl Section {
             Self::Dictionary => "Dictionary",
             Self::Records => "Records",
             Self::Items => "Items",
+            Self::Map => "Map",
         }
     }
 
@@ -67,6 +70,7 @@ impl Section {
             Self::Dictionary => "/dictionary",
             Self::Records => "/records",
             Self::Items => "/items",
+            Self::Map => "/map",
         }
     }
 

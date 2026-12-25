@@ -16,6 +16,8 @@ mod http;
 mod index;
 mod items;
 mod library;
+mod map_index;
+mod map_page;
 mod markdown;
 mod names;
 mod page;

@@ -11,6 +11,8 @@ use crate::{
     index::Kind,
     items,
     library::{Library, Listing, Stamp},
+    map_index::{MapData, Stamp as MapStamp},
+    map_page,
     page::{Page, heading},
     progress, records, search, stability,
 };
@@ -26,6 +28,7 @@ pub(crate) struct Site {
     git: Git,
     live: Mutex<Live>,
     items: Mutex<ItemsLive>,
+    map: Mutex<MapLive>,
 }
 
 /// The equipment catalogue, and the stamps that say when to reread it.
@@ -53,6 +56,32 @@ impl ItemsLive {
             self.catalog = Arc::new(Catalog::load(&self.root));
             self.stamps = stamps;
         }
+    }
+}
+
+/// The client map, and the stamps that say when to read it again. The function sweep is
+/// 126 MB on disk; `MapData::load` only runs again when one of its three sources changes.
+#[derive(Debug)]
+struct MapLive {
+    root: PathBuf,
+    stamps: (Option<MapStamp>, (MapStamp, MapStamp)),
+    data: Arc<MapData>,
+}
+
+impl MapLive {
+    fn open(root: PathBuf) -> Self {
+        let stamps = MapData::stamps(&root);
+        let data = Arc::new(MapData::load(&root).unwrap_or_default());
+        Self { root, stamps, data }
+    }
+
+    fn refresh(&mut self) -> Result<(), Failure> {
+        let stamps = MapData::stamps(&self.root);
+        if stamps != self.stamps {
+            self.data = Arc::new(MapData::load(&self.root)?);
+            self.stamps = stamps;
+        }
+        Ok(())
     }
 }
 
@@ -100,6 +129,7 @@ impl Site {
     pub(crate) fn open(root: PathBuf) -> Result<Self, Failure> {
         let git = Git::open(root.clone())?;
         let items = Mutex::new(ItemsLive::open(root.clone()));
+        let map = Mutex::new(MapLive::open(root.clone()));
         let mut live = Live {
             library: Library::new(root),
             git_state: Vec::new(),
@@ -113,6 +143,7 @@ impl Site {
             git,
             live: Mutex::new(live),
             items,
+            map,
         })
     }
 
@@ -121,6 +152,13 @@ impl Site {
         let mut items = self.items.lock().unwrap_or_else(PoisonError::into_inner);
         items.refresh();
         Arc::clone(&items.catalog)
+    }
+
+    /// The client map of this moment. A page keeps the one it started with.
+    fn map(&self) -> Result<Arc<MapData>, Failure> {
+        let mut map = self.map.lock().unwrap_or_else(PoisonError::into_inner);
+        map.refresh()?;
+        Ok(Arc::clone(&map.data))
     }
 
     /// The archive of this moment. A page keeps the one it started with.
@@ -136,6 +174,9 @@ impl Site {
             return file;
         }
         if let Some(response) = self.item_icon(&path) {
+            return response;
+        }
+        if let Some(response) = self.map_endpoint(&path, request) {
             return response;
         }
         if api::is_endpoint(&path) {
@@ -171,6 +212,63 @@ impl Site {
         )
     }
 
+    /// The map's binary and JSON endpoints, read from `.azoth/client-map/` and
+    /// `research/atlas/map/`. `None` lets the request fall through for a path that is not
+    /// one of these.
+    fn map_endpoint(&self, path: &[&str], request: &Request) -> Option<Response> {
+        if !matches!(path, ["api", "map", _]) {
+            return None;
+        }
+        let data = match self.map() {
+            Ok(data) => data,
+            Err(failure) => return Some(api::failure_json(&failure.to_string())),
+        };
+        Some(match path[2] {
+            "functions.bin" => {
+                let wire = data
+                    .functions
+                    .as_ref()
+                    .map_or_else(Vec::new, |found| found.wire.clone());
+                Response::owned_file("application/octet-stream", Keep::Week, wire)
+            }
+            "meta.json" => Response::json(Status::Ok, &map_page::meta(&data)),
+            "entries.json" => Response::json(Status::Ok, &map_page::entries_list(&data.entries)),
+            "function.json" => {
+                let text = request.value("va");
+                let Some(va) = crate::names::address(text) else {
+                    return Some(Response::json(
+                        Status::BadRequest,
+                        &serde_json::json!({ "error": "missing or bad ?va=" }),
+                    ));
+                };
+                let Some(functions) = &data.functions else {
+                    return Some(Response::text(
+                        Status::NotFound,
+                        "No function sweep on this computer.",
+                    ));
+                };
+                match map_page::function_detail(functions, va) {
+                    Some(detail) => Response::json(Status::Ok, &detail),
+                    None => Response::text(Status::NotFound, "Not a sweep candidate."),
+                }
+            }
+            "entry.json" => {
+                let id = request.value("id");
+                if id.is_empty() {
+                    return Some(Response::json(
+                        Status::BadRequest,
+                        &serde_json::json!({ "error": "missing ?id=" }),
+                    ));
+                }
+                match map_page::entry_detail(&data.entries, id) {
+                    Some(detail) => Response::json(Status::Ok, &detail),
+                    None => Response::text(Status::NotFound, "No such entry."),
+                }
+            }
+            _ => return None,
+        })
+    }
+
     /// The JSON endpoints and the plain-text outline, read from the archive of this moment.
     fn endpoint(&self, path: &[&str], request: &Request) -> Response {
         if path == ["api", "search.json"] && request.value("q").is_empty() {
@@ -192,6 +290,10 @@ impl Site {
     ) -> Result<Option<Page>, Failure> {
         Ok(match path {
             [] => Some(progress::page(archive)),
+            ["map"] => {
+                let data = self.map()?;
+                Some(map_page::page(&data))
+            }
             ["stability"] => Some(stability::page(archive)),
             ["activity"] => activity::page(archive, None),
             ["activity", month] => activity::page(archive, Some(month)),
@@ -247,6 +349,16 @@ fn file(path: &[&str]) -> Option<Response> {
             "image/svg+xml",
             Keep::Never,
             include_bytes!("../assets/icon.svg"),
+        ),
+        ["map.css"] => (
+            "text/css; charset=utf-8",
+            Keep::Never,
+            include_bytes!("../assets/map.css"),
+        ),
+        ["map.js"] => (
+            "text/javascript; charset=utf-8",
+            Keep::Never,
+            include_bytes!("../assets/map.js"),
         ),
         ["design", "controls.css"] => (
             "text/css; charset=utf-8",
