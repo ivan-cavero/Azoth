@@ -52,6 +52,7 @@
 //! of this rung and is why the constructor is named `from_captured`.
 
 use core::fmt;
+use std::sync::Arc;
 
 use everfall_sim::{Decision, PlanarPoint};
 use everfall_wire::generated::{
@@ -62,13 +63,17 @@ use everfall_wire::generated::{
     MsgTimeSynch0x14f,
 };
 use everfall_wire::{
-    Bundle, BundleError, CarrierError, Compression, Datagram, Envelope, FragmentExtent,
-    LocalPlayerState, MF_CHUNKS, MF_DATA_CHANNEL, MF_RELIABLE, MOVEMENT_FRAME_OFFSET,
+    Bundle, BundleError, CarrierError, Compression, Datagram, Envelope, FragmentExtent, Item,
+    ItemStack, LocalPlayerState, MF_CHUNKS, MF_DATA_CHANNEL, MF_RELIABLE, MOVEMENT_FRAME_OFFSET,
     MessageRecord, POSITION_MAX, POSITION_MIN, SPAWN_BASELINE_EXTENTS, SpawnBaselineState,
     StateComponent, WireError, Writer, chunk_ranges, typed_record,
 };
 
+use std::collections::BTreeMap;
+
 use crate::emitter::{Emission, EmitError, emit};
+use crate::inventory::{CAPTURED_CHANGE, Inventory, Stored};
+use crate::outfit::{Wardrobe, with_our_numbers};
 use crate::remote::{RemoteActorError, RemoteActorTemplate, RemoteActorUpdate};
 
 /// When the heartbeat is due after the registration answer: at once.
@@ -379,6 +384,8 @@ pub struct PostV3Ladder {
     /// Whether the spawn baseline has been sealed with a real character UUID and
     /// actor GUID; an unsealed spawn is never sent.
     spawn_sealed: bool,
+    /// What each character wears and carries.
+    wardrobe: Arc<Wardrobe>,
     /// The session actor GUID `0xa4` names, used as the no-journal fallback
     /// when sealing the spawn.
     actor_guid: [u8; 16],
@@ -589,18 +596,113 @@ impl PostV3Ladder {
             next_state_variant: 0,
             spawn: Some(spawn_baseline),
             spawn_sealed: false,
+            wardrobe: Arc::default(),
             actor_guid,
             world_time_ns,
             remote_actor: None,
         })
     }
 
+    /// Plan every rung again, with this spawn record. Only before the first one is sent.
+    fn replace_spawn(&mut self, spawn: &[u8]) {
+        let mut rungs: Vec<(Rung, Vec<u8>)> = Vec::new();
+        for record in &self.plan {
+            match (record.chunk, rungs.last_mut()) {
+                (Some(chunk), Some((_, payload))) if chunk.index > 0 => {
+                    payload.extend_from_slice(&record.payload);
+                }
+                _ => rungs.push((record.rung, record.payload.clone())),
+            }
+        }
+        for (rung, payload) in &mut rungs {
+            if *rung == Rung::Spawn {
+                payload.clear();
+                payload.extend_from_slice(spawn);
+            }
+        }
+        self.plan = plan_rungs(rungs);
+    }
+
+    /// What the captured player wears, under our client's item numbers.
+    ///
+    /// # Errors
+    /// Returns [`LadderError`] when the spawn baseline has no measured paperdoll.
+    pub fn captured_outfit(&self) -> Result<Vec<ItemStack>, LadderError> {
+        let spawn = self.spawn.as_ref().ok_or(LadderError::SpawnIdentity {
+            field: "spawn_baseline",
+        })?;
+        Ok(with_our_numbers(spawn.worn()?))
+    }
+
+    /// What the captured player carries in the backpack.
+    ///
+    /// # Errors
+    /// Returns [`LadderError`] when the spawn baseline has no measured backpack.
+    pub fn captured_backpack(&self) -> Result<Vec<Item>, LadderError> {
+        let spawn = self.spawn.as_ref().ok_or(LadderError::SpawnIdentity {
+            field: "spawn_baseline",
+        })?;
+        Ok(spawn.backpack()?)
+    }
+
+    /// Dress the characters that enter from now on out of this wardrobe.
+    pub fn set_wardrobe(&mut self, wardrobe: Arc<Wardrobe>) {
+        self.wardrobe = wardrobe;
+    }
+
+    /// This character's live worn items and backpack: the wardrobe's own, or,
+    /// when it has none for this character, the captured spawn ones.
+    ///
+    /// A captured item's fits is its own slot only (worn) or none (backpack):
+    /// without a wardrobe there is no item table to ask which other slots it
+    /// could equip into, so an equip/unequip of a captured item can still move
+    /// it to and from its own slot, but not swap it into another one. A
+    /// character with no wardrobe entry is unchanged otherwise: its spawn body
+    /// still goes out byte-for-byte.
+    ///
+    /// # Errors
+    /// Returns a `LadderError` when the spawn baseline has no measured paperdoll
+    /// or backpack.
+    pub fn live_inventory(&self, character_id: [u8; 16]) -> Result<Inventory, LadderError> {
+        if let Some(inventory) = self.wardrobe.inventory(character_id) {
+            return Ok(inventory.clone());
+        }
+        let worn = self
+            .captured_outfit()?
+            .into_iter()
+            .map(|stack| {
+                (
+                    stack.slot,
+                    Stored {
+                        fits: vec![stack.slot],
+                        item: stack.item,
+                    },
+                )
+            })
+            .collect::<BTreeMap<_, _>>();
+        let backpack = self
+            .captured_backpack()?
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let place = item.place.unwrap_or(index as u16);
+                (
+                    place,
+                    Stored {
+                        fits: Vec::new(),
+                        item,
+                    },
+                )
+            })
+            .collect::<BTreeMap<_, _>>();
+        Ok(Inventory::new(worn, backpack, CAPTURED_CHANGE))
+    }
+
     /// Seal the spawn baseline with the session's character UUID and actor GUID.
     ///
     /// The player UUID is the V3 request's `character_id` in RFC 1014 bytes;
-    /// the actor id is the session GUID `0xa4` carries. The sealed baseline
-    /// re-encodes to the same length, so the planned spawn chunks keep their
-    /// offsets and counts and only their payload slices are replaced.
+    /// the actor id is the session GUID `0xa4` carries. The character also gets
+    /// its outfit here, so the spawn record may change its length.
     ///
     /// # Errors
     /// Returns [`LadderError::SpawnIdentity`] when either identity is all
@@ -645,43 +747,17 @@ impl PostV3Ladder {
         }
         let inner = sealed.encode()?;
         validate_spawn_identity(&inner, character_id, actor_guid)?;
-        let payload = bundle_record_payload_from_inner(&inner)?;
-        let ranges = chunk_ranges(payload.len());
-        let count = ranges.len();
-        let spawn_indices: Vec<usize> = self
-            .plan
-            .iter()
-            .enumerate()
-            .filter(|(_, record)| record.rung == Rung::Spawn)
-            .map(|(index, _)| index)
-            .collect();
-        if spawn_indices.len() != count {
-            return Err(LadderError::SpawnIdentity {
-                field: "spawn_chunks",
-            });
-        }
-        for (order, &index) in spawn_indices.iter().enumerate() {
-            let expected = Some(Chunk {
-                index: order,
-                count,
-            });
-            if self.plan[index].chunk != expected {
-                return Err(LadderError::SpawnIdentity {
-                    field: "spawn_chunks",
-                });
+        let inner = match self.wardrobe.inventory(character_id) {
+            Some(inventory) => {
+                let mut dressed = sealed.clone();
+                dressed.set_worn(&inventory.worn_items())?;
+                dressed.set_backpack(&inventory.backpack_items())?;
+                dressed.encode()?
             }
-        }
-        for (order, &index) in spawn_indices.iter().enumerate() {
-            let range = ranges.get(order).ok_or(LadderError::SpawnIdentity {
-                field: "spawn_chunks",
-            })?;
-            let slice = payload
-                .get(range.clone())
-                .ok_or(LadderError::SpawnIdentity {
-                    field: "spawn_chunks",
-                })?;
-            self.plan[index].payload = slice.to_vec();
-        }
+            None => inner,
+        };
+        let payload = bundle_record_payload_from_inner(&inner)?;
+        self.replace_spawn(&payload);
         self.spawn = Some(sealed);
         self.spawn_sealed = true;
         Ok(())
@@ -805,6 +881,52 @@ impl PostV3Ladder {
         let bundle = template
             .render(update, seq)
             .map_err(LadderError::RemoteActor)?;
+        let payload = state_record_payload(&bundle)?;
+        Ok(chunk_state_record(payload))
+    }
+
+    /// The chunked records of one owner inventory-change send: a record-1
+    /// bundle carrying only the paperdoll and backpack, in full, at `change`.
+    ///
+    /// Uses the same session replication counter as the local-player stream, for
+    /// the same reason `remote_actor_chunks` does: the client's monotonic
+    /// high-water stays shared across every state bundle this session sends.
+    /// The captured spawn baseline's own paperdoll and backpack fragments
+    /// supply the sheathe, attachment and active maps and the weight limit; no
+    /// weapon-in-hand state is tracked to source them from instead.
+    ///
+    /// # Errors
+    /// Returns a `LadderError` when the spawn baseline has no measured paperdoll
+    /// or backpack, or the bundle refuses to encode.
+    pub fn inventory_change_chunks(
+        &mut self,
+        worn: &[ItemStack],
+        backpack: &[Item],
+        change: u64,
+    ) -> Result<Vec<StateChunk>, LadderError> {
+        let spawn = self.spawn.as_ref().ok_or(LadderError::SpawnIdentity {
+            field: "spawn_baseline",
+        })?;
+        let paperdoll_template = spawn
+            .components()
+            .find_map(SpawnBaselineState::paperdoll)
+            .ok_or(LadderError::SpawnIdentity { field: "paperdoll" })?
+            .clone();
+        let backpack_template = spawn
+            .components()
+            .find_map(SpawnBaselineState::backpack)
+            .ok_or(LadderError::SpawnIdentity { field: "backpack" })?
+            .clone();
+        let seq = self.next_state_seq;
+        self.next_state_seq = self.next_state_seq.wrapping_add(1);
+        let bundle = Bundle::<LocalPlayerState>::inventory_change(
+            &paperdoll_template,
+            &backpack_template,
+            worn,
+            backpack,
+            change,
+            seq,
+        );
         let payload = state_record_payload(&bundle)?;
         Ok(chunk_state_record(payload))
     }

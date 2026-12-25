@@ -2,11 +2,12 @@
 
 use std::net::SocketAddr;
 
-use everfall_world::{CameraToFeet, InputObservation, Look, ReceivedRecord, WorldState};
+use everfall_world::{Body, InputObservation, Look, PlanarPoint, ReceivedRecord, WorldState};
 
 use crate::config::MovementForce;
+use crate::terrain::Terrain;
 
-use super::{Camera, Sessions};
+use super::{PeerState, Sessions, feet_from_wire, wire_from_feet};
 
 /// What one movement drain produced across all peers.
 #[derive(Debug, Default)]
@@ -15,6 +16,50 @@ pub(crate) struct DrainOutcome {
     pub(crate) lines: Vec<(SocketAddr, String)>,
     /// Peers whose correction policy computed `Disconnect` this drain.
     pub(crate) disconnect: Vec<SocketAddr>,
+}
+
+impl PeerState {
+    /// Move the peer's body with the frames of one input and return its feet, or
+    /// `None` for an input without frames. An input that cannot be read gives a line
+    /// for the log the first time.
+    fn follow(
+        &mut self,
+        observation: &InputObservation,
+        ground: &mut Terrain,
+        clock_ms: u32,
+    ) -> Result<Option<PlanarPoint>, Option<String>> {
+        let InputObservation::Movement {
+            yaw,
+            pitch,
+            x,
+            y,
+            frames,
+            ..
+        } = observation
+        else {
+            return Ok(None);
+        };
+        let frames = match frames {
+            Ok(frames) if frames.is_empty() => return Ok(None),
+            Ok(frames) => frames,
+            Err(error) => {
+                let first = !std::mem::replace(&mut self.unread_logged, true);
+                return Err(first.then(|| format!("input-frames unread: {error}")));
+            }
+        };
+        let look = Look {
+            yaw: *yaw,
+            pitch: *pitch,
+        };
+        let spawn = self
+            .spawn
+            .unwrap_or_else(|| feet_from_wire(PlanarPoint::new(*x, *y)));
+        let body = self
+            .body
+            .get_or_insert_with(|| Body::new(spawn, look, clock_ms));
+        body.observe(frames, clock_ms, |place| ground.height(place));
+        Ok(Some(body.feet()))
+    }
 }
 
 impl Sessions {
@@ -31,11 +76,15 @@ impl Sessions {
     /// `Movement` claim per datagram becomes a queued claim; later movement
     /// records in the same datagram only feed the load gate. Idle and malformed
     /// records feed the gate and never queue.
+    ///
+    /// The claim is where the player stands, not the camera the client sent: turning
+    /// the camera is not a movement. `clock_ms` is the sessions' own clock.
     pub(crate) fn observe_inputs(
         &mut self,
         peer: SocketAddr,
         records: &[ReceivedRecord],
         at_ms: u64,
+        clock_ms: u32,
     ) -> Vec<String> {
         let Some(state) = self.by_peer.get_mut(&peer) else {
             return Vec::new();
@@ -46,25 +95,23 @@ impl Sessions {
             let Some(observation) = record.input.as_ref() else {
                 continue;
             };
-            if let InputObservation::Movement {
-                yaw, pitch, height, ..
-            } = observation
-            {
+            let mut claim = observation.clone();
+            if let InputObservation::Movement { x, y, .. } = &mut claim {
+                match state.follow(observation, &mut self.ground, clock_ms) {
+                    Ok(Some(feet)) => {
+                        let claimed = wire_from_feet(feet);
+                        (*x, *y) = (claimed.x, claimed.y);
+                    }
+                    Ok(None) => {}
+                    Err(line) => events.extend(line),
+                }
                 if claimed_movement {
-                    events.extend(state.movement.observe_gate(observation, at_ms));
+                    events.extend(state.movement.observe_gate(&claim, at_ms));
                     continue;
                 }
                 claimed_movement = true;
-                state.camera = Some(Camera {
-                    height: *height,
-                    look: Look {
-                        yaw: *yaw,
-                        pitch: *pitch,
-                    },
-                    to_feet: CameraToFeet::new(*yaw, *pitch),
-                });
             }
-            events.extend(state.movement.observe_input(observation, at_ms));
+            events.extend(state.movement.observe_input(&claim, at_ms));
         }
         events
     }
@@ -125,26 +172,39 @@ impl Sessions {
         addresses.sort_unstable();
         let mut outcome = DrainOutcome::default();
         for peer in addresses {
+            let lines = self.drain_peer(peer, now_ms, clock_ms);
+            outcome
+                .lines
+                .extend(lines.into_iter().map(|line| (peer, line)));
             let Some(state) = self.by_peer.get_mut(&peer) else {
                 continue;
             };
-            let lines = state.movement.drain(now_ms);
-            let disconnect = state.movement.take_disconnect();
-            let flowing = state.movement.stream_should_flow();
-            if state.stream_flowing != flowing {
-                state.session.set_player_state_flowing(flowing, clock_ms);
-                state.stream_flowing = flowing;
-            }
-            let view = state.movement.view();
-            self.world.record(state.id, view);
-            for line in lines {
-                outcome.lines.push((peer, line));
-            }
-            if disconnect {
+            if state.movement.take_disconnect() {
                 outcome.disconnect.push(peer);
             }
         }
         outcome
+    }
+
+    /// Drain one peer's pending movement claims into the world. Whether the peer has to
+    /// go is left for [`Self::drain_movement`].
+    pub(super) fn drain_peer(
+        &mut self,
+        peer: SocketAddr,
+        now_ms: u64,
+        clock_ms: u32,
+    ) -> Vec<String> {
+        let Some(state) = self.by_peer.get_mut(&peer) else {
+            return Vec::new();
+        };
+        let lines = state.movement.drain(now_ms);
+        let flowing = state.movement.stream_should_flow();
+        if state.stream_flowing != flowing {
+            state.session.set_player_state_flowing(flowing, clock_ms);
+            state.stream_flowing = flowing;
+        }
+        self.world.record(state.id, state.movement.view());
+        lines
     }
 }
 
@@ -185,19 +245,19 @@ mod tests {
             let y =
                 (f64::from(start_y) + (f64::from(end_y) - f64::from(start_y)) * fraction) as f32;
             let at_ms = u64::from(i) * 50;
-            sessions.observe_inputs(peer_a, &[movement_record(x, y)], at_ms);
+            sessions.observe_inputs(peer_a, &[movement_record(x, y)], at_ms, CLOCK_MS);
             let drained = sessions.drain_movement(at_ms, at_ms as u32);
             assert!(drained.lines.iter().all(|(peer, _)| *peer == peer_a));
         }
 
         // B stands at (0, 0), then insists on a 900 u teleport 20 times.
-        let ready = sessions.observe_inputs(peer_b, &[movement_record(0.0, 0.0)], 0);
+        let ready = sessions.observe_inputs(peer_b, &[movement_record(0.0, 0.0)], 0, CLOCK_MS);
         assert_eq!(ready.len(), 1, "movement-ready for B");
         let _ = sessions.drain_movement(0, 0);
         let mut b_lines = Vec::new();
         for i in 0..20_u64 {
             let at_ms = 50 + i * 50;
-            sessions.observe_inputs(peer_b, &[movement_record(0.0, 900.0)], at_ms);
+            sessions.observe_inputs(peer_b, &[movement_record(0.0, 900.0)], at_ms, CLOCK_MS);
             for (peer, line) in sessions.drain_movement(at_ms, at_ms as u32).lines {
                 if peer == peer_b {
                     b_lines.push(line);
@@ -237,7 +297,7 @@ mod tests {
         );
 
         // Queue one pending A claim, then retire A: B is untouched.
-        sessions.observe_inputs(peer_a, &[movement_record(end_x, end_y)], 5000);
+        sessions.observe_inputs(peer_a, &[movement_record(end_x, end_y)], 5000, CLOCK_MS);
         assert_eq!(sessions.by_peer[&peer_a].movement.pending_len(), 1);
         let b_position = sessions.by_peer[&peer_b].movement.position();
         let b_violations = sessions.by_peer[&peer_b].movement.violations();
@@ -246,7 +306,7 @@ mod tests {
         assert!(!sessions.by_peer.contains_key(&peer_a));
         assert!(
             sessions
-                .observe_inputs(peer_a, &[movement_record(0.0, 0.0)], 5000)
+                .observe_inputs(peer_a, &[movement_record(0.0, 0.0)], 5000, CLOCK_MS)
                 .is_empty()
         );
         let after = sessions.drain_movement(10_000, 10_000);
@@ -264,7 +324,7 @@ mod tests {
         let peer_addr = peer(27_030);
         sessions.connect(peer_addr).expect("connect");
         let records = [movement_record(10.0, 10.0), movement_record(30.0, 30.0)];
-        let events = sessions.observe_inputs(peer_addr, &records, 0);
+        let events = sessions.observe_inputs(peer_addr, &records, 0, CLOCK_MS);
         assert_eq!(
             events
                 .iter()
@@ -296,8 +356,8 @@ mod tests {
         let peer_b = peer(27_021);
         sessions.connect(peer_a).expect("connect A");
         sessions.connect(peer_b).expect("connect B");
-        sessions.observe_inputs(peer_b, &[movement_record(2.0, 2.0)], 0);
-        sessions.observe_inputs(peer_a, &[movement_record(1.0, 1.0)], 0);
+        sessions.observe_inputs(peer_b, &[movement_record(2.0, 2.0)], 0, CLOCK_MS);
+        sessions.observe_inputs(peer_a, &[movement_record(1.0, 1.0)], 0, CLOCK_MS);
         let outcome = sessions.drain_movement(0, 0);
         let peers: Vec<SocketAddr> = outcome.lines.iter().map(|(peer, _)| *peer).collect();
         let mut sorted = peers.clone();
@@ -338,7 +398,12 @@ mod tests {
         // its seed untouched.
         let b_seed = b.by_peer[&peer_addr].movement.position();
         assert!(b_seed.is_some(), "both peers are seeded from the spawn");
-        let ready = a.observe_inputs(peer_addr, &[movement_record(9341.434, 2790.1025)], 1000);
+        let ready = a.observe_inputs(
+            peer_addr,
+            &[movement_record(9341.434, 2790.1025)],
+            1000,
+            CLOCK_MS,
+        );
         assert_eq!(ready.len(), 1);
         let mut stats = crate::tick::TickStats::new();
         let disconnected = crate::tick::world_tick(0, 0, &mut stats, &mut a, 1000, 1000, None);
@@ -419,7 +484,7 @@ mod tests {
             let y =
                 (f64::from(start_y) + (f64::from(end_y) - f64::from(start_y)) * fraction) as f32;
             let at_ms = u64::from(i) * 50;
-            sessions.observe_inputs(peer_a, &[movement_record(x, y)], at_ms);
+            sessions.observe_inputs(peer_a, &[movement_record(x, y)], at_ms, CLOCK_MS);
             let disconnected = crate::tick::world_tick(
                 u64::from(i),
                 0,
@@ -440,7 +505,12 @@ mod tests {
 
         // B's first claim is a 900 u teleport from its own seed: refused, seed
         // retained and counted, while A is untouched.
-        sessions.observe_inputs(peer_b, &[movement_record(seed.x, seed.y + 900.0)], 0);
+        sessions.observe_inputs(
+            peer_b,
+            &[movement_record(seed.x, seed.y + 900.0)],
+            0,
+            CLOCK_MS,
+        );
         let disconnected =
             crate::tick::world_tick(100, 0, &mut stats, &mut sessions, 0, clock, None);
         assert!(disconnected.is_empty());
@@ -497,7 +567,7 @@ mod tests {
             let y =
                 (f64::from(start_y) + (f64::from(end_y) - f64::from(start_y)) * fraction) as f32;
             let at_ms = u64::from(i) * 50;
-            sessions.observe_inputs(healthy, &[movement_record(x, y)], at_ms);
+            sessions.observe_inputs(healthy, &[movement_record(x, y)], at_ms, CLOCK_MS);
             let disconnected = crate::tick::world_tick(
                 u64::from(i),
                 0,
@@ -521,14 +591,14 @@ mod tests {
 
         // Offender starts at the seed, then claims 1 u every 50 ms (20 u/s > 12):
         // five speed violations freeze its policy and pause its RepSession stream.
-        sessions.observe_inputs(offender, &[movement_record(seed.x, seed.y)], 5000);
+        sessions.observe_inputs(offender, &[movement_record(seed.x, seed.y)], 5000, CLOCK_MS);
         let disconnected =
             crate::tick::world_tick(200, 0, &mut stats, &mut sessions, 5000, clock, None);
         assert!(disconnected.is_empty());
         for i in 1..=5_u32 {
             let at_ms = 5000 + u64::from(i) * 50;
             let x = (f64::from(seed.x) + f64::from(i)) as f32;
-            sessions.observe_inputs(offender, &[movement_record(x, seed.y)], at_ms);
+            sessions.observe_inputs(offender, &[movement_record(x, seed.y)], at_ms, CLOCK_MS);
             let disconnected = crate::tick::world_tick(
                 200 + u64::from(i),
                 0,
@@ -557,7 +627,7 @@ mod tests {
         for step in 0..3_u32 {
             let at_ms = 6000 + u64::from(step) * 50;
             let x = (f64::from(seed.x) + f64::from(step) * 0.05) as f32;
-            sessions.observe_inputs(offender, &[movement_record(x, seed.y)], at_ms);
+            sessions.observe_inputs(offender, &[movement_record(x, seed.y)], at_ms, CLOCK_MS);
             let disconnected = crate::tick::world_tick(
                 210 + u64::from(step),
                 0,
@@ -588,7 +658,7 @@ mod tests {
         for step in 1..=17_u32 {
             let at_ms = 6100 + u64::from(step) * 50;
             let x = (f64::from(seed.x) + 0.1 + f64::from(step)) as f32;
-            sessions.observe_inputs(offender, &[movement_record(x, seed.y)], at_ms);
+            sessions.observe_inputs(offender, &[movement_record(x, seed.y)], at_ms, CLOCK_MS);
             let disconnected = crate::tick::world_tick(
                 220 + u64::from(step),
                 0,
@@ -668,7 +738,12 @@ mod tests {
 
         for i in 1..=5_u32 {
             let at_ms = u64::from(i) * 50;
-            sessions.observe_inputs(peer_addr, &[movement_record(9341.434, 2790.1025)], at_ms);
+            sessions.observe_inputs(
+                peer_addr,
+                &[movement_record(9341.434, 2790.1025)],
+                at_ms,
+                CLOCK_MS,
+            );
             let disconnected = crate::tick::world_tick(
                 u64::from(i),
                 0,
@@ -715,7 +790,7 @@ mod tests {
         for step in 0..3_u32 {
             let at_ms = 6050 + u64::from(step) * 50;
             let x = (f64::from(seed.x) + f64::from(step) * 0.05) as f32;
-            sessions.observe_inputs(peer_addr, &[movement_record(x, seed.y)], at_ms);
+            sessions.observe_inputs(peer_addr, &[movement_record(x, seed.y)], at_ms, CLOCK_MS);
             let disconnected = crate::tick::world_tick(
                 101 + u64::from(step),
                 0,
@@ -760,7 +835,7 @@ mod tests {
         let peer_b = peer(27_071);
         sessions.connect(peer_a).expect("connect A");
         sessions.connect(peer_b).expect("connect B");
-        sessions.observe_inputs(peer_a, &[movement_record(seed.x, seed.y)], 0);
+        sessions.observe_inputs(peer_a, &[movement_record(seed.x, seed.y)], 0, CLOCK_MS);
         let _ = sessions.drain_movement(0, 0);
         let a_position = sessions.by_peer[&peer_a].movement.position();
         let b_position = sessions.by_peer[&peer_b].movement.position();
@@ -842,7 +917,7 @@ mod tests {
             let y =
                 (f64::from(start_y) + (f64::from(end_y) - f64::from(start_y)) * fraction) as f32;
             let at_ms = u64::from(i) * 50;
-            sessions.observe_inputs(healthy, &[movement_record(x, y)], at_ms);
+            sessions.observe_inputs(healthy, &[movement_record(x, y)], at_ms, CLOCK_MS);
             let disconnected = crate::tick::world_tick(
                 u64::from(i),
                 0,
@@ -868,7 +943,12 @@ mod tests {
 
         for i in 1..=5_u32 {
             let at_ms = 5000 + u64::from(i) * 50;
-            sessions.observe_inputs(offender, &[movement_record(9341.434, 2790.1025)], at_ms);
+            sessions.observe_inputs(
+                offender,
+                &[movement_record(9341.434, 2790.1025)],
+                at_ms,
+                CLOCK_MS,
+            );
             let disconnected = crate::tick::world_tick(
                 200 + u64::from(i),
                 0,
@@ -1032,7 +1112,7 @@ mod tests {
         for i in 0..=90_u32 {
             let (x, y) = a1_claim(i);
             let at_ms = u64::from(i) * 50;
-            sessions.observe_inputs(peer_a, &[movement_record(x, y)], at_ms);
+            sessions.observe_inputs(peer_a, &[movement_record(x, y)], at_ms, CLOCK_MS);
             let disconnected = crate::tick::world_tick(
                 u64::from(i),
                 0,
@@ -1065,7 +1145,7 @@ mod tests {
         for i in 0..=90_u32 {
             let (x, y) = a1_claim(i);
             let at_ms = 5000 + u64::from(i) * 50;
-            sessions.observe_inputs(peer_b, &[movement_record(x, y)], at_ms);
+            sessions.observe_inputs(peer_b, &[movement_record(x, y)], at_ms, CLOCK_MS);
             let disconnected = crate::tick::world_tick(
                 200 + u64::from(i),
                 0,
@@ -1140,7 +1220,12 @@ mod tests {
         let mut disconnected_peers = Vec::new();
         for i in 1..=20_u32 {
             let at_ms = 1000 + u64::from(i) * 50;
-            sessions.observe_inputs(offender, &[movement_record(9341.434, 2790.1025)], at_ms);
+            sessions.observe_inputs(
+                offender,
+                &[movement_record(9341.434, 2790.1025)],
+                at_ms,
+                CLOCK_MS,
+            );
             let disconnected = crate::tick::world_tick(
                 u64::from(i),
                 0,

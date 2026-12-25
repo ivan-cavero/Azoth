@@ -3,10 +3,11 @@
 use core::fmt;
 
 use everfall_wire::{
-    CarrierError, InputError, Lz4Error, MessageRecord, WireError, is_connect_request,
+    CarrierError, InputError, InputFrame, Lz4Error, MessageRecord, WireError, is_connect_request,
     parse_action_list_input,
 };
 
+use crate::inventory::InventoryRecord;
 use crate::{DecisionRecord, DispatchError};
 
 use super::exchange::{ConnectReply, needs_acknowledgement};
@@ -133,6 +134,8 @@ pub enum InputObservation {
         height: f32,
         /// Number of measured movement buffer samples (1 idle anchor, up to 5 moving).
         samples: usize,
+        /// What the client did in its last steps, newest first, or why it cannot be read.
+        frames: Result<Vec<InputFrame>, WireError>,
     },
     /// A channel-1 record whose payload did not parse as a `0x635` input.
     Malformed {
@@ -170,6 +173,8 @@ pub struct ReceivedRecord {
 pub struct RepAnswer {
     /// Local journal outcomes, independent of Carrier acknowledgements.
     pub journal: Vec<Result<DecisionRecord, DispatchError>>,
+    /// Local equip/unequip outcomes, independent of Carrier acknowledgements.
+    pub inventory: Vec<Result<InventoryRecord, DispatchError>>,
     /// The reply datagrams to send.
     pub replies: Vec<Vec<u8>>,
     /// The records the client sent, in wire order, with their verdicts.
@@ -194,6 +199,7 @@ impl RepAnswer {
         Self {
             replies: Vec::new(),
             journal: Vec::new(),
+            inventory: Vec::new(),
             records: Vec::new(),
             envelope_sequence: None,
             compressed: false,
@@ -289,6 +295,7 @@ fn observe_input(record: &MessageRecord) -> Option<InputObservation> {
                     y: movement.newest.y,
                     height: movement.height,
                     samples: movement.buffer.len(),
+                    frames: input.frames,
                 }),
                 None => Some(InputObservation::Idle {
                     target: input.target,

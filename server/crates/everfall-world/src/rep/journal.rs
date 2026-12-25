@@ -1,9 +1,13 @@
 //! The session's trial player journal: client record containers into the world.
 
 use everfall_sim::{ActorId, Decision, ObjectiveId, ObjectiveRequest};
-use everfall_wire::generated::MsgObjectivesUpdateTrackedObjectives;
+use everfall_wire::generated::{
+    MsgObjectivesUpdateTrackedObjectives, MsgServerEquipItem, MsgServerUnequipItem,
+};
 use everfall_wire::{MessageRecord, RECORD_TYPE_MARKER, Reader, WireError, read_actor_frame};
 
+use crate::dispatcher::check_actor;
+use crate::inventory::{Inventory, InventoryDecision, InventoryRecord};
 use crate::{DecisionRecord, DispatchError, FrameError, World};
 
 use super::RepSession;
@@ -14,6 +18,11 @@ pub(super) struct Journal {
     pub(super) actor: ActorId,
     pub(super) world: World,
     pub(super) last_sequence: Option<u16>,
+    /// The character's live worn items and backpack, seeded once the client's
+    /// character is known (the registration answer); empty until then, so an
+    /// equip or unequip that somehow arrived before that point refuses on an
+    /// empty inventory rather than panicking.
+    pub(super) inventory: Inventory,
 }
 
 /// Bytes of the client channel-0 container: `[u32 BE crc32][u32 BE len]`.
@@ -95,12 +104,13 @@ impl Journal {
         &mut self,
         record: &MessageRecord,
         decisions: &mut Vec<Result<DecisionRecord, DispatchError>>,
+        inventory: &mut Vec<Result<InventoryRecord, DispatchError>>,
     ) {
         if record.channel() != 0 || record.num_chunks() != 1 || !record.is_reliable() {
             return;
         }
-        // Tracking requests replace the whole list. A retry in a fresh
-        // envelope must not restore an older selection.
+        // One reliable sequence is used once, whichever family it carries: a
+        // retry in a fresh envelope must not re-apply an older request.
         let sequence = record.reliable_sequence();
         if self
             .last_sequence
@@ -118,7 +128,7 @@ impl Journal {
         if is_client_container(payload) {
             match parse_client_container(payload) {
                 Ok((guid, wire_id, body)) => {
-                    self.dispatch_frame(guid, wire_id, body, sequence, decisions);
+                    self.dispatch_frame(guid, wire_id, body, sequence, decisions, inventory);
                 }
                 Err(error) => {
                     decisions.push(Err(DispatchError::InvalidFrame { source: error }));
@@ -130,7 +140,7 @@ impl Journal {
         while !frames.is_empty() {
             match read_actor_frame(&mut frames) {
                 Ok((guid, wire_id, body)) => {
-                    self.dispatch_frame(guid, wire_id, body, sequence, decisions);
+                    self.dispatch_frame(guid, wire_id, body, sequence, decisions, inventory);
                 }
                 Err(error) => {
                     decisions.push(Err(DispatchError::InvalidFrame {
@@ -149,19 +159,111 @@ impl Journal {
         body: &[u8],
         sequence: u16,
         decisions: &mut Vec<Result<DecisionRecord, DispatchError>>,
+        inventory: &mut Vec<Result<InventoryRecord, DispatchError>>,
     ) {
-        if wire_id != MsgObjectivesUpdateTrackedObjectives::WIRE_ID {
-            return;
+        match wire_id {
+            MsgObjectivesUpdateTrackedObjectives::WIRE_ID => {
+                if guid != self.guid {
+                    decisions.push(Err(DispatchError::ActorMismatch));
+                    return;
+                }
+                let result = self.world.dispatch(self.actor, wire_id, body);
+                if result.is_ok() {
+                    self.last_sequence = Some(sequence);
+                }
+                decisions.push(result);
+            }
+            MsgServerEquipItem::WIRE_ID | MsgServerUnequipItem::WIRE_ID => {
+                if guid != self.guid {
+                    inventory.push(Err(DispatchError::ActorMismatch));
+                    return;
+                }
+                let result = self.dispatch_inventory(wire_id, body);
+                if result.is_ok() {
+                    self.last_sequence = Some(sequence);
+                }
+                inventory.push(result);
+            }
+            _ => {}
         }
-        if guid != self.guid {
-            decisions.push(Err(DispatchError::ActorMismatch));
-            return;
+    }
+
+    /// Decode and apply one equip or unequip request against the live inventory.
+    fn dispatch_inventory(
+        &mut self,
+        wire_id: u32,
+        body: &[u8],
+    ) -> Result<InventoryRecord, DispatchError> {
+        match wire_id {
+            MsgServerEquipItem::WIRE_ID => {
+                let decoded = MsgServerEquipItem::decode(body)
+                    .map_err(|source| DispatchError::Malformed { wire_id, source })?;
+                check_actor(self.actor, decoded.local_actor_id_word0)?;
+                let place = u16::try_from(decoded.backpack_place).map_err(|_| {
+                    DispatchError::Malformed {
+                        wire_id,
+                        source: WireError::OutOfRange {
+                            field: "backpack_place",
+                            max: u64::from(u16::MAX),
+                            value: u64::from(decoded.backpack_place),
+                        },
+                    }
+                })?;
+                let decision = match self.inventory.equip(
+                    decoded.item_id,
+                    place,
+                    decoded.paperdoll_slot,
+                    decoded.quantity,
+                ) {
+                    Ok(()) => InventoryDecision::Accepted,
+                    Err(error) => InventoryDecision::Rejected(error),
+                };
+                Ok(InventoryRecord {
+                    card: MsgServerEquipItem::UID,
+                    facet_id: decoded.local_facet_id,
+                    actor: self.actor,
+                    slot: decoded.paperdoll_slot,
+                    place: Some(place),
+                    decision,
+                })
+            }
+            MsgServerUnequipItem::WIRE_ID => {
+                let decoded = MsgServerUnequipItem::decode(body)
+                    .map_err(|source| DispatchError::Malformed { wire_id, source })?;
+                check_actor(self.actor, decoded.local_actor_id_word0)?;
+                let place = if decoded.backpack_place < 0 {
+                    None
+                } else {
+                    Some(u16::try_from(decoded.backpack_place).map_err(|_| {
+                        DispatchError::Malformed {
+                            wire_id,
+                            source: WireError::OutOfRange {
+                                field: "backpack_place",
+                                max: u64::from(u16::MAX),
+                                value: u64::try_from(decoded.backpack_place).unwrap_or(u64::MAX),
+                            },
+                        }
+                    })?)
+                };
+                let decision =
+                    match self
+                        .inventory
+                        .unequip(decoded.paperdoll_slot, place, decoded.quantity)
+                    {
+                        Ok(()) => InventoryDecision::Accepted,
+                        Err(error) => InventoryDecision::Rejected(error),
+                    };
+                Ok(InventoryRecord {
+                    card: MsgServerUnequipItem::UID,
+                    facet_id: decoded.local_facet_id,
+                    actor: self.actor,
+                    slot: decoded.paperdoll_slot,
+                    place,
+                    decision,
+                })
+            }
+            other => Err(DispatchError::UnsupportedWireId { wire_id: other }),
         }
-        let result = self.world.dispatch(self.actor, wire_id, body);
-        if result.is_ok() {
-            self.last_sequence = Some(sequence);
-        }
-        decisions.push(result);
     }
 }
 
@@ -177,6 +279,7 @@ impl RepSession {
                 actor: ActorId::new(u64::from_le_bytes(word)),
                 world: World::new(known.into_iter().map(ObjectiveId::new)),
                 last_sequence: None,
+                inventory: Inventory::default(),
             }),
             ..Self::new()
         }
@@ -211,6 +314,15 @@ impl RepSession {
     #[must_use]
     pub fn actor_guid(&self) -> Option<[u8; 16]> {
         self.journal.as_ref().map(|journal| journal.guid)
+    }
+
+    /// What the character this trial plays currently wears, from the live
+    /// inventory, once the journal has one. `None` before registration.
+    #[must_use]
+    pub fn live_outfit(&self) -> Option<crate::outfit::Outfit> {
+        self.journal
+            .as_ref()
+            .map(|journal| crate::outfit::Outfit::from(&journal.inventory))
     }
 
     /// The server-selected IDs, in order, after the initial server selection or
@@ -732,5 +844,206 @@ mod tests {
             answer.records[1].input,
             Some(InputObservation::Movement { .. })
         ));
+    }
+
+    fn equip_item(instance: [u8; 16]) -> everfall_wire::Item {
+        everfall_wire::Item {
+            number: 140,
+            quantity: 1,
+            max_durability: 0,
+            durability: 0,
+            serial: 0,
+            gear_score: 0,
+            perks: [0; 5],
+            instance,
+            flags: 0,
+            place: Some(0),
+        }
+    }
+
+    fn one_item_inventory(instance: [u8; 16], fits: &[u32]) -> Inventory {
+        let mut backpack = std::collections::BTreeMap::new();
+        backpack.insert(
+            0,
+            crate::inventory::Stored {
+                item: equip_item(instance),
+                fits: fits.to_vec(),
+            },
+        );
+        Inventory::new(std::collections::BTreeMap::new(), backpack, 6)
+    }
+
+    fn equip_frame(
+        guid: [u8; 16],
+        actor: u64,
+        item_id: [u8; 16],
+        backpack_place: u32,
+        paperdoll_slot: u32,
+        quantity: u32,
+    ) -> Vec<u8> {
+        let request = MsgServerEquipItem {
+            local_facet_id: 7,
+            local_actor_id_word0: actor,
+            backpack_place,
+            paperdoll_slot,
+            quantity,
+            item_id,
+            field_g: false,
+        };
+        let mut frame = guid.to_vec();
+        frame.extend(RECORD_TYPE_MARKER);
+        everfall_wire::Writer::new(&mut frame)
+            .prefix_varint(u64::from(MsgServerEquipItem::WIRE_ID))
+            .expect("wire ID");
+        request.encode(&mut frame).expect("equip body");
+        let mut payload = Vec::new();
+        everfall_wire::Writer::new(&mut payload)
+            .vlq32(frame.len() as u64)
+            .expect("length");
+        payload.extend(frame);
+        payload
+    }
+
+    fn unequip_frame(
+        guid: [u8; 16],
+        actor: u64,
+        paperdoll_slot: u32,
+        backpack_place: i32,
+        quantity: u32,
+    ) -> Vec<u8> {
+        let request = MsgServerUnequipItem {
+            local_facet_id: 7,
+            local_actor_id_word0: actor,
+            paperdoll_slot,
+            backpack_place,
+            quantity,
+            field_f: false,
+        };
+        let mut frame = guid.to_vec();
+        frame.extend(RECORD_TYPE_MARKER);
+        everfall_wire::Writer::new(&mut frame)
+            .prefix_varint(u64::from(MsgServerUnequipItem::WIRE_ID))
+            .expect("wire ID");
+        request.encode(&mut frame).expect("unequip body");
+        let mut payload = Vec::new();
+        everfall_wire::Writer::new(&mut payload)
+            .vlq32(frame.len() as u64)
+            .expect("length");
+        payload.extend(frame);
+        payload
+    }
+
+    #[test]
+    fn an_accepted_equip_mutates_the_live_inventory_and_reports_it() {
+        let guid = 42u128.to_le_bytes();
+        let instance = [9; 16];
+        let mut session = RepSession::with_journal(guid, []);
+        session.handshake_done = true;
+        session.v3_responded = true;
+        session.journal.as_mut().expect("journal").inventory = one_item_inventory(instance, &[24]);
+
+        let frame = equip_frame(guid, 42, instance, 0, 24, 1);
+        let answer = deliver(&mut session, frame, 1);
+
+        assert!(
+            answer.journal.is_empty(),
+            "0xf37 never reaches the journal vec"
+        );
+        let record = answer.inventory[0].as_ref().expect("decoded request");
+        assert_eq!(record.card, MsgServerEquipItem::UID);
+        assert_eq!(record.slot, 24);
+        assert_eq!(record.place, Some(0));
+        assert_eq!(record.decision, InventoryDecision::Accepted);
+        let inventory = &session.journal.as_ref().expect("journal").inventory;
+        assert_eq!(inventory.change(), 7);
+        assert_eq!(inventory.worn_items()[0].item.instance, instance);
+    }
+
+    #[test]
+    fn a_refused_equip_leaves_the_inventory_untouched_and_reports_why() {
+        let guid = 42u128.to_le_bytes();
+        let instance = [9; 16];
+        let mut session = RepSession::with_journal(guid, []);
+        session.handshake_done = true;
+        session.v3_responded = true;
+        // The item at place 0 only fits slot 24, not 27.
+        session.journal.as_mut().expect("journal").inventory = one_item_inventory(instance, &[24]);
+
+        let frame = equip_frame(guid, 42, instance, 0, 27, 1);
+        let answer = deliver(&mut session, frame, 1);
+
+        let record = answer.inventory[0].as_ref().expect("decoded request");
+        assert_eq!(
+            record.decision,
+            InventoryDecision::Rejected(crate::inventory::InventoryError::DoesNotFit)
+        );
+        assert_eq!(
+            session
+                .journal
+                .as_ref()
+                .expect("journal")
+                .inventory
+                .change(),
+            6,
+            "a refusal never bumps the change number"
+        );
+    }
+
+    #[test]
+    fn an_unequip_with_any_place_moves_the_worn_item_to_the_first_free_one() {
+        let guid = 42u128.to_le_bytes();
+        let instance = [9; 16];
+        let mut session = RepSession::with_journal(guid, []);
+        session.handshake_done = true;
+        session.v3_responded = true;
+        let mut worn = std::collections::BTreeMap::new();
+        worn.insert(
+            24,
+            crate::inventory::Stored {
+                item: equip_item(instance),
+                fits: vec![24],
+            },
+        );
+        session.journal.as_mut().expect("journal").inventory =
+            Inventory::new(worn, std::collections::BTreeMap::new(), 6);
+
+        let frame = unequip_frame(guid, 42, 24, -1, 1);
+        let answer = deliver(&mut session, frame, 1);
+
+        let record = answer.inventory[0].as_ref().expect("decoded request");
+        assert_eq!(record.card, MsgServerUnequipItem::UID);
+        assert_eq!(record.slot, 24);
+        assert_eq!(record.place, None, "backpack_place -1 means any");
+        assert_eq!(record.decision, InventoryDecision::Accepted);
+        let inventory = &session.journal.as_ref().expect("journal").inventory;
+        assert_eq!(inventory.change(), 7);
+        assert!(inventory.worn_items().is_empty());
+        assert_eq!(inventory.backpack_items()[0].instance, instance);
+    }
+
+    #[test]
+    fn an_equip_request_for_a_different_actor_is_an_actor_mismatch_and_does_not_mutate() {
+        let guid = 42u128.to_le_bytes();
+        let instance = [9; 16];
+        let mut session = RepSession::with_journal(guid, []);
+        session.handshake_done = true;
+        session.v3_responded = true;
+        session.journal.as_mut().expect("journal").inventory = one_item_inventory(instance, &[24]);
+
+        let mut foreign_guid = guid;
+        foreign_guid[15] ^= 0xff;
+        let frame = equip_frame(foreign_guid, 42, instance, 0, 24, 1);
+        let answer = deliver(&mut session, frame, 1);
+
+        assert_eq!(answer.inventory, [Err(DispatchError::ActorMismatch)]);
+        assert_eq!(
+            session
+                .journal
+                .as_ref()
+                .expect("journal")
+                .inventory
+                .change(),
+            6
+        );
     }
 }

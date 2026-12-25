@@ -128,6 +128,11 @@ pub struct RepSession {
     /// A burst already in `state_burst` still finishes so its chunks are never
     /// cut mid-message.
     player_state_paused: bool,
+    /// How many more periodic state bursts must also carry the owner's
+    /// paperdoll and backpack, after an equip or unequip request this session
+    /// decided. The resend is unreliable like the rest of the state stream, so
+    /// it repeats a few times rather than once.
+    pending_inventory_resends: u8,
 }
 
 impl RepSession {
@@ -180,6 +185,7 @@ impl RepSession {
             time_synch_at_ms: None,
             state_burst_at_ms: None,
             player_state_paused: false,
+            pending_inventory_resends: 0,
         }
     }
 
@@ -292,6 +298,9 @@ impl RepSession {
                 let journal_actor = self.journal.as_ref().map(|journal| journal.guid);
                 let actor_guid = journal_actor.unwrap_or_else(|| ladder.actor_guid());
                 ladder.seal_spawn_identity(character_id, actor_guid)?;
+                if let Some(journal) = self.journal.as_mut() {
+                    journal.inventory = ladder.live_inventory(character_id)?;
+                }
             }
         }
         self.in_flight
@@ -351,6 +360,13 @@ impl RepSession {
             }
         } else if self.v3_responded {
             self.keep_envelope_ahead_of(sequence);
+        }
+        // A decoded equip/unequip request -- accepted or refused -- gets the
+        // owner's authoritative paperdoll and backpack resent with the next few
+        // state bursts: an acceptance shows the change, and a refusal confirms
+        // nothing moved.
+        if outcome.inventory.iter().any(Result::is_ok) {
+            self.pending_inventory_resends = 3;
         }
         Ok(outcome.into_answer())
     }

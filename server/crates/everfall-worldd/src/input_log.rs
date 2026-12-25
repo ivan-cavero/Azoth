@@ -423,6 +423,7 @@ mod tests {
                 y,
                 height: 87.5,
                 samples,
+                frames: Ok(Vec::new()),
             },
             payload,
         )

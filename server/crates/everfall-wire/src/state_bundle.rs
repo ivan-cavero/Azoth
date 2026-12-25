@@ -88,6 +88,20 @@ pub trait StateComponent: Sized + fmt::Debug + PartialEq {
     /// the list is not this family's, so its bytes stay a run.
     fn type_indices() -> &'static [u64];
 
+    /// Whether this family owns the fragment at this key and type index.
+    ///
+    /// The default is any key carrying one of [`Self::type_indices`]'s indices,
+    /// true for every family with one shape per type index. A family where the
+    /// same type index names two unrelated components at different keys (the
+    /// backpack's type index 1755 also names a 7-byte container at key 76 that is
+    /// not this card's shape) overrides this to also check the key, so the
+    /// foreign fragment stays an unrecovered run instead of failing the width
+    /// check this card's reader would otherwise raise on it.
+    fn recognizes(key: u64, type_index: u64) -> bool {
+        let _ = key;
+        Self::type_indices().contains(&type_index)
+    }
+
     /// The state type index this value is bound to.
     fn type_index(&self) -> u64;
 
@@ -155,6 +169,18 @@ impl<T: StateComponent> FragmentPayload<T> {
 }
 
 impl<T> Fragment<T> {
+    /// A fragment carrying this key and component as a typed body.
+    ///
+    /// For building a bundle from scratch, not decoding: the state type index is
+    /// not a field here, because [`FragmentPayload::type_index`] derives it from
+    /// the component itself.
+    pub fn new(key: u64, component: T) -> Self {
+        Self {
+            key,
+            payload: FragmentPayload::Component(component),
+        }
+    }
+
     /// The fragment key (the component slot).
     pub const fn key(&self) -> u64 {
         self.key
@@ -174,6 +200,14 @@ pub struct Record<T> {
 }
 
 impl<T> Record<T> {
+    /// A record from scratch, for building a bundle rather than decoding one.
+    pub fn new(record_id: u64, fragments: Vec<Fragment<T>>) -> Self {
+        Self {
+            record_id,
+            fragments,
+        }
+    }
+
     /// The record id, which selects the client's state slot for it.
     pub const fn record_id(&self) -> u64 {
         self.record_id
@@ -196,6 +230,14 @@ pub struct Bundle<T> {
 }
 
 impl<T: StateComponent> Bundle<T> {
+    /// A bundle from scratch, for building one rather than decoding one.
+    pub fn new(replication_seq: u64, records: Vec<Record<T>>) -> Self {
+        Self {
+            replication_seq,
+            records,
+        }
+    }
+
     /// Read one bundle body, marker included.
     ///
     /// `extents` are the measured widths of every fragment in the body. A
@@ -445,7 +487,7 @@ fn read_fragment<T: StateComponent>(
         });
     }
 
-    let payload = if T::type_indices().contains(&type_index) {
+    let payload = if T::recognizes(key, type_index) {
         let before = reader.position();
         let component = T::read_body(type_index, reader)?;
         let consumed = reader.position() - before;

@@ -17,20 +17,23 @@ use everfall_wire::{
     SpawnBaselineState, WireError, typed_record,
 };
 
-use crate::gait::Pose;
+use crate::animation::{Playing, Pose};
+use crate::outfit::Outfit;
 
 /// `ClientRemoveEntryMsg`, wire 0xa8: the removal counterpart of `0xa4`.
 ///
 /// The body is the 16-byte actor GUID; measured in `research/findings/2026-10-25-complete-rung-map.md`.
 pub const CLIENT_REMOVE_ENTRY_WIRE_ID: u32 = 0xa8;
 
-/// Who a remote player is. It does not change while the player is connected.
+/// Who a remote player is and what it wears.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemotePlayer {
     /// Character UUID in RFC byte order.
     pub character_id: [u8; 16],
     /// The name drawn above the player.
     pub name: String,
+    /// What it wears, or `None` for the captured clothes.
+    pub outfit: Option<Outfit>,
 }
 
 /// One presence change an observer needs from the authoritative world state.
@@ -48,6 +51,8 @@ pub enum RemoteActorChange {
         height: f32,
         /// What its body does.
         pose: Pose,
+        /// The server time `position` and `pose` belong to.
+        at_ms: u32,
     },
     /// The actor left AOI or disconnected; remove it from the observer.
     Absent {
@@ -66,6 +71,16 @@ impl RemoteActorChange {
     }
 }
 
+/// How far one layer of a pose has played.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LayerProgress {
+    /// The `index` of the state in which the script state began. It must not change
+    /// while that script state lasts: the client would start it again.
+    pub state_began_index: u16,
+    /// For how long the sequence has played, in seconds.
+    pub seconds: f32,
+}
+
 /// One state of a remote actor, as one observer must receive it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemoteActorUpdate {
@@ -81,12 +96,9 @@ pub struct RemoteActorUpdate {
     pub pose: Pose,
     /// How many states of this actor the observer was sent before this one.
     pub index: u16,
-    /// The `index` of the state in which the script state of `pose` began. It must
-    /// not change while that script state lasts: the client would start it again.
-    pub state_began_index: u16,
-    /// For how long the animation of `pose` has played, in seconds.
-    pub motion_seconds: f32,
-    /// Now, in microseconds on the observer's own world clock. The client drops
+    /// The layers of `pose`: the full body and the upper body.
+    pub layers: [LayerProgress; 2],
+    /// When this was so, in microseconds on the observer's own world clock. The client drops
     /// a state whose time is too far behind that clock.
     pub world_time_us: u64,
 }
@@ -147,8 +159,8 @@ impl RemoteActorTemplate {
     /// Decode the measured record-90 fixture body, with the look of the player
     /// `spawn_baseline` belongs to.
     ///
-    /// shortcut: every player looks like that one, because every player still
-    /// spawns from the same baseline.
+    /// shortcut: every player has that one's body and level, because every player
+    /// still spawns from the same baseline. Their outfits are their own.
     ///
     /// # Errors
     /// Returns an error when the fixture does not decode under the measured
@@ -213,6 +225,12 @@ impl RemoteActorTemplate {
                 player.platform_type = 1;
                 has_player = true;
             }
+            if let Some(paperdoll) = component.paperdoll_mut() {
+                if let Some(outfit) = &update.player.outfit {
+                    paperdoll.set_worn(&outfit.items, outfit.change);
+                }
+                paperdoll.set_weapon(update.pose.weapon);
+            }
             if let Some(alc) = component.alc_mut() {
                 alc.set_position(position.x, position.y, update.height);
                 let first_id = alc.state_id();
@@ -220,14 +238,21 @@ impl RemoteActorTemplate {
                 let pose = &update.pose;
                 alc.set_rotation(PackedQuaternion::from_yaw(pose.yaw));
                 alc.set_look_dir(PackedQuaternion::from_direction(pose.look.direction()));
-                alc.set_full_body(
-                    SlayerLayer {
-                        state: Some(pose.motion.state()),
-                        started: first_id.wrapping_add(update.state_began_index),
-                        sequence: Some(pose.motion.sequence()),
-                    },
-                    SequenceTime::from_seconds(update.motion_seconds),
-                );
+                let layer = |playing: Playing, progress: LayerProgress| {
+                    (
+                        SlayerLayer {
+                            state: Some(playing.state),
+                            started: first_id.wrapping_add(progress.state_began_index),
+                            sequence: playing.sequence,
+                        },
+                        SequenceTime::from_seconds(progress.seconds),
+                    )
+                };
+                let [full_body, upper_body] = update.layers;
+                let (full_body, time) = layer(pose.full_body, full_body);
+                alc.set_full_body(full_body, time);
+                let (upper_body, time) = layer(pose.upper_body, upper_body);
+                alc.set_upper_body(upper_body, time);
                 alc.set_world_time_us(update.world_time_us);
                 has_movement = true;
             }

@@ -1,0 +1,165 @@
+{
+  "uid": "codec.paperdoll-owner-state",
+  "kind": "codec",
+  "name": "PaperdollOwnerState",
+  "aliases": [
+    "wire-type:3183 group 1 + group 2",
+    "state-fragment:key62 owner payload"
+  ],
+  "summary": "The whole owner's PaperdollComponentReplicatedState payload (fragment type 3183, key 62, group mask 0x06): group 1's worn-item members (visibleDurability, visibleFullItemData, nonVisibleFullItemData, nonVisiblePaperdollSlots, nonVisibleDurability), then the rest of group 1 (bonusEquipLoad, isLocalPlayer, isLoadoutPanelOpen, both weapon ammo members, loadouts, hideSkins) as one 237-byte unnamed run, then group 2 (sheathe_map, item_slots_attachment_status, active_map, visible_paperdoll_slots, visible_item_visual_data). The captured owner payload (2047 bytes) parses byte-exactly: 2 + 36 + 426 + 1022 + 84 + 84 + 237 + 1 + 7 + 7 + 7 + 36 + 98 = 2047.",
+  "purpose": "Give the owner's own paperdoll state typed worn items (so SpawnBaselineState can carry fragment 3183 as a typed component) without re-deriving the whole twelve-member private-group presence mask that codec.paperdoll-private-group already documents; the members this server does not need to mutate stay one opaque run, per that card's own notes.",
+  "authority": "server",
+  "envelope": "Fragment framing only: [prefix-varint key 62][prefix-varint type 3183][payload], no length. Payload is the group mask 0x06, group 1's own 7-bit member mask (continuation sequence, two bytes in every capture: 0xff then 0x0f after group 1's members 0..6), group 1's twelve members in order, then group 2's own 7-bit member mask (0x1f, one byte, no continuation in any capture) and its five members. See codec.paperdoll-private-group for the per-member presence coordinates and codec.remote-player-paperdoll for group 2 standalone.",
+  "fields": [
+    {
+      "name": "groupMask",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "offset": 0,
+      "note": "Bit 1 group 1 (private), bit 2 group 2 (public); both present in the owner's own state. Measured 0x06."
+    },
+    {
+      "name": "group1MemberMask",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "offset": 1,
+      "note": "Group 1's first 7-bit member mask (top bit: a continuation byte follows after the members it selects). Measured 0xff: members 0..6 present (visibleDurability, visibleFullItemData, nonVisibleFullItemData, nonVisiblePaperdollSlots, nonVisibleDurability, bonusEquipLoad, isLocalPlayer)."
+    },
+    {
+      "name": "visibleDurability",
+      "meaning": "known",
+      "where": "wire",
+      "type": "nested(codec.paperdoll-u32-list)",
+      "evidence": "measured",
+      "offset": 2,
+      "note": "Group 1 member 0. 8 big-endian u32 durabilities in visiblePaperdollSlots order. See codec.paperdoll-private-group member visibleDurability."
+    },
+    {
+      "name": "visibleFullItemData",
+      "meaning": "known",
+      "where": "wire",
+      "type": "nested(codec.worn-item-list)",
+      "evidence": "measured",
+      "offset": 38,
+      "note": "Group 1 member 1. 8 worn-item records, aligned by index with visiblePaperdollSlots and visibleDurability."
+    },
+    {
+      "name": "nonVisibleFullItemData",
+      "meaning": "known",
+      "where": "wire",
+      "type": "nested(codec.worn-item-list)",
+      "evidence": "measured",
+      "offset": 464,
+      "note": "Group 1 member 2. 20 worn-item records, aligned by index with nonVisiblePaperdollSlots and nonVisibleDurability."
+    },
+    {
+      "name": "nonVisiblePaperdollSlots",
+      "meaning": "known",
+      "where": "wire",
+      "type": "nested(codec.paperdoll-u32-list)",
+      "evidence": "measured",
+      "offset": 1486,
+      "note": "Group 1 member 3. 20 PaperdollSlotTypes ids."
+    },
+    {
+      "name": "nonVisibleDurability",
+      "meaning": "known",
+      "where": "wire",
+      "type": "nested(codec.paperdoll-u32-list)",
+      "evidence": "measured",
+      "offset": 1570,
+      "note": "Group 1 member 4. 20 big-endian u32 durabilities, aligned with nonVisiblePaperdollSlots."
+    },
+    {
+      "name": "afterItems",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "bytes(237)",
+      "evidence": "partial",
+      "offset": 1654,
+      "note": "Group 1's second member mask byte (0x0f at relative offset 3, selecting members 7..10) and members 5..11 (bonusEquipLoad, isLocalPlayer, isLoadoutPanelOpen, mainHandOption1/2LoadedAmmoData, loadouts, hideSkins): none of these depend on which items are worn, so this server treats them as one opaque run copied verbatim from the source baseline. Named per-field in codec.paperdoll-private-group, including the ones still unresolved (loadouts' inner layout, hideSkins)."
+    },
+    {
+      "name": "group2MemberMask",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "offset": 1891,
+      "note": "Group 2's member mask, same five members as codec.remote-player-paperdoll. Measured 0x1f (members 0..4) in every capture; no continuation byte observed."
+    },
+    {
+      "name": "sheatheMap",
+      "meaning": "known",
+      "where": "wire",
+      "type": "bitset56le",
+      "evidence": "measured",
+      "offset": 1892,
+      "note": "Same field as codec.remote-player-paperdoll's sheathe_map."
+    },
+    {
+      "name": "itemSlotsAttachmentStatus",
+      "meaning": "known",
+      "where": "wire",
+      "type": "bitset56le",
+      "evidence": "measured",
+      "offset": 1899,
+      "note": "Same field as codec.remote-player-paperdoll's item_slots_attachment_status."
+    },
+    {
+      "name": "activeMap",
+      "meaning": "known",
+      "where": "wire",
+      "type": "bitset56le",
+      "evidence": "measured",
+      "offset": 1906,
+      "note": "Same field as codec.remote-player-paperdoll's active_map."
+    },
+    {
+      "name": "visiblePaperdollSlots",
+      "meaning": "known",
+      "where": "wire",
+      "type": "nested(codec.paperdoll-u32-list)",
+      "evidence": "measured",
+      "offset": 1913,
+      "note": "Same field as codec.remote-player-paperdoll's visible_paperdoll_slots (that card's member 3), read here from the owner's own copy of group 2 instead of a standalone remote record. Owner capture: 8 slot ids, 36 bytes."
+    },
+    {
+      "name": "visibleItemVisualData",
+      "meaning": "known",
+      "where": "wire",
+      "type": "nested(codec.worn-item-visual-list)",
+      "evidence": "measured",
+      "offset": 1949,
+      "note": "Same field as codec.remote-player-paperdoll's visible_item_visual_data (that card's member 4). Owner capture: 8 records, 98 bytes."
+    }
+  ],
+  "relations": [
+    { "op": "part_of", "to": "flow.presence" },
+    { "op": "consumes", "to": "codec.paperdoll-u32-list" },
+    { "op": "consumes", "to": "codec.worn-item-list" },
+    { "op": "consumes", "to": "codec.worn-item-visual-list" }
+  ],
+  "confidence": "layout",
+  "status": "verified",
+  "evidence": [
+    {
+      "type": "capture",
+      "ref": "research/fixtures/wire/wire-bodies.json wire 8 (corpus:0x2a_T0x8_R.bin), fragment key 62 type 3183 at body offset 31318; payload starts at 31321, 2047 bytes, parses to the exact end through every field above."
+    },
+    {
+      "type": "decompile",
+      "ref": "finding-2026-12-24-paperdoll-private-group-and-worn-items: ctor 0x14670e8e0 registers both groups' members; finding-2026-12-24-paperdoll-public-members: group 2 readers/writers."
+    },
+    {
+      "type": "live",
+      "ref": "Live tooltip measurement 2026-12-24, client A build 1.460.6033.6024067, recorded in finding-2026-12-24-paperdoll-private-group-and-worn-items."
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": { "crate": "everfall-wire", "module": "items" }
+}

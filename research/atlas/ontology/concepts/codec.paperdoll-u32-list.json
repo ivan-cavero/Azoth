@@ -1,0 +1,58 @@
+{
+  "uid": "codec.paperdoll-u32-list",
+  "kind": "codec",
+  "name": "PaperdollU32List",
+  "aliases": [
+    "visiblePaperdollSlots / nonVisiblePaperdollSlots / visibleDurability / nonVisibleDurability member body",
+    "0x142f9d520 and 0x142d99270 zero branches"
+  ],
+  "summary": "One big-endian-u32 member body of the Paperdoll replicated state in the client reader's element-count-zero branch: a prefix-varint delta count (pinned to 0), the strict zero-or-one delta, then a prefix-varint element count and that many big-endian u32. Shared by the two slot-id lists (visiblePaperdollSlots, nonVisiblePaperdollSlots) and the two durability lists (visibleDurability, nonVisibleDurability): all four are the same compact-map shape, differing only in which numbers they carry.",
+  "purpose": "Name the u32-list layout codec.remote-player-paperdoll member 3 and codec.paperdoll-owner-state's slot/durability members share, so none of them copies the container's layout.",
+  "authority": "server",
+  "wire": { "transport": "rep" },
+  "fields": [
+    {
+      "name": "deltaCount",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "prefix_varint",
+      "evidence": "measured",
+      "max": 0,
+      "note": "The prefix-varint delta count every measured body takes the zero branch on: visiblePaperdollSlots/nonVisiblePaperdollSlots read by 0x142f9cc30 (zero branch 0x142f9d520), visibleDurability/nonVisibleDurability by 0x142d98f60 (zero branch 0x142d99270). The non-zero masked-map branch has no instance in any capture, so the card bounds this field to 0."
+    },
+    {
+      "name": "delta",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "optional(prefix_varint)",
+      "evidence": "measured",
+      "note": "A strict zero-or-one presence byte, then one prefix varint when it is 1. The owner's four captured lists all carry delta 6; a remote capture's visiblePaperdollSlots carries delta 7 and its visible_item_visual_data (a different card) delta 16, so delta is not pinned to one value here. No consumer that changes decoding was found; preserved verbatim on round trip."
+    },
+    {
+      "name": "elements",
+      "meaning": "known",
+      "where": "wire",
+      "type": "counted(u32be)",
+      "evidence": "measured",
+      "note": "A second prefix-varint element count and that many big-endian u32: a PaperdollSlotTypes id for a slot list, or a durability value for a durability list, read by 0x14087a3c0. Owner capture: visibleDurability [750,3000,750,750,3000,750,750,3000] (8), nonVisiblePaperdollSlots [36,7,38,...] (20), nonVisibleDurability (20); writers 0x14278bec0 / 0x142f89050."
+    }
+  ],
+  "relations": [
+    { "op": "part_of", "to": "codec.paperdoll-private-group" },
+    { "op": "part_of", "to": "codec.remote-player-paperdoll" }
+  ],
+  "confidence": "layout",
+  "status": "verified",
+  "evidence": [
+    {
+      "type": "capture",
+      "ref": "research/fixtures/wire/wire-bodies.json wire 8, fragment key 62 type 3183 payload: visibleDurability [2,38), nonVisiblePaperdollSlots [1486,1570), nonVisibleDurability [1570,1654); the public visible_paperdoll_slots list at public-group offset +22. All four re-encode byte-exactly."
+    },
+    {
+      "type": "decompile",
+      "ref": "finding-2026-12-24-paperdoll-private-group-and-worn-items: readers 0x142f9cc30 / 0x142d98f60, zero branches 0x142f9d520 / 0x142d99270, writers 0x142f89050 / 0x14278bec0."
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": { "crate": "everfall-wire", "module": null }
+}

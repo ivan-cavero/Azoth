@@ -41,6 +41,7 @@
   "0xa95": "msg.objectives-set-objective-auto-pinning",
   "0xca4": "msg.event-notification-sync-notifications",
   "0xf37": "msg.server-equip-item",
+  "0xf38": "msg.server-unequip-item",
   "0xf7f": "msg.player-cull-limit-pct-change-request",
   "106": "msg.update",
   "121": "msg.add-actor",

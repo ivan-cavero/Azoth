@@ -36,7 +36,8 @@
 use crate::alc_pose::{PackedQuaternion, SequenceTime, SlayerLayer};
 use crate::framing::{Reader, WireError, Writer};
 use crate::generated::{
-    CodecAlcReplicatedState, CodecEntitlementReplicatedState, CodecObjectivesReplicatedState,
+    CodecAlcReplicatedState, CodecContainerComponentReplicatedState,
+    CodecEntitlementReplicatedState, CodecObjectivesReplicatedState, CodecPaperdollOwnerState,
     CodecPlayerComponentReplicatedState, CodecRemotePlayerIdentity, CodecRemotePlayerLevel,
     CodecRemotePlayerPaperdoll, CodecSeasonsRewardsReplicatedState,
     CodecSeasonsRewardsTrackedStatReplicatedState, CodecSocialReplicatedState,
@@ -289,11 +290,68 @@ impl CodecAlcReplicatedState {
     pub const ALC_TYPE_INDEX: u64 = 11;
 }
 
-/// The nine type indices the local-player record carries a layout for, ascending.
-const LOCAL_PLAYER_TYPE_INDICES: [u64; 9] = [
+impl StateComponent for CodecContainerComponentReplicatedState {
+    const UID: &'static str = "codec.container-component-replicated-state";
+
+    fn type_indices() -> &'static [u64] {
+        &[Self::CONTAINER_TYPE_INDEX]
+    }
+
+    fn type_index(&self) -> u64 {
+        Self::CONTAINER_TYPE_INDEX
+    }
+
+    fn read_body(type_index: u64, reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        check(type_index, Self::CONTAINER_TYPE_INDEX)?;
+        Self::read_from(reader)
+    }
+
+    fn write_body(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        self.write_to(writer)
+    }
+}
+
+impl StateComponent for CodecPaperdollOwnerState {
+    const UID: &'static str = "codec.paperdoll-owner-state";
+
+    fn type_indices() -> &'static [u64] {
+        &[Self::OWNER_PAPERDOLL_TYPE_INDEX]
+    }
+
+    fn type_index(&self) -> u64 {
+        Self::OWNER_PAPERDOLL_TYPE_INDEX
+    }
+
+    fn read_body(type_index: u64, reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        check(type_index, Self::OWNER_PAPERDOLL_TYPE_INDEX)?;
+        Self::read_from(reader)
+    }
+
+    fn write_body(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        self.write_to(writer)
+    }
+}
+
+impl CodecPaperdollOwnerState {
+    /// `wire-type:3183`: the owner's own paperdoll state, fragment key 62.
+    pub const OWNER_PAPERDOLL_TYPE_INDEX: u64 = 3183;
+}
+
+impl CodecContainerComponentReplicatedState {
+    /// `wire-type:1755`: the backpack's replicated state. Fragment key 61 in the spawn
+    /// baseline; key 76 shares this type index with a different, 7-byte shape that is NOT
+    /// this card's (see the card's own note), so a family carrying this index must bind it
+    /// to its key through [`StateComponent::recognizes`] rather than the index alone.
+    pub const CONTAINER_TYPE_INDEX: u64 = 1755;
+}
+
+/// The eleven type indices the local-player record carries a layout for, ascending.
+const LOCAL_PLAYER_TYPE_INDICES: [u64; 11] = [
     CodecAlcReplicatedState::ALC_TYPE_INDEX,
+    CodecContainerComponentReplicatedState::CONTAINER_TYPE_INDEX,
     CodecEntitlementReplicatedState::ENTITLEMENT_TYPE_INDEX,
     CodecObjectivesReplicatedState::OBJECTIVES_TYPE_INDEX,
+    CodecPaperdollOwnerState::OWNER_PAPERDOLL_TYPE_INDEX,
     CodecPlayerComponentReplicatedState::PLAYER_TYPE_INDEX,
     CodecSocialReplicatedState::SOCIAL_TYPE_INDEX,
     CodecStatusEffectsComponentReplicatedState::STATUS_EFFECTS_TYPE_INDEX,
@@ -312,10 +370,18 @@ const LOCAL_PLAYER_TYPE_INDICES: [u64; 9] = [
 pub enum LocalPlayerState {
     /// Fragment key 16, type index 11.
     Alc(CodecAlcReplicatedState),
+    /// Fragment key 61, type index 1755: the live backpack. Not measured on a record-1
+    /// bundle; the key follows the spawn baseline's, since the ALC component's key (16)
+    /// matches between [`LocalPlayerState`] and [`RemoteActorState`] too, so this family's
+    /// own key for a shared component slot is stable across record kinds.
+    Backpack(Box<CodecContainerComponentReplicatedState>),
     /// Fragment key 19, type index 3133.
     Entitlement(CodecEntitlementReplicatedState),
     /// Fragment key 22, type index 3857.
     Objectives(CodecObjectivesReplicatedState),
+    /// Fragment key 62, type index 3183: the live owner paperdoll. Not measured on a
+    /// record-1 bundle; see [`Self::Backpack`]'s note on the key.
+    Paperdoll(Box<CodecPaperdollOwnerState>),
     /// Fragment key 9, type index 3935.
     Player(CodecPlayerComponentReplicatedState),
     /// Fragment key 55, type index 4176.
@@ -335,8 +401,10 @@ impl LocalPlayerState {
     pub const fn alc(&self) -> Option<&CodecAlcReplicatedState> {
         match self {
             Self::Alc(value) => Some(value),
-            Self::Entitlement(_)
+            Self::Backpack(_)
+            | Self::Entitlement(_)
             | Self::Objectives(_)
+            | Self::Paperdoll(_)
             | Self::Player(_)
             | Self::Social(_)
             | Self::StatusEffects(_)
@@ -351,7 +419,9 @@ impl LocalPlayerState {
         match self {
             Self::Objectives(value) => Some(value),
             Self::Alc(_)
+            | Self::Backpack(_)
             | Self::Entitlement(_)
+            | Self::Paperdoll(_)
             | Self::Player(_)
             | Self::Social(_)
             | Self::StatusEffects(_)
@@ -366,7 +436,9 @@ impl LocalPlayerState {
         match self {
             Self::Objectives(value) => Some(value),
             Self::Alc(_)
+            | Self::Backpack(_)
             | Self::Entitlement(_)
+            | Self::Paperdoll(_)
             | Self::Player(_)
             | Self::Social(_)
             | Self::StatusEffects(_)
@@ -381,7 +453,9 @@ impl LocalPlayerState {
         match self {
             Self::Entitlement(value) => Some(value),
             Self::Alc(_)
+            | Self::Backpack(_)
             | Self::Objectives(_)
+            | Self::Paperdoll(_)
             | Self::Player(_)
             | Self::Social(_)
             | Self::StatusEffects(_)
@@ -396,8 +470,10 @@ impl LocalPlayerState {
         match self {
             Self::Player(value) => Some(value),
             Self::Alc(_)
+            | Self::Backpack(_)
             | Self::Entitlement(_)
             | Self::Objectives(_)
+            | Self::Paperdoll(_)
             | Self::Social(_)
             | Self::StatusEffects(_)
             | Self::SeasonsRewards(_)
@@ -411,8 +487,10 @@ impl LocalPlayerState {
         match self {
             Self::Social(value) => Some(value),
             Self::Alc(_)
+            | Self::Backpack(_)
             | Self::Entitlement(_)
             | Self::Objectives(_)
+            | Self::Paperdoll(_)
             | Self::Player(_)
             | Self::StatusEffects(_)
             | Self::SeasonsRewards(_)
@@ -426,8 +504,10 @@ impl LocalPlayerState {
         match self {
             Self::StatusEffects(value) => Some(value),
             Self::Alc(_)
+            | Self::Backpack(_)
             | Self::Entitlement(_)
             | Self::Objectives(_)
+            | Self::Paperdoll(_)
             | Self::Player(_)
             | Self::Social(_)
             | Self::SeasonsRewards(_)
@@ -441,8 +521,10 @@ impl LocalPlayerState {
         match self {
             Self::SeasonsRewards(value) => Some(value),
             Self::Alc(_)
+            | Self::Backpack(_)
             | Self::Entitlement(_)
             | Self::Objectives(_)
+            | Self::Paperdoll(_)
             | Self::Player(_)
             | Self::Social(_)
             | Self::StatusEffects(_)
@@ -456,8 +538,10 @@ impl LocalPlayerState {
         match self {
             Self::Transmog(value) => Some(value),
             Self::Alc(_)
+            | Self::Backpack(_)
             | Self::Entitlement(_)
             | Self::Objectives(_)
+            | Self::Paperdoll(_)
             | Self::Player(_)
             | Self::Social(_)
             | Self::StatusEffects(_)
@@ -465,6 +549,81 @@ impl LocalPlayerState {
             | Self::SeasonsRewardsTrackedStat(_) => None,
         }
     }
+
+    /// The live backpack, if this fragment carries it.
+    pub fn backpack(&self) -> Option<&CodecContainerComponentReplicatedState> {
+        match self {
+            Self::Backpack(value) => Some(value.as_ref()),
+            Self::Alc(_)
+            | Self::Entitlement(_)
+            | Self::Objectives(_)
+            | Self::Paperdoll(_)
+            | Self::Player(_)
+            | Self::Social(_)
+            | Self::StatusEffects(_)
+            | Self::SeasonsRewards(_)
+            | Self::SeasonsRewardsTrackedStat(_)
+            | Self::Transmog(_) => None,
+        }
+    }
+
+    /// The live backpack, mutably, if this fragment carries it.
+    pub fn backpack_mut(&mut self) -> Option<&mut CodecContainerComponentReplicatedState> {
+        match self {
+            Self::Backpack(value) => Some(value.as_mut()),
+            Self::Alc(_)
+            | Self::Entitlement(_)
+            | Self::Objectives(_)
+            | Self::Paperdoll(_)
+            | Self::Player(_)
+            | Self::Social(_)
+            | Self::StatusEffects(_)
+            | Self::SeasonsRewards(_)
+            | Self::SeasonsRewardsTrackedStat(_)
+            | Self::Transmog(_) => None,
+        }
+    }
+
+    /// The live owner paperdoll, if this fragment carries it.
+    pub fn paperdoll(&self) -> Option<&CodecPaperdollOwnerState> {
+        match self {
+            Self::Paperdoll(value) => Some(value.as_ref()),
+            Self::Alc(_)
+            | Self::Backpack(_)
+            | Self::Entitlement(_)
+            | Self::Objectives(_)
+            | Self::Player(_)
+            | Self::Social(_)
+            | Self::StatusEffects(_)
+            | Self::SeasonsRewards(_)
+            | Self::SeasonsRewardsTrackedStat(_)
+            | Self::Transmog(_) => None,
+        }
+    }
+
+    /// The live owner paperdoll, mutably, if this fragment carries it.
+    pub fn paperdoll_mut(&mut self) -> Option<&mut CodecPaperdollOwnerState> {
+        match self {
+            Self::Paperdoll(value) => Some(value.as_mut()),
+            Self::Alc(_)
+            | Self::Backpack(_)
+            | Self::Entitlement(_)
+            | Self::Objectives(_)
+            | Self::Player(_)
+            | Self::Social(_)
+            | Self::StatusEffects(_)
+            | Self::SeasonsRewards(_)
+            | Self::SeasonsRewardsTrackedStat(_)
+            | Self::Transmog(_) => None,
+        }
+    }
+}
+
+impl LocalPlayerState {
+    /// Fragment key 61, the live backpack; see [`Self::Backpack`]'s own note.
+    pub(crate) const BACKPACK_FRAGMENT_KEY: u64 = 61;
+    /// Fragment key 62, the live owner paperdoll; see [`Self::Paperdoll`]'s own note.
+    pub(crate) const PAPERDOLL_FRAGMENT_KEY: u64 = 62;
 }
 
 impl StateComponent for LocalPlayerState {
@@ -476,11 +635,20 @@ impl StateComponent for LocalPlayerState {
         &LOCAL_PLAYER_TYPE_INDICES
     }
 
+    fn recognizes(key: u64, type_index: u64) -> bool {
+        if type_index == CodecContainerComponentReplicatedState::CONTAINER_TYPE_INDEX {
+            return key == Self::BACKPACK_FRAGMENT_KEY;
+        }
+        Self::type_indices().contains(&type_index)
+    }
+
     fn type_index(&self) -> u64 {
         match self {
             Self::Alc(_) => CodecAlcReplicatedState::ALC_TYPE_INDEX,
+            Self::Backpack(_) => CodecContainerComponentReplicatedState::CONTAINER_TYPE_INDEX,
             Self::Entitlement(_) => CodecEntitlementReplicatedState::ENTITLEMENT_TYPE_INDEX,
             Self::Objectives(_) => CodecObjectivesReplicatedState::OBJECTIVES_TYPE_INDEX,
+            Self::Paperdoll(_) => CodecPaperdollOwnerState::OWNER_PAPERDOLL_TYPE_INDEX,
             Self::Player(_) => CodecPlayerComponentReplicatedState::PLAYER_TYPE_INDEX,
             Self::Social(_) => CodecSocialReplicatedState::SOCIAL_TYPE_INDEX,
             Self::StatusEffects(_) => {
@@ -499,11 +667,17 @@ impl StateComponent for LocalPlayerState {
             CodecAlcReplicatedState::ALC_TYPE_INDEX => {
                 Ok(Self::Alc(CodecAlcReplicatedState::read_from(reader)?))
             }
+            CodecContainerComponentReplicatedState::CONTAINER_TYPE_INDEX => Ok(Self::Backpack(
+                Box::new(CodecContainerComponentReplicatedState::read_from(reader)?),
+            )),
             CodecEntitlementReplicatedState::ENTITLEMENT_TYPE_INDEX => Ok(Self::Entitlement(
                 CodecEntitlementReplicatedState::read_from(reader)?,
             )),
             CodecObjectivesReplicatedState::OBJECTIVES_TYPE_INDEX => Ok(Self::Objectives(
                 CodecObjectivesReplicatedState::read_from(reader)?,
+            )),
+            CodecPaperdollOwnerState::OWNER_PAPERDOLL_TYPE_INDEX => Ok(Self::Paperdoll(
+                Box::new(CodecPaperdollOwnerState::read_from(reader)?),
             )),
             CodecPlayerComponentReplicatedState::PLAYER_TYPE_INDEX => Ok(Self::Player(
                 CodecPlayerComponentReplicatedState::read_from(reader)?,
@@ -534,8 +708,10 @@ impl StateComponent for LocalPlayerState {
     fn write_body(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
         match self {
             Self::Alc(value) => value.write_to(writer),
+            Self::Backpack(value) => value.write_to(writer),
             Self::Entitlement(value) => value.write_to(writer),
             Self::Objectives(value) => value.write_to(writer),
+            Self::Paperdoll(value) => value.write_to(writer),
             Self::Player(value) => value.write_to(writer),
             Self::Social(value) => value.write_to(writer),
             Self::StatusEffects(value) => value.write_to(writer),
@@ -1049,6 +1225,18 @@ impl RemoteAlcState {
         self.slayer_seq_times[0] = time;
     }
 
+    /// The `UpperBody` layer of the slayer script, and how long its sequence has played.
+    #[must_use]
+    pub const fn upper_body(&self) -> (SlayerLayer, SequenceTime) {
+        (self.slayer_layers[1], self.slayer_seq_times[1])
+    }
+
+    /// Replace what the arms play on top of the whole body.
+    pub const fn set_upper_body(&mut self, layer: SlayerLayer, time: SequenceTime) {
+        self.slayer_layers[1] = layer;
+        self.slayer_seq_times[1] = time;
+    }
+
     /// The number of this state; the client expects each one to be the previous plus one.
     #[must_use]
     pub const fn state_id(&self) -> u16 {
@@ -1297,6 +1485,22 @@ impl RemoteActorState {
         }
     }
 
+    /// The visible gear, if present.
+    pub const fn paperdoll(&self) -> Option<&CodecRemotePlayerPaperdoll> {
+        match self {
+            Self::Paperdoll(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// The visible gear, mutably.
+    pub fn paperdoll_mut(&mut self) -> Option<&mut CodecRemotePlayerPaperdoll> {
+        match self {
+            Self::Paperdoll(value) => Some(value),
+            _ => None,
+        }
+    }
+
     /// Who the player is, mutably.
     pub fn player_mut(&mut self) -> Option<&mut CodecRemotePlayerIdentity> {
         match self {
@@ -1375,14 +1579,25 @@ pub enum SpawnBaselineState {
     Player(SpawnPlayerComponent),
     /// Fragment key 0, type index 10.
     GdeMetadata(SpawnGdeMetadata),
+    /// Fragment key 62, type index 3183: what the owner wears.
+    Paperdoll(Box<CodecPaperdollOwnerState>),
+    /// Fragment key 61, type index 1755: what the owner carries in the backpack.
+    Backpack(Box<CodecContainerComponentReplicatedState>),
 }
 
 impl SpawnBaselineState {
+    /// Fragment key 62, the owner's own paperdoll state.
+    const PAPERDOLL_TYPE_INDEX: u64 = CodecPaperdollOwnerState::OWNER_PAPERDOLL_TYPE_INDEX;
+    /// Fragment key 61, the owner's own backpack state. Key 76 shares type index
+    /// [`CodecContainerComponentReplicatedState::CONTAINER_TYPE_INDEX`] with a different,
+    /// 7-byte shape, so [`Self::recognizes`] binds this one to its key.
+    const BACKPACK_FRAGMENT_KEY: u64 = 61;
+
     /// The player component, if this fragment carries it.
     pub const fn player(&self) -> Option<&SpawnPlayerComponent> {
         match self {
             Self::Player(value) => Some(value),
-            Self::GdeMetadata(_) => None,
+            Self::GdeMetadata(_) | Self::Paperdoll(_) | Self::Backpack(_) => None,
         }
     }
 
@@ -1390,7 +1605,7 @@ impl SpawnBaselineState {
     pub fn player_mut(&mut self) -> Option<&mut SpawnPlayerComponent> {
         match self {
             Self::Player(value) => Some(value),
-            Self::GdeMetadata(_) => None,
+            Self::GdeMetadata(_) | Self::Paperdoll(_) | Self::Backpack(_) => None,
         }
     }
 
@@ -1398,7 +1613,7 @@ impl SpawnBaselineState {
     pub const fn gde_metadata(&self) -> Option<&SpawnGdeMetadata> {
         match self {
             Self::GdeMetadata(value) => Some(value),
-            Self::Player(_) => None,
+            Self::Player(_) | Self::Paperdoll(_) | Self::Backpack(_) => None,
         }
     }
 
@@ -1406,14 +1621,48 @@ impl SpawnBaselineState {
     pub fn gde_metadata_mut(&mut self) -> Option<&mut SpawnGdeMetadata> {
         match self {
             Self::GdeMetadata(value) => Some(value),
-            Self::Player(_) => None,
+            Self::Player(_) | Self::Paperdoll(_) | Self::Backpack(_) => None,
+        }
+    }
+
+    /// The owner's own paperdoll state, if this fragment carries it.
+    pub fn paperdoll(&self) -> Option<&CodecPaperdollOwnerState> {
+        match self {
+            Self::Paperdoll(value) => Some(value.as_ref()),
+            Self::Player(_) | Self::GdeMetadata(_) | Self::Backpack(_) => None,
+        }
+    }
+
+    /// The owner's own paperdoll state, mutably, if this fragment carries it.
+    pub fn paperdoll_mut(&mut self) -> Option<&mut CodecPaperdollOwnerState> {
+        match self {
+            Self::Paperdoll(value) => Some(value.as_mut()),
+            Self::Player(_) | Self::GdeMetadata(_) | Self::Backpack(_) => None,
+        }
+    }
+
+    /// The owner's own backpack state, if this fragment carries it.
+    pub fn backpack(&self) -> Option<&CodecContainerComponentReplicatedState> {
+        match self {
+            Self::Backpack(value) => Some(value.as_ref()),
+            Self::Player(_) | Self::GdeMetadata(_) | Self::Paperdoll(_) => None,
+        }
+    }
+
+    /// The owner's own backpack state, mutably, if this fragment carries it.
+    pub fn backpack_mut(&mut self) -> Option<&mut CodecContainerComponentReplicatedState> {
+        match self {
+            Self::Backpack(value) => Some(value.as_mut()),
+            Self::Player(_) | Self::GdeMetadata(_) | Self::Paperdoll(_) => None,
         }
     }
 }
 
-/// The two type indices the spawn baseline types, ascending.
-const SPAWN_BASELINE_TYPE_INDICES: [u64; 2] = [
+/// The four type indices the spawn baseline types, ascending.
+const SPAWN_BASELINE_TYPE_INDICES: [u64; 4] = [
     SpawnGdeMetadata::TYPE_INDEX,
+    CodecContainerComponentReplicatedState::CONTAINER_TYPE_INDEX,
+    SpawnBaselineState::PAPERDOLL_TYPE_INDEX,
     SpawnPlayerComponent::TYPE_INDEX,
 ];
 
@@ -1424,10 +1673,19 @@ impl StateComponent for SpawnBaselineState {
         &SPAWN_BASELINE_TYPE_INDICES
     }
 
+    fn recognizes(key: u64, type_index: u64) -> bool {
+        if type_index == CodecContainerComponentReplicatedState::CONTAINER_TYPE_INDEX {
+            return key == Self::BACKPACK_FRAGMENT_KEY;
+        }
+        Self::type_indices().contains(&type_index)
+    }
+
     fn type_index(&self) -> u64 {
         match self {
             Self::Player(_) => SpawnPlayerComponent::TYPE_INDEX,
             Self::GdeMetadata(_) => SpawnGdeMetadata::TYPE_INDEX,
+            Self::Paperdoll(_) => Self::PAPERDOLL_TYPE_INDEX,
+            Self::Backpack(_) => CodecContainerComponentReplicatedState::CONTAINER_TYPE_INDEX,
         }
     }
 
@@ -1439,15 +1697,28 @@ impl StateComponent for SpawnBaselineState {
             SpawnGdeMetadata::TYPE_INDEX => {
                 Ok(Self::GdeMetadata(SpawnGdeMetadata::read_from(reader)?))
             }
+            Self::PAPERDOLL_TYPE_INDEX => Ok(Self::Paperdoll(Box::new(
+                CodecPaperdollOwnerState::read_from(reader)?,
+            ))),
+            CodecContainerComponentReplicatedState::CONTAINER_TYPE_INDEX => Ok(Self::Backpack(
+                Box::new(CodecContainerComponentReplicatedState::read_from(reader)?),
+            )),
             other => Err(WireError::UnsupportedType { type_index: other }),
         }
     }
 
     fn write_body(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
         match self {
-            Self::Player(value) => value.write_to(writer),
-            Self::GdeMetadata(value) => value.write_to(writer),
+            Self::Player(value) => {
+                value.write_to(writer);
+                Ok(())
+            }
+            Self::GdeMetadata(value) => {
+                value.write_to(writer);
+                Ok(())
+            }
+            Self::Paperdoll(value) => value.write_to(writer),
+            Self::Backpack(value) => value.write_to(writer),
         }
-        Ok(())
     }
 }

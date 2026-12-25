@@ -1,0 +1,59 @@
+{
+  "uid": "codec.worn-item-visual",
+  "kind": "codec",
+  "name": "WornItemVisual",
+  "aliases": [
+    "visibleItemVisualData element, reader 0x145cea1a0"
+  ],
+  "summary": "One element of the Paperdoll public group's visibleItemVisualData list: a prefix-varint item definition number, a flags byte, and the build's feature-flag extra block (a big-endian u32 and four more raw bytes, g_149f3143c), 9 trailing bytes total. Every captured element has flags 0, so the flag bits (optional u16 / optional 4 bytes the reader supports) have no observed instance and are not modeled as separate fields.",
+  "purpose": "Name the item-visual record so visibleItemVisualData is counted(nested(...)) instead of an opaque run.",
+  "authority": "server",
+  "wire": { "transport": "rep" },
+  "fields": [
+    {
+      "name": "number",
+      "meaning": "known",
+      "where": "wire",
+      "type": "prefix_varint",
+      "evidence": "measured",
+      "note": "Live 2026-12-24: the item definition number, equal to codec.worn-item's packed (packed/8001)&0xfffff for the same slot. Own spawn: [17893,25720,17655,12465,16291,25729,18109,25325]."
+    },
+    {
+      "name": "flags",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "0 in every captured element. Reader 0x145cea1a0: bit 0 would add an optional prefix-varint u16, bit 1 an optional 4 raw bytes; neither is on the wire in any capture, so they are not modeled as fields here."
+    },
+    {
+      "name": "reserved",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "u64be",
+      "evidence": "measured",
+      "note": "The feature-flag extra block (a big-endian u32 then 4 raw bytes), present because g_149f3143c is set in this build. Zero in every captured element."
+    }
+  ],
+  "relations": [
+    { "op": "part_of", "to": "codec.worn-item-visual-list" }
+  ],
+  "confidence": "layout",
+  "status": "verified",
+  "evidence": [
+    {
+      "type": "capture",
+      "ref": "research/fixtures/wire/wire-bodies.json wire 8, visibleItemVisualData (codec.remote-player-paperdoll member 4) at payload offset +58, 8 elements, 98 bytes, flags 0 for all 8; re-encodes byte-exactly."
+    },
+    {
+      "type": "decompile",
+      "ref": "finding-2026-12-24-paperdoll-public-members / finding-2026-12-24-paperdoll-private-group-and-worn-items: value reader 0x145cea1a0."
+    },
+    {
+      "type": "live",
+      "ref": "Live tooltip measurement 2026-12-24: the number is the item definition number."
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": { "crate": "everfall-wire", "module": null }
+}

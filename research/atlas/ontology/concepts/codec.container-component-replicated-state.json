@@ -1,0 +1,74 @@
+{
+  "uid": "codec.container-component-replicated-state",
+  "kind": "codec",
+  "name": "ContainerComponentReplicatedState",
+  "aliases": [
+    "wire-type:1755",
+    "state-fragment:key61 backpack",
+    "ContainerComponentReplicatedState"
+  ],
+  "summary": "The backpack's own replicated state (fragment type 1755, key 61 in the spawn baseline): a group mask, a member mask, the item list (member 0), the base weight limit in tenths (member 2) and one unnamed byte (member 4). The captured fragment is 17,173 bytes and parses byte-exactly: 1 + 1 + 17166 + 4 + 1.",
+  "purpose": "Name the backpack fragment so the spawn baseline and the local-player record can carry it as a typed component with the same item list the paperdoll uses, instead of an opaque run.",
+  "authority": "server",
+  "wire": { "transport": "rep" },
+  "envelope": "Fragment framing only, owned by the bundle/record layer: [varint key][varint type_index][payload] with NO length field. Measured instance: key 61, type varint for 1755, then a group mask byte, a member mask byte, then members 0, 2 and 4 in ascending order with no gap for the absent members 1 and 3 (the member mask selects only 0, 2 and 4). A second fragment, key 76, shares type index 1755 but is 7 bytes (group mask + member mask + member 2 + member 4, no member 0): that shape is a different container instance and is NOT this card's shape, so the server must recognize this card by (key, type_index), not type_index alone, or key 76 fails the strict width check.",
+  "fields": [
+    {
+      "name": "groupMask",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "Measured 0x01 in the captured backpack fragment (key 61)."
+    },
+    {
+      "name": "memberMask",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "Measured 0x15 (0b00010101): members 0, 2 and 4 present. Key 76's 7-byte fragment carries a different member mask (no member 0) under the same type index; see the card summary."
+    },
+    {
+      "name": "items",
+      "meaning": "known",
+      "where": "wire",
+      "type": "nested(codec.worn-item-list)",
+      "evidence": "measured",
+      "note": "Member 0. The 341 captured backpack stacks, each a full codec.worn-item record: the same record the paperdoll's worn-item lists use, with its packed field's place component naming the stack's place in the backpack (0..340, 341 of 341 in order) instead of the worn sentinel. 17,166 bytes: 3-byte delta head (00 01 06) + 2-byte count (341) + 341 * 53-byte records."
+    },
+    {
+      "name": "weightLimit",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u32be",
+      "evidence": "partial",
+      "note": "Member 2. Measured 10,395 in the capture; inferred to be the base weight limit in tenths (1,039.5), since the client shows 1,239.5 with three bags, 200 more than the base. research/findings/2026-12-24-backpack-and-equip-request.md."
+    },
+    {
+      "name": "unnamed",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "Member 4. Measured 0 in the capture."
+    }
+  ],
+  "relations": [
+    { "op": "consumes", "to": "codec.worn-item-list" }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "capture",
+      "ref": "research/fixtures/wire/wire-bodies.json wire 8, fragment key 61 type 1755: group mask 0x01, member mask 0x15, then 341 codec.worn-item records with place 0..340 in order, weight limit 10395, one zero byte; 17,173 bytes total, re-encodes byte-exactly."
+    },
+    {
+      "type": "guessed",
+      "ref": "research/findings/2026-12-24-backpack-and-equip-request.md: the place component (packed % 502, 0..340 in order of 341) and the weight-limit inference from the client's displayed capacity."
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": { "crate": "everfall-wire", "module": "items" }
+}

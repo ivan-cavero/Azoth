@@ -20,29 +20,39 @@
 //! and paced as the capture and the reference send them. It, too, opens no
 //! socket.
 
-mod camera;
+mod animation;
+mod body;
 mod dispatcher;
 pub mod emitter;
-mod gait;
+pub mod inventory;
 pub mod ladder;
 mod movement;
+mod outfit;
+#[cfg(test)]
+mod owner_steps;
 pub mod remote;
 pub mod rep;
+mod stamina;
 
-pub use crate::camera::CameraToFeet;
+pub use crate::animation::{Look, Motion, Playing, Pose, Way, Weapon};
+pub use crate::body::Body;
 pub use crate::dispatcher::{
     DecisionRecord, DispatchError, FrameError, OBJECTIVES_REPLY_WIRE_ID, World,
 };
 pub use crate::emitter::{Emission, EmitError, emit};
-pub use crate::gait::{Gait, Look, Motion, Pose};
+pub use crate::inventory::{
+    BACKPACK_PLACES, CAPTURED_CHANGE, Inventory, InventoryDecision, InventoryError,
+    InventoryRecord, Stored,
+};
 pub use crate::ladder::{
     CapturedRungs, HEARTBEAT_OFFSET_MS, HEARTBEAT_PERIOD_MS, HEARTBEAT_TICK_STEP, Heartbeat,
     LadderError, PlannedRecord, PostV3Ladder, Rung,
 };
 pub use crate::movement::{MAX_PENDING_CLAIMS, PeerMovement, SUMMARY_PERIOD_MS};
+pub use crate::outfit::{Outfit, Wardrobe};
 pub use crate::remote::{
-    CLIENT_REMOVE_ENTRY_WIRE_ID, RemoteActorChange, RemoteActorError, RemoteActorTemplate,
-    RemoteActorUpdate, RemotePlayer, client_remove_entry_record,
+    CLIENT_REMOVE_ENTRY_WIRE_ID, LayerProgress, RemoteActorChange, RemoteActorError,
+    RemoteActorTemplate, RemoteActorUpdate, RemotePlayer, client_remove_entry_record,
 };
 pub use crate::rep::{
     CONNECT_REPLY_COOLDOWN_MS, ConnectReply, InputObservation, RECORD_HEAD_BYTES,
@@ -53,4 +63,7 @@ pub use crate::rep::{
 pub use everfall_sim::{
     Authority, CorrectionAction, Decision, PeerId, PeerView, PlanarPoint, WorldClock, WorldState,
 };
-pub use everfall_wire::{ACTION_LIST_INPUT_WIRE_ID, InputError};
+pub use everfall_wire::{
+    ACTION_LIST_INPUT_WIRE_ID, InputAction, InputActions, InputError, InputFrame, Item, ItemStack,
+    MOVEMENT_FRAME_OFFSET,
+};

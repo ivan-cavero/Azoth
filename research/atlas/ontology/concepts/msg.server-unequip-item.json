@@ -1,0 +1,105 @@
+{
+  "uid": "msg.server-unequip-item",
+  "kind": "message",
+  "name": "PaperdollComponentServerFacet_ServerUnequipItem",
+  "aliases": ["wire:0xf38", "ServerUnequipItem"],
+  "summary": "The client's unequip request: two u64 BE head fields, three u32 BE request parameters, then a bool byte. 29-byte body, C2S. Decoded from the writer/reader pair and accepted live from two clients.",
+  "purpose": "The sibling of msg.server-equip-item (wire 0xf37): where the equip request names an item id to put into a paperdoll slot, this request names no item id and instead identifies the item by where it already sits (paperdoll_slot, or backpack_place when it is -1=any), moving it to the backpack. The server changes the paperdoll replicated state.",
+  "authority": "client",
+  "lifecycle": {
+    "created_when": ["the UI gesture that unequips a worn item runs the PaperdollComponentServerFacet unequip request bus; the action Desequipar of a worn item in the inventory sends it"],
+    "if_absent": "no unequip request reaches the server and the item stays equipped"
+  },
+  "wire": {
+    "id": "0xf38",
+    "direction": "C2S",
+    "transport": "rep"
+  },
+  "envelope": "Record envelope (owned by javelin/frame.py, not a body field), the same framing msg.server-equip-item documents: typed header 00 01 followed by the type's prefix varint, type_dec 3896.",
+  "fields": [
+    {
+      "name": "local_facet_id",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x00",
+      "size": 8,
+      "type": "u64be",
+      "evidence": "partial",
+      "note": "First u64 of the shared message head (FUN_1414dbca0), the same facet-id field msg.server-equip-item's local_facet_id names. Not measured on a live 0xf38 record yet; inferred from the shared head writer/reader this message reuses.",
+      "provenance": "research/findings/2026-10-28-paperdoll-serverunequip-0xf38-layout.md"
+    },
+    {
+      "name": "local_actor_id_word0",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x08",
+      "size": 8,
+      "type": "u64be",
+      "evidence": "partial",
+      "note": "Second u64 of the shared message head (FUN_1414dbca0), the same field msg.server-equip-item's local_actor_id_word0 names. Not measured on a live 0xf38 record yet.",
+      "provenance": "research/findings/2026-10-28-paperdoll-serverunequip-0xf38-layout.md"
+    },
+    {
+      "name": "paperdoll_slot",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x10",
+      "size": 4,
+      "type": "u32be",
+      "evidence": "partial",
+      "note": "First u32 BE in wire order (object slot +0x2c in the decompile, validated by FUN_142d94d20): the same validator msg.server-equip-item's paperdoll_slot uses, the paperdoll slot the item is unequipped from. Live in run-20261225-change-gear. 0 for the head.",
+      "provenance": "research/findings/2026-10-28-paperdoll-serverunequip-0xf38-layout.md"
+    },
+    {
+      "name": "backpack_place",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x14",
+      "size": 4,
+      "type": "i32be",
+      "evidence": "partial",
+      "note": "Second u32 BE in wire order (object slot +0x28, validated by FUN_142e6bae0, an int in [-1, 501]): the same validator msg.server-equip-item's backpack_place uses. -1 means any free backpack place; otherwise the place 0..500 the item lands at. Live in run-20261225-change-gear. -1 from the menu action.",
+      "provenance": "research/findings/2026-10-28-paperdoll-serverunequip-0xf38-layout.md"
+    },
+    {
+      "name": "quantity",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x18",
+      "size": 4,
+      "type": "u32be",
+      "evidence": "partial",
+      "note": "Third u32 BE in wire order (object slot +0x24, validated by FUN_142d94df0): the same validator msg.server-equip-item's quantity uses, the count of the stack moved. Live in run-20261225-change-gear. 1 for one hood.",
+      "provenance": "research/findings/2026-10-28-paperdoll-serverunequip-0xf38-layout.md"
+    },
+    {
+      "name": "field_f",
+      "meaning": "layout-only",
+      "where": "wire",
+      "offset": "0x1c",
+      "size": 1,
+      "type": "bool_byte",
+      "evidence": "partial",
+      "note": "A u8 bool (0/1), object slot +0x20, raw 1-byte block (reader FUN_1408787b0), must be < 2. Decoded statically only; no live record, meaning unnamed.",
+      "provenance": "research/findings/2026-10-28-paperdoll-serverunequip-0xf38-layout.md"
+    }
+  ],
+  "relations": [
+    { "op": "part_of", "to": "flow.world-entry" },
+    { "op": "measured_on", "to": "msg.server-equip-item" }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-10-28-paperdoll-serverunequip-0xf38-layout.md: registration record 0x1468138b0, codec facet vtable 0x148518b58, ctor 0x1465686f0 sets message vtable 0x148518918 whose name accessor resolves 'PaperdollComponentServerFacet_ServerUnequipItem'; writer FUN_146566a10 / reader FUN_1465672f0 agree field for field, tail reader FUN_1465e7d70"
+    },
+    {
+      "type": "live",
+      "ref": "run-20261225-change-gear: the hood of one client and the helmet of the other came off after this message; the raw bodies were not kept, so the card stays candidate"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": { "crate": null, "module": null }
+}

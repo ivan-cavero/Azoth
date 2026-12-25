@@ -1,0 +1,58 @@
+{
+  "uid": "codec.worn-item-list",
+  "kind": "codec",
+  "name": "WornItemList",
+  "aliases": [
+    "visibleFullItemData / nonVisibleFullItemData member body",
+    "0x1440ea3c0 zero branch"
+  ],
+  "summary": "The visibleFullItemData / nonVisibleFullItemData member body of the Paperdoll private group in the client reader's element-count-zero branch: a prefix-varint delta count (pinned to 0), the strict zero-or-one delta, then a prefix-varint element count and that many codec.worn-item records.",
+  "purpose": "Name the worn-item list layout so codec.paperdoll-owner-state carries typed worn items instead of an opaque run per map.",
+  "authority": "server",
+  "wire": { "transport": "rep" },
+  "fields": [
+    {
+      "name": "deltaCount",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "prefix_varint",
+      "evidence": "measured",
+      "max": 0,
+      "note": "The prefix-varint delta count reader 0x1440ea080 reads before it branches; both measured maps take the zero branch 0x1440ea3c0 -> 0x142ce6a70. The non-zero masked-map branch has no instance, so the card bounds this field to 0."
+    },
+    {
+      "name": "delta",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "optional(prefix_varint)",
+      "evidence": "measured",
+      "note": "A strict zero-or-one presence byte, then one prefix varint when it is 1. Both captured maps (visibleFullItemData, nonVisibleFullItemData) carry delta 6."
+    },
+    {
+      "name": "elements",
+      "meaning": "known",
+      "where": "wire",
+      "type": "counted(nested(codec.worn-item))",
+      "evidence": "measured",
+      "note": "A second prefix-varint element count and that many codec.worn-item records. visibleFullItemData: 8 elements, 426 bytes; nonVisibleFullItemData: 20 elements, 1022 bytes. Records align by index with the matching visible/nonVisiblePaperdollSlots and visible/nonVisibleDurability lists (codec.paperdoll-u32-list)."
+    }
+  ],
+  "relations": [
+    { "op": "part_of", "to": "codec.paperdoll-owner-state" },
+    { "op": "consumes", "to": "codec.worn-item" }
+  ],
+  "confidence": "layout",
+  "status": "verified",
+  "evidence": [
+    {
+      "type": "capture",
+      "ref": "research/fixtures/wire/wire-bodies.json wire 8, fragment key 62 type 3183 payload: visibleFullItemData [38,464), nonVisibleFullItemData [464,1486); both re-encode byte-exactly."
+    },
+    {
+      "type": "decompile",
+      "ref": "finding-2026-12-24-paperdoll-private-group-and-worn-items: map reader 0x1440ea080, writer 0x1440dcc70, zero branch 0x1440ea3c0 -> 0x142ce6a70, value reader 0x145ce9d70."
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": { "crate": "everfall-wire", "module": null }
+}

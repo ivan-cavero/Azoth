@@ -156,7 +156,7 @@ pub(crate) fn world_tick(
         }
     }
     const TRIAL_RADIUS: f64 = 50.0;
-    for (peer, line) in sessions.refresh_remote_actors(TRIAL_RADIUS, clock_ms) {
+    for (peer, line) in sessions.refresh_remote_actors(TRIAL_RADIUS) {
         log::log_peer(peer, format_args!("{line}"));
     }
     if index > 0 && index.is_multiple_of(500) {

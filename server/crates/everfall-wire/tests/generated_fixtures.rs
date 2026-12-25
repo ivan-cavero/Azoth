@@ -28,9 +28,9 @@ use everfall_wire::generated::{
     MsgEventNotificationSyncNotifications, MsgGridTrackingUpdatePhasing,
     MsgObjectivesNotifyOpenUiScreen, MsgObjectivesSetObjectiveAutoPinning,
     MsgObjectivesUpdateTrackedObjectives, MsgReceiveSettingsFromClient,
-    MsgRequestSpendAttributePoints, MsgServerEquipItem, MsgSetReplicateStorage,
-    MsgTerritoryDetectorAttemptTerritoryUnlock, MsgTimeSyncDayPhase, MsgTimeSyncTimeChange,
-    MsgTimeSyncToClient, MsgTimeSynch0x14f, MsgUpdate,
+    MsgRequestSpendAttributePoints, MsgServerEquipItem, MsgServerUnequipItem,
+    MsgSetReplicateStorage, MsgTerritoryDetectorAttemptTerritoryUnlock, MsgTimeSyncDayPhase,
+    MsgTimeSyncTimeChange, MsgTimeSyncToClient, MsgTimeSynch0x14f, MsgUpdate,
 };
 
 fn repo_root() -> PathBuf {
@@ -174,6 +174,49 @@ fn every_committed_ready_wire_body_round_trips() {
             .level_bounds,
         [2048.0_f32, 16.0, 12272.0, 10250.0],
         "literal-count vec field is four big-endian floats"
+    );
+}
+
+#[test]
+fn msg_server_unequip_item_is_a_synthetic_29_byte_round_trip() {
+    // No live 0xf38 record exists yet (research/findings/2026-10-28-paperdoll-
+    // serverunequip-0xf38-layout.md): this body is built by hand from the
+    // statically decoded layout, not extracted from a capture.
+    assert_eq!(MsgServerUnequipItem::WIRE_ID, 0xf38);
+    assert_eq!(MsgServerUnequipItem::UID, "msg.server-unequip-item");
+
+    let mut body = Vec::new();
+    body.extend_from_slice(&0x307d_f08e_15b8_5dab_u64.to_be_bytes()); // local_facet_id
+    body.extend_from_slice(&0xbf85_314b_bc4a_951a_u64.to_be_bytes()); // local_actor_id_word0
+    body.extend_from_slice(&0x18_u32.to_be_bytes()); // paperdoll_slot
+    body.extend_from_slice(&(-1_i32).to_be_bytes()); // backpack_place: any free place
+    body.extend_from_slice(&1_u32.to_be_bytes()); // quantity
+    body.push(0); // field_f, unnamed bool
+    assert_eq!(body.len(), 29);
+
+    let decoded = MsgServerUnequipItem::decode(&body).expect("synthetic body decodes");
+    assert_eq!(decoded.local_facet_id, 0x307d_f08e_15b8_5dab);
+    assert_eq!(decoded.local_actor_id_word0, 0xbf85_314b_bc4a_951a);
+    assert_eq!(decoded.paperdoll_slot, 0x18);
+    assert_eq!(decoded.backpack_place, -1);
+    assert_eq!(decoded.quantity, 1);
+    assert!(!decoded.field_f);
+
+    let mut encoded = Vec::new();
+    decoded
+        .encode(&mut encoded)
+        .expect("synthetic body encodes");
+    assert_eq!(encoded, body);
+
+    assert!(
+        MsgServerUnequipItem::decode(&body[..28]).is_err(),
+        "truncated body is refused"
+    );
+    let mut trailing = body.clone();
+    trailing.push(0);
+    assert!(
+        MsgServerUnequipItem::decode(&trailing).is_err(),
+        "trailing byte is refused"
     );
 }
 

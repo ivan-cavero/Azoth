@@ -5,11 +5,14 @@ use std::fmt::Write as _;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use everfall_world::{Gait, PeerId, PlanarPoint, Pose, RemoteActorChange, RemotePlayer};
+use everfall_world::{PeerId, PlanarPoint, Pose, RemoteActorChange, RemotePlayer};
 
-use super::{PeerState, Sessions};
+use super::{PeerState, Sessions, feet_from_wire};
 
 type Sources = BTreeMap<[u8; 16], Option<(PeerId, RemoteView)>>;
+
+/// Steps of one player closer together than this wait for the world tick.
+const SHARE_GAP_MS: u64 = 20;
 
 /// One player as others see it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -17,6 +20,8 @@ pub(super) struct RemoteView {
     position: PlanarPoint,
     height: f32,
     pose: Pose,
+    /// The time all this belongs to. It moves on while the player stays the same.
+    at_ms: u32,
 }
 
 fn actor_hex(actor: [u8; 16]) -> String {
@@ -32,6 +37,60 @@ pub(crate) struct RemoteChanges {
     pub(crate) entered: usize,
     pub(crate) moved: usize,
     pub(crate) left: usize,
+}
+
+impl PeerState {
+    /// Queue how `actor` looks now for this observer, with lines for the log.
+    fn show(
+        &mut self,
+        actor: [u8; 16],
+        view: RemoteView,
+        player: &Arc<RemotePlayer>,
+    ) -> Vec<String> {
+        let previous = self.remote_views.insert(actor, view);
+        // Each step of the player goes out, also of one who stands still: the client
+        // plays others later the slower their states come, so a pause would change
+        // how late the next movement is seen.
+        if previous == Some(view) {
+            return Vec::new();
+        }
+        let RemoteView {
+            position,
+            height,
+            pose,
+            at_ms,
+        } = view;
+        self.session
+            .queue_remote_change(RemoteActorChange::Present {
+                actor,
+                player: Arc::clone(player),
+                position,
+                height,
+                pose,
+                at_ms,
+            });
+        let actor = actor_hex(actor);
+        let place = format!("x={:.3} y={:.3} z={height:.3}", position.x, position.y);
+        let Some(previous) = previous else {
+            self.changes.entered += 1;
+            let name = &player.name;
+            return vec![format!(
+                "remote-actor enter actor={actor} {place} name={name}"
+            )];
+        };
+        let mut lines = Vec::new();
+        if (previous.position, previous.height) != (position, height) {
+            self.changes.moved += 1;
+            lines.push(format!("remote-actor move actor={actor} {place}"));
+        }
+        if previous.pose.motion != pose.motion {
+            let motion = pose.motion;
+            lines.push(format!(
+                "remote-actor motion actor={actor} motion={motion:?}"
+            ));
+        }
+        lines
+    }
 }
 
 impl Sessions {
@@ -55,31 +114,27 @@ impl Sessions {
         })
     }
 
-    /// What others can be shown of each actor at `clock_ms`, and who each of them
-    /// is. An actor that two peers claim has no source.
-    fn remote_sources(
-        &mut self,
-        clock_ms: u32,
-    ) -> (Sources, BTreeMap<[u8; 16], Arc<RemotePlayer>>) {
+    /// How others see this player now, if they can.
+    fn view_of(&self, state: &PeerState) -> Option<RemoteView> {
+        let body = state.body.as_ref().filter(|_| state.has_live_position())?;
+        let point = self.world.peer(state.id)?.position?;
+        Some(RemoteView {
+            position: feet_from_wire(point),
+            height: body.height(),
+            pose: body.pose(),
+            at_ms: body.at_ms(),
+        })
+    }
+
+    /// What others can be shown of each actor, and who each of them is. An actor that two peers claim has no source.
+    fn remote_sources(&self) -> (Sources, BTreeMap<[u8; 16], Arc<RemotePlayer>>) {
         let mut sources = BTreeMap::new();
         let mut players = BTreeMap::new();
-        for state in self.by_peer.values_mut() {
+        for state in self.by_peer.values() {
             if let Some(actor) = state.actor
-                && state.has_live_position()
-                && let Some(camera) = state.camera
                 && let Some(player) = &state.player
-                && let Some(point) = self.world.peer(state.id).and_then(|view| view.position)
+                && let Some(view) = self.view_of(state)
             {
-                let (position, height) = camera.feet(point);
-                let pose = state
-                    .gait
-                    .get_or_insert_with(|| Gait::new(position, camera.look, clock_ms))
-                    .observe(position, camera.look, clock_ms);
-                let view = RemoteView {
-                    position,
-                    height,
-                    pose,
-                };
                 players.insert(actor, Arc::clone(player));
                 sources
                     .entry(actor)
@@ -96,14 +151,10 @@ impl Sessions {
     /// New entries, accepted moves, changes of pose and removals become
     /// per-observer `RemoteActorChange` items on that observer's REP session.
     /// Nothing is queued for a peer that stays as it was; a duplicate actor or
-    /// self is never a remote source. `clock_ms` is the sessions' own clock.
-    pub(crate) fn refresh_remote_actors(
-        &mut self,
-        radius: f64,
-        clock_ms: u32,
-    ) -> Vec<(SocketAddr, String)> {
+    /// self is never a remote source.
+    pub(crate) fn refresh_remote_actors(&mut self, radius: f64) -> Vec<(SocketAddr, String)> {
         let mut queued_lines = Vec::new();
-        let (sources, players) = self.remote_sources(clock_ms);
+        let (sources, players) = self.remote_sources();
         let mut desired = Vec::with_capacity(self.by_peer.len());
         for (&peer, state) in &self.by_peer {
             let mut views = BTreeMap::new();
@@ -126,65 +177,72 @@ impl Sessions {
             let Some(state) = self.by_peer.get_mut(&peer) else {
                 continue;
             };
-            let mut changes = Vec::new();
-            for &actor in state.remote_views.keys() {
-                if !views.contains_key(&actor) {
-                    state.changes.left += 1;
-                    changes.push(RemoteActorChange::Absent { actor });
-                    queued_lines.push((
-                        peer,
-                        format!("remote-actor leave actor={}", actor_hex(actor)),
-                    ));
-                }
-            }
-            for (&actor, view) in &views {
-                let previous = state.remote_views.get(&actor);
-                if previous == Some(view) {
-                    continue;
-                }
-                let Some(player) = players.get(&actor) else {
-                    continue;
-                };
-                let RemoteView {
-                    position,
-                    height,
-                    pose,
-                } = *view;
-                changes.push(RemoteActorChange::Present {
-                    actor,
-                    player: Arc::clone(player),
-                    position,
-                    height,
-                    pose,
-                });
-                let place = format!("x={:.3} y={:.3} z={height:.3}", position.x, position.y);
+            let gone: Vec<_> = state
+                .remote_views
+                .keys()
+                .filter(|actor| !views.contains_key(*actor))
+                .copied()
+                .collect();
+            for actor in gone {
+                state.remote_views.remove(&actor);
+                state.changes.left += 1;
+                state
+                    .session
+                    .queue_remote_change(RemoteActorChange::Absent { actor });
                 let actor = actor_hex(actor);
-                let Some(previous) = previous else {
-                    state.changes.entered += 1;
-                    let name = &player.name;
-                    queued_lines.push((
-                        peer,
-                        format!("remote-actor enter actor={actor} {place} name={name}"),
-                    ));
-                    continue;
-                };
-                if (previous.position, previous.height) != (position, height) {
-                    state.changes.moved += 1;
-                    queued_lines.push((peer, format!("remote-actor move actor={actor} {place}")));
-                }
-                if previous.pose.motion != pose.motion {
-                    queued_lines.push((
-                        peer,
-                        format!("remote-actor motion actor={actor} motion={:?}", pose.motion),
-                    ));
+                queued_lines.push((peer, format!("remote-actor leave actor={actor}")));
+            }
+            for (actor, view) in views {
+                if let Some(player) = players.get(&actor) {
+                    let lines = state.show(actor, view, player);
+                    queued_lines.extend(lines.into_iter().map(|line| (peer, line)));
                 }
             }
-            for change in changes {
-                state.session.queue_remote_change(change);
-            }
-            state.remote_views = views;
         }
         queued_lines
+    }
+
+    /// Take the step one player just sent and pass it to everyone who already sees them.
+    ///
+    /// It does not wait for the world tick. A client draws others as late as the longest
+    /// recent gap between their states, and the tick makes even steps 40 and 60 ms apart.
+    /// The tick still decides who sees whom and who has to go.
+    ///
+    /// A client that sends steps faster than they happen gets one per tick through here, so
+    /// it cannot make the server flood the others.
+    pub(crate) fn share_step(
+        &mut self,
+        peer: SocketAddr,
+        now_ms: u64,
+        clock_ms: u32,
+    ) -> Vec<(SocketAddr, String)> {
+        let Some(state) = self.by_peer.get_mut(&peer) else {
+            return Vec::new();
+        };
+        if state
+            .shared_at_ms
+            .is_some_and(|last| now_ms.saturating_sub(last) < SHARE_GAP_MS)
+        {
+            return Vec::new();
+        }
+        state.shared_at_ms = Some(now_ms);
+        let lines = self.drain_peer(peer, now_ms, clock_ms);
+        let mut lines: Vec<_> = lines.into_iter().map(|line| (peer, line)).collect();
+        let Some(state) = self.by_peer.get(&peer) else {
+            return lines;
+        };
+        let (Some(actor), Some(player), Some(view)) =
+            (state.actor, state.player.clone(), self.view_of(state))
+        else {
+            return lines;
+        };
+        for (&observer, state) in &mut self.by_peer {
+            if state.remote_views.contains_key(&actor) {
+                let shown = state.show(actor, view, &player);
+                lines.extend(shown.into_iter().map(|line| (observer, line)));
+            }
+        }
+        lines
     }
 
     pub(crate) fn nearby_counts(
@@ -205,18 +263,18 @@ impl Sessions {
 #[cfg(test)]
 mod tests {
     use super::super::test_support::{
-        CLOCK_MS, CONNECT_REQUEST, V3_REGISTRATION, a1_claim, answered_replies, hex_bytes,
-        movement_record, peer,
+        CLOCK_MS, CONNECT_REQUEST, V3_REGISTRATION, a1_claim, answered_replies, hex_bytes, peer,
+        walking_record,
     };
     use super::*;
     use crate::corpus::post_v3_ladder;
     use crate::sessions::TrialConfig;
 
-    /// Where `movement_record`'s player stands when its camera is at `(x, y)`.
-    fn feet(x: f32, y: f32) -> (PlanarPoint, f32) {
-        let to_feet = everfall_world::CameraToFeet::new(-2.6885, 0.0);
-        let point = PlanarPoint::new(x + to_feet.dx, y + to_feet.dy);
-        (point, 87.5 + to_feet.dz)
+    /// Whether `view` is where the player of `walking_record(x, y)` stands.
+    fn stands_at(view: RemoteView, x: f32, y: f32) -> bool {
+        let feet = feet_from_wire(PlanarPoint::new(x, y));
+        let off = (view.position.x - feet.x).hypot(view.position.y - feet.y);
+        off < 0.02 && (view.height - (87.5 - 1.66)).abs() < 0.01
     }
 
     #[test]
@@ -230,8 +288,8 @@ mod tests {
         let [a, b, reconnected] = [27001, 27002, 27003].map(peer);
         sessions.connect(a).expect("connect A");
         sessions.connect(b).expect("connect B");
-        sessions.observe_inputs(a, &[movement_record(0.0, 0.0)], 0);
-        sessions.observe_inputs(b, &[movement_record(1.0, 0.0)], 0);
+        sessions.observe_inputs(a, &[walking_record(0.0, 0.0)], 0, CLOCK_MS);
+        sessions.observe_inputs(b, &[walking_record(1.0, 0.0)], 0, CLOCK_MS);
         sessions.drain_movement(0, CLOCK_MS);
         for address in [a, b] {
             answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
@@ -241,13 +299,13 @@ mod tests {
                 CLOCK_MS + 100,
             ));
         }
-        sessions.refresh_remote_actors(10.0, CLOCK_MS);
+        sessions.refresh_remote_actors(10.0);
         assert_eq!(sessions.by_peer[&a].session.pending_remote_len(), 1);
         assert_eq!(sessions.by_peer[&b].session.pending_remote_len(), 1);
 
         // B disconnects: A's queued presence for B collapses into one removal.
         assert!(sessions.remove(b));
-        sessions.refresh_remote_actors(10.0, CLOCK_MS);
+        sessions.refresh_remote_actors(10.0);
         assert_eq!(sessions.by_peer[&a].session.pending_remote_len(), 1);
         assert_eq!(
             sessions.by_peer[&a].changes,
@@ -262,9 +320,9 @@ mod tests {
         sessions.connect(reconnected).expect("reconnect B");
         assert_eq!(sessions.peer_actor(reconnected), Some(actors[1]));
         assert_eq!(sessions.peer_actor(a), Some(actors[0]));
-        sessions.observe_inputs(reconnected, &[movement_record(2.0, 0.0)], 200);
+        sessions.observe_inputs(reconnected, &[walking_record(2.0, 0.0)], 200, CLOCK_MS);
         sessions.drain_movement(200, CLOCK_MS + 200);
-        sessions.refresh_remote_actors(10.0, CLOCK_MS);
+        sessions.refresh_remote_actors(10.0);
         assert_eq!(
             sessions.by_peer[&a].session.pending_remote_len(),
             1,
@@ -280,7 +338,7 @@ mod tests {
             &hex_bytes(V3_REGISTRATION),
             CLOCK_MS + 300,
         ));
-        sessions.refresh_remote_actors(10.0, CLOCK_MS);
+        sessions.refresh_remote_actors(10.0);
         assert_eq!(
             sessions.by_peer[&a].session.pending_remote_len(),
             2,
@@ -359,10 +417,8 @@ mod tests {
         for address in [a, b] {
             sessions.connect(address).expect("connect actor");
         }
-        let place = |sessions: &Sessions, observer, actor| {
-            let view = sessions.by_peer[&observer].remote_views[&actor];
-            (view.position, view.height)
-        };
+        let place =
+            |sessions: &Sessions, observer, actor| sessions.by_peer[&observer].remote_views[&actor];
         let ready = |sessions: &Sessions, observer| {
             sessions.by_peer[&observer]
                 .remote_views
@@ -372,10 +428,13 @@ mod tests {
         };
         let (x, y) = a1_claim(0);
         for address in [a, b] {
-            sessions.observe_inputs(address, &[movement_record(x, y)], 0);
+            // A starts to the side of its walk: a camera that does not move is an old one.
+            let aside = if address == a { 0.01 } else { 0.0 };
+            let nearby = walking_record(x + aside, y);
+            sessions.observe_inputs(address, &[nearby], 0, CLOCK_MS);
         }
         sessions.drain_movement(0, CLOCK_MS);
-        sessions.refresh_remote_actors(10.0, CLOCK_MS);
+        sessions.refresh_remote_actors(10.0);
         assert!(ready(&sessions, a).is_empty());
         for address in [a, b] {
             answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
@@ -388,13 +447,19 @@ mod tests {
         for i in 0..=180_u32 {
             let (ax, ay) = a1_claim(i.min(180 - i));
             let now = 150 + i * 50;
-            sessions.observe_inputs(a, &[movement_record(ax, ay)], u64::from(now));
-            sessions.observe_inputs(b, &[movement_record(x, y)], u64::from(now));
-            sessions.drain_movement(u64::from(now), CLOCK_MS + now);
-            sessions.refresh_remote_actors(10.0, CLOCK_MS + now);
+            sessions.observe_inputs(a, &[walking_record(ax, ay)], u64::from(now), CLOCK_MS + now);
             if i == 1 {
-                assert_eq!(place(&sessions, b, actors[0]), feet(ax, ay));
-                assert_eq!(place(&sessions, a, actors[1]), feet(x, y));
+                // B sees the step before the next tick, once.
+                sessions.share_step(a, u64::from(now), CLOCK_MS + now);
+                assert!(stands_at(place(&sessions, b, actors[0]), ax, ay));
+                assert_eq!(sessions.by_peer[&b].changes.moved, 1);
+            }
+            sessions.observe_inputs(b, &[walking_record(x, y)], u64::from(now), CLOCK_MS + now);
+            sessions.drain_movement(u64::from(now), CLOCK_MS + now);
+            sessions.refresh_remote_actors(10.0);
+            if i == 1 {
+                assert!(stands_at(place(&sessions, b, actors[0]), ax, ay));
+                assert!(stands_at(place(&sessions, a, actors[1]), x, y));
                 assert_eq!(sessions.by_peer[&b].changes.moved, 1);
                 assert_eq!(sessions.by_peer[&a].changes.moved, 0);
                 assert_eq!(sessions.by_peer[&b].session.pending_remote_len(), 1);
@@ -419,6 +484,16 @@ mod tests {
             }
         }
         assert!(sessions.world.peers().all(|(_, view)| view.violations == 0));
+        // Of steps sent all at once, only the first goes out before the tick.
+        let now = 9_200_u32;
+        let moved = sessions.by_peer[&b].changes.moved;
+        for step in 1..=5 {
+            let (ax, ay) = a1_claim(step);
+            let record = walking_record(ax, ay);
+            sessions.observe_inputs(a, &[record], u64::from(now), CLOCK_MS + now);
+            sessions.share_step(a, u64::from(now), CLOCK_MS + now);
+        }
+        assert_eq!(sessions.by_peer[&b].changes.moved, moved + 1);
         assert_eq!(
             sessions.by_peer[&a].changes,
             RemoteChanges {
@@ -428,7 +503,7 @@ mod tests {
             }
         );
         sessions.remove(b);
-        let lines = sessions.refresh_remote_actors(10.0, CLOCK_MS);
+        let lines = sessions.refresh_remote_actors(10.0);
         assert_eq!(sessions.by_peer[&a].changes.left, 2);
         assert!(ready(&sessions, a).is_empty());
         assert!(

@@ -13,13 +13,15 @@ use std::sync::Arc;
 #[cfg(test)]
 use everfall_world::Decision;
 use everfall_world::{
-    CameraToFeet, Gait, Look, PeerId, PeerMovement, PlanarPoint, PostV3Ladder, RemotePlayer,
-    RepAnswer, RepError, RepSession, WorldState,
+    Body, InventoryDecision, PeerId, PeerMovement, PlanarPoint, PostV3Ladder, RemotePlayer,
+    RepAnswer, RepError, RepSession, Wardrobe, WorldState,
 };
 
 pub(crate) use self::remote::RemoteChanges;
 use self::remote::RemoteView;
 pub(crate) use self::trial::{TrialConfig, trial_config};
+use crate::terrain::Terrain;
+use crate::wardrobe::Outfits;
 
 fn collect_objectives(ids: impl Iterator<Item = u64>) -> Vec<u64> {
     ids.collect()
@@ -33,40 +35,46 @@ struct PeerState {
     session: RepSession,
     /// Who other players see, once the client registered.
     player: Option<Arc<RemotePlayer>>,
+    /// What each character wears, as it was when this peer connected.
+    wardrobe: Arc<Wardrobe>,
     movement: PeerMovement,
     stream_flowing: bool,
-    /// Height and camera offset of the client's newest movement. The movement
-    /// policy checks only x and y, so other players see the height unchecked.
-    camera: Option<Camera>,
-    /// The movement animation others see, once the client moved.
-    gait: Option<Gait>,
+    /// Where the client's own spawn state puts its feet.
+    spawn: Option<PlanarPoint>,
+    /// Where the player stands and what they do, once their client reported it. The
+    /// movement policy checks only x and y, so others see the height unchecked.
+    body: Option<Body>,
+    /// Whether an input that could not be read was already logged.
+    unread_logged: bool,
     /// Each remote actor, as last queued for this peer.
     remote_views: BTreeMap<[u8; 16], RemoteView>,
     changes: RemoteChanges,
+    /// When a step of this player last went out ahead of the world tick.
+    shared_at_ms: Option<u64>,
 }
 
-/// What it takes to turn a client's reported camera position into its feet.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Camera {
-    height: f32,
-    look: Look,
-    to_feet: CameraToFeet,
+/// The movement policy keeps every place this far from the feet: it is where the camera
+/// was in the captured spawn state it starts from.
+const FROM_FEET: (f32, f32) = everfall_world::MOVEMENT_FRAME_OFFSET;
+
+fn feet_from_wire(point: PlanarPoint) -> PlanarPoint {
+    PlanarPoint::new(point.x - FROM_FEET.0, point.y - FROM_FEET.1)
 }
 
-impl Camera {
-    /// Where the player stands when the camera is at `point`.
-    fn feet(self, point: PlanarPoint) -> (PlanarPoint, f32) {
-        let feet = PlanarPoint::new(point.x + self.to_feet.dx, point.y + self.to_feet.dy);
-        (feet, self.height + self.to_feet.dz)
-    }
+fn wire_from_feet(feet: PlanarPoint) -> PlanarPoint {
+    PlanarPoint::new(feet.x + FROM_FEET.0, feet.y + FROM_FEET.1)
 }
 
 /// Who others see for a character. One that is not ours still gets a name, so the
 /// player is not invisible to them.
-fn remote_player(character_id: [u8; 16]) -> Arc<RemotePlayer> {
+fn remote_player(character_id: [u8; 16], wardrobe: &Wardrobe) -> Arc<RemotePlayer> {
     let name =
         everfall_identity::character_name(character_id).unwrap_or_else(|| "Unknown".to_owned());
-    Arc::new(RemotePlayer { character_id, name })
+    Arc::new(RemotePlayer {
+        character_id,
+        name,
+        outfit: wardrobe.outfit(character_id),
+    })
 }
 
 impl PeerState {
@@ -86,6 +94,8 @@ pub(crate) struct Sessions {
     trial: TrialConfig,
     /// Per-peer movement views, keyed by local peer id.
     world: WorldState,
+    ground: Terrain,
+    outfits: Outfits,
     /// Next local peer id counter (saturating, collision-checked).
     next_peer: u64,
     /// Next actor index for connection order (cycles modulo actor count).
@@ -159,11 +169,23 @@ impl Sessions {
             fallback_ladder,
             trial,
             world: WorldState::new(),
+            ground: Terrain::default(),
+            outfits: Outfits::default(),
             next_peer: 0,
             next_actor: 0,
             forced_peers: BTreeSet::new(),
             force_engaged: false,
         }
+    }
+
+    /// The same sessions, with players who stand on this ground.
+    pub(crate) fn on_ground(self, ground: Terrain) -> Self {
+        Self { ground, ..self }
+    }
+
+    /// The same sessions, with players who wear these outfits.
+    pub(crate) fn dressed_from(self, outfits: Outfits) -> Self {
+        Self { outfits, ..self }
     }
 
     fn allocate_peer_id(&mut self) -> PeerId {
@@ -213,9 +235,17 @@ impl Sessions {
             None => self.fallback_ladder.clone(),
         };
         let mut movement = PeerMovement::new();
-        if let Some(ladder) = ladder {
+        let mut spawn = None;
+        let mut wardrobe = Arc::default();
+        if let Some(mut ladder) = ladder {
+            let captured = ladder
+                .captured_outfit()
+                .map_err(|error| error.to_string())?;
+            wardrobe = self.outfits.wardrobe(&captured);
+            ladder.set_wardrobe(Arc::clone(&wardrobe));
             if let Some(position) = ladder.spawn_position_wire() {
                 movement = PeerMovement::with_seed(position);
+                spawn = Some(feet_from_wire(position));
             }
             session.set_ladder(ladder);
         }
@@ -227,11 +257,14 @@ impl Sessions {
             actor,
             session,
             player: None,
+            wardrobe,
             movement,
             stream_flowing: true,
-            camera: None,
-            gait: None,
+            spawn,
+            body: None,
+            unread_logged: false,
             remote_views: BTreeMap::new(),
+            shared_at_ms: None,
             changes: RemoteChanges::default(),
         };
         self.by_peer.insert(peer, state);
@@ -287,7 +320,20 @@ impl Sessions {
                     (connect_replies != connect_replies_before).then_some(connect_replies);
                 let v3_answered_now = !was_answered && session.v3_responded();
                 if v3_answered_now {
-                    state.player = session.character_id().map(remote_player);
+                    state.player = session
+                        .character_id()
+                        .map(|id| remote_player(id, &state.wardrobe));
+                } else if let (Some(player), true) = (
+                    &state.player,
+                    answer.inventory.iter().any(|result| {
+                        matches!(result, Ok(record) if record.decision == InventoryDecision::Accepted)
+                    }),
+                ) && let Some(outfit) = session.live_outfit()
+                {
+                    state.player = Some(Arc::new(RemotePlayer {
+                        outfit: Some(outfit),
+                        ..(**player).clone()
+                    }));
                 }
                 Outgoing::Answered {
                     answer,
