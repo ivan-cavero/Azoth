@@ -14,6 +14,7 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 - **Each client shows the other as they are**: steps, runs, attacks, block, crouch, lying down, jumps, dodges,
   climbs, falls, inventory and the weapon in the hand come from the player's own actions, 90 to 180 ms late at a steady 20 frames per second.
   In the open the place is mostly within 0.2 u ([run](research/runs/run-20261224-movement-set.md)).
+- **Others see the animations of the weapon a player holds**, of every kind ([run](research/runs/run-20261225-weapon-animations.md)).
 - **A player changes its gear while it plays**, from a small backpack of its own with perks we choose, and the
   other sees it ([run](research/runs/run-20261225-change-gear.md)).
 - **Everfall Console** (`efm`): Clients, Preview (all clients), Map, Server and Sessions; service control.
@@ -23,7 +24,7 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 
 ## What does not
 
-- Others do not see a player swim, and only the two spawn weapons have their animations:
+- Others do not see a player swim, aim, shoot or reload, and every dodge looks like that of a medium load:
   [remote-motion-actions-gaps](research/pending/remote-motion-actions-gaps.md).
 - With the camera held close by a wall the place is about 1 u off until the player stops
   ([camera-distance](research/pending/camera-distance.md)). Buildings have no height data.
@@ -44,12 +45,10 @@ One complete server, system by system, starting with movement:
 ## Next step
 
 In this order (agreed 2026-12-25):
-
-1. Others see the animations of the weapon a player really holds ([change-worn-gear](research/pending/change-worn-gear.md)).
-2. A player's panel in the console ([manager-player-inspector](research/pending/manager-player-inspector.md)).
-3. The load worked out by the server, and the dodges by load ([movement-set](research/pending/movement-set.md)).
-4. Study, then one piece for abilities, cooldowns and reloads ([server-side-abilities](research/pending/server-side-abilities.md)).
-5. The first real hit: a sword on an enemy that stands still ([server-side-hits](research/pending/server-side-hits.md)).
+1. A player's panel in the console ([manager-player-inspector](research/pending/manager-player-inspector.md)).
+2. The load worked out by the server, and the dodges by load ([movement-set](research/pending/movement-set.md)).
+3. Study, then one piece for abilities, cooldowns and reloads ([server-side-abilities](research/pending/server-side-abilities.md)).
+4. The first real hit: a sword on an enemy that stands still ([server-side-hits](research/pending/server-side-hits.md)).
 
 In the background: the [map of the whole client](research/pending/client-map.md).
 

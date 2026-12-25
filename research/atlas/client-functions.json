@@ -2145,5 +2145,35 @@
                                                 "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
                                                 "what":  "Action-condition code reading (*(*r8+0x1498))(r8, 'javelin.enable-ammoless-weapons' 0x1480793e0) to bypass ammo gates; name declared by 0x1400b4cf0/0x1401f2940; default value not found in code or paks (candidate enabled; live client shows no ammo slots/counter and bow shoots unloaded). Finding-2026-12-25-loaded-ammo-fields.",
                                                 "found_by":  "2026-12-25: zword decompile of stock 30fe6461; findings-2026-12-25-panel-armour / bag-move-messages / loaded-ammo-fields"
-                                            }
+                                            },
+    "slayer_resolve_sequence_146086300": {
+        "va": "0x146086300",
+        "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+        "what": "Name inferred. SlayerScriptInstance vtable 0x1484bb6d8 slot 126 (+0x3f0). Resolves (instance, key rdx, tag-bitset r8): entry = *(data_obj+0x1a0)[key], walks entry's candidate vector at +0x20/+0x28, keeps candidates whose required tag byte list (+0x90..+0x98) is a subset of r8 (longest list wins, tie by +0x88 priority) and returns the candidate's +0x00 u32 = sequence id, which is the record's index in data_obj+0x180. Missing or no match returns 0xffffffff. Called by 0x14608d3f0 and 0x14608d5b0.",
+        "found_by": "2026-12-25: Zword decompile of stock 30fe6461; live passive read in run-20261225-slayer-sequence-id; finding-2026-12-25-slayer-sequence-id-is-a-table-index."
+    },
+    "slayer_lookup_sequence_key_146086260": {
+        "va": "0x146086260",
+        "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+        "what": "Name inferred. SlayerScriptInstance vtable 0x1484bb6d8 slot 127 (+0x3f8). Scans the entry list at data_obj+0x1a0..+0x1a8 (992 entries live), returns the u32 at entry+0x18 when entry+0x8 equals rdx[2], else 0xffffffff.",
+        "found_by": "2026-12-25: Zword decompile of stock 30fe6461, finding-2026-12-25-slayer-sequence-id-is-a-table-index."
+    },
+    "slayer_create_instance_1460858a0": {
+        "va": "0x1460858a0",
+        "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+        "what": "Name inferred. Allocates a 0x2e0-byte SlayerScriptInstance through SlayerScriptAllocator (type name string 0x1484bbc70) and calls constructor 0x14607f860 with (instance, data_obj, actor). Called from interface wrappers such as 0x1402940e0 and 0x1461bd7c0.",
+        "found_by": "2026-12-25: Zword decompile of stock 30fe6461, finding-2026-12-25-slayer-sequence-id-is-a-table-index."
+    },
+    "slayer_instance_ctor_14607f860": {
+        "va": "0x14607f860",
+        "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+        "what": "Name inferred. SlayerScriptInstance constructor: stores vtable 0x1484bb6d8, +0x8 = data object rdx, +0x10 = r8, initializes the layer vector at +0x190 (stride 0x2a8), then calls 0x146089100.",
+        "found_by": "2026-12-25: Zword decompile of stock 30fe6461, finding-2026-12-25-slayer-sequence-id-is-a-table-index."
+    },
+    "slayer_instance_init_146089100": {
+        "va": "0x146089100",
+        "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+        "what": "Name inferred. Initializes a SlayerScriptInstance from its data object: builds instance+0xe0 u32 array (length data_obj+0x108, 5059 live) from the pointer at record[i]+0xe0 (value or 0xffffffff; player records +0xe0=0 so identity), allocates and constructs layers from data_obj+0x20 (0x28-byte defs) with 0x14607f100, stores layer indexes, and resolves hash-map keys 0x9e87ce1d, 0x453db555, 0x8c4813bd.",
+        "found_by": "2026-12-25: Zword decompile of stock 30fe6461; live read in run-20261225-slayer-sequence-id; finding-2026-12-25-slayer-sequence-id-is-a-table-index."
+    }
 }

@@ -56,7 +56,7 @@
     {
       "id": "remote-animation",
       "title": "Other players animate instead of standing in T-pose",
-      "knowledge": "identified",
+      "knowledge": "decoded",
       "server": "partial",
       "evidence": [
         "card:flow.presence",
@@ -68,9 +68,16 @@
         "run:run-20261224-input-timeline",
         "finding:finding-2026-12-24-jump-and-dodge-measured",
         "finding:finding-2026-12-24-inventory-turns-the-player",
-        "run:run-20261224-jump-dodge"
+        "run:run-20261224-jump-dodge",
+        "finding:finding-2026-12-25-slayer-sequence-id-is-a-table-index",
+        "finding:finding-2026-12-25-weapon-mannequin-fragments-and-tags",
+        "run:run-20261225-weapon-animations",
+        "server/crates/everfall-world/src/weapon.rs",
+        "server/crates/everfall-world/src/animation/sequences.rs",
+        "server/crates/everfall-worldd/src/sequences.rs",
+        "reverse/everfall-pak/src/weaponanims.rs"
       ],
-      "missing": "Swimming, hard landings, some climbs, and the sequences of weapons other than the two of the spawn."
+      "missing": "Swimming, hard landings and some climbs. The dodge does not follow the load, and the aim, shot and reload of ranged and magic weapons are not shown."
     },
     {
       "id": "nameplate",

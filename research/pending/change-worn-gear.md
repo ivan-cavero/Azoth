@@ -12,8 +12,8 @@ sources: [user request 2026-12-24, run-20261224-own-outfits, run-20261225-change
 A player puts on and takes off items from the menu, and both clients show it
 ([run](../runs/run-20261225-change-gear.md)). Finished when the points below are done.
 
-1. **Animations by weapon.** The server draws every first weapon as a greatsword and every second one as a musket.
-   The numbers of the others on the wire are not known.
+1. **Animations by weapon, done 2026-12-25** ([run](../runs/run-20261225-weapon-animations.md)). Dodges by load are
+   point 3; aim, shots and reload are in [remote-motion-actions-gaps](remote-motion-actions-gaps.md).
 2. Entering again from the menu stays loading: [menu-reenter-stuck](menu-reenter-stuck.md).
 3. The server works out both weights and the load class ([rule](../findings/2026-12-24-worn-weight-rule.md)), for the
    dodges by load ([movement-set](movement-set.md)).

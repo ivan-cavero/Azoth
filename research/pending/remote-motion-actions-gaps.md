@@ -6,7 +6,7 @@ priority: next
 state: open
 blocked_by:
 system:
-sources: [finding-2026-12-24-slayer-state-chooses-the-motion, pending-camera-distance, pending-players-see-each-other]
+sources: [finding-2026-12-24-slayer-state-chooses-the-motion, finding-2026-12-25-slayer-sequence-id-is-a-table-index, pending-camera-distance, pending-players-see-each-other]
 ---
 
 Finished when, with two clients side by side and the camera normal, every player's body matches its
@@ -40,13 +40,22 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
 - A client that draws 5 times per second no longer looks left behind, and a player who falls off
   something comes down.
 
+## Done, 2026-12-25 (`run-20261225-weapon-animations`)
+
+- Every weapon has its own sequences, also a sword or a flail with a shield. `everfall-pak weapon-anims` writes them
+  from the game's files and a dump of the live table (`reverse\client-map\read-sequences.ps1`).
+- A shot no longer disconnects the player, and a crouch on a slope is no longer taken for lying down.
+
 ## Left
 
 - Falls and climbing over things. Both were seen (states 12 and 10), and others see the player stand.
   A jump that lands on something ends too late for others.
 - The first weapon's dodge to the right, most of its landings, diagonal dodges, and how fast stamina
   comes back.
-- Weapons other than the two of the spawn. Each has its own sequences; find them in the game's files
-  instead of measuring each one.
+- Ranged and magic weapons: others see no aim, shot or reload, and the right button of bow, musket and blunderbuss
+  shows a block. Their numbers were measured
+  ([run](../runs/run-20261225-weapon-animations.md)); the server needs the loaded shots first
+  ([server-side-shots](server-side-shots.md)).
+- When the attacks of a flail and a spear start their chain again.
 - Slow walk: no key for it was found.
 - A run up a high step shows up to 0.45 units too low for under half a second.
