@@ -20,7 +20,7 @@ and height, in a recorded run.
 | Draw and change weapon on the run, in a jump, in a dodge | animation done; the weapon in the hand seen on the run and in a dodge, not while it changes |
 | Sheathe | done standing; the key does nothing on the run |
 | Dodge ahead, back, left, right | done for one equip load only, the `Media` of the spawn |
-| Dodge with a light, a heavy and an overburdened equip load | static done; live not measured (see Progress) |
+| Dodge with a light, a heavy and an overburdened equip load | ids of Fast/Slow done; live not measured (see Progress) |
 | Diagonal dodge and jump; dodge out of an attack, a guard or a crouch | done |
 | Slow walk, lying down, and both in a crouch | done |
 | Sprint | none: the run is what the script calls Sprint |
@@ -57,3 +57,11 @@ and height, in a recorded run.
 - Rejected: field +4=500 of CAF as duration; finding category on primary vtable (it is on subobject +0x98).
 - Next question: exact sequence ids of Dodge_Roll_Fast and Dodge_Roll_Slow per weapon/direction, then measure
   Fast/Slow distance and duration live before changing stance/animation.
+- Round 2 (static + live table, [finding](../findings/2026-12-25-dodge-sequence-ids.md)): 144 Fast/Slow ids for
+  18 weapons x 4 directions are resolved by CRC32 from .adb names to the live sequence table, with extra shield
+  names; bonusEquipLoad is a signed int16; weight map +0x0e always sums and +0x0f only when unsheathed (slots
+  deduced). Server needs 8 new cells.
+- Not checked: whether unsheathed weapons add weight (greatsword sheathed vs unsheathed), exact slots/flags,
+  bonus edges, Fast/Slow distance and duration live.
+- Next question: do unsheathed weapons add weight (+0x0f + IsSheathed), and what slots carry +0x0e/+0x0f?
+  Live: compare HUD weight with greatsword sheathed/unsheathed, dump slot map +0x25b0, test bonus values and edges.
