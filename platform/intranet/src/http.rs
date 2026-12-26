@@ -13,7 +13,7 @@ const LONGEST_HEAD: u64 = 16 * 1024;
 const PATIENCE: Duration = Duration::from_secs(10);
 
 /// The page can load only what this site sends, and no other site can frame or embed it.
-const PROTECTION: &str = "Content-Security-Policy: default-src 'none'; style-src 'self'; \
+const PROTECTION: &str = "Content-Security-Policy: default-src 'none'; connect-src 'self'; style-src 'self'; \
     script-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; \
     frame-ancestors 'none'\r\n\
     X-Content-Type-Options: nosniff\r\n\
@@ -149,6 +149,17 @@ impl Response {
             keep,
             location: "",
             body: Cow::Borrowed(body),
+        }
+    }
+
+    /// A file read from the disk at request time, such as an item icon.
+    pub(crate) fn owned_file(kind: &'static str, keep: Keep, body: Vec<u8>) -> Self {
+        Self {
+            status: Status::Ok,
+            kind,
+            keep,
+            location: "",
+            body: Cow::Owned(body),
         }
     }
 

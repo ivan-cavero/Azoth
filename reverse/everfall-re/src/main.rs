@@ -7,6 +7,7 @@ mod commands;
 mod error;
 mod export;
 mod json;
+mod map;
 mod message_names;
 mod paths;
 mod pe;
@@ -42,6 +43,19 @@ everfall-re <command> [--exe PATH] [--typeindex PATH] [--out PATH] [--check]
   export-wire-fixtures [LOG] [--corpus PATH] [--out PATH] [--limit N]
                        [--state-limit N] [--state-max-bytes N]
 
+  map build          [--out PATH] [--check]
+  map next           --count N --agent NAME [--check] [--area A] [--kind K]
+  map put            <file.json>
+  map release        --agent NAME
+  map coverage       [--functions-total N --functions-decompiled N]
+  map check
+  map show           <id>
+  map disputes
+  map functions build  [--workers N]
+  map functions next   --count N --agent NAME [--area A]
+  map functions show   <0x...>
+  map functions stats
+
 --check verifies and writes nothing. A record that fails its checks is never written.";
 
 fn run(mut words: impl Iterator<Item = String>) -> Result<Outcome> {
@@ -68,6 +82,13 @@ fn run(mut words: impl Iterator<Item = String>) -> Result<Outcome> {
             "--state-limit",
             "--state-max-bytes",
             "--bodies",
+            "--count",
+            "--agent",
+            "--area",
+            "--kind",
+            "--functions-total",
+            "--functions-decompiled",
+            "--workers",
         ],
         &["--check", "--scan-unresolved"],
     )?;
@@ -86,6 +107,7 @@ fn run(mut words: impl Iterator<Item = String>) -> Result<Outcome> {
         "export-spawn-fragments" => export::spawn_fragments::run(&args),
         "export-wire-bodies" => export::wire_bodies::run(&args),
         "export-wire-fixtures" => export::wire_fixtures::run(&args),
+        "map" => map::run(&args),
         "help" | "--help" | "-h" => {
             println!("{HELP}");
             Ok(Outcome::Passed)

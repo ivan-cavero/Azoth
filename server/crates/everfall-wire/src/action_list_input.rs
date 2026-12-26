@@ -22,8 +22,9 @@
 //!   block head. The named block ends at `marker + 22`; bytes `+22..+28` are an
 //!   unnamed variable trailer kept inside the `MOVEMENT_BLOCK_SIZE` cut bound.
 //!
-//! Everything else in the body (shared head, delta frames, trailers) is kept as
-//! one [`Opaque`] run with its Atlas id. A body with no marker is a valid idle or
+//! [`crate::input_frame`] reads the same body in full. The marker search stays for the
+//! movement policy, which was measured with it. The body also stays as one [`Opaque`]
+//! run with its Atlas id. A body with no marker is a valid idle or
 //! pre-load form and yields `movement: None`; more than one marker, a cut block,
 //! a non-finite value or an implausible coordinate is an error, never guessed.
 //!
@@ -40,6 +41,7 @@
 //! records with bodies 91/93 and markers 63/65.
 
 use crate::framing::{RECORD_TYPE_MARKER, Reader, WireError};
+use crate::input_frame::{InputFrame, read_input_frames};
 use crate::opaque::Opaque;
 use crate::world_height::height_from_wire;
 
@@ -157,6 +159,8 @@ pub struct ActionListInput {
     pub body: Opaque,
     /// The measured movement block, or `None` for the idle/pre-load body with no marker.
     pub movement: Option<InputMovement>,
+    /// What the client did in its last steps, newest first, or why it cannot be read.
+    pub frames: Result<Vec<InputFrame>, WireError>,
 }
 
 /// Why a channel-1 payload is not a readable `0x635` input record.
@@ -330,11 +334,13 @@ pub fn parse_action_list_input(payload: &[u8]) -> Result<ActionListInput, InputE
         });
     }
     let movement = parse_movement(body_slice)?;
+    let frames = read_input_frames(body_slice);
     let body = Opaque::new(ACTION_LIST_INPUT_BODY_ID, body_slice.to_vec());
     Ok(ActionListInput {
         target,
         body,
         movement,
+        frames,
     })
 }
 

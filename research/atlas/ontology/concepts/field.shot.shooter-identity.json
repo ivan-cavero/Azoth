@@ -1,0 +1,62 @@
+{
+  "uid": "field.shot.shooter-identity",
+  "kind": "field",
+  "name": "Shot shooter identity",
+  "aliases": [
+    "shot body +0x70 group (raw16 at +0x80, u64 at +0x90)",
+    "list 2 members 7-8"
+  ],
+  "summary": "The shooter's identity: a 16-byte identity plus a u64 actor id word0 from the actor+0x60 chain (0x1417123f0), written at 0x14256d960 step 4. Travels as raw16 at B+0x80 and u64BE at B+0x90; the two constant pointers at subobject +0x00/+0x08 do not travel. The findings note the raw16 completeness as an actor identity is not closed.",
+  "purpose": "Server identifies the claiming shooter (must match the sending actor) and ignores a claim naming another actor; it owns the authoritative shooter identity.",
+  "authority": "client",
+  "lifecycle": {
+    "created_when": [
+      "when the client builds a shot for input list 2 of 0x635 (writer 0x142a29470; the same 192-byte body as FireProjectile 0x63d, which this build never sends)"
+    ],
+    "if_absent": "the server has no shot claim for that frame; it can still enforce its own ammo/reload and never sees a 0x63d"
+  },
+  "fields": [
+    {
+      "name": "shooter_identity_bytes",
+      "meaning": "known",
+      "where": "memory",
+      "offset": "0x80",
+      "size": 16,
+      "type": "bytes(16)",
+      "evidence": "measured",
+      "note": "16-byte identity at B+0x80 (subobject base B+0x70 +0x10, wire member 7); written via 0x1429d6af0 from the actor+0x60 chain 0x1417123f0. Default 0xffffffff per constructor.",
+      "provenance": ".azoth/tmp/prioridad/disparos.md section 1.3 step 4"
+    },
+    {
+      "name": "shooter_actor_id",
+      "meaning": "known",
+      "where": "memory",
+      "offset": "0x90",
+      "size": 8,
+      "endian": "be",
+      "type": "u64be",
+      "evidence": "measured",
+      "note": "u64BE at B+0x90 (subobject +0x70 +0x20, wire member 8), the actor id word0 from *(v1+0x88) of 0x1417123f0(actor+0x60). Default 0xffffffff.",
+      "provenance": "research/findings/2026-12-25-shot-field-meanings.md +0x70 group is the shooter identity (raw16 + actor id word0 from actor+0x60)"
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "msg.action-list-receive-input-from-client"
+    }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-25-shot-field-meanings.md +0x70 group is the shooter identity (raw16 + actor id word0 from actor+0x60); whether +0x80 raw16 is the complete actor identity is still unknown"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": null,
+    "module": null
+  }
+}

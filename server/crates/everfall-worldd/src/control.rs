@@ -213,8 +213,8 @@ mod tests {
     use crate::config::InputVerbosity;
     use crate::sessions::TrialConfig;
     use crate::sessions::test_support::{
-        CLOCK_MS, CONNECT_REQUEST, V3_REGISTRATION, answered_replies, hex_bytes, movement_record,
-        peer,
+        CLOCK_MS, CONNECT_REQUEST, V3_REGISTRATION, answered_replies, hex_bytes, peer,
+        walking_record,
     };
     use crate::tick::{TickStats, world_tick};
     use everfall_net::RsaIdentity;
@@ -250,8 +250,8 @@ mod tests {
         let [a, b] = [27001, 27002].map(peer);
         sessions.connect(a).expect("connect A");
         sessions.connect(b).expect("connect B");
-        sessions.observe_inputs(a, &[movement_record(0.0, 0.0)], 0);
-        sessions.observe_inputs(b, &[movement_record(1.0, 0.0)], 0);
+        sessions.observe_inputs(a, &[walking_record(0.0, 0.0)], 0, CLOCK_MS);
+        sessions.observe_inputs(b, &[walking_record(1.0, 0.0)], 0, CLOCK_MS);
         sessions.drain_movement(0, CLOCK_MS);
         for address in [a, b] {
             answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
@@ -261,7 +261,7 @@ mod tests {
                 CLOCK_MS + 100,
             ));
         }
-        sessions.refresh_remote_actors(10.0, CLOCK_MS);
+        sessions.refresh_remote_actors(10.0);
         assert_eq!(sessions.pending_remote_len(b).expect("peer exists"), 1);
         (sessions, a, b)
     }
@@ -493,7 +493,7 @@ mod tests {
         crate::inbound::handle_events(
             vec![everfall_net::Milestone::Closed {
                 peer: a,
-                reason: String::from("silent for 30 s"),
+                reason: String::from("silent for 10 s"),
             }],
             &mut sessions,
             &mut server,

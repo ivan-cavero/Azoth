@@ -256,6 +256,7 @@ fn og_scalar(codec: str) -> Option<ScalarInfo> {
     if codec == "bitset8" { return .Some(ScalarInfo { rust_type: "u8", read: "u8", write: "u8", zero: "0", fallible: false, is_float: false }) }
     if codec == "bitset16" { return .Some(ScalarInfo { rust_type: "u16", read: "u16be", write: "u16be", zero: "0", fallible: false, is_float: false }) }
     if codec == "bitset32be" { return .Some(ScalarInfo { rust_type: "u32", read: "u32be", write: "u32be", zero: "0", fallible: false, is_float: false }) }
+    if codec == "bitset56le" { return .Some(ScalarInfo { rust_type: "u64", read: "bitset56le", write: "bitset56le", zero: "0", fallible: false, is_float: false }) }
     if codec == "prefix_varint64" { return .Some(ScalarInfo { rust_type: "u64", read: "prefix_varint64", write: "prefix_varint64", zero: "0", fallible: true, is_float: false }) }
     if codec == "prefix_varint" { return .Some(ScalarInfo { rust_type: "u64", read: "prefix_varint", write: "prefix_varint", zero: "0", fallible: true, is_float: false }) }
     if codec == "varint" { return .Some(ScalarInfo { rust_type: "u64", read: "varint", write: "varint", zero: "0", fallible: false, is_float: false }) }

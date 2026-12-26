@@ -114,6 +114,30 @@ pub(crate) struct Step {
     pub jump: bool,
 }
 
+/// What the server's movement policy says about one connection.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub(crate) struct Movement {
+    /// Who owns the position: `client` or `server`, as the log names it.
+    pub authority: Option<String>,
+    pub samples: Option<u32>,
+    pub adopted: Option<u32>,
+    pub held_claims: Option<u32>,
+    pub violations: Option<u32>,
+    pub stream_flowing: Option<bool>,
+    pub pending: Option<u32>,
+    pub dropped: Option<u32>,
+    pub dropped_nonmonotonic: Option<u32>,
+    /// The newest `movement-decision` action.
+    pub action: Option<String>,
+    /// The reason that decision gave, with its spaces.
+    pub reason: Option<String>,
+    /// How long the load gate took to become ready.
+    pub ready_after_ms: Option<u32>,
+    pub ready_observations: Option<u32>,
+    /// Newest movement line read for this player.
+    pub at_ms: Option<u64>,
+}
+
 /// One connection to the world server and the character behind it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub(crate) struct Player {
@@ -121,14 +145,26 @@ pub(crate) struct Player {
     pub client: Option<Slot>,
     /// Unknown when it connected before the part of the log that was read.
     pub connected_ms: Option<u64>,
+    /// Newest line read for this peer, in Unix milliseconds.
+    pub last_ms: Option<u64>,
     pub actor: Option<String>,
+    /// The UUID the client registered as; the server logs it once per session.
+    pub character_id: Option<String>,
     /// The server logs a name only when another player comes near.
     pub name: Option<String>,
     /// How many other players the server shows to this one.
     pub sees: Option<u32>,
     pub place: Option<Place>,
+    /// Height of the feet, as another client was shown it.
+    pub height: Option<f32>,
+    /// The motion another client was last shown.
+    pub motion: Option<String>,
+    /// When a remote-actor line last named this player's actor.
+    pub remote_at_ms: Option<u64>,
     /// Where the server keeps the character while it rejects what the client says.
     pub held: Option<[f32; 2]>,
+    /// The movement policy's last summary and decision.
+    pub movement: Movement,
     /// The path of the last `TRAIL_MS`, oldest point first.
     #[serde(skip)]
     pub trail: VecDeque<Step>,
@@ -187,6 +223,24 @@ fn feet([x, y]: [f32; 2], yaw: f32, pitch: f32) -> [f32; 2] {
 /// The word after `name` in a log line.
 fn field<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     line.split_once(name)?.1.split(' ').next()
+}
+
+/// The text after `name` up to `end`, for reasons that contain spaces.
+fn until<'a>(line: &'a str, name: &str, end: &str) -> Option<&'a str> {
+    let rest = line.split_once(name)?.1;
+    Some(rest.split_once(end).map_or(rest, |(value, _)| value))
+}
+
+fn number<T: std::str::FromStr>(line: &str, name: &str) -> Option<T> {
+    field(line, name)?.parse().ok()
+}
+
+fn boolean(line: &str, name: &str) -> Option<bool> {
+    match field(line, name)? {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    }
 }
 
 /// The point after `name`, written as `name(1.5, 2.0)`.
@@ -321,6 +375,11 @@ impl Follower {
                 None => (rest, None),
             };
             let news = port.and_then(|port| self.hear(port, at_ms, body));
+            if let Some(port) = port
+                && let Some(player) = self.players.get_mut(&port)
+            {
+                player.last_ms = Some(at_ms);
+            }
             let text = match news {
                 Some(news) => news,
                 None if CHATTER.iter().any(|c| body.trim_start().starts_with(c)) => continue,
@@ -340,6 +399,10 @@ impl Follower {
 
     /// Takes what a line says about a player. The answer is news worth its own line: it started
     /// or stopped walking.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one branch per family of world log lines"
+    )]
     fn hear(&mut self, port: u16, at_ms: u64, body: &str) -> Option<String> {
         if body.starts_with("input: verbose") {
             let place = Place::read(body, at_ms)?;
@@ -369,29 +432,145 @@ impl Follower {
             || body.starts_with("movement-disconnect: ")
         {
             self.players.remove(&port);
-        } else if let Some(rest) = body.strip_prefix("remote-actor enter actor=") {
-            let (actor, name) = (rest.split(' ').next()?, rest.split_once(" name=")?.1);
-            for player in self.players.values_mut() {
-                if player.actor.as_deref() == Some(actor) {
-                    player.name = Some(name.to_owned());
-                }
-            }
+        } else if let Some(rest) = body.strip_prefix("remote-actor ") {
+            self.hear_remote(rest, at_ms);
         } else if let Some(player) = self.players.get_mut(&port) {
             if let Some(actor) = body.strip_prefix("session actor=") {
                 player.actor = (actor != "(none)").then(|| actor.to_owned());
+            } else if let Some(rest) = body.strip_prefix("registration answered: character_id=") {
+                let id = rest.split(' ').next().filter(|id| *id != "(none)");
+                player.character_id = id.map(str::to_owned);
             } else if body.starts_with("aoi: ") {
                 player.sees = field(body, " ready_actors=").and_then(|n| n.parse().ok());
                 self.radius = field(body, " radius=").and_then(|n| n.parse().ok());
+            } else if body.starts_with("movement-ready: ") {
+                let movement = &mut player.movement;
+                movement.ready_after_ms = number(body, " after_ms=");
+                movement.ready_observations = number(body, " observations=");
+                movement.at_ms = Some(at_ms);
+            } else if body.starts_with("movement-simulation-summary: ") {
+                let movement = &mut player.movement;
+                if let Some(value) = field(body, " authority=") {
+                    movement.authority = Some(value.to_owned());
+                }
+                if let Some(value) = number(body, " samples=") {
+                    movement.samples = Some(value);
+                }
+                if let Some(value) = number(body, " adopted=") {
+                    movement.adopted = Some(value);
+                }
+                if let Some(value) = number(body, " held=") {
+                    movement.held_claims = Some(value);
+                }
+                if let Some(value) = number(body, " violations=") {
+                    movement.violations = Some(value);
+                }
+                if let Some(value) = boolean(body, " stream_flowing=") {
+                    movement.stream_flowing = Some(value);
+                }
+                if let Some(value) = number(body, " pending=") {
+                    movement.pending = Some(value);
+                }
+                if let Some(value) = number(body, " dropped=") {
+                    movement.dropped = Some(value);
+                }
+                if let Some(value) = number(body, " dropped_nonmonotonic=") {
+                    movement.dropped_nonmonotonic = Some(value);
+                }
+                movement.at_ms = Some(at_ms);
+            } else if body.starts_with("movement-decision: ") {
+                let movement = &mut player.movement;
+                movement.action = field(body, " action=").map(str::to_owned);
+                movement.reason = until(body, " reason=", " violations=").map(str::to_owned);
+                if let Some(value) = number(body, " violations=") {
+                    movement.violations = Some(value);
+                }
+                if let Some(value) = boolean(body, " stream_flowing=") {
+                    movement.stream_flowing = Some(value);
+                }
+                movement.at_ms = Some(at_ms);
+                if movement.action.as_deref() == Some("accept") {
+                    player.held = None;
+                }
+            } else if body.starts_with("movement-live: ") {
+                let movement = &mut player.movement;
+                if let Some(value) = field(body, " authority=") {
+                    movement.authority = Some(value.to_owned());
+                }
+                movement.at_ms = Some(at_ms);
             } else if body.starts_with("movement-held: ") || body.starts_with("movement-desync: ") {
                 // Both name a camera, as the client's input does.
                 let camera = point(body, " position=").or_else(|| point(body, " truth="));
                 let looking = player.place.map_or((0., 0.), |p| (p.yaw, p.pitch));
                 player.held = camera.map(|camera| feet(camera, looking.0, looking.1));
-            } else if body.starts_with("movement-decision: action=accept") {
-                player.held = None;
+                if let Some(value) = number(body, " violations=") {
+                    player.movement.violations = Some(value);
+                }
+                player.movement.at_ms = Some(at_ms);
             }
         }
         None
+    }
+
+    /// Takes what a line on one observer says about another player's actor.
+    fn hear_remote(&mut self, rest: &str, at_ms: u64) {
+        let Some((kind, rest)) = rest.split_once(' ') else {
+            return;
+        };
+        let Some(rest) = rest.strip_prefix("actor=") else {
+            return;
+        };
+        let (actor, fields) = rest.split_once(' ').unwrap_or((rest, ""));
+        match kind {
+            "enter" => {
+                let name = fields
+                    .split_once(" name=")
+                    .map(|(_, name)| name.trim())
+                    .filter(|name| !name.is_empty());
+                let height = number(fields, " z=");
+                if name.is_none() && height.is_none() {
+                    return;
+                }
+                for player in self.players.values_mut() {
+                    if player.actor.as_deref() == Some(actor) {
+                        if let Some(name) = name {
+                            player.name = Some(name.to_owned());
+                        }
+                        if let Some(height) = height {
+                            player.height = Some(height);
+                        }
+                        player.remote_at_ms = Some(at_ms);
+                    }
+                }
+            }
+            "move" => {
+                let Some(height) = number(fields, " z=") else {
+                    return;
+                };
+                for player in self.players.values_mut() {
+                    if player.actor.as_deref() == Some(actor) {
+                        player.height = Some(height);
+                        player.remote_at_ms = Some(at_ms);
+                    }
+                }
+            }
+            "motion" => {
+                let Some(motion) = fields
+                    .strip_prefix("motion=")
+                    .map(str::trim)
+                    .filter(|motion| !motion.is_empty())
+                else {
+                    return;
+                };
+                for player in self.players.values_mut() {
+                    if player.actor.as_deref() == Some(actor) {
+                        player.motion = Some(motion.to_owned());
+                        player.remote_at_ms = Some(at_ms);
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 }
 
@@ -505,6 +684,8 @@ mod tests {
             (Some("aa"), Some("Azoth Dev"))
         );
         assert_eq!(a.place.map(|p| p.position), Some([10., 20.]));
+        assert_eq!(a.height, Some(3.0));
+        assert!(b.remote_at_ms.is_none());
         assert_eq!((b.actor.as_deref(), b.name.as_deref()), (Some("bb"), None));
         assert_eq!((b.sees, b.place), (Some(1), None));
 
@@ -563,5 +744,104 @@ mod tests {
         assert_eq!(log.world().players[0].held, Some([1., 0.]));
         log.accept(&said(27000, 3, accept));
         assert_eq!(log.world().players[0].held, None);
+    }
+
+    #[test]
+    fn a_remote_view_fills_height_motion_and_the_character_id() {
+        let mut log = Follower::default();
+        log.accept(
+            &[
+                said(27000, 1, "Connected"),
+                said(27000, 1, "session actor=aa"),
+                said(
+                    27000,
+                    1,
+                    "registration answered: character_id=11111111-1111-1111-1111-111111111111 - the client should now pass WaitingForREPConnection",
+                ),
+                said(27001, 2, "Connected"),
+                said(27001, 2, "session actor=bb"),
+                said(
+                    27001,
+                    3,
+                    "remote-actor enter actor=aa x=1.0 y=2.0 z=87.489 name=Azoth_Dev",
+                ),
+                said(27001, 4, "remote-actor move actor=aa x=1.0 y=2.0 z=87.600"),
+                said(27001, 5, "remote-actor motion actor=aa motion=Run"),
+            ]
+            .concat(),
+        );
+        let world = log.world();
+        let a = world
+            .players
+            .iter()
+            .find(|player| player.port == 27000)
+            .expect("player A");
+        assert_eq!(
+            a.character_id.as_deref(),
+            Some("11111111-1111-1111-1111-111111111111")
+        );
+        assert_eq!(a.name.as_deref(), Some("Azoth_Dev"));
+        assert_eq!(a.height, Some(87.6));
+        assert_eq!(a.motion.as_deref(), Some("Run"));
+        assert_eq!(a.remote_at_ms, parse_time("2026-12-22T20:58:05.719Z"));
+        assert_eq!(a.last_ms, parse_time("2026-12-22T20:58:01.719Z"));
+        let b = world
+            .players
+            .iter()
+            .find(|player| player.port == 27001)
+            .expect("player B");
+        assert_eq!(b.character_id, None);
+        assert_eq!(b.height, None);
+        assert_eq!(b.motion, None);
+        assert_eq!(b.remote_at_ms, None);
+    }
+
+    #[test]
+    fn movement_lines_fill_authority_counters_and_decisions() {
+        let mut log = Follower::default();
+        log.accept(
+            &[
+                said(27000, 1, "Connected"),
+                said(
+                    27000,
+                    2,
+                    "movement-ready: after_ms=9720 observations=148 position=(9341.434, 2790.103) source=channel-1 position marker",
+                ),
+                said(
+                    27000,
+                    3,
+                    "movement-simulation-summary: position=(9341.441, 2790.110) authority=client samples=201 adopted=201 held=0 violations=2 stream_flowing=true pending=1 dropped=3 dropped_nonmonotonic=4",
+                ),
+                said(
+                    27000,
+                    4,
+                    "movement-decision: action=hold reason=teleport from the server's position: 84.775 u violations=2 divergence_u=84.775 stream_flowing=false",
+                ),
+                said(
+                    27000,
+                    5,
+                    "movement-decision: action=accept reason=recovered after 3 plausible claims; stream resumed violations=2 divergence_u=0.000 stream_flowing=true",
+                ),
+            ]
+            .concat(),
+        );
+        let movement = &log.world().players[0].movement;
+        assert_eq!(movement.ready_after_ms, Some(9_720));
+        assert_eq!(movement.ready_observations, Some(148));
+        assert_eq!(movement.authority.as_deref(), Some("client"));
+        assert_eq!(movement.samples, Some(201));
+        assert_eq!(movement.adopted, Some(201));
+        assert_eq!(movement.held_claims, Some(0));
+        assert_eq!(movement.violations, Some(2));
+        assert_eq!(movement.stream_flowing, Some(true));
+        assert_eq!(movement.pending, Some(1));
+        assert_eq!(movement.dropped, Some(3));
+        assert_eq!(movement.dropped_nonmonotonic, Some(4));
+        assert_eq!(movement.action.as_deref(), Some("accept"));
+        assert_eq!(
+            movement.reason.as_deref(),
+            Some("recovered after 3 plausible claims; stream resumed")
+        );
+        assert_eq!(movement.at_ms, parse_time("2026-12-22T20:58:05.719Z"));
     }
 }

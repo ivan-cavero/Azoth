@@ -1,8 +1,11 @@
 //! Fixtures shared by the `sessions` unit tests.
 
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU16, Ordering};
 
-use everfall_world::{PostV3Ladder, ReceivedRecord};
+use everfall_world::{
+    InputAction, InputActions, InputFrame, InputObservation, PostV3Ladder, ReceivedRecord,
+};
 
 use super::{Outgoing, Sessions, TrialConfig};
 
@@ -42,8 +45,8 @@ pub(crate) fn sessions_with_single_ladder(
     Sessions::new(trial, ladders)
 }
 
-pub(crate) fn movement_observation(x: f32, y: f32) -> everfall_world::InputObservation {
-    everfall_world::InputObservation::Movement {
+pub(crate) fn movement_observation(x: f32, y: f32) -> InputObservation {
+    InputObservation::Movement {
         target: [0xab; 16],
         body_len: 283,
         marker_offset: 101,
@@ -53,7 +56,31 @@ pub(crate) fn movement_observation(x: f32, y: f32) -> everfall_world::InputObser
         y,
         height: 87.5,
         samples: 5,
+        frames: Ok(Vec::new()),
     }
+}
+
+/// The record of a player who walks ahead and whose camera is at `(x, y)`.
+pub(crate) fn walking_record(x: f32, y: f32) -> ReceivedRecord {
+    static NEXT_FRAME: AtomicU16 = AtomicU16::new(0);
+    let mut record = movement_record(x, y);
+    if let Some(InputObservation::Movement {
+        yaw,
+        pitch,
+        height,
+        frames,
+        ..
+    }) = &mut record.input
+    {
+        *frames = Ok(vec![InputFrame {
+            id: NEXT_FRAME.fetch_add(1, Ordering::Relaxed),
+            actions: InputActions::of(&[InputAction::Forward]),
+            yaw: *yaw,
+            pitch: *pitch,
+            camera: [x, y, *height],
+        }]);
+    }
+    record
 }
 
 pub(crate) fn movement_record(x: f32, y: f32) -> ReceivedRecord {

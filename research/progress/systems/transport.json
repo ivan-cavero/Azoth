@@ -72,7 +72,7 @@
         "server/crates/everfall-net/tests/handshake.rs",
         "run:run-20261226-peer-close-ghost"
       ],
-      "missing": "Clean close now uses the local owner-only inherited mailslot efm<->worldd control channel (generation-conditional close after confirmed real process exit; see finding-2026-12-26-local-world-control-channel and run-20261226-world-control-channel), simulated only: a live A/B run measuring immediate individual leave and live port reuse is still missing. Crashes still wait 30 s silence; no close_notify."
+      "missing": "Clean close now uses the local owner-only inherited mailslot efm<->worldd control channel (generation-conditional close after confirmed real process exit; see finding-2026-12-26-local-world-control-channel and run-20261226-world-control-channel), simulated only: a live A/B run measuring immediate individual leave and live port reuse is still missing. Crashes still wait 10 s of silence; no close_notify."
     }
   ]
 }

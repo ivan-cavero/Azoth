@@ -59,28 +59,28 @@
 | --- | --- | --- | --- | --- | --- |
 | idRel | u8 | — | measured | known | The client's own reflection string for this member is `idRel`. One raw byte, measured 0x09. Reader vtable 0x148100520 +0x30 = 0x142a43ce0 -> 0x14087a330. |
 | timeOffsetRel | u8 | — | measured | known | The client's own reflection string for this member is `timeOffsetRel`. One raw byte, measured 0x75. Same u8 reader as idRel. |
-| slayerSeqTimeRel0 | u8 | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 0). One raw byte, measured 0xbf. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330. |
-| slayerSeqTimeAbs0 | u16be | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 0). One big-endian u16, measured 0x480c. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. |
-| slayerSeqTimeRel1 | u8 | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 1). One raw byte, measured 0x7f. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330. |
-| slayerSeqTimeAbs1 | u16be | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 1). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. |
-| slayerSeqTimeRel2 | u8 | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 2). One raw byte, measured 0x7f. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330. |
-| slayerSeqTimeAbs2 | u16be | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 2). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. |
-| slayerSeqTimeRel3 | u8 | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 3). One raw byte, measured 0x7f. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330. |
-| slayerSeqTimeAbs3 | u16be | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 3). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. |
+| slayerSeqTimeRel0 | u8 | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 0). One raw byte, measured 0xbf. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330. Correction to slayerSeqTimeAbs: 127 is zero, one step about 1/64 s (inferred). See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerSeqTimeAbs0 | u16be | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 0). One big-endian u16, measured 0x480c. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. Seconds since the sequence began, a half float. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerSeqTimeRel1 | u8 | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 1). One raw byte, measured 0x7f. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330. Correction to slayerSeqTimeAbs: 127 is zero, one step about 1/64 s (inferred). See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerSeqTimeAbs1 | u16be | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 1). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. Seconds since the sequence began, a half float. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerSeqTimeRel2 | u8 | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 2). One raw byte, measured 0x7f. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330. Correction to slayerSeqTimeAbs: 127 is zero, one step about 1/64 s (inferred). See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerSeqTimeAbs2 | u16be | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 2). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. Seconds since the sequence began, a half float. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerSeqTimeRel3 | u8 | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeRel`. (member slot 3). One raw byte, measured 0x7f. Reader vtable 0x1481008b8 +0x30 = 0x142a43e50 -> 0x14087a330. Correction to slayerSeqTimeAbs: 127 is zero, one step about 1/64 s (inferred). See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerSeqTimeAbs3 | u16be | — | measured | known | The client's own reflection string for this member is `slayerSeqTimeAbs`. (member slot 3). One big-endian u16, measured 0x0000. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. Seconds since the sequence began, a half float. See finding-2026-12-24-slayer-state-chooses-the-motion. |
 | worldPosRel | bytes(3) | — | measured | known | The client's own reflection string for this member is `worldPosRel`. Three raw bytes, measured 7f 7f 7f. One byte per axis, added to worldPosAbs: 127 is zero and one step is about 2/127 of a unit (inferred from one live body: bytes 157, 12, 130 moved it +0.46, -1.81, +0.04). Reader vtable 0x148100300 +0x30 = 0x142a442d0 -> 0x1417b2d10, which reads three raw bytes. The absolute worldPosAbs (member 27) is NOT set in this body. |
-| lookDir | bytes(2) | — | measured | known | The client's own reflection string for this member is `lookDir`. Two bytes, measured 39 cc. The reader vtable 0x148100688 +0x30 = 0x142a44450 -> 0x14087b180 is a BIT-PACKED quaternion (variable width, not a vocabulary codec), so the card's width is the byte-exact parse's, not a resolved fixed reader's. |
-| slayerStateId0 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerStateId`. (member slot 0). A prefix varint, measured 31. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
-| slayerStateIdStarted0 | u16be | — | measured | known | The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 0). A big-endian u16, measured 0x0003. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. |
-| slayerSequenceId0 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerSequenceId`. (member slot 0). A prefix varint, measured 1081. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
-| slayerStateId1 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerStateId`. (member slot 1). A prefix varint, measured 45. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
-| slayerStateIdStarted1 | u16be | — | measured | known | The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 1). A big-endian u16, measured 0x0003. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. |
-| slayerSequenceId1 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerSequenceId`. (member slot 1). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
-| slayerStateId2 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerStateId`. (member slot 2). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
-| slayerStateIdStarted2 | u16be | — | measured | known | The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 2). A big-endian u16, measured 0x0000. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. |
-| slayerSequenceId2 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerSequenceId`. (member slot 2). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
-| slayerStateId3 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerStateId`. (member slot 3). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
-| slayerStateIdStarted3 | u16be | — | measured | known | The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 3). A big-endian u16, measured 0x0000. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. |
-| slayerSequenceId3 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerSequenceId`. (member slot 3). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
+| lookDir | bytes(2) | — | measured | known | The client's own reflection string for this member is `lookDir`. Two bytes, measured 39 cc. The reader vtable 0x148100688 +0x30 = 0x142a44450 -> 0x14087b180 is a BIT-PACKED quaternion (variable width, not a vocabulary codec), so the card's width is the byte-exact parse's, not a resolved fixed reader's. A flag byte, then one byte per component that is neither zero nor the omitted largest one. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerStateId0 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerStateId`. (member slot 0). A prefix varint, measured 31. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script state of layer 0 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerStateIdStarted0 | u16be | — | measured | known | The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 0). A big-endian u16, measured 0x0003. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. The state id at which this layer's script state began. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerSequenceId0 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerSequenceId`. (member slot 0). A prefix varint, measured 1081. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script sequence (animation) of layer 0 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerStateId1 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerStateId`. (member slot 1). A prefix varint, measured 45. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script state of layer 1 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerStateIdStarted1 | u16be | — | measured | known | The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 1). A big-endian u16, measured 0x0003. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. The state id at which this layer's script state began. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerSequenceId1 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerSequenceId`. (member slot 1). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script sequence (animation) of layer 1 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerStateId2 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerStateId`. (member slot 2). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script state of layer 2 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerStateIdStarted2 | u16be | — | measured | known | The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 2). A big-endian u16, measured 0x0000. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. The state id at which this layer's script state began. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerSequenceId2 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerSequenceId`. (member slot 2). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script sequence (animation) of layer 2 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerStateId3 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerStateId`. (member slot 3). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script state of layer 3 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerStateIdStarted3 | u16be | — | measured | known | The client's own reflection string for this member is `slayerStateIdStarted`. (member slot 3). A big-endian u16, measured 0x0000. Reader vtable 0x148100848 +0x30 = 0x142a43db0 -> 0x14087a360. The state id at which this layer's script state began. See finding-2026-12-24-slayer-state-chooses-the-motion. |
+| slayerSequenceId3 | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerSequenceId`. (member slot 3). A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. Script sequence (animation) of layer 3 plus 1; 0 is none. See finding-2026-12-24-slayer-state-chooses-the-motion. |
 | idAbs | u8 | — | measured | known | High byte of the state id: id = idAbs * 256 + idRel. Measured 0x88 with idRel 0xf3 in 0x8a_T0x8_R.bin, and the client held 35059 = 0x88f3 for it (component +0x438). Absent from the 0x9e body. |
 | timeOffsetAbs | u8 | — | measured | known | The client's own reflection string for this member is `timeOffsetAbs`. One raw byte, measured 0x22. Reader vtable 0x1481004b0 +0x30 = 0x142a43d40 -> 0x14087a330. |
 | wpnaccrystance | u16be | — | measured | known | The client's own reflection string for this member is `wpnaccrystance`. One big-endian u16, measured 0x4a20. Reader vtable 0x148100768 +0x30 = 0x142a43f20 -> 0x14087b030, a two-byte quantized read. |
@@ -88,6 +88,19 @@
 | timeAnchor | u64be | — | measured | known | Base of the state time, in microseconds on the clock TimeSynchMsg (0x14f) sets. State time = timeAnchor + (timeOffsetAbs * 256 + timeOffsetRel) * 1000. Measured 0x0002f3da7856d57b in 0x8a_T0x8_R.bin; the client held the same value (component +0x450). The member number is inferred from the bit table (39 there, one lower than this card from 11 on) and fits the fixture. Absent from the 0x9e body. |
 | slayerScriptLayers | u8 | — | measured | known | The client's own reflection string for this member is `slayerScriptLayers`. One raw byte, measured 0x04. Reader vtable 0x1480bab50 +0x30 = 0x14279f1b0 -> 0x14087a330. |
 | slayerScriptFlags | prefix_varint | — | measured | known | The client's own reflection string for this member is `slayerScriptFlags`. A prefix varint, measured 0. Reader vtable 0x1481007d8 +0x30 = 0x142a43e00 -> 0x14087b760. |
+
+## codec.container-component-replicated-state — ContainerComponentReplicatedState
+
+- kind: codec; status: candidate; confidence: layout
+- codegen: **ready** — wire code emitted
+
+| field | type | offset | evidence | meaning | note |
+| --- | --- | --- | --- | --- | --- |
+| groupMask | u8 | — | measured | layout-only | Measured 0x01 in the captured backpack fragment (key 61). |
+| memberMask | u8 | — | measured | layout-only | Measured 0x15 (0b00010101): members 0, 2 and 4 present. Key 76's 7-byte fragment carries a different member mask (no member 0) under the same type index; see the card summary. |
+| items | nested(codec.worn-item-list) | — | measured | known | Member 0. The 341 captured backpack stacks, each a full codec.worn-item record: the same record the paperdoll's worn-item lists use, with its packed field's place component naming the stack's place in the backpack (0..340, 341 of 341 in order) instead of the worn sentinel. 17,166 bytes: 3-byte delta head (00 01 06) + 2-byte count (341) + 341 * 53-byte records. |
+| weightLimit | u32be | — | partial | known | Member 2. Measured 10,395 in the capture; inferred to be the base weight limit in tenths (1,039.5), since the client shows 1,239.5 with three bags, 200 more than the base. research/findings/2026-12-24-backpack-and-equip-request.md. |
+| unnamed | u8 | — | measured | layout-only | Member 4. Measured 0 in the capture. |
 
 ## codec.contracts.blob-256 — Contracts nested sub-codec B
 
@@ -293,6 +306,72 @@
 | --- | --- | --- | --- | --- | --- |
 | elements | tracked_list(nested(codec.objectives-tracked-objective)) | — | partial | layout-only | Nonzero count selects masked changes. Zero selects an optional prefix_varint64 member counter (strict flag) and a prefix count of at most eight u64be objective IDs. Zero IDs clears the list. |
 
+## codec.paperdoll-owner-state — PaperdollOwnerState
+
+- kind: codec; status: verified; confidence: layout
+- codegen: **ready** — wire code emitted
+
+| field | type | offset | evidence | meaning | note |
+| --- | --- | --- | --- | --- | --- |
+| groupMask | u8 | 0 | measured | known | Bit 1 group 1 (private), bit 2 group 2 (public); both present in the owner's own state. Measured 0x06. |
+| group1MemberMask | u8 | 1 | measured | known | Group 1's first 7-bit member mask (top bit: a continuation byte follows after the members it selects). Measured 0xff: members 0..6 present (visibleDurability, visibleFullItemData, nonVisibleFullItemData, nonVisiblePaperdollSlots, nonVisibleDurability, bonusEquipLoad, isLocalPlayer). |
+| visibleDurability | nested(codec.paperdoll-u32-list) | 2 | measured | known | Group 1 member 0. 8 big-endian u32 durabilities in visiblePaperdollSlots order. See codec.paperdoll-private-group member visibleDurability. |
+| visibleFullItemData | nested(codec.worn-item-list) | 38 | measured | known | Group 1 member 1. 8 worn-item records, aligned by index with visiblePaperdollSlots and visibleDurability. |
+| nonVisibleFullItemData | nested(codec.worn-item-list) | 464 | measured | known | Group 1 member 2. 20 worn-item records, aligned by index with nonVisiblePaperdollSlots and nonVisibleDurability. |
+| nonVisiblePaperdollSlots | nested(codec.paperdoll-u32-list) | 1486 | measured | known | Group 1 member 3. 20 PaperdollSlotTypes ids. |
+| nonVisibleDurability | nested(codec.paperdoll-u32-list) | 1570 | measured | known | Group 1 member 4. 20 big-endian u32 durabilities, aligned with nonVisiblePaperdollSlots. |
+| afterItems | bytes(237) | 1654 | partial | layout-only | Group 1's second member mask byte (0x0f at relative offset 3, selecting members 7..10) and members 5..11 (bonusEquipLoad, isLocalPlayer, isLoadoutPanelOpen, mainHandOption1/2LoadedAmmoData, loadouts, hideSkins): none of these depend on which items are worn, so this server treats them as one opaque run copied verbatim from the source baseline. Named per-field in codec.paperdoll-private-group, including the ones still unresolved (loadouts' inner layout, hideSkins). |
+| group2MemberMask | u8 | 1891 | measured | known | Group 2's member mask, same five members as codec.remote-player-paperdoll. Measured 0x1f (members 0..4) in every capture; no continuation byte observed. |
+| sheatheMap | bitset56le | 1892 | measured | known | Same field as codec.remote-player-paperdoll's sheathe_map. |
+| itemSlotsAttachmentStatus | bitset56le | 1899 | measured | known | Same field as codec.remote-player-paperdoll's item_slots_attachment_status. |
+| activeMap | bitset56le | 1906 | measured | known | Same field as codec.remote-player-paperdoll's active_map. |
+| visiblePaperdollSlots | nested(codec.paperdoll-u32-list) | 1913 | measured | known | Same field as codec.remote-player-paperdoll's visible_paperdoll_slots (that card's member 3), read here from the owner's own copy of group 2 instead of a standalone remote record. Owner capture: 8 slot ids, 36 bytes. |
+| visibleItemVisualData | nested(codec.worn-item-visual-list) | 1949 | measured | known | Same field as codec.remote-player-paperdoll's visible_item_visual_data (that card's member 4). Owner capture: 8 records, 98 bytes. |
+
+## codec.paperdoll-private-group — PaperdollPrivateGroup
+
+- kind: codec; status: verified; confidence: layout
+- presence: two-level mask — group `group_mask` (8 bits), member `entry_mask` (7 bits, continuation 128)
+  - group 1 member 0: `visibleDurability` (`bytes(36)`)
+  - group 1 member 1: `visibleFullItemData` (`bytes(426)`)
+  - group 1 member 2: `nonVisibleFullItemData` (`bytes(1022)`)
+  - group 1 member 3: `nonVisiblePaperdollSlots` (`bytes(84)`)
+  - group 1 member 4: `nonVisibleDurability` (`bytes(84)`)
+  - group 1 member 5: `bonusEquipLoad` (`u16be`)
+  - group 1 member 6: `isLocalPlayer` (`bool_byte`)
+  - group 1 member 7: `isLoadoutPanelOpen` (`bool_byte`)
+  - group 1 member 8: `mainHandOption1LoadedAmmoData` (`bytes(9)`)
+  - group 1 member 9: `mainHandOption2LoadedAmmoData` (`bytes(9)`)
+  - group 1 member 10: `loadouts` (`bytes(214)`)
+  - group 1 member 11: `hideSkins` (`bytes(1)`)
+- codegen: **refused** — unknown field evidence: hideSkins
+
+| field | type | offset | evidence | meaning | note |
+| --- | --- | --- | --- | --- | --- |
+| visibleDurability | bytes(36) | 2 | measured | layout-only | Compacts map count 0, presence 1, delta 6, count 8, eight big-endian u32 durabilities [750,3000,750,750,3000,750,750,3000] in visiblePaperdollSlots order [0,27,2,4,24,1,3,25]. Reader 0x142d98f60 (zero branch 0x142d99270), writer 0x14278bec0; equals v0 and x%8001 of the matching full-item records. |
+| visibleFullItemData | bytes(426) | 38 | measured | layout-only | Compact map count 0, presence 1, delta 6, count 8 full-item records (reader 0x1440ea080, writer 0x1440dcc70, value reader 0x145ce9d70), 426 bytes in this capture; nonVisible has count 20 and 1022 bytes. Each record: u64BE packed x, 8 prefix-varint32 values, 4 raw bytes, 16-byte GUID, 1 raw byte, u32BE + 4 raw bytes (feature flag). Live 2026-12-24: (x/8001)&0xfffff is the item definition number (1-based row over master item tables in file-name order); x%8001 and v0 are durability/max durability; v2 is gear score; high (v5>>6) is quantity; v3..v7 are perk ids. v1, byte 17 and q%502 (-1) remain unnamed. Records align by index with visiblePaperdollSlots / nonVisiblePaperdollSlots and their durability maps. |
+| nonVisibleFullItemData | bytes(1022) | 464 | measured | layout-only | Same map type as visibleFullItemData; compact delta 6, count 20 records, 1022 bytes; values align with nonVisiblePaperdollSlots order and nonVisibleDurability. Same full-item field meanings as visibleFullItemData (live 2026-12-24). |
+| nonVisiblePaperdollSlots | bytes(84) | 1486 | measured | known | Same map reader as visiblePaperdollSlots (0x142f9cc30 / writer 0x142f89050); compact delta 6, count 20, big-endian u32 slot ids [36,7,38,34,13,31,40,6,33,42,35,15,37,30,39,5,14,41,32,43]. |
+| nonVisibleDurability | bytes(84) | 1570 | measured | layout-only | Same map as visibleDurability; compact delta 6, count 20, big-endian u32 values [1500,750,0,1500,0,0,400,750,1500,400,1500,0,2400,0,400,750,0,400,0,400]. |
+| bonusEquipLoad | u16be | 1654 | measured | layout-only | Reader 0x142a43db0 reads 2 raw bytes (0x14087a360 = 0x146168a80, ntohs); writer 0x142a3ec60. Measured 0x0000 = 0. |
+| isLocalPlayer | bool_byte | 1656 | measured | known | Strict 0/1 byte reader 0x1417b4c20, writer 0x141728450; measured 1 in the owner state. |
+| isLoadoutPanelOpen | bool_byte | 1658 | measured | layout-only | Same strict bool reader/writer; measured 0. Group 1 second mask byte 0x0f is at offset 1657 before this member. |
+| mainHandOption1LoadedAmmoData | bytes(9) | 1659 | measured | layout-only | Reader 0x146952800, writer 0x146856300: one raw byte then u64BE. Measured 00 + 0x18abda37cae0540c. |
+| mainHandOption2LoadedAmmoData | bytes(9) | 1668 | measured | layout-only | Same layout; measured 00 + 0x18abda37cae057f4. |
+| loadouts | bytes(214) | 1677 | measured | layout-only | Reader 0x146951510, writer 0x146855850; compact count 0, presence 1, delta 6, count 3; zero branch 0x146952fd0 -> 0x1466a20d0. Three records start at 1681 with length-prefixed strings @lo_name 0, @lo_name 1, @lo_name 2; inner layout not decoded. Ends at payload offset 1891 exactly. |
+| hideSkins | bytes(1) | absent | unknown | layout-only | Registered by ctor 0x14670e8e0 at state+0x1b60, vtable 0x148553900, reader 0x146950a80 / writer 0x1468550f0; absent in the captured owner state (second group 1 mask byte 0x0f has bit 3 clear). |
+
+## codec.paperdoll-u32-list — PaperdollU32List
+
+- kind: codec; status: verified; confidence: layout
+- codegen: **ready** — wire code emitted
+
+| field | type | offset | evidence | meaning | note |
+| --- | --- | --- | --- | --- | --- |
+| deltaCount | prefix_varint | — | measured | layout-only | The prefix-varint delta count every measured body takes the zero branch on: visiblePaperdollSlots/nonVisiblePaperdollSlots read by 0x142f9cc30 (zero branch 0x142f9d520), visibleDurability/nonVisibleDurability by 0x142d98f60 (zero branch 0x142d99270). The non-zero masked-map branch has no instance in any capture, so the card bounds this field to 0. |
+| delta | optional(prefix_varint) | — | measured | layout-only | A strict zero-or-one presence byte, then one prefix varint when it is 1. The owner's four captured lists all carry delta 6; a remote capture's visiblePaperdollSlots carries delta 7 and its visible_item_visual_data (a different card) delta 16, so delta is not pinned to one value here. No consumer that changes decoding was found; preserved verbatim on round trip. |
+| elements | counted(u32be) | — | measured | known | A second prefix-varint element count and that many big-endian u32: a PaperdollSlotTypes id for a slot list, or a durability value for a durability list, read by 0x14087a3c0. Owner capture: visibleDurability [750,3000,750,750,3000,750,750,3000] (8), nonVisiblePaperdollSlots [36,7,38,...] (20), nonVisibleDurability (20); writers 0x14278bec0 / 0x142f89050. |
+
 ## codec.player-account-in-probation — PlayerAccountInProbation
 
 - kind: codec; status: verified; confidence: layout
@@ -351,7 +430,12 @@
 | field | type | offset | evidence | meaning | note |
 | --- | --- | --- | --- | --- | --- |
 | group_mask | u8 | — | measured | known | Group 2 alone: 0x04. The state the player itself gets carries groups 1 and 2, 0x06. |
-| public_members | bytes(156) | — | measured | layout-only | Member mask 0x1f and the five members it selects. In the local spawn baseline they are the last 156 bytes of the fragment, from payload offset 1891. The captured remote player carries 173 bytes with the same first five, 1f 00 02 00 3f. |
+| member_mask | u8 | — | measured | known | 0x1f: group 2 members 0..4. Member 5 is loadoutSwapIncrement and is not selected by this mask. |
+| sheathe_map | bitset56le | +1 | measured | known | Member 0, ctor name sheatheMap. 7 raw bytes = 56-bit slot bitset, little-endian words: slot s is bit (s & 31) of the u32 at (s >> 5) * 4. Reader 0x146952a30 / writer 0x146856440. IsSheathed binding 0x14684eb80 (request bus, vtable 0x14853a6d8 slot +0xA0) returns this bit for a slot: bit 1 = sheathed, bit 0 = drawn. Local toggle 0x14694d380 mirrors its local bitmap into state+0x7d0; 0x14683cad0 copies it into the state. Own spawn bytes 00 02 00 3f 00 00 00 = bits {9, 24,25,26,27,28,29}; remote 0x8a identical. Slots 24..26 = MAIN_HAND_OPTION_1..3; 27..29 = OFF_HAND_OPTION_1..3; 9 = GATHERABLE_HAND_SLOT. |
+| item_slots_attachment_status | bitset56le | +8 | measured | known | Member 1, ctor name itemSlotsAttachmentStatus. Same slot bitset. A set bit puts the mesh of that slot in the hand: bit 24 the first weapon, bit 25 the second (live, 2026-12-24). None set: all weapons hang on the body. |
+| active_map | bitset56le | +15 | measured | known | Member 2, ctor name activeMap. Same slot bitset. The chosen hand slots: 24 and 27 at spawn (first weapon and its off hand). 25 and 28 for the second weapon is inferred from GetActiveSlot 0x1467eb620. |
+| visible_paperdoll_slots | nested(codec.paperdoll-u32-list) | +22 | measured | known | Member 3, ctor name visiblePaperdollSlots. Reader 0x142f9cc30 (vtable 0x1485536b0), the same compact map as codec.paperdoll-u32-list. Own spawn: delta 6, count 8, slots [0,27,2,4,24,1,3,25], ends at +58. Remote 0x8a: delta 7, count 9, slots [0,4,49,3,48,25,2,24,1], ends at +62. The width changes with the gear; the generated list is variable-length. |
+| visible_item_visual_data | nested(codec.worn-item-visual-list) | +58 | measured | known | Member 4, ctor name visibleItemVisualData. Reader 0x146951fc0 (vtable 0x148553750), the same compact map as codec.worn-item-visual-list, elements codec.worn-item-visual. Own spawn: delta 6, count 8, ids [17893,25720,17655,12465,16291,25729,18109,25325], ends at +156. Remote 0x8a: delta 16, count 9, ends at +173. The width changes with the gear; the generated list is variable-length. Live 2026-12-24: the number is the item definition number (1-based row over master item tables in file-name order), equal to the worn-item record's packed (x/8001)&0xfffff. The captured body's numbers differ by 5 from the installed build's table numbering (e.g. 25729 is a musket in a chest slot), so the server must use the client's numbering. |
 
 ## codec.seasons-rewards-replicated-state — SeasonsRewardsReplicatedState
 
@@ -576,6 +660,60 @@
 | ownedWeaponAppearances | nested(codec.transmog-appearance-map) | — | measured | known | Group 0 member 3, named by the reflection string at 0x148310968; member object at ctor offset 0xe68, same vtable and reader. Its mask bit is CLEAR in the measured body, so this card declares it with the captured layout it shares but has no measured instance of its own. |
 | inventoryServicesReady | nested(codec.transmog-inventory-ready) | — | measured | known | Group 0 member 4, named by the reflection string at 0x148310980; the member object at ctor offset 0x10a0 carries vtable 0x148040208 and its reader is vtable +0x30 = 0x1417b4c20, one strict zero-or-one byte. |
 
+## codec.worn-item-list — WornItemList
+
+- kind: codec; status: verified; confidence: layout
+- codegen: **ready** — wire code emitted
+
+| field | type | offset | evidence | meaning | note |
+| --- | --- | --- | --- | --- | --- |
+| deltaCount | prefix_varint | — | measured | layout-only | The prefix-varint delta count reader 0x1440ea080 reads before it branches; both measured maps take the zero branch 0x1440ea3c0 -> 0x142ce6a70. The non-zero masked-map branch has no instance, so the card bounds this field to 0. |
+| delta | optional(prefix_varint) | — | measured | layout-only | A strict zero-or-one presence byte, then one prefix varint when it is 1. Both captured maps (visibleFullItemData, nonVisibleFullItemData) carry delta 6. |
+| elements | counted(nested(codec.worn-item)) | — | measured | known | A second prefix-varint element count and that many codec.worn-item records. visibleFullItemData: 8 elements, 426 bytes; nonVisibleFullItemData: 20 elements, 1022 bytes. Records align by index with the matching visible/nonVisiblePaperdollSlots and visible/nonVisibleDurability lists (codec.paperdoll-u32-list). |
+
+## codec.worn-item-visual-list — WornItemVisualList
+
+- kind: codec; status: verified; confidence: layout
+- codegen: **ready** — wire code emitted
+
+| field | type | offset | evidence | meaning | note |
+| --- | --- | --- | --- | --- | --- |
+| deltaCount | prefix_varint | — | measured | layout-only | The prefix-varint delta count reader 0x146951fc0 reads before it branches; both measured bodies take the zero branch 0x1469530a0 -> 0x1466a3190. The card bounds this field to 0. |
+| delta | optional(prefix_varint) | — | measured | layout-only | A strict zero-or-one presence byte, then one prefix varint when it is 1. The owner's capture carries delta 6; a remote capture (9 items) carries delta 16, so delta is not pinned here. |
+| elements | counted(nested(codec.worn-item-visual)) | — | measured | known | A second prefix-varint element count and that many codec.worn-item-visual records. Owner capture: 8 elements, 98 bytes. |
+
+## codec.worn-item-visual — WornItemVisual
+
+- kind: codec; status: verified; confidence: layout
+- codegen: **ready** — wire code emitted
+
+| field | type | offset | evidence | meaning | note |
+| --- | --- | --- | --- | --- | --- |
+| number | prefix_varint | — | measured | known | Live 2026-12-24: the item definition number, equal to codec.worn-item's packed (packed/8001)&0xfffff for the same slot. Own spawn: [17893,25720,17655,12465,16291,25729,18109,25325]. |
+| flags | u8 | — | measured | layout-only | 0 in every captured element. Reader 0x145cea1a0: bit 0 would add an optional prefix-varint u16, bit 1 an optional 4 raw bytes; neither is on the wire in any capture, so they are not modeled as fields here. |
+| reserved | u64be | — | measured | layout-only | The feature-flag extra block (a big-endian u32 then 4 raw bytes), present because g_149f3143c is set in this build. Zero in every captured element. |
+
+## codec.worn-item — WornItem
+
+- kind: codec; status: verified; confidence: layout
+- codegen: **ready** — wire code emitted
+
+| field | type | offset | evidence | meaning | note |
+| --- | --- | --- | --- | --- | --- |
+| packed | u64be | — | measured | layout-only | Packs four numbers (measured arithmetic, 0x145ce9d70): packed % 8001 is the max durability; (packed/8001) & 0xfffff is the item definition number (live 2026-12-24: 1-based row over master item tables in file-name order, equal to the visual record's own number); ((packed/8001)>>20) % 502 is the backpack place (0..340 in the 341 captured backpack stacks, in order; the sentinel 501 in all 28 captured worn items means the item is worn, not in the backpack -- research/findings/2026-12-24-backpack-and-equip-request.md); the same quotient divided by 502 gives byte-17 (& 0x3f, constant in every captured item, unnamed) and the quantity (>> 6, live-confirmed against stacked ammo/potions). The decomposition lives in server code (the business `Item` type's `place: Option<u16>`, `None` for the 501 sentinel), not in this card: the card states only the raw u64. |
+| durability | prefix_varint | — | measured | known | Current durability. Equals the matching slot's value in the visibleDurability / nonVisibleDurability list and packed % 8001 in every captured item (full items in this capture, so current == max). |
+| serial | prefix_varint | — | measured | layout-only | 176721..914855 across the 28 captured items (all under 2^21, so not a 32-bit hash). Not the backpack stack's name hash (that is a full big-endian u32). Candidate instance counter or crafter serial; unnamed. |
+| gearScore | prefix_varint | — | measured | known | Live 2026-12-24: matches the inventory tooltip's gear score for every visible slot checked (673, 664, 690, 666, 636, 540). |
+| perk1 | prefix_varint | — | measured | known | A perk id, 0 for none. Live 2026-12-24 matched several values to tooltip perk lines (e.g. 379 = PerkID_Gem_EmptyGemSlot, 1488 = armour attribute line Bienestar); which of the five slots a given tooltip line fills is not separated yet (research/pending/paperdoll-worn-items-encoding.md). |
+| perk2 | prefix_varint | — | measured | known | A perk id, 0 for none; see perk1's note. |
+| perk3 | prefix_varint | — | measured | known | A perk id, 0 for none; see perk1's note. |
+| perk4 | prefix_varint | — | measured | known | A perk id, 0 for none; see perk1's note. |
+| perk5 | prefix_varint | — | measured | known | A perk id, 0 for none; see perk1's note. |
+| reservedBeforeInstance | u32be | — | measured | layout-only | Struct offset +0x50..0x53 in the client record. Zero in all 28 captured items. |
+| instance | guid16 | — | measured | known | Which one of all the items in the world this is; struct offset +0x10..0x1f. Unique per captured record; shared role with the backpack stack's own 16-byte GUID (server/crates/everfall-world/src/backpack.rs). |
+| flags | u8 | — | measured | layout-only | Struct offset +0x40. 1 for 25 of 28 captured items, 0 for the three non-visible items with no durability (slots 38, 15, 14). Candidate bound/durability-enabled flag; unnamed. |
+| reservedAfterInstance | u64be | — | measured | layout-only | The feature-flag extra block (struct +0x58 u32be, then +0x68..0x6b, 4 raw bytes), present because the build feature flag g_149f3143c is set. Zero in every captured item. |
+
 ## endpoint.channel-config — ChannelConfig
 
 - S2C
@@ -771,7 +909,7 @@
 | frame_flags | u8 | 0x2d | measured | layout-only | Measured 0x01 in all five records. Sits between the reference block and the frame count, so it cannot be part of either. Constant across the capture, so a reading of it cannot be tested from these bytes. |
 | frame_count | u8 | 0x2e | measured | known | Measured 01, 02, 03, 04, 05 across the five records, in seq order 0x6e..0x72. This is the count that closes the layout: 16 + 30 + 1 + 1 + 3 + 15*count equals the body length EXACTLY in all five records, with no remainder in any of them. A count byte plus a fixed stride is the strongest kind of container evidence, because a wrong stride leaves a remainder. |
 | frame_presence_mask | bytes(3) | 0x2f | measured | known | Measured 01 00 00 in all five records. The element encoder FUN_142a26340 seeks back after writing its fields and writes exactly 3 bytes of presence mask (stream vtable +0x40 with length 3 at the function's end), one bit per field, so the mask PRECEDES the frames it describes. This field is that mask. Its measured value 0x000001 says bit 0 is set - and bit 0 is the first field the encoder can emit - but which field bit 0 names is not established, so only the width and position are claimed. |
-| input_frames | opaque(input_frames) | 0x32 | measured | layout-only | Exactly 15 bytes each, count given by frame_count, ending the body with zero remainder in all five records: 15*1..5 = the 15..75 bytes that remain after offset 0x32. Measured content is a DESCENDING id sequence that wraps - the 5-frame record holds ids 5,4,3,2,1 and the 1-frame record holds only 1, so every later record repeats all prior frames plus one new one. Ids sit at frame+1 for the first frame and frame+4 for the rest, with 0x80 in between. The element encoder is a DELTA encoder: it compares each field against a reference object and suppresses every unchanged one, which is why frames 2..N are mostly 0x80 and 0x03. OPAQUE ON PURPOSE, AND THE CARD IS THEREFORE REFUSED BY CODEGEN: the closed vocabulary has no counted fixed-run member, and any of the three available substitutes would be a lie. Flattening these bytes to bytes(15*k) would drop the client's delta semantics; calling them 15 scalars would invent field meanings the capture does not carry; a nested frame card would have to name the reference baseline, which has not been read. The measured movement block (marker 0.05, +4 yaw, +8 pitch, +12 x, +16 y; marker+20..+28 is an unnamed variable trailer inside the 28-byte cut bound; newest-first 20 Hz buffer of up to five samples found in [cursor+50, cursor+128)) IS extracted by the read-only parser everfall-wire::parse_action_list_input by marker search without decoding these delta frames; the frames stay opaque here and the card stays refused by codegen because the delta reference baseline is still unread. |
+| input_frames | opaque(input_frames) | 0x32 | measured | layout-only | Up to five frames, newest first. Each: 3-byte presence mask, u16 step number, options, action words, axes, yaw and pitch, camera place, and option members. Only what differs from the frame before it in the same message is present. 1992 of 1992 live payloads are read to the end (finding-2026-12-24-input-frames-carry-the-actions). The smallest frames are 15 bytes, which is why the first five captures fit a fixed stride. The type stays opaque here because the card vocabulary has no counted delta list. Older note: Exactly 15 bytes each, count given by frame_count, ending the body with zero remainder in all five records: 15*1..5 = the 15..75 bytes that remain after offset 0x32. Measured content is a DESCENDING id sequence that wraps - the 5-frame record holds ids 5,4,3,2,1 and the 1-frame record holds only 1, so every later record repeats all prior frames plus one new one. Ids sit at frame+1 for the first frame and frame+4 for the rest, with 0x80 in between. The element encoder is a DELTA encoder: it compares each field against a reference object and suppresses every unchanged one, which is why frames 2..N are mostly 0x80 and 0x03. OPAQUE ON PURPOSE, AND THE CARD IS THEREFORE REFUSED BY CODEGEN: the closed vocabulary has no counted fixed-run member, and any of the three available substitutes would be a lie. Flattening these bytes to bytes(15*k) would drop the client's delta semantics; calling them 15 scalars would invent field meanings the capture does not carry; a nested frame card would have to name the reference baseline, which has not been read. The measured movement block (marker 0.05, +4 yaw, +8 pitch, +12 x, +16 y; marker+20..+28 is an unnamed variable trailer inside the 28-byte cut bound; newest-first 20 Hz buffer of up to five samples found in [cursor+50, cursor+128)) IS extracted by the read-only parser everfall-wire::parse_action_list_input by marker search without decoding these delta frames; the frames stay opaque here and the card stays refused by codegen because the delta reference baseline is still unread. |
 
 ## msg.add-actor — AddActorMessage
 
@@ -1044,11 +1182,26 @@
 | --- | --- | --- | --- | --- | --- |
 | local_facet_id | u64be | 0x00 | measured | known | First u64 of the shared message head, and the sending facet's own local id - identity, not request data. The send builder fills msg+0x08 from FUN_1416c1c40(facet) = *[*[facet+8]+8] + [GDE+0x10]: [GDE+0x10] is the id handed out by the global id dispenser FUN_14144a9f0 at ClientGDE attach (writer FUN_141464890 <- FUN_14167c760), and *[*[facet+8]+8] is a base read off the object the GDE's server-GDE reference resolves to (FUN_1417db510). That same value is the key the facet registers itself under in the Context's facet map (FUN_14167c560: key FUN_1416c1c40(facet), value the facet object, slot array at Context+0x1b0) and the key the RMI dispatcher looks up, so it is the local id the server must address. The client names it itself: log field facetId, 'Failed to unregister the facet.', and on a duplicate collidingLocalId + collidingFacetName with 'We got a collision on facets IDs, RMIs may fail to be delivered to this facet.'; the dispatch failure line calls it targetLocalId. Measured 0x307df08e15b85dab in all six live 0xf37 records. |
 | local_actor_id_word0 | u64be | 0x08 | measured | known | Second u64 of the shared message head, and the first 8 bytes of the client's own actor id - identity, not request data. Writer FUN_1414dbca0 copies the message object's +0x10 through a stack local and writes it big-endian (htonl64 FUN_1461668a0) through the stream raw-write slot +0x40. The send builder fills +0x10 from FUN_1416be9f0, which dereferences the weak handle at the GDE's +0x60 (FUN_14165c230) and reads [session+0x88]. Measured 0xbf85314bbc4a951a in all 14 committed bodies of the six head-prefixed messages across five sessions; in the same records its little-endian bytes 1a954abc4b3185bf are the first 8 of the record's 16-byte actor id, the local player's actor id handed over by ClientAddEntryMsg (0xa4). |
-| field_c | u32be | 0x10 | measured | layout-only | u32 BE validated as an int in [-1, 501] (FUN_142e6bae0). Measured 0x147, 0x14a, 0x142, 0x120 across the six live records. research/findings/2026-10-28-f37-equip-layout-and-trigger.md 'The second field layout: 0xf37'. |
-| field_d | u32be | 0x14 | measured | layout-only | u32 BE, validated by FUN_142d94d20. Measured 0x18/0x1b/0x19. research/findings/2026-10-28-f37-equip-layout-and-trigger.md 'The second field layout: 0xf37'. |
-| field_e | u32be | 0x18 | measured | layout-only | u32 BE, validated by FUN_142d94df0. Measured 0x1 on every live record. research/findings/2026-10-28-f37-equip-layout-and-trigger.md 'The second field layout: 0xf37'. |
+| backpack_place | u32be | 0x10 | measured | known | u32 BE validated as an int in [-1, 501] (FUN_142e6bae0), the same validator and range as the backpack place in codec.worn-item: -1 for any free place, else the place 0..500 the item sits at before/after the move. Measured 0x147, 0x14a, 0x142, 0x120 across the six live records. research/findings/2026-10-28-f37-equip-layout-and-trigger.md 'The second field layout: 0xf37'. |
+| paperdoll_slot | u32be | 0x14 | measured | known | u32 BE, validated by FUN_142d94d20, the paperdoll slot the item is equipped into. Measured 0x18/0x1b/0x19. research/findings/2026-10-28-f37-equip-layout-and-trigger.md 'The second field layout: 0xf37'. |
+| quantity | u32be | 0x18 | measured | known | u32 BE, validated by FUN_142d94df0, the count of the stack moved. Measured 0x1 on every live record, matching the whole-stack moves captured so far. research/findings/2026-10-28-f37-equip-layout-and-trigger.md 'The second field layout: 0xf37'. |
 | item_id | guid16 | 0x1c | measured | known | The 16-byte item instance id the client asks to equip, written and read verbatim with no byte swap; the builder FUN_146681060 fills msg+0x40 from FUN_145c495c0(itemDescriptor), so the client's own code names it the item's id. Carried as guid16 because the codec is exactly 16 raw bytes. Measured d4a8f40d618a4a67ae390da64abc15bb and five more item ids across the live records. |
 | field_g | bool_byte | 0x2c | measured | layout-only | A u8 bool (0/1) passed on the stack. Measured 0x00. research/findings/2026-10-28-f37-equip-layout-and-trigger.md 'The second field layout: 0xf37'. |
+
+## msg.server-unequip-item — PaperdollComponentServerFacet_ServerUnequipItem
+
+- wire 0xf38, C2S
+- kind: message; status: candidate; confidence: layout
+- codegen: **ready** — wire code emitted
+
+| field | type | offset | evidence | meaning | note |
+| --- | --- | --- | --- | --- | --- |
+| local_facet_id | u64be | 0x00 | partial | known | First u64 of the shared message head (FUN_1414dbca0), the same facet-id field msg.server-equip-item's local_facet_id names. Not measured on a live 0xf38 record yet; inferred from the shared head writer/reader this message reuses. |
+| local_actor_id_word0 | u64be | 0x08 | partial | known | Second u64 of the shared message head (FUN_1414dbca0), the same field msg.server-equip-item's local_actor_id_word0 names. Not measured on a live 0xf38 record yet. |
+| paperdoll_slot | u32be | 0x10 | partial | known | First u32 BE in wire order (object slot +0x2c in the decompile, validated by FUN_142d94d20): the same validator msg.server-equip-item's paperdoll_slot uses, the paperdoll slot the item is unequipped from. Live in run-20261225-change-gear. 0 for the head. |
+| backpack_place | i32be | 0x14 | partial | known | Second u32 BE in wire order (object slot +0x28, validated by FUN_142e6bae0, an int in [-1, 501]): the same validator msg.server-equip-item's backpack_place uses. -1 means any free backpack place; otherwise the place 0..500 the item lands at. Live in run-20261225-change-gear. -1 from the menu action. |
+| quantity | u32be | 0x18 | partial | known | Third u32 BE in wire order (object slot +0x24, validated by FUN_142d94df0): the same validator msg.server-equip-item's quantity uses, the count of the stack moved. Live in run-20261225-change-gear. 1 for one hood. |
+| field_f | bool_byte | 0x1c | partial | layout-only | A u8 bool (0/1), object slot +0x20, raw 1-byte block (reader FUN_1408787b0), must be < 2. Decoded statically only; no live record, meaning unnamed. |
 
 ## msg.set-replicate-storage — GlobalStorageComponentServerFacet_SetReplicateStorage
 

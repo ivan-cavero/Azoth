@@ -32,6 +32,24 @@ The [concept cards](../research/atlas/ontology/concepts/) describe the wire fiel
 Only the first 64 bits of the actor ID are compared. Binding a live session
 to a unique server-owned identity and replicating the decision are still open.
 
+## How others see a player move
+
+The client never sends where its player is. It sends its keys and its camera 20 times per second
+(`0x635`), and the server works out the rest:
+
+| Question | Where | How |
+| --- | --- | --- |
+| What are they doing? | `everfall-world/src/animation.rs` | Follows the keys to the same animation the player's own client plays: `motion`, `arms` and `stance` hold the measured sequences and times |
+| Where are they? | `everfall-world/src/body.rs`, `body/view.rs` | Moves the feet with the camera, and only while the keys move the player |
+| How high are they? | `body.rs`, `everfall-worldd/src/terrain.rs` | The ground from the game's own height files, plus what the camera shows above it (a crate, a stair) |
+| How high is a jump? | `body/leap.rs` | A measured arc, because the camera follows a jump too late |
+| Can they dodge? | `everfall-world/src/stamina.rs` | Counts stamina, because a refused dodge sends the same keys |
+| Is it allowed? | `everfall-sim/src/movement.rs` | Checks the speed and jumps in place; a player who breaks it too often is stopped, then disconnected |
+| Who sees it? | `everfall-worldd/src/sessions/remote.rs` | A step goes to those in sight as it arrives, at most one per 20 ms; the tick decides who is in sight |
+
+Measured in `run-20261224-input-timeline` and `run-20261224-jump-dodge`. Nothing checks the height yet, so a
+client that lies about its camera can look higher than it is.
+
 ## Prerequisites
 
 1. **Pinned toolchain** — `rust-toolchain.toml` pins `1.100.1` for
@@ -316,7 +334,9 @@ the off-by-default desync lever: `x,y` in wire coordinates applies globally, and
 `<SocketAddr> x,y` (e.g. `127.0.0.1:27001 9400.5,2700.25`) scopes it to that
 peer; it is re-read each tick, and empty/missing/blank or a selector change
 releases only previously forced peers and restores their previous positions.
-Every per-peer log line ends with ` (peer <addr>)`.
+The ground heights come from `.azoth/terrain/`, or the folder in `EVERFALL_TERRAIN_DIR`; write them
+once with `everfall-pak terrain export`. Without them others see a player at the height their camera
+gives. Every per-peer log line ends with ` (peer <addr>)`.
 
 ## Temporary remote render shim (client-side, not server)
 

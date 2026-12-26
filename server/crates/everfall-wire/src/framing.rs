@@ -280,6 +280,13 @@ impl<'a> Reader<'a> {
         Ok(u64::from_le_bytes(self.take_array::<8>(field)?))
     }
 
+    /// Read 56 bits, bit 0 first.
+    pub fn bitset56le(&mut self, field: &'static str) -> Result<u64, WireError> {
+        let mut bytes = [0; 8];
+        bytes[..7].copy_from_slice(&self.take_array::<7>(field)?);
+        Ok(u64::from_le_bytes(bytes))
+    }
+
     /// Read a big-endian `i64`.
     pub fn i64be(&mut self, field: &'static str) -> Result<i64, WireError> {
         Ok(i64::from_be_bytes(self.take_array::<8>(field)?))
@@ -502,6 +509,11 @@ impl<'a> Writer<'a> {
     /// Write a little-endian `u64`.
     pub fn u64le(&mut self, value: u64) {
         self.out.extend_from_slice(&value.to_le_bytes());
+    }
+
+    /// Write the low 56 bits, bit 0 first.
+    pub fn bitset56le(&mut self, value: u64) {
+        self.out.extend_from_slice(&value.to_le_bytes()[..7]);
     }
 
     /// Write a big-endian `i64`.

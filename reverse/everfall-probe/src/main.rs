@@ -12,6 +12,7 @@ mod call_values;
 #[path = "../../everfall-re/src/error.rs"]
 mod error;
 mod frida_ffi;
+mod input_timeline;
 #[path = "../../everfall-re/src/paths.rs"]
 #[expect(dead_code, reason = "shared with everfall-re, which uses the rest")]
 mod paths;
@@ -41,6 +42,8 @@ everfall-probe <command> [options]
       Make remote players visible; writes client memory unless --dry-run
   call-values VA[@ARG]... [--fields 1cd3:1,8>20] [--seconds 5] [--every MS] [--pid PID] [--out FILE]
       What the functions return and those fields hold, for each object
+  input-timeline [--seconds 30] [--pid PID] [--out FILE]
+      Each input frame with the player's real place, heading and animation
   watch-write (--target local|remote | --address HEX) [--offset 0x240]
               [--size 4] [--seconds 8] [--hits 8] [--pid PID] [--out FILE]
       Report writes to one word with hardware watchpoints and short stacks
@@ -75,6 +78,7 @@ fn run(command: &str, args: &mut Args) -> Result<()> {
     match command {
         "call-rate" => call_rate::run(args),
         "call-values" => call_values::run(args),
+        "input-timeline" => input_timeline::run(args),
         "unmarshal" => unmarshal::run(args),
         "remote-render-shim" => render_shim::run(args),
         "watch-write" => watch_write::run(args),

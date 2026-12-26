@@ -53,12 +53,14 @@ use std::collections::BTreeMap;
 
 use everfall_wire::Envelope;
 
-use crate::ladder::{LadderError, PostV3Ladder, StateChunk};
+use everfall_wire::generated::FlowWorldEntryRungRegistration;
+
+use crate::ladder::{Chunk, LadderError, PostV3Ladder, StateChunk};
 use crate::remote::RemoteActorChange;
 
 use self::exchange::process;
 use self::journal::Journal;
-use self::reliable::InFlight;
+use self::reliable::{InFlight, RecordTag};
 use self::stream::{SentRemote, state_stream_start_ms};
 
 pub use everfall_wire::REGISTRATION_REQUEST_WIRE_ID;
@@ -68,10 +70,30 @@ pub use self::exchange::{
     handle_app_data, handle_app_data_reported,
 };
 pub use self::registration::SERVER_VERSION;
-pub use self::reliable::{RESEND_AFTER_MS, RESEND_CEILING_MS, RESENDS_PER_CALL};
+pub use self::reliable::{
+    RESEND_AFTER_MS, RESEND_CEILING_MS, RESENDS_PER_CALL, ReliableStall, STALL_RESEND_THRESHOLD,
+};
 pub use self::report::{
     InputObservation, RECORD_HEAD_BYTES, ReceivedRecord, ReceivedVerdict, RepAnswer, RepParseError,
 };
+
+/// One queued stream chunk with the wire record it belongs to, for stall diagnostics.
+#[derive(Debug, Clone)]
+struct QueuedChunk {
+    payload: Vec<u8>,
+    chunk: Option<Chunk>,
+    tag: RecordTag,
+}
+
+impl QueuedChunk {
+    fn from_state_chunk((payload, chunk): StateChunk, tag: RecordTag) -> Self {
+        Self {
+            payload,
+            chunk,
+            tag,
+        }
+    }
+}
 
 /// Per-connection REP state, so a caller can drive datagrams one at a time.
 ///
@@ -104,17 +126,19 @@ pub struct RepSession {
     next_connect_reply_ms: Option<u32>,
     connect_replies: u32,
     in_flight: Vec<InFlight>,
+    /// One-shot reports of reliable records that crossed the stall threshold.
+    stall_reports: Vec<ReliableStall>,
     /// Time-reply payloads held until the current chunked burst ends.
-    pending_time_replies: Vec<Vec<u8>>,
+    pending_time_replies: Vec<(u32, Vec<u8>)>,
     /// The client's `TimeComponent` client facet local id, once its `0x1098` named it.
     time_facet: Option<u64>,
     /// When the next local-player state send is due, once the plan has drained.
     next_state_at_ms: Option<u32>,
     /// The chunks of one local-player state send that are still waiting for
     /// their 4 ms gap.
-    state_burst: Vec<StateChunk>,
+    state_burst: Vec<QueuedChunk>,
     /// The chunks of one remote-actor state send waiting for their gap.
-    remote_burst: Vec<StateChunk>,
+    remote_burst: Vec<QueuedChunk>,
     /// Remote-actor presence changes not sent yet, coalesced per actor.
     pending_remote: Vec<RemoteActorChange>,
     /// Remote actors registered with the client via `ClientAddEntryMsg`, and the
@@ -128,6 +152,11 @@ pub struct RepSession {
     /// A burst already in `state_burst` still finishes so its chunks are never
     /// cut mid-message.
     player_state_paused: bool,
+    /// How many more periodic state bursts must also carry the owner's
+    /// paperdoll and backpack, after an equip or unequip request this session
+    /// decided. The resend is unreliable like the rest of the state stream, so
+    /// it repeats a few times rather than once.
+    pending_inventory_resends: u8,
 }
 
 impl RepSession {
@@ -170,6 +199,7 @@ impl RepSession {
             next_connect_reply_ms: None,
             connect_replies: 0,
             in_flight: Vec::new(),
+            stall_reports: Vec::new(),
             pending_time_replies: Vec::new(),
             time_facet: None,
             next_state_at_ms: None,
@@ -180,6 +210,7 @@ impl RepSession {
             time_synch_at_ms: None,
             state_burst_at_ms: None,
             player_state_paused: false,
+            pending_inventory_resends: 0,
         }
     }
 
@@ -199,6 +230,12 @@ impl RepSession {
     #[must_use]
     pub const fn character_id(&self) -> Option<[u8; 16]> {
         self.character_id
+    }
+
+    /// The `level_context_key` this session's `0x663` ladder carries, once armed.
+    #[must_use]
+    pub fn level_context_key(&self) -> Option<u64> {
+        self.ladder.as_ref().map(PostV3Ladder::level_context_key)
     }
 
     /// How many `SM_CONNECT_REQUEST` datagrams this session has answered.
@@ -292,6 +329,9 @@ impl RepSession {
                 let journal_actor = self.journal.as_ref().map(|journal| journal.guid);
                 let actor_guid = journal_actor.unwrap_or_else(|| ladder.actor_guid());
                 ladder.seal_spawn_identity(character_id, actor_guid)?;
+                if let Some(journal) = self.journal.as_mut() {
+                    journal.inventory = ladder.live_inventory(character_id)?;
+                }
             }
         }
         self.in_flight
@@ -305,6 +345,8 @@ impl RepSession {
                 reliable_seq: 0,
                 sent_at_ms: clock_ms,
                 resends: 0,
+                tag: RecordTag::wire(FlowWorldEntryRungRegistration::WIRE_ID),
+                stall_reported: false,
             });
         }
         if let Some(facet) = outcome.time_facet {
@@ -351,6 +393,13 @@ impl RepSession {
             }
         } else if self.v3_responded {
             self.keep_envelope_ahead_of(sequence);
+        }
+        // A decoded equip/unequip request -- accepted or refused -- gets the
+        // owner's authoritative paperdoll and backpack resent with the next few
+        // state bursts: an acceptance shows the change, and a refusal confirms
+        // nothing moved.
+        if outcome.inventory.iter().any(Result::is_ok) {
+            self.pending_inventory_resends = 3;
         }
         Ok(outcome.into_answer())
     }

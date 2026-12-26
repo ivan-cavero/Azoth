@@ -25,6 +25,12 @@ camera. The player's feet are at:
 The height is `value / 65535 * 1100 - 100`. `worldPosAbs`, the position in the state other
 players receive, uses the same form and holds the feet.
 
+## Correction
+
+- 2026-12-24: 3.0 is not a constant. It is the distance the player sets with the wheel, 2 to 5, and
+  1.66 is for a standing player on flat ground (`finding-2026-12-24-others-play-a-player-late`).
+  The speed check now takes the feet.
+
 ## Measured
 
 - Live: a still player at (9350.184, 2773.256, 87.59) and seven camera angles. The rule gives the

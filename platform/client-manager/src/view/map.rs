@@ -615,73 +615,276 @@ fn list(s: &State) -> El {
         .scroll(ScrollSpec::default())
 }
 
-fn details(s: &State, player: &Player) -> El {
-    let now = s.now();
-    let known = |value: Option<String>, otherwise: &str| match value {
-        Some(value) => {
-            let help = value.clone();
-            meta(value, VELLUM_100)
-                .selectable(true)
-                .truncate()
-                .help(help)
-        }
-        None => body(otherwise, VELLUM_500).truncate().help(otherwise),
+#[derive(Clone, Debug, PartialEq)]
+struct InspectedFact {
+    name: &'static str,
+    value: String,
+    known: bool,
+    help: Option<String>,
+}
+
+fn degrees(radians: f32) -> String {
+    format!("{:.1}°", radians.to_degrees())
+}
+
+/// Everything the console can say about one player from the world log. What the log does not
+/// carry is an explicit unknown, with why.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one row per field the inspector can show"
+)]
+fn inspect(
+    player: &Player,
+    others: &[Player],
+    radius: Option<f32>,
+    now: u64,
+) -> Vec<(&'static str, Vec<InspectedFact>)> {
+    let known = |name: &'static str, value: String| InspectedFact {
+        name,
+        value,
+        known: true,
+        help: None,
     };
-    let actor = player.actor.as_ref().map_or_else(
-        || body("Unknown", VELLUM_500),
-        |actor| {
-            meta(actor.clone(), VELLUM_100)
-                .truncate_middle()
-                .selectable(true)
-                .help(actor.clone())
-        },
-    );
+    let explained = |name: &'static str, value: String, help: &str| InspectedFact {
+        name,
+        value,
+        known: true,
+        help: Some(help.to_owned()),
+    };
+    let unknown = |name: &'static str, why: &'static str| InspectedFact {
+        name,
+        value: "Unknown".into(),
+        known: false,
+        help: Some(why.to_owned()),
+    };
     let place = player.place;
-    let facing = place.map(|place| {
-        // Clockwise from +y, as a compass reads.
-        format!("{:.0}°", (-place.yaw).to_degrees().rem_euclid(360.))
-    });
-    let heard = place.map(|place| ago(place.at_ms, now));
-    let connected = player
-        .connected_ms
-        .map(|at| format!("{}, {}", clock(at), ago(at, now)));
-    let others = s.players().iter().filter(|other| other.port != player.port);
-    let others = others.filter_map(|other| {
-        let apart = distance(place?.position, other.place?.position);
-        Some((apart, name(other)))
-    });
+    let identity = vec![
+        match &player.name {
+            Some(value) => known("Name", value.clone()),
+            None => unknown("Name", "Unknown until another player sees it"),
+        },
+        match &player.character_id {
+            Some(value) => known("Character ID", value.clone()),
+            None => unknown(
+                "Character ID",
+                "The client registered no character before this log was read",
+            ),
+        },
+        match &player.actor {
+            Some(value) => known("Actor GUID", value.clone()),
+            None => unknown("Actor GUID", "No session actor line was read for this port"),
+        },
+        match player.client {
+            Some(slot) => known("Client", slot.to_string()),
+            None => explained(
+                "Client",
+                "No local client".into(),
+                "The port does not belong to a running client of this manager",
+            ),
+        },
+        known("Port", player.port.to_string()),
+        explained(
+            "Connection",
+            "Connected".into(),
+            "The server still lists this peer; a Closed line removes it",
+        ),
+        match player.connected_ms {
+            Some(at) => known("Connected", format!("{}, {}", clock(at), ago(at, now))),
+            None => unknown(
+                "Connected",
+                "Connected before the part of the log that was read",
+            ),
+        },
+        match player.last_ms {
+            Some(at) => known("Last line", ago(at, now)),
+            None => unknown("Last line", "No line was read for this port yet"),
+        },
+    ];
     let nearest = others
+        .iter()
+        .filter(|other| other.port != player.port)
+        .filter_map(|other| {
+            let apart = distance(place?.position, other.place?.position);
+            Some((apart, name(other)))
+        })
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(apart, other)| format!("{apart:.1} units to {other}"));
-    let sees = player.sees.map(|n| match (n, s.radius()) {
+    let sees = player.sees.map(|n| match (n, radius) {
         (n, Some(radius)) => format!("{n} within {radius} units"),
         (n, None) => n.to_string(),
     });
-    let character = match &player.name {
-        Some(name) => body(name, VELLUM_100)
-            .selectable(true)
-            .truncate()
-            .help(name.clone()),
-        None => body("Unknown until another player sees it", VELLUM_500)
-            .truncate()
-            .help("Unknown until another player sees it"),
-    };
-    let at = known(place.map(|place| point(place.position)), "Unknown");
-    let mut facts = vec![
-        fact("Character", character),
-        fact("Actor", actor),
-        fact("Position", at),
-        fact("Facing", known(facing, "Unknown"))
-            .help("0° looks along +y and 90° along +x, as the map is drawn"),
-        fact("Last heard", known(heard, "Never")),
-        fact("Nearest", known(nearest, "Nobody else has a position")),
-        fact("Sees", known(sees, "Unknown")).help("Other players the server shows to this one"),
-        fact("Connected", known(connected, "Before this log was read")),
+    let mut where_ = vec![
+        match place {
+            Some(place) => known("Position", point(place.position)),
+            None => unknown("Position", "No input line with a position was read"),
+        },
+        match player.height {
+            Some(height) => explained(
+                "Height",
+                format!("{height:.2}"),
+                "World height of the feet, as another client was shown it",
+            ),
+            None => unknown(
+                "Height",
+                "The server writes z only when another client is near",
+            ),
+        },
+        match player.remote_at_ms {
+            Some(at) => known("Remote seen", ago(at, now)),
+            None => unknown("Remote seen", "No remote-actor line named this actor"),
+        },
+        match place {
+            Some(place) => explained(
+                "Yaw",
+                degrees(place.yaw),
+                "Client camera yaw: 0° looks along +y and it grows towards -x",
+            ),
+            None => unknown("Yaw", "No input line with a camera was read"),
+        },
+        match place {
+            Some(place) => explained(
+                "Pitch",
+                degrees(place.pitch),
+                "Client camera pitch: positive looks down",
+            ),
+            None => unknown("Pitch", "No input line with a camera was read"),
+        },
+        match place {
+            Some(place) => known("Last heard", ago(place.at_ms, now)),
+            None => unknown("Last heard", "No input line was read for this player"),
+        },
+        match nearest {
+            Some(value) => known("Nearest", value),
+            None => unknown("Nearest", "Nobody else has a position"),
+        },
+        match sees {
+            Some(value) => explained("Sees", value, "Other players the server shows to this one"),
+            None => unknown("Sees", "No aoi line was read for this peer"),
+        },
     ];
     if let Some(held) = player.held {
-        let held = meta(point(held), LACRE).selectable(true);
-        facts.insert(3, fact("Server has it", held));
+        where_.push(explained(
+            "Server has it",
+            point(held),
+            "Where the server keeps the character while it rejects what the client says",
+        ));
     }
+    let movement = &player.movement;
+    let motion = vec![
+        match place {
+            Some(place) if place.moving => known("Movement", "Walking".into()),
+            Some(_) => known("Movement", "Standing still".into()),
+            None => unknown("Movement", "No input line was read for this player"),
+        },
+        match &player.motion {
+            Some(value) => explained(
+                "Motion",
+                value.clone(),
+                "What another client was last shown; the server logs motion changes only",
+            ),
+            None => unknown("Motion", "No remote-actor motion line named this actor"),
+        },
+        unknown(
+            "Posture",
+            "The server holds a posture but does not write it to the log yet",
+        ),
+        unknown(
+            "Equip load",
+            "The server reads the wardrobe but does not write the load class to the log yet",
+        ),
+        match &movement.authority {
+            Some(value) => known("Authority", value.clone()),
+            None => unknown("Authority", "No movement summary or live line was read"),
+        },
+        match movement.stream_flowing {
+            Some(true) => known("Stream", "Flowing".into()),
+            Some(false) => known("Stream", "Paused".into()),
+            None => unknown("Stream", "No movement decision or summary line was read"),
+        },
+        match movement.violations {
+            Some(value) => known("Violations", value.to_string()),
+            None => unknown(
+                "Violations",
+                "No movement decision or summary line was read",
+            ),
+        },
+        match (movement.samples, movement.adopted) {
+            (Some(samples), Some(adopted)) => explained(
+                "Samples",
+                format!("{samples} ({adopted} adopted)"),
+                "Claims the movement simulator took and adopted",
+            ),
+            (Some(samples), None) => known("Samples", samples.to_string()),
+            (None, Some(adopted)) => known("Samples", format!("{adopted} adopted")),
+            (None, None) => unknown("Samples", "No movement summary was read"),
+        },
+        match movement.held_claims {
+            Some(value) => known("Held claims", value.to_string()),
+            None => unknown("Held claims", "No movement summary was read"),
+        },
+        match movement.pending {
+            Some(value) => known("Pending", value.to_string()),
+            None => unknown("Pending", "No movement summary was read"),
+        },
+        match (movement.dropped, movement.dropped_nonmonotonic) {
+            (Some(dropped), Some(non_monotonic)) => explained(
+                "Dropped",
+                format!("{dropped} ({non_monotonic} non-monotonic)"),
+                "Claims dropped by the simulator and for arriving out of order",
+            ),
+            (Some(dropped), None) => known("Dropped", dropped.to_string()),
+            (None, Some(non_monotonic)) => {
+                known("Dropped", format!("{non_monotonic} non-monotonic"))
+            }
+            (None, None) => unknown("Dropped", "No movement summary was read"),
+        },
+        match (movement.action.as_deref(), movement.reason.as_deref()) {
+            (Some(action), Some(reason)) => explained(
+                "Last decision",
+                format!("{action}: {reason}"),
+                "Newest movement-decision line",
+            ),
+            (Some(action), None) => known("Last decision", action.to_owned()),
+            (None, Some(reason)) => known("Last decision", reason.to_owned()),
+            (None, None) => unknown("Last decision", "No movement decision was read"),
+        },
+        match (movement.ready_after_ms, movement.ready_observations) {
+            (Some(ms), Some(observations)) => {
+                let seconds = f64::from(ms) / 1000.;
+                known(
+                    "Load gate",
+                    format!("Ready after {seconds:.1} s ({observations} observations)"),
+                )
+            }
+            (Some(ms), None) => known("Load gate", format!("Ready after {ms} ms")),
+            (None, Some(observations)) => {
+                known("Load gate", format!("{observations} observations"))
+            }
+            (None, None) => unknown("Load gate", "No movement-ready line was read"),
+        },
+    ];
+    let vitals = vec![
+        unknown("Health", "The world log does not carry health yet"),
+        unknown("Stamina", "The world log does not carry stamina yet"),
+        unknown("Score", "The world log does not carry a score yet"),
+    ];
+    let items = vec![
+        unknown("Worn items", "The world log does not carry outfits yet"),
+        unknown("Held items", "The world log does not carry held items yet"),
+        unknown("Backpack", "The world log does not carry the backpack yet"),
+        unknown("Weight", "The world log does not carry carried weight yet"),
+    ];
+    vec![
+        ("Identity", identity),
+        ("Place", where_),
+        ("Movement", motion),
+        ("Vitals", vitals),
+        ("Items", items),
+    ]
+}
+
+fn details(s: &State, player: &Player) -> El {
+    let sections = inspect(player, s.players(), s.radius(), s.now());
     let open = player.client.map(|slot| {
         button(
             "map-client",
@@ -691,10 +894,31 @@ fn details(s: &State, player: &Player) -> El {
             move |s| app::go(s, Page::Client(slot)),
         )
     });
+    let sections = sections.into_iter().map(|(heading, facts)| {
+        let rows = facts.into_iter().map(|entry| {
+            let help = entry.help.unwrap_or_else(|| entry.value.clone());
+            let value = if entry.known {
+                meta(entry.value, VELLUM_100)
+                    .selectable(true)
+                    .truncate()
+                    .help(help)
+            } else {
+                body(entry.value, VELLUM_500).truncate().help(help)
+            };
+            fact(entry.name, value).h(24.)
+        });
+        col()
+            .w_full()
+            .gap(4.)
+            .child(caption(heading, VELLUM_500))
+            .children(rows)
+    });
     card()
         .key("player-details")
         .w_full()
-        .gap(0.)
+        .grow(1.)
+        .min_h(0.)
+        .gap(8.)
         .child(
             row()
                 .w_full()
@@ -704,15 +928,15 @@ fn details(s: &State, player: &Player) -> El {
                 .child(spacer())
                 .children(open),
         )
-        .children(facts.into_iter().map(|fact| fact.h(24.)))
-        .child(el().h(4.))
+        .children(sections)
         .child(
             body(
-                "The name and the position are what the server tells other players.",
+                "Everything the world log says so far. Unknown means the server does not write it yet.",
                 VELLUM_500,
             )
             .wrap(),
         )
+        .scroll(ScrollSpec::default())
 }
 
 #[test]
@@ -727,4 +951,136 @@ fn a_player_is_called_by_what_is_known() {
     player.client = Some(crate::client::SLOTS[1]);
     assert_eq!(name(&player), "Client B");
     assert_eq!(whereabouts(&player, 0).0, Mark::Unknown);
+}
+
+#[test]
+fn the_inspector_marks_what_the_log_does_not_carry_as_unknown() {
+    let player = Player {
+        port: 27014,
+        ..Player::default()
+    };
+    let sections = inspect(&player, &[], None, 0);
+    let facts: Vec<_> = sections
+        .iter()
+        .flat_map(|(_, facts)| facts.iter())
+        .collect();
+    let find = |name: &str| facts.iter().find(|fact| fact.name == name).expect(name);
+    assert_eq!(find("Port").value, "27014");
+    assert!(find("Port").known);
+    for name in [
+        "Name",
+        "Character ID",
+        "Actor GUID",
+        "Position",
+        "Height",
+        "Remote seen",
+        "Yaw",
+        "Pitch",
+        "Posture",
+        "Equip load",
+        "Health",
+        "Stamina",
+        "Score",
+        "Worn items",
+        "Held items",
+        "Backpack",
+    ] {
+        let fact = find(name);
+        assert_eq!(fact.value, "Unknown", "{name}");
+        assert!(!fact.known, "{name}");
+        assert!(fact.help.is_some(), "{name}");
+    }
+}
+
+#[test]
+fn the_inspector_shows_the_values_the_world_log_gave() {
+    use crate::server::{Movement, Place};
+    let now = 10_000;
+    let player = Player {
+        port: 27001,
+        client: Some(crate::client::SLOTS[1]),
+        connected_ms: Some(5_000),
+        last_ms: Some(9_500),
+        actor: Some("bb".into()),
+        character_id: Some("11111111-1111-1111-1111-111111111111".into()),
+        name: Some("Azoth_Dev".into()),
+        sees: Some(1),
+        place: Some(Place {
+            at_ms: 9_000,
+            position: [10., 20.],
+            yaw: 0.,
+            pitch: 0.,
+            moving: true,
+        }),
+        height: Some(87.489),
+        remote_at_ms: Some(9_000),
+        motion: Some("Run".into()),
+        movement: Movement {
+            authority: Some("client".into()),
+            samples: Some(201),
+            adopted: Some(201),
+            held_claims: Some(0),
+            violations: Some(2),
+            stream_flowing: Some(false),
+            pending: Some(1),
+            dropped: Some(3),
+            dropped_nonmonotonic: Some(4),
+            action: Some("hold".into()),
+            reason: Some("teleport".into()),
+            ready_after_ms: Some(9_720),
+            ready_observations: Some(148),
+            at_ms: Some(9_000),
+        },
+        ..Player::default()
+    };
+    let other = Player {
+        port: 27002,
+        place: Some(Place {
+            at_ms: 9_000,
+            position: [13., 24.],
+            yaw: 0.,
+            pitch: 0.,
+            moving: false,
+        }),
+        ..Player::default()
+    };
+    let sections = inspect(&player, &[player.clone(), other], Some(50.), now);
+    let facts: Vec<_> = sections
+        .iter()
+        .flat_map(|(_, facts)| facts.iter())
+        .collect();
+    let value = |name: &str| facts.iter().find(|fact| fact.name == name).expect(name);
+    assert_eq!(value("Name").value, "Azoth_Dev");
+    assert_eq!(
+        value("Character ID").value,
+        "11111111-1111-1111-1111-111111111111"
+    );
+    assert_eq!(value("Actor GUID").value, "bb");
+    assert_eq!(value("Client").value, "B");
+    assert_eq!(value("Port").value, "27001");
+    assert!(value("Connected").known);
+    assert_eq!(value("Last line").value, "now");
+    assert_eq!(value("Position").value, "10.0, 20.0");
+    assert_eq!(value("Height").value, "87.49");
+    assert_eq!(value("Remote seen").value, "now");
+    assert_eq!(value("Yaw").value, "0.0°");
+    assert_eq!(value("Pitch").value, "0.0°");
+    assert_eq!(value("Last heard").value, "now");
+    assert_eq!(value("Nearest").value, "5.0 units to Port 27002");
+    assert_eq!(value("Sees").value, "1 within 50 units");
+    assert_eq!(value("Movement").value, "Walking");
+    assert_eq!(value("Motion").value, "Run");
+    assert_eq!(value("Authority").value, "client");
+    assert_eq!(value("Stream").value, "Paused");
+    assert_eq!(value("Violations").value, "2");
+    assert_eq!(value("Samples").value, "201 (201 adopted)");
+    assert_eq!(value("Held claims").value, "0");
+    assert_eq!(value("Pending").value, "1");
+    assert_eq!(value("Dropped").value, "3 (4 non-monotonic)");
+    assert_eq!(value("Last decision").value, "hold: teleport");
+    assert_eq!(
+        value("Load gate").value,
+        "Ready after 9.7 s (148 observations)"
+    );
+    assert_eq!(value("Health").value, "Unknown");
 }

@@ -259,7 +259,7 @@ impl World {
     }
 }
 
-fn check_actor(actor: ActorId, claimed_word0: u64) -> Result<(), DispatchError> {
+pub(crate) fn check_actor(actor: ActorId, claimed_word0: u64) -> Result<(), DispatchError> {
     if actor.word0() != claimed_word0 {
         return Err(DispatchError::ActorMismatch);
     }

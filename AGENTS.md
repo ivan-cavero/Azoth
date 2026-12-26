@@ -36,6 +36,12 @@ tools\blood.ps1 checks all
 Say what was measured and what was inferred, the client's SHA-256, and what was not
 tested. Do not read `docs/archive/` or `docs/journal/raw/` whole: search them.
 
+## Compare what players see
+
+What one player sees of another is judged with pictures, not only numbers: both clients at the same moment,
+side by side, labelled (`efm compare-now`, `efm compare`; how is in the `everfall-live` skill). Do it in both
+directions, look at the sheet full size before saying it matches, and keep it in the folder of the run.
+
 ## Always record (every session)
 
 Useful records only: don't save data for the sake of it. Save what changes a decision or the
@@ -60,6 +66,16 @@ This is not optional and does not wait for the end of a task:
   `tools\blood.ps1 checks all`, and `tools\blood.ps1 records record <today>`.
 - A session is only finished when the next session can continue from the files alone, without
   asking what happened or what was tried.
+
+## OpenCode scripts (all agents)
+
+- In Code Mode use `filePath`: `path` is a host global. Use the session's tool signatures.
+  For a complete small file use `await Bun.file(filePath).text()`; `tools.read` may be paged.
+- Derive edits from the current file, preserving CRLF/LF. Check for one exact match before
+  writing. For conflicts use the actual marker lines and labels from the file.
+- For JSON, parse first, serialize changed values with `JSON.stringify`, then parse the
+  complete proposed text **before** one write. Re-read to verify. Avoid reformatting the file.
+- A failed script can leave earlier edits applied. Inspect the diff before retrying.
 
 ## Code
 

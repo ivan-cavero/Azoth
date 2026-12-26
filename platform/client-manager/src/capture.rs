@@ -207,6 +207,67 @@ pub(crate) mod image {
         }
     }
 
+    /// Scales pixels already in memory to exactly `tw` by `th`, with GDI+'s own filter.
+    /// The caller picks a size that keeps the source's aspect ratio; this does not check it.
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "one Win32 call sequence under one SAFETY argument"
+    )]
+    pub(crate) fn scale(pixels: &[u8], w: i32, h: i32, tw: i32, th: i32) -> Result<Vec<u8>> {
+        if pixels.len() != w as usize * h as usize * 4 {
+            return Err("Picture size does not match its pixels".into());
+        }
+        start()?;
+        let mut bitmap = Bitmap(std::ptr::null_mut());
+        let mut thumb = Image(std::ptr::null_mut());
+        // SAFETY: pixels outlive the source bitmap; the thumbnail is locked into our own
+        // buffer before it is disposed.
+        unsafe {
+            let data = Some(pixels.as_ptr());
+            check(GdipCreateBitmapFromScan0(
+                w,
+                h,
+                w * 4,
+                BGRX,
+                data,
+                &raw mut bitmap.0,
+            ))?;
+            check(GdipGetImageThumbnail(
+                bitmap.0.cast(),
+                tw as u32,
+                th as u32,
+                &raw mut thumb.0,
+                0,
+                std::ptr::null_mut(),
+            ))?;
+            let area = Rect {
+                X: 0,
+                Y: 0,
+                Width: tw,
+                Height: th,
+            };
+            let mut out = vec![0; tw as usize * th as usize * 4];
+            let mut data = BitmapData {
+                Width: tw as u32,
+                Height: th as u32,
+                Stride: tw * 4,
+                PixelFormat: BGRX,
+                Scan0: out.as_mut_ptr().cast(),
+                Reserved: 0,
+            };
+            let flags = (ImageLockModeRead.0 | ImageLockModeUserInputBuf.0) as u32;
+            check(GdipBitmapLockBits(
+                thumb.0.cast(),
+                &raw const area,
+                flags,
+                BGRX,
+                &raw mut data,
+            ))?;
+            check(GdipBitmapUnlockBits(thumb.0.cast(), &raw mut data))?;
+            Result::Ok(out)
+        }
+    }
+
     #[expect(
         clippy::multiple_unsafe_ops_per_block,
         reason = "one Win32 call sequence under one SAFETY argument"

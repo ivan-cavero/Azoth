@@ -11,6 +11,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use crate::character_store::CharacterStore;
 use crate::http::Headers;
 use crate::json;
 use crate::registry::{Registry, getlogininfo_doc, load};
@@ -23,12 +24,13 @@ pub(crate) fn getlogininfo_response(
     reg_cache: &Mutex<Option<Arc<Registry>>>,
     region_id: Option<&str>,
     instance: Option<i64>,
+    store: &CharacterStore,
 ) -> Vec<u8> {
     if let Some(bytes) = override_bytes(discovery_dir, OVERRIDE_NAME) {
         return bytes;
     }
     let reg = load(discovery_dir, reg_cache);
-    let body = getlogininfo_doc(&reg, region_id, instance);
+    let body = getlogininfo_doc(&reg, region_id, instance, store);
     format!("{}\n", json::dumps(&body)).into_bytes()
 }
 

@@ -30,6 +30,8 @@ mod action_list_input;
 mod alc_pose;
 mod carrier;
 mod framing;
+mod input_action;
+mod input_frame;
 mod lz4;
 mod opaque;
 mod registration_request;
@@ -39,10 +41,14 @@ mod system;
 mod typed_message;
 
 pub mod generated;
+mod items;
 mod remote_look;
+mod weapon_in_hand;
 mod world_height;
 
+pub use items::{Item, ItemStack};
 pub use remote_look::RemoteLook;
+pub use weapon_in_hand::{WeaponInHand, WeaponSlot};
 pub use world_height::{height_from_wire, height_to_wire};
 
 pub use crate::action_list_input::{
@@ -59,6 +65,8 @@ pub use crate::carrier::{
     decode_records, encode_records,
 };
 pub use crate::framing::{RECORD_TYPE_MARKER, Reader, WireError, Writer, typed_record};
+pub use crate::input_action::{InputAction, InputActions};
+pub use crate::input_frame::InputFrame;
 pub use crate::lz4::{Lz4Error, decompress_block};
 pub use crate::opaque::Opaque;
 pub use crate::registration_request::{

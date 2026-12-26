@@ -77,6 +77,31 @@ pub(crate) fn handle_events(
     Ok(())
 }
 
+/// Log one line per equip/unequip request this datagram carried.
+fn log_inventory_results(
+    peer: SocketAddr,
+    results: &[Result<everfall_world::InventoryRecord, everfall_world::DispatchError>],
+) {
+    for result in results {
+        match result {
+            Ok(record) => log::log_peer(
+                peer,
+                format_args!(
+                    "inventory: {} actor={:#x} slot={} place={:?} decision={:?}",
+                    record.card,
+                    record.actor.word0(),
+                    record.slot,
+                    record.place,
+                    record.decision
+                ),
+            ),
+            Err(error) => {
+                log::log_peer(peer, format_args!("inventory: ignored ({error})"));
+            }
+        }
+    }
+}
+
 /// Format a 16-byte RFC-order character UUID as canonical lower-case text.
 fn character_uuid_string(character_id: [u8; 16]) -> String {
     format!(
@@ -128,7 +153,12 @@ fn answer(
             v3_answered_now,
         } => {
             report_inbound(peer, &answer, input_log);
-            for line in sessions.observe_inputs(peer, &answer.records, elapsed_ms(start)) {
+            for line in
+                sessions.observe_inputs(peer, &answer.records, elapsed_ms(start), clock_ms(start))
+            {
+                log::log_peer(peer, format_args!("{line}"));
+            }
+            for (peer, line) in sessions.share_step(peer, elapsed_ms(start), clock_ms(start)) {
                 log::log_peer(peer, format_args!("{line}"));
             }
             for result in &answer.journal {
@@ -142,6 +172,7 @@ fn answer(
                     }
                 }
             }
+            log_inventory_results(peer, &answer.inventory);
             if let Some(ids) = retained_objectives {
                 log::log_peer(
                     peer,

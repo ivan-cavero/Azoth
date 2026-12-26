@@ -60,13 +60,22 @@ pub fn character_name_for_instance(instance: Option<i64>, default: &str) -> Stri
     format!("{default}_{n}")
 }
 
+/// The id, in RFC byte order, and the name of every local character.
+pub fn local_characters() -> impl Iterator<Item = ([u8; 16], String)> {
+    (1..=KNOWN_INSTANCES).filter_map(|n| {
+        let id = character_for_instance(Some(n)).replace('-', "");
+        let id = u128::from_str_radix(&id, 16).ok()?.to_be_bytes();
+        Some((
+            id,
+            character_name_for_instance(Some(n), DEFAULT_CHARACTER_NAME),
+        ))
+    })
+}
+
 /// The name of the character with this id (RFC byte order), if it is a local one.
 #[must_use]
 pub fn character_name(id: [u8; 16]) -> Option<String> {
-    let id = format!("{:032x}", u128::from_be_bytes(id));
-    (1..=KNOWN_INSTANCES)
-        .find(|&n| character_for_instance(Some(n)).replace('-', "") == id)
-        .map(|n| character_name_for_instance(Some(n), DEFAULT_CHARACTER_NAME))
+    local_characters().find_map(|(known, name)| (known == id).then_some(name))
 }
 
 #[cfg(test)]

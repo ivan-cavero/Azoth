@@ -1,0 +1,5554 @@
+{
+  "total": 612083,
+  "by_area": {
+    "achievements": {
+      "candidates": 275,
+      "confirmed": 228,
+      "complete": 268,
+      "partial": 7,
+      "explained": 0
+    },
+    "admin": {
+      "candidates": 35,
+      "confirmed": 24,
+      "complete": 35,
+      "partial": 0,
+      "explained": 0
+    },
+    "combat": {
+      "candidates": 190,
+      "confirmed": 154,
+      "complete": 190,
+      "partial": 0,
+      "explained": 0
+    },
+    "crafting": {
+      "candidates": 84,
+      "confirmed": 65,
+      "complete": 84,
+      "partial": 0,
+      "explained": 0
+    },
+    "cutscenes": {
+      "candidates": 172,
+      "confirmed": 154,
+      "complete": 166,
+      "partial": 6,
+      "explained": 0
+    },
+    "economy": {
+      "candidates": 196,
+      "confirmed": 151,
+      "complete": 196,
+      "partial": 0,
+      "explained": 1
+    },
+    "engine": {
+      "candidates": 38652,
+      "confirmed": 38321,
+      "complete": 37471,
+      "partial": 1181,
+      "explained": 4
+    },
+    "expeditions-raids": {
+      "candidates": 221,
+      "confirmed": 181,
+      "complete": 219,
+      "partial": 2,
+      "explained": 0
+    },
+    "factions-companies-groups": {
+      "candidates": 784,
+      "confirmed": 610,
+      "complete": 743,
+      "partial": 41,
+      "explained": 1
+    },
+    "gateway-login": {
+      "candidates": 665,
+      "confirmed": 611,
+      "complete": 590,
+      "partial": 75,
+      "explained": 0
+    },
+    "gathering": {
+      "candidates": 45,
+      "confirmed": 37,
+      "complete": 45,
+      "partial": 0,
+      "explained": 0
+    },
+    "housing": {
+      "candidates": 320,
+      "confirmed": 248,
+      "complete": 304,
+      "partial": 16,
+      "explained": 0
+    },
+    "interface": {
+      "candidates": 8,
+      "confirmed": 6,
+      "complete": 8,
+      "partial": 0,
+      "explained": 0
+    },
+    "inventory-equipment": {
+      "candidates": 7012,
+      "confirmed": 6730,
+      "complete": 5857,
+      "partial": 1155,
+      "explained": 18
+    },
+    "library": {
+      "candidates": 1460,
+      "confirmed": 1447,
+      "complete": 1030,
+      "partial": 430,
+      "explained": 1
+    },
+    "loot": {
+      "candidates": 270,
+      "confirmed": 235,
+      "complete": 244,
+      "partial": 26,
+      "explained": 0
+    },
+    "mounts": {
+      "candidates": 146,
+      "confirmed": 116,
+      "complete": 137,
+      "partial": 9,
+      "explained": 0
+    },
+    "movement": {
+      "candidates": 229,
+      "confirmed": 170,
+      "complete": 229,
+      "partial": 0,
+      "explained": 0
+    },
+    "music": {
+      "candidates": 132,
+      "confirmed": 117,
+      "complete": 130,
+      "partial": 2,
+      "explained": 0
+    },
+    "npc-ai": {
+      "candidates": 130,
+      "confirmed": 105,
+      "complete": 129,
+      "partial": 1,
+      "explained": 0
+    },
+    "objectives": {
+      "candidates": 1887,
+      "confirmed": 1766,
+      "complete": 1621,
+      "partial": 266,
+      "explained": 5
+    },
+    "own-player-state": {
+      "candidates": 1282,
+      "confirmed": 1162,
+      "complete": 1180,
+      "partial": 102,
+      "explained": 3
+    },
+    "persistence": {
+      "candidates": 82,
+      "confirmed": 56,
+      "complete": 82,
+      "partial": 0,
+      "explained": 0
+    },
+    "remote-players": {
+      "candidates": 881,
+      "confirmed": 806,
+      "complete": 773,
+      "partial": 108,
+      "explained": 0
+    },
+    "scale-soak": {
+      "candidates": 164,
+      "confirmed": 154,
+      "complete": 137,
+      "partial": 27,
+      "explained": 1
+    },
+    "seasons-store": {
+      "candidates": 278,
+      "confirmed": 219,
+      "complete": 278,
+      "partial": 0,
+      "explained": 1
+    },
+    "shared-helper": {
+      "candidates": 554,
+      "confirmed": 429,
+      "complete": 547,
+      "partial": 7,
+      "explained": 2
+    },
+    "social-chat-voice": {
+      "candidates": 1105,
+      "confirmed": 934,
+      "complete": 1066,
+      "partial": 39,
+      "explained": 2
+    },
+    "spectator": {
+      "candidates": 119,
+      "confirmed": 98,
+      "complete": 117,
+      "partial": 2,
+      "explained": 0
+    },
+    "status-effects": {
+      "candidates": 107,
+      "confirmed": 86,
+      "complete": 106,
+      "partial": 1,
+      "explained": 0
+    },
+    "territory-war-pvp": {
+      "candidates": 900,
+      "confirmed": 767,
+      "complete": 893,
+      "partial": 7,
+      "explained": 1
+    },
+    "tutorial": {
+      "candidates": 48,
+      "confirmed": 46,
+      "complete": 48,
+      "partial": 0,
+      "explained": 0
+    },
+    "unsorted": {
+      "candidates": 553450,
+      "confirmed": 367208,
+      "complete": 457414,
+      "partial": 96036,
+      "explained": 17
+    },
+    "world-entry": {
+      "candidates": 200,
+      "confirmed": 168,
+      "complete": 194,
+      "partial": 6,
+      "explained": 0
+    }
+  },
+  "by_priority": {
+    "1": {
+      "candidates": 10507,
+      "confirmed": 10507,
+      "complete": 8905,
+      "partial": 1602,
+      "explained": 23
+    },
+    "2": {
+      "candidates": 1850,
+      "confirmed": 1850,
+      "complete": 1720,
+      "partial": 130,
+      "explained": 2
+    },
+    "3": {
+      "candidates": 3847,
+      "confirmed": 3847,
+      "complete": 3697,
+      "partial": 150,
+      "explained": 7
+    },
+    "4": {
+      "candidates": 367208,
+      "confirmed": 367208,
+      "complete": 271773,
+      "partial": 95435,
+      "explained": 17
+    },
+    "5": {
+      "candidates": 228671,
+      "confirmed": 40197,
+      "complete": 226436,
+      "partial": 2235,
+      "explained": 8
+    }
+  },
+  "top_anchors": {
+    "achievements": [
+      {
+        "va": "0x1428912d0",
+        "reason": "entry wire:1434"
+      },
+      {
+        "va": "0x142891360",
+        "reason": "entry wire:1434"
+      },
+      {
+        "va": "0x142892da0",
+        "reason": "entry wire:756"
+      },
+      {
+        "va": "0x142892e30",
+        "reason": "entry wire:756"
+      },
+      {
+        "va": "0x14289a7a0",
+        "reason": "entry wire:1434"
+      },
+      {
+        "va": "0x14289aba0",
+        "reason": "entry wire:756"
+      },
+      {
+        "va": "0x142939c10",
+        "reason": "entry wire:5987"
+      },
+      {
+        "va": "0x142939ca0",
+        "reason": "entry wire:5987"
+      },
+      {
+        "va": "0x142939cc0",
+        "reason": "entry wire:2533"
+      },
+      {
+        "va": "0x142939d50",
+        "reason": "entry wire:2533"
+      },
+      {
+        "va": "0x14293ab30",
+        "reason": "entry wire:4983"
+      },
+      {
+        "va": "0x14293abc0",
+        "reason": "entry wire:4983"
+      },
+      {
+        "va": "0x142940ce0",
+        "reason": "entry wire:4983"
+      },
+      {
+        "va": "0x1429412e0",
+        "reason": "entry wire:5987"
+      },
+      {
+        "va": "0x1429414e0",
+        "reason": "entry wire:2533"
+      },
+      {
+        "va": "0x14316dcf0",
+        "reason": "entry wire:3210"
+      },
+      {
+        "va": "0x14316dd80",
+        "reason": "entry wire:3210"
+      },
+      {
+        "va": "0x143171f80",
+        "reason": "entry wire:3208"
+      },
+      {
+        "va": "0x143172010",
+        "reason": "entry wire:3208"
+      },
+      {
+        "va": "0x143172100",
+        "reason": "entry wire:3111"
+      },
+      {
+        "va": "0x143172190",
+        "reason": "entry wire:3111"
+      },
+      {
+        "va": "0x143172310",
+        "reason": "entry wire:3209"
+      },
+      {
+        "va": "0x1431723a0",
+        "reason": "entry wire:3209"
+      },
+      {
+        "va": "0x143172620",
+        "reason": "entry wire:2124"
+      },
+      {
+        "va": "0x1431726b0",
+        "reason": "entry wire:2124"
+      },
+      {
+        "va": "0x143172850",
+        "reason": "entry wire:5280"
+      },
+      {
+        "va": "0x1431728e0",
+        "reason": "entry wire:5280"
+      },
+      {
+        "va": "0x143172bf0",
+        "reason": "entry wire:6978"
+      },
+      {
+        "va": "0x143172c80",
+        "reason": "entry wire:6978"
+      },
+      {
+        "va": "0x143172d30",
+        "reason": "entry wire:5224"
+      },
+      {
+        "va": "0x143172dc0",
+        "reason": "entry wire:5224"
+      },
+      {
+        "va": "0x143172fa0",
+        "reason": "entry wire:6896"
+      },
+      {
+        "va": "0x143173030",
+        "reason": "entry wire:6896"
+      },
+      {
+        "va": "0x143173390",
+        "reason": "entry wire:6895"
+      },
+      {
+        "va": "0x143173420",
+        "reason": "entry wire:6895"
+      },
+      {
+        "va": "0x143173440",
+        "reason": "entry wire:6892"
+      },
+      {
+        "va": "0x1431734d0",
+        "reason": "entry wire:6892"
+      },
+      {
+        "va": "0x143173810",
+        "reason": "entry wire:6046"
+      },
+      {
+        "va": "0x1431738a0",
+        "reason": "entry wire:6046"
+      },
+      {
+        "va": "0x143173b60",
+        "reason": "entry wire:6894"
+      },
+      {
+        "va": "0x143173bf0",
+        "reason": "entry wire:6894"
+      },
+      {
+        "va": "0x143173c10",
+        "reason": "entry wire:6893"
+      },
+      {
+        "va": "0x143173ca0",
+        "reason": "entry wire:6893"
+      },
+      {
+        "va": "0x143188b10",
+        "reason": "entry type:4043af23-760d-4058-9be4-c28ac57a19b4"
+      },
+      {
+        "va": "0x14318baf0",
+        "reason": "entry wire:6893"
+      },
+      {
+        "va": "0x14318bcf0",
+        "reason": "entry wire:6894"
+      },
+      {
+        "va": "0x14318bef0",
+        "reason": "entry wire:3210"
+      },
+      {
+        "va": "0x14318c0f0",
+        "reason": "entry wire:6892"
+      },
+      {
+        "va": "0x14318c2f0",
+        "reason": "entry wire:6895"
+      },
+      {
+        "va": "0x14318c6f0",
+        "reason": "entry wire:6896"
+      }
+    ],
+    "admin": [
+      {
+        "va": "0x1407c9b60",
+        "reason": "entry wire:130"
+      },
+      {
+        "va": "0x1407c9bf0",
+        "reason": "entry wire:130"
+      },
+      {
+        "va": "0x1407c9cc0",
+        "reason": "entry wire:259"
+      },
+      {
+        "va": "0x1407c9d50",
+        "reason": "entry wire:259"
+      },
+      {
+        "va": "0x1407c9f30",
+        "reason": "entry wire:271"
+      },
+      {
+        "va": "0x1407c9fc0",
+        "reason": "entry wire:271"
+      },
+      {
+        "va": "0x1407ca680",
+        "reason": "entry wire:254"
+      },
+      {
+        "va": "0x1407ca710",
+        "reason": "entry wire:254"
+      },
+      {
+        "va": "0x1407efdb0",
+        "reason": "entry wire:254"
+      },
+      {
+        "va": "0x1407effe0",
+        "reason": "entry wire:271"
+      },
+      {
+        "va": "0x1407f0200",
+        "reason": "entry wire:130"
+      },
+      {
+        "va": "0x1407f5820",
+        "reason": "entry wire:259"
+      },
+      {
+        "va": "0x1414bfab0",
+        "reason": "entry wire:930"
+      },
+      {
+        "va": "0x1414bfba0",
+        "reason": "entry wire:930"
+      },
+      {
+        "va": "0x1414eb6a0",
+        "reason": "entry wire:1596"
+      },
+      {
+        "va": "0x1414eb820",
+        "reason": "entry wire:1596"
+      },
+      {
+        "va": "0x1414f1cc0",
+        "reason": "entry wire:546"
+      },
+      {
+        "va": "0x1414f1d50",
+        "reason": "entry wire:546"
+      },
+      {
+        "va": "0x1415479d0",
+        "reason": "entry wire:1165"
+      },
+      {
+        "va": "0x141547ba0",
+        "reason": "entry wire:1165"
+      },
+      {
+        "va": "0x1416c4b40",
+        "reason": "entry wire:930"
+      },
+      {
+        "va": "0x1416de940",
+        "reason": "entry wire:1165"
+      },
+      {
+        "va": "0x1416e8940",
+        "reason": "entry wire:546"
+      },
+      {
+        "va": "0x1416e8b40",
+        "reason": "entry wire:1596"
+      },
+      {
+        "va": "0x1427bc0a0",
+        "reason": "entry type:37f16ec9-61cc-44c4-8f7e-c70e8bbefbcc"
+      },
+      {
+        "va": "0x143476050",
+        "reason": "entry wire:3598"
+      },
+      {
+        "va": "0x1434760e0",
+        "reason": "entry wire:3598"
+      },
+      {
+        "va": "0x1434a44a0",
+        "reason": "entry wire:3598"
+      },
+      {
+        "va": "0x146a42f70",
+        "reason": "entry wire:559"
+      },
+      {
+        "va": "0x146a43000",
+        "reason": "entry wire:559"
+      },
+      {
+        "va": "0x146a60a00",
+        "reason": "entry wire:457"
+      },
+      {
+        "va": "0x146a60a90",
+        "reason": "entry wire:457"
+      },
+      {
+        "va": "0x146ac94e0",
+        "reason": "entry wire:559"
+      },
+      {
+        "va": "0x146ad5350",
+        "reason": "entry wire:457"
+      }
+    ],
+    "combat": [
+      {
+        "va": "0x1414c2130",
+        "reason": "entry wire:1723"
+      },
+      {
+        "va": "0x1414c21c0",
+        "reason": "entry wire:1723"
+      },
+      {
+        "va": "0x14151dd70",
+        "reason": "entry wire:1521"
+      },
+      {
+        "va": "0x14151de00",
+        "reason": "entry wire:1521"
+      },
+      {
+        "va": "0x1416efb40",
+        "reason": "entry wire:1521"
+      },
+      {
+        "va": "0x1416f2140",
+        "reason": "entry wire:1723"
+      },
+      {
+        "va": "0x14259f6d0",
+        "reason": "entry wire:4903"
+      },
+      {
+        "va": "0x14259f760",
+        "reason": "entry wire:4903"
+      },
+      {
+        "va": "0x1425d3540",
+        "reason": "entry wire:4903"
+      },
+      {
+        "va": "0x142903bb0",
+        "reason": "entry wire:2522"
+      },
+      {
+        "va": "0x142903c40",
+        "reason": "entry wire:2522"
+      },
+      {
+        "va": "0x142917dc0",
+        "reason": "entry wire:2522"
+      },
+      {
+        "va": "0x143643de0",
+        "reason": "entry wire:3766"
+      },
+      {
+        "va": "0x143643e70",
+        "reason": "entry wire:3766"
+      },
+      {
+        "va": "0x1436563a0",
+        "reason": "entry wire:3766"
+      },
+      {
+        "va": "0x143c90a80",
+        "reason": "entry wire:4034"
+      },
+      {
+        "va": "0x143c90b10",
+        "reason": "entry wire:4034"
+      },
+      {
+        "va": "0x143cb5d00",
+        "reason": "entry wire:4034"
+      },
+      {
+        "va": "0x143e4b620",
+        "reason": "entry type:7e4f1491-fdb3-4c31-bbb7-a5a46dfb9f99"
+      },
+      {
+        "va": "0x144147090",
+        "reason": "entry wire:4274"
+      },
+      {
+        "va": "0x144147120",
+        "reason": "entry wire:4274"
+      },
+      {
+        "va": "0x144148670",
+        "reason": "entry wire:4275"
+      },
+      {
+        "va": "0x144148700",
+        "reason": "entry wire:4275"
+      },
+      {
+        "va": "0x144163510",
+        "reason": "entry wire:4274"
+      },
+      {
+        "va": "0x144164710",
+        "reason": "entry wire:4275"
+      },
+      {
+        "va": "0x1448b7a10",
+        "reason": "entry wire:791"
+      },
+      {
+        "va": "0x1448b7aa0",
+        "reason": "entry wire:791"
+      },
+      {
+        "va": "0x1448d3180",
+        "reason": "entry wire:791"
+      },
+      {
+        "va": "0x145adbc80",
+        "reason": "entry wire:2898"
+      },
+      {
+        "va": "0x145adbd10",
+        "reason": "entry wire:2898"
+      },
+      {
+        "va": "0x145c4f710",
+        "reason": "entry wire:2898"
+      },
+      {
+        "va": "0x1465652b0",
+        "reason": "entry wire:3034"
+      },
+      {
+        "va": "0x146565340",
+        "reason": "entry wire:3034"
+      },
+      {
+        "va": "0x14656dcb0",
+        "reason": "entry wire:4112"
+      },
+      {
+        "va": "0x14656dd40",
+        "reason": "entry wire:4112"
+      },
+      {
+        "va": "0x14656e290",
+        "reason": "entry wire:2913"
+      },
+      {
+        "va": "0x14656e370",
+        "reason": "entry wire:2913"
+      },
+      {
+        "va": "0x14657ad50",
+        "reason": "entry wire:6158"
+      },
+      {
+        "va": "0x14657ade0",
+        "reason": "entry wire:6158"
+      },
+      {
+        "va": "0x14657e010",
+        "reason": "entry wire:3900"
+      },
+      {
+        "va": "0x14657e0e0",
+        "reason": "entry wire:3900"
+      },
+      {
+        "va": "0x14657ed30",
+        "reason": "entry wire:2895"
+      },
+      {
+        "va": "0x14657edc0",
+        "reason": "entry wire:2895"
+      },
+      {
+        "va": "0x14657f0c0",
+        "reason": "entry wire:663"
+      },
+      {
+        "va": "0x14657f150",
+        "reason": "entry wire:663"
+      },
+      {
+        "va": "0x146584760",
+        "reason": "entry wire:3013"
+      },
+      {
+        "va": "0x146584910",
+        "reason": "entry wire:3013"
+      },
+      {
+        "va": "0x1465859b0",
+        "reason": "entry wire:3014"
+      },
+      {
+        "va": "0x146585a40",
+        "reason": "entry wire:3014"
+      },
+      {
+        "va": "0x146586820",
+        "reason": "entry wire:3015"
+      }
+    ],
+    "crafting": [
+      {
+        "va": "0x14292a980",
+        "reason": "entry wire:5918"
+      },
+      {
+        "va": "0x14292aa10",
+        "reason": "entry wire:5918"
+      },
+      {
+        "va": "0x14292de90",
+        "reason": "entry wire:5918"
+      },
+      {
+        "va": "0x142df1d10",
+        "reason": "entry wire:5202"
+      },
+      {
+        "va": "0x142df1da0",
+        "reason": "entry wire:5202"
+      },
+      {
+        "va": "0x142df2750",
+        "reason": "entry wire:2992"
+      },
+      {
+        "va": "0x142df27e0",
+        "reason": "entry wire:2992"
+      },
+      {
+        "va": "0x142df2800",
+        "reason": "entry wire:2993"
+      },
+      {
+        "va": "0x142df2890",
+        "reason": "entry wire:2993"
+      },
+      {
+        "va": "0x142df28b0",
+        "reason": "entry wire:296"
+      },
+      {
+        "va": "0x142df2940",
+        "reason": "entry wire:296"
+      },
+      {
+        "va": "0x142df2fb0",
+        "reason": "entry wire:1733"
+      },
+      {
+        "va": "0x142df3040",
+        "reason": "entry wire:1733"
+      },
+      {
+        "va": "0x142df3060",
+        "reason": "entry wire:6024"
+      },
+      {
+        "va": "0x142df30f0",
+        "reason": "entry wire:6024"
+      },
+      {
+        "va": "0x142df3730",
+        "reason": "entry wire:6026"
+      },
+      {
+        "va": "0x142df37c0",
+        "reason": "entry wire:6026"
+      },
+      {
+        "va": "0x142df3a40",
+        "reason": "entry wire:2997"
+      },
+      {
+        "va": "0x142df3ad0",
+        "reason": "entry wire:2997"
+      },
+      {
+        "va": "0x142df3af0",
+        "reason": "entry wire:2998"
+      },
+      {
+        "va": "0x142df3b80",
+        "reason": "entry wire:2998"
+      },
+      {
+        "va": "0x142df3ba0",
+        "reason": "entry wire:5119"
+      },
+      {
+        "va": "0x142df3c30",
+        "reason": "entry wire:5119"
+      },
+      {
+        "va": "0x142df3d40",
+        "reason": "entry wire:5249"
+      },
+      {
+        "va": "0x142df3dd0",
+        "reason": "entry wire:5249"
+      },
+      {
+        "va": "0x142df3df0",
+        "reason": "entry wire:2999"
+      },
+      {
+        "va": "0x142df3e80",
+        "reason": "entry wire:2999"
+      },
+      {
+        "va": "0x142e4e8f0",
+        "reason": "entry type:c8056871-470e-4844-845f-7bc01740a21b"
+      },
+      {
+        "va": "0x142e54290",
+        "reason": "entry wire:2993"
+      },
+      {
+        "va": "0x142e54490",
+        "reason": "entry wire:296"
+      },
+      {
+        "va": "0x142e54690",
+        "reason": "entry wire:2999"
+      },
+      {
+        "va": "0x142e54890",
+        "reason": "entry wire:5249"
+      },
+      {
+        "va": "0x142e54a90",
+        "reason": "entry wire:5119"
+      },
+      {
+        "va": "0x142e54c90",
+        "reason": "entry wire:2998"
+      },
+      {
+        "va": "0x142e55090",
+        "reason": "entry wire:6026"
+      },
+      {
+        "va": "0x142e55490",
+        "reason": "entry wire:1733"
+      },
+      {
+        "va": "0x142e55690",
+        "reason": "entry wire:6024"
+      },
+      {
+        "va": "0x142e55a90",
+        "reason": "entry wire:2997"
+      },
+      {
+        "va": "0x142e55e90",
+        "reason": "entry wire:2992"
+      },
+      {
+        "va": "0x142e56490",
+        "reason": "entry wire:5202"
+      },
+      {
+        "va": "0x142e73380",
+        "reason": "entry wire:205"
+      },
+      {
+        "va": "0x142e73410",
+        "reason": "entry wire:205"
+      },
+      {
+        "va": "0x142e817b0",
+        "reason": "entry wire:205"
+      },
+      {
+        "va": "0x142f154b0",
+        "reason": "entry wire:1268"
+      },
+      {
+        "va": "0x142f15540",
+        "reason": "entry wire:1268"
+      },
+      {
+        "va": "0x142f356e0",
+        "reason": "entry wire:1268"
+      },
+      {
+        "va": "0x143ad5fc0",
+        "reason": "entry wire:412"
+      },
+      {
+        "va": "0x143aec390",
+        "reason": "entry wire:412"
+      },
+      {
+        "va": "0x143aec420",
+        "reason": "entry wire:412"
+      },
+      {
+        "va": "0x143aec6d0",
+        "reason": "entry wire:6876"
+      }
+    ],
+    "cutscenes": [
+      {
+        "va": "0x142cc34c0",
+        "reason": "entry type:727aff4c-c08b-4203-b452-78399d279a36"
+      },
+      {
+        "va": "0x142ec7070",
+        "reason": "entry wire:6703"
+      },
+      {
+        "va": "0x142ec7100",
+        "reason": "entry wire:6703"
+      },
+      {
+        "va": "0x142ec7210",
+        "reason": "entry wire:6706"
+      },
+      {
+        "va": "0x142ec72a0",
+        "reason": "entry wire:6706"
+      },
+      {
+        "va": "0x142ec7430",
+        "reason": "entry wire:6705"
+      },
+      {
+        "va": "0x142ec74c0",
+        "reason": "entry wire:6705"
+      },
+      {
+        "va": "0x142ec74e0",
+        "reason": "entry wire:6707"
+      },
+      {
+        "va": "0x142ec7570",
+        "reason": "entry wire:6707"
+      },
+      {
+        "va": "0x142ec7590",
+        "reason": "entry wire:6708"
+      },
+      {
+        "va": "0x142ec7620",
+        "reason": "entry wire:6708"
+      },
+      {
+        "va": "0x142ec7730",
+        "reason": "entry wire:6709"
+      },
+      {
+        "va": "0x142ec77c0",
+        "reason": "entry wire:6709"
+      },
+      {
+        "va": "0x142ec78d0",
+        "reason": "entry wire:6606"
+      },
+      {
+        "va": "0x142ec7960",
+        "reason": "entry wire:6606"
+      },
+      {
+        "va": "0x142ec7aa0",
+        "reason": "entry wire:6542"
+      },
+      {
+        "va": "0x142ec7b30",
+        "reason": "entry wire:6542"
+      },
+      {
+        "va": "0x142eef950",
+        "reason": "entry type:7639598d-bcf9-4415-a033-eef4600a12f1"
+      },
+      {
+        "va": "0x142eefa70",
+        "reason": "entry type:2919ff7b-7f5c-47e2-822b-55fb7a4aceab"
+      },
+      {
+        "va": "0x142eefb90",
+        "reason": "entry facet:TriggerAreaPlayerCutsceneComponentClientFacet"
+      },
+      {
+        "va": "0x142eefcb0",
+        "reason": "entry type:b3a70306-efb3-4651-ab00-d38e25f3cfa7"
+      },
+      {
+        "va": "0x142ef6c10",
+        "reason": "entry wire:6708"
+      },
+      {
+        "va": "0x142ef6e10",
+        "reason": "entry wire:6709"
+      },
+      {
+        "va": "0x142ef7010",
+        "reason": "entry wire:6707"
+      },
+      {
+        "va": "0x142ef7210",
+        "reason": "entry wire:6542"
+      },
+      {
+        "va": "0x142ef7410",
+        "reason": "entry wire:6606"
+      },
+      {
+        "va": "0x142ef7610",
+        "reason": "entry wire:6705"
+      },
+      {
+        "va": "0x142ef7810",
+        "reason": "entry wire:6706"
+      },
+      {
+        "va": "0x142ef7a10",
+        "reason": "entry wire:6703"
+      },
+      {
+        "va": "0x14326ee70",
+        "reason": "entry wire:6969"
+      },
+      {
+        "va": "0x14326ef00",
+        "reason": "entry wire:6969"
+      },
+      {
+        "va": "0x14326f460",
+        "reason": "entry wire:6970"
+      },
+      {
+        "va": "0x14326f4f0",
+        "reason": "entry wire:6970"
+      },
+      {
+        "va": "0x143270d60",
+        "reason": "entry wire:4941"
+      },
+      {
+        "va": "0x143270df0",
+        "reason": "entry wire:4941"
+      },
+      {
+        "va": "0x143273420",
+        "reason": "entry wire:4940"
+      },
+      {
+        "va": "0x1432734b0",
+        "reason": "entry wire:4940"
+      },
+      {
+        "va": "0x1432b0310",
+        "reason": "entry wire:6969"
+      },
+      {
+        "va": "0x1432b0710",
+        "reason": "entry wire:6970"
+      },
+      {
+        "va": "0x1432b0910",
+        "reason": "entry wire:4941"
+      },
+      {
+        "va": "0x1432b3510",
+        "reason": "entry wire:4940"
+      },
+      {
+        "va": "0x143ae1280",
+        "reason": "entry wire:6544"
+      },
+      {
+        "va": "0x143ae1310",
+        "reason": "entry wire:6544"
+      },
+      {
+        "va": "0x143ae19d0",
+        "reason": "entry wire:6601"
+      },
+      {
+        "va": "0x143ae1a60",
+        "reason": "entry wire:6601"
+      },
+      {
+        "va": "0x143ae8140",
+        "reason": "entry wire:6544"
+      },
+      {
+        "va": "0x143ae8340",
+        "reason": "entry wire:6601"
+      },
+      {
+        "va": "0x143aeca80",
+        "reason": "entry wire:6341"
+      },
+      {
+        "va": "0x143aecb10",
+        "reason": "entry wire:6341"
+      },
+      {
+        "va": "0x143af5560",
+        "reason": "entry wire:6341"
+      }
+    ],
+    "economy": [
+      {
+        "va": "0x141513170",
+        "reason": "entry wire:889"
+      },
+      {
+        "va": "0x141513200",
+        "reason": "entry wire:889"
+      },
+      {
+        "va": "0x1416cdf40",
+        "reason": "entry wire:889"
+      },
+      {
+        "va": "0x1428b6410",
+        "reason": "entry wire:2501"
+      },
+      {
+        "va": "0x1428b64a0",
+        "reason": "entry wire:2501"
+      },
+      {
+        "va": "0x1428bbf60",
+        "reason": "entry wire:2501"
+      },
+      {
+        "va": "0x1428e4020",
+        "reason": "entry wire:2511"
+      },
+      {
+        "va": "0x1428e40b0",
+        "reason": "entry wire:2511"
+      },
+      {
+        "va": "0x1428f1fc0",
+        "reason": "entry wire:2511"
+      },
+      {
+        "va": "0x14291ad90",
+        "reason": "entry wire:6128"
+      },
+      {
+        "va": "0x14291ae20",
+        "reason": "entry wire:6128"
+      },
+      {
+        "va": "0x142920420",
+        "reason": "entry wire:6128"
+      },
+      {
+        "va": "0x1430108e0",
+        "reason": "entry wire:5107"
+      },
+      {
+        "va": "0x143010970",
+        "reason": "entry wire:5107"
+      },
+      {
+        "va": "0x143010f60",
+        "reason": "entry wire:6697"
+      },
+      {
+        "va": "0x143010ff0",
+        "reason": "entry wire:6697"
+      },
+      {
+        "va": "0x143011320",
+        "reason": "entry wire:5108"
+      },
+      {
+        "va": "0x1430113b0",
+        "reason": "entry wire:5108"
+      },
+      {
+        "va": "0x143011540",
+        "reason": "entry wire:5109"
+      },
+      {
+        "va": "0x1430115d0",
+        "reason": "entry wire:5109"
+      },
+      {
+        "va": "0x143015c00",
+        "reason": "entry wire:3133"
+      },
+      {
+        "va": "0x143015c90",
+        "reason": "entry wire:3133"
+      },
+      {
+        "va": "0x143015cb0",
+        "reason": "entry wire:4840"
+      },
+      {
+        "va": "0x143015d40",
+        "reason": "entry wire:4840"
+      },
+      {
+        "va": "0x143015d60",
+        "reason": "entry wire:4841"
+      },
+      {
+        "va": "0x143015df0",
+        "reason": "entry wire:4841"
+      },
+      {
+        "va": "0x143015f30",
+        "reason": "entry wire:4839"
+      },
+      {
+        "va": "0x143015fc0",
+        "reason": "entry wire:4839"
+      },
+      {
+        "va": "0x143017b40",
+        "reason": "entry function:entitlement_replicated_state_codec_20261103"
+      },
+      {
+        "va": "0x143017bd0",
+        "reason": "entry wire:3107"
+      },
+      {
+        "va": "0x143017c60",
+        "reason": "entry wire:3107"
+      },
+      {
+        "va": "0x143017d70",
+        "reason": "entry wire:3110"
+      },
+      {
+        "va": "0x143017e00",
+        "reason": "entry wire:3110"
+      },
+      {
+        "va": "0x143017f10",
+        "reason": "entry wire:6264"
+      },
+      {
+        "va": "0x143017fa0",
+        "reason": "entry wire:6264"
+      },
+      {
+        "va": "0x143018180",
+        "reason": "entry wire:3112"
+      },
+      {
+        "va": "0x143018210",
+        "reason": "entry wire:3112"
+      },
+      {
+        "va": "0x143018320",
+        "reason": "entry wire:5253"
+      },
+      {
+        "va": "0x1430183b0",
+        "reason": "entry wire:5253"
+      },
+      {
+        "va": "0x143018990",
+        "reason": "entry wire:1285"
+      },
+      {
+        "va": "0x143018a20",
+        "reason": "entry wire:1285"
+      },
+      {
+        "va": "0x143018c30",
+        "reason": "entry wire:3113"
+      },
+      {
+        "va": "0x143018cc0",
+        "reason": "entry wire:3113"
+      },
+      {
+        "va": "0x143018de0",
+        "reason": "entry wire:5936"
+      },
+      {
+        "va": "0x143018e70",
+        "reason": "entry wire:5936"
+      },
+      {
+        "va": "0x1430191d0",
+        "reason": "entry wire:6696"
+      },
+      {
+        "va": "0x143019260",
+        "reason": "entry wire:6696"
+      },
+      {
+        "va": "0x143019370",
+        "reason": "entry wire:6695"
+      },
+      {
+        "va": "0x143019400",
+        "reason": "entry wire:6695"
+      },
+      {
+        "va": "0x143019540",
+        "reason": "entry wire:3118"
+      }
+    ],
+    "expeditions-raids": [
+      {
+        "va": "0x1414becd0",
+        "reason": "entry wire:2039"
+      },
+      {
+        "va": "0x1414bedc0",
+        "reason": "entry wire:2039"
+      },
+      {
+        "va": "0x1414ca7f0",
+        "reason": "entry wire:1548"
+      },
+      {
+        "va": "0x1414ca880",
+        "reason": "entry wire:1548"
+      },
+      {
+        "va": "0x1414cbfa0",
+        "reason": "entry wire:1964"
+      },
+      {
+        "va": "0x1414cc040",
+        "reason": "entry wire:1964"
+      },
+      {
+        "va": "0x1414d9770",
+        "reason": "entry wire:6464"
+      },
+      {
+        "va": "0x1414d9810",
+        "reason": "entry wire:6464"
+      },
+      {
+        "va": "0x141504690",
+        "reason": "entry wire:1997"
+      },
+      {
+        "va": "0x141504730",
+        "reason": "entry wire:1997"
+      },
+      {
+        "va": "0x141531850",
+        "reason": "entry wire:4771"
+      },
+      {
+        "va": "0x1415318e0",
+        "reason": "entry wire:4771"
+      },
+      {
+        "va": "0x14153ba00",
+        "reason": "entry wire:1093"
+      },
+      {
+        "va": "0x14153bb00",
+        "reason": "entry wire:1093"
+      },
+      {
+        "va": "0x14153e020",
+        "reason": "entry wire:244"
+      },
+      {
+        "va": "0x14153e0b0",
+        "reason": "entry wire:244"
+      },
+      {
+        "va": "0x1416c6d40",
+        "reason": "entry wire:2039"
+      },
+      {
+        "va": "0x1416cd540",
+        "reason": "entry wire:1548"
+      },
+      {
+        "va": "0x1416daf40",
+        "reason": "entry wire:1093"
+      },
+      {
+        "va": "0x1416dd540",
+        "reason": "entry wire:6464"
+      },
+      {
+        "va": "0x1416e8340",
+        "reason": "entry wire:4771"
+      },
+      {
+        "va": "0x1416feb40",
+        "reason": "entry wire:1997"
+      },
+      {
+        "va": "0x141702140",
+        "reason": "entry wire:1964"
+      },
+      {
+        "va": "0x141707f40",
+        "reason": "entry wire:244"
+      },
+      {
+        "va": "0x1427465e0",
+        "reason": "entry wire:946"
+      },
+      {
+        "va": "0x142746670",
+        "reason": "entry wire:946"
+      },
+      {
+        "va": "0x142746740",
+        "reason": "entry wire:5037"
+      },
+      {
+        "va": "0x1427467d0",
+        "reason": "entry wire:5037"
+      },
+      {
+        "va": "0x142746a70",
+        "reason": "entry wire:6776"
+      },
+      {
+        "va": "0x142746b00",
+        "reason": "entry wire:6776"
+      },
+      {
+        "va": "0x142746dc0",
+        "reason": "entry wire:6864"
+      },
+      {
+        "va": "0x142746e50",
+        "reason": "entry wire:6864"
+      },
+      {
+        "va": "0x142785730",
+        "reason": "entry wire:6776"
+      },
+      {
+        "va": "0x142785930",
+        "reason": "entry wire:6864"
+      },
+      {
+        "va": "0x142786530",
+        "reason": "entry wire:5037"
+      },
+      {
+        "va": "0x142786930",
+        "reason": "entry wire:946"
+      },
+      {
+        "va": "0x142855050",
+        "reason": "entry wire:2472"
+      },
+      {
+        "va": "0x1428550e0",
+        "reason": "entry wire:2472"
+      },
+      {
+        "va": "0x142855100",
+        "reason": "entry wire:2475"
+      },
+      {
+        "va": "0x142855190",
+        "reason": "entry wire:2475"
+      },
+      {
+        "va": "0x14285e800",
+        "reason": "entry wire:2472"
+      },
+      {
+        "va": "0x14285ee00",
+        "reason": "entry wire:2475"
+      },
+      {
+        "va": "0x14294f140",
+        "reason": "entry wire:2542"
+      },
+      {
+        "va": "0x14294f1e0",
+        "reason": "entry wire:2542"
+      },
+      {
+        "va": "0x142950570",
+        "reason": "entry wire:1192"
+      },
+      {
+        "va": "0x142950600",
+        "reason": "entry wire:1192"
+      },
+      {
+        "va": "0x142951280",
+        "reason": "entry wire:2503"
+      },
+      {
+        "va": "0x142951310",
+        "reason": "entry wire:2503"
+      },
+      {
+        "va": "0x142951da0",
+        "reason": "entry wire:4984"
+      },
+      {
+        "va": "0x142951e30",
+        "reason": "entry wire:4984"
+      }
+    ],
+    "factions-companies-groups": [
+      {
+        "va": "0x1414e1ff0",
+        "reason": "entry wire:372"
+      },
+      {
+        "va": "0x1414e2140",
+        "reason": "entry wire:372"
+      },
+      {
+        "va": "0x1415115f0",
+        "reason": "entry wire:4899"
+      },
+      {
+        "va": "0x1415117b0",
+        "reason": "entry wire:4899"
+      },
+      {
+        "va": "0x14152d160",
+        "reason": "entry wire:6745"
+      },
+      {
+        "va": "0x14152d1f0",
+        "reason": "entry wire:6745"
+      },
+      {
+        "va": "0x1416d4540",
+        "reason": "entry wire:372"
+      },
+      {
+        "va": "0x1416d5540",
+        "reason": "entry wire:6745"
+      },
+      {
+        "va": "0x1416e7d40",
+        "reason": "entry wire:4899"
+      },
+      {
+        "va": "0x1426b3740",
+        "reason": "entry wire:2332"
+      },
+      {
+        "va": "0x1426b37d0",
+        "reason": "entry wire:2332"
+      },
+      {
+        "va": "0x1426c8940",
+        "reason": "entry wire:2332"
+      },
+      {
+        "va": "0x142785330",
+        "reason": "entry wire:3548"
+      },
+      {
+        "va": "0x14281bf60",
+        "reason": "entry wire:5963"
+      },
+      {
+        "va": "0x14281bff0",
+        "reason": "entry wire:5963"
+      },
+      {
+        "va": "0x14281ebf0",
+        "reason": "entry wire:5963"
+      },
+      {
+        "va": "0x1428e4b90",
+        "reason": "entry wire:2359"
+      },
+      {
+        "va": "0x1428e4c20",
+        "reason": "entry wire:2359"
+      },
+      {
+        "va": "0x1428f19c0",
+        "reason": "entry wire:2359"
+      },
+      {
+        "va": "0x1428f9a60",
+        "reason": "entry wire:305"
+      },
+      {
+        "va": "0x1428f9af0",
+        "reason": "entry wire:305"
+      },
+      {
+        "va": "0x1429024f0",
+        "reason": "entry wire:305"
+      },
+      {
+        "va": "0x14291d450",
+        "reason": "entry wire:2527"
+      },
+      {
+        "va": "0x14291d4e0",
+        "reason": "entry wire:2527"
+      },
+      {
+        "va": "0x142920020",
+        "reason": "entry wire:2527"
+      },
+      {
+        "va": "0x14293a290",
+        "reason": "entry wire:5580"
+      },
+      {
+        "va": "0x14293a320",
+        "reason": "entry wire:5580"
+      },
+      {
+        "va": "0x14293a770",
+        "reason": "entry wire:1017"
+      },
+      {
+        "va": "0x14293a800",
+        "reason": "entry wire:1017"
+      },
+      {
+        "va": "0x1429416e0",
+        "reason": "entry wire:5580"
+      },
+      {
+        "va": "0x1429418e0",
+        "reason": "entry wire:1017"
+      },
+      {
+        "va": "0x142951a50",
+        "reason": "entry wire:5244"
+      },
+      {
+        "va": "0x142951c00",
+        "reason": "entry wire:5244"
+      },
+      {
+        "va": "0x142952210",
+        "reason": "entry wire:2552"
+      },
+      {
+        "va": "0x1429522a0",
+        "reason": "entry wire:2552"
+      },
+      {
+        "va": "0x142952a90",
+        "reason": "entry wire:2553"
+      },
+      {
+        "va": "0x142952b20",
+        "reason": "entry wire:2553"
+      },
+      {
+        "va": "0x142968150",
+        "reason": "entry wire:2552"
+      },
+      {
+        "va": "0x142968550",
+        "reason": "entry wire:5244"
+      },
+      {
+        "va": "0x14296b550",
+        "reason": "entry wire:2553"
+      },
+      {
+        "va": "0x142e915a0",
+        "reason": "entry function:groups_request_target_ping_writer_20261028"
+      },
+      {
+        "va": "0x142f615d0",
+        "reason": "entry wire:6036"
+      },
+      {
+        "va": "0x142f61660",
+        "reason": "entry wire:6036"
+      },
+      {
+        "va": "0x142f835e0",
+        "reason": "entry wire:6036"
+      },
+      {
+        "va": "0x1430705c0",
+        "reason": "entry wire:1269"
+      },
+      {
+        "va": "0x1430980c0",
+        "reason": "entry wire:3152"
+      },
+      {
+        "va": "0x143098150",
+        "reason": "entry wire:3152"
+      },
+      {
+        "va": "0x143098170",
+        "reason": "entry wire:2456"
+      },
+      {
+        "va": "0x143098200",
+        "reason": "entry wire:2456"
+      },
+      {
+        "va": "0x1430985e0",
+        "reason": "entry wire:1269"
+      }
+    ],
+    "gateway-login": [
+      {
+        "va": "0x1407c6e50",
+        "reason": "entry wire:112"
+      },
+      {
+        "va": "0x1407c6ee0",
+        "reason": "entry wire:112"
+      },
+      {
+        "va": "0x1407c7470",
+        "reason": "entry wire:127"
+      },
+      {
+        "va": "0x1407c7500",
+        "reason": "entry wire:127"
+      },
+      {
+        "va": "0x1407ebe30",
+        "reason": "entry wire:112"
+      },
+      {
+        "va": "0x1407f4190",
+        "reason": "entry wire:127"
+      },
+      {
+        "va": "0x143270be0",
+        "reason": "entry wire:5449"
+      },
+      {
+        "va": "0x143270c70",
+        "reason": "entry wire:5449"
+      },
+      {
+        "va": "0x1432aef10",
+        "reason": "entry wire:5449"
+      },
+      {
+        "va": "0x143bc82b0",
+        "reason": "entry wire:4769"
+      },
+      {
+        "va": "0x143bc8340",
+        "reason": "entry wire:4769"
+      },
+      {
+        "va": "0x143bc8580",
+        "reason": "entry wire:4768"
+      },
+      {
+        "va": "0x143bc8610",
+        "reason": "entry wire:4768"
+      },
+      {
+        "va": "0x143be85f0",
+        "reason": "entry wire:4768"
+      },
+      {
+        "va": "0x143be87f0",
+        "reason": "entry wire:4769"
+      },
+      {
+        "va": "0x146a579c0",
+        "reason": "entry wire:619"
+      },
+      {
+        "va": "0x146a57ab0",
+        "reason": "entry wire:619"
+      },
+      {
+        "va": "0x146ad64c0",
+        "reason": "entry wire:619"
+      }
+    ],
+    "gathering": [
+      {
+        "va": "0x1433507f0",
+        "reason": "entry wire:2724"
+      },
+      {
+        "va": "0x143350880",
+        "reason": "entry wire:2724"
+      },
+      {
+        "va": "0x1433508a0",
+        "reason": "entry wire:5192"
+      },
+      {
+        "va": "0x143350930",
+        "reason": "entry wire:5192"
+      },
+      {
+        "va": "0x14336f870",
+        "reason": "entry wire:2724"
+      },
+      {
+        "va": "0x14336fc70",
+        "reason": "entry wire:5192"
+      },
+      {
+        "va": "0x1448ef580",
+        "reason": "entry wire:3379"
+      },
+      {
+        "va": "0x1448ef610",
+        "reason": "entry wire:3379"
+      },
+      {
+        "va": "0x1448ef630",
+        "reason": "entry wire:5078"
+      },
+      {
+        "va": "0x1448ef6c0",
+        "reason": "entry wire:5078"
+      },
+      {
+        "va": "0x1448ef6e0",
+        "reason": "entry wire:5118"
+      },
+      {
+        "va": "0x1448ef770",
+        "reason": "entry wire:5118"
+      },
+      {
+        "va": "0x1448ef790",
+        "reason": "entry wire:5195"
+      },
+      {
+        "va": "0x1448ef820",
+        "reason": "entry wire:5195"
+      },
+      {
+        "va": "0x1448ef840",
+        "reason": "entry wire:6941"
+      },
+      {
+        "va": "0x1448ef8d0",
+        "reason": "entry wire:6941"
+      },
+      {
+        "va": "0x1448fde70",
+        "reason": "entry type:b658eb66-43fc-4ed9-abda-6798c6506765"
+      },
+      {
+        "va": "0x1448ff3a0",
+        "reason": "entry wire:5078"
+      },
+      {
+        "va": "0x1448ff5a0",
+        "reason": "entry wire:5118"
+      },
+      {
+        "va": "0x1448ff7a0",
+        "reason": "entry wire:6941"
+      },
+      {
+        "va": "0x1448ff9a0",
+        "reason": "entry wire:5195"
+      },
+      {
+        "va": "0x1448ffba0",
+        "reason": "entry wire:3379"
+      },
+      {
+        "va": "0x144905a10",
+        "reason": "entry wire:81"
+      },
+      {
+        "va": "0x144905aa0",
+        "reason": "entry wire:81"
+      },
+      {
+        "va": "0x144906020",
+        "reason": "entry wire:81"
+      }
+    ],
+    "housing": [
+      {
+        "va": "0x142872e00",
+        "reason": "entry wire:2480"
+      },
+      {
+        "va": "0x142872e90",
+        "reason": "entry wire:2480"
+      },
+      {
+        "va": "0x142884080",
+        "reason": "entry wire:2480"
+      },
+      {
+        "va": "0x14353dcd0",
+        "reason": "entry wire:3692"
+      },
+      {
+        "va": "0x14353dd60",
+        "reason": "entry wire:3692"
+      },
+      {
+        "va": "0x14353e2c0",
+        "reason": "entry wire:3694"
+      },
+      {
+        "va": "0x14353e350",
+        "reason": "entry wire:3694"
+      },
+      {
+        "va": "0x14353e770",
+        "reason": "entry wire:3695"
+      },
+      {
+        "va": "0x14353e800",
+        "reason": "entry wire:3695"
+      },
+      {
+        "va": "0x14353ee00",
+        "reason": "entry wire:6796"
+      },
+      {
+        "va": "0x14353ee90",
+        "reason": "entry wire:6796"
+      },
+      {
+        "va": "0x14353f0d0",
+        "reason": "entry wire:3042"
+      },
+      {
+        "va": "0x14353f160",
+        "reason": "entry wire:3042"
+      },
+      {
+        "va": "0x14353f510",
+        "reason": "entry wire:3696"
+      },
+      {
+        "va": "0x14353f5a0",
+        "reason": "entry wire:3696"
+      },
+      {
+        "va": "0x14353f7d0",
+        "reason": "entry wire:952"
+      },
+      {
+        "va": "0x14353f860",
+        "reason": "entry wire:952"
+      },
+      {
+        "va": "0x14353fa70",
+        "reason": "entry wire:3699"
+      },
+      {
+        "va": "0x14353fb00",
+        "reason": "entry wire:3699"
+      },
+      {
+        "va": "0x1435400e0",
+        "reason": "entry wire:353"
+      },
+      {
+        "va": "0x1435401d0",
+        "reason": "entry wire:353"
+      },
+      {
+        "va": "0x1435402e0",
+        "reason": "entry wire:4857"
+      },
+      {
+        "va": "0x143540370",
+        "reason": "entry wire:4857"
+      },
+      {
+        "va": "0x143540b30",
+        "reason": "entry wire:4858"
+      },
+      {
+        "va": "0x143540bc0",
+        "reason": "entry wire:4858"
+      },
+      {
+        "va": "0x143541420",
+        "reason": "entry wire:5102"
+      },
+      {
+        "va": "0x1435414b0",
+        "reason": "entry wire:5102"
+      },
+      {
+        "va": "0x143541870",
+        "reason": "entry wire:6966"
+      },
+      {
+        "va": "0x143541900",
+        "reason": "entry wire:6966"
+      },
+      {
+        "va": "0x143542320",
+        "reason": "entry wire:3700"
+      },
+      {
+        "va": "0x1435423b0",
+        "reason": "entry wire:3700"
+      },
+      {
+        "va": "0x143542940",
+        "reason": "entry wire:2768"
+      },
+      {
+        "va": "0x1435429d0",
+        "reason": "entry wire:2768"
+      },
+      {
+        "va": "0x143542a80",
+        "reason": "entry wire:3701"
+      },
+      {
+        "va": "0x143542b10",
+        "reason": "entry wire:3701"
+      },
+      {
+        "va": "0x143543010",
+        "reason": "entry wire:544"
+      },
+      {
+        "va": "0x143543160",
+        "reason": "entry wire:544"
+      },
+      {
+        "va": "0x143543600",
+        "reason": "entry wire:2149"
+      },
+      {
+        "va": "0x143543690",
+        "reason": "entry wire:2149"
+      },
+      {
+        "va": "0x143543930",
+        "reason": "entry wire:3708"
+      },
+      {
+        "va": "0x1435439c0",
+        "reason": "entry wire:3708"
+      },
+      {
+        "va": "0x143543ad0",
+        "reason": "entry wire:3055"
+      },
+      {
+        "va": "0x143543b60",
+        "reason": "entry wire:3055"
+      },
+      {
+        "va": "0x143543b80",
+        "reason": "entry wire:3710"
+      },
+      {
+        "va": "0x143543c10",
+        "reason": "entry wire:3710"
+      },
+      {
+        "va": "0x143543eb0",
+        "reason": "entry wire:3712"
+      },
+      {
+        "va": "0x143543f40",
+        "reason": "entry wire:3712"
+      },
+      {
+        "va": "0x1435442f0",
+        "reason": "entry wire:1409"
+      },
+      {
+        "va": "0x143544380",
+        "reason": "entry wire:1409"
+      },
+      {
+        "va": "0x143544c00",
+        "reason": "entry wire:3713"
+      }
+    ],
+    "interface": [
+      {
+        "va": "0x142f1ace0",
+        "reason": "entry wire:1968"
+      },
+      {
+        "va": "0x142f1ad70",
+        "reason": "entry wire:1968"
+      },
+      {
+        "va": "0x142f378e0",
+        "reason": "entry wire:1968"
+      },
+      {
+        "va": "0x143b1c600",
+        "reason": "entry wire:3882"
+      },
+      {
+        "va": "0x143b1c690",
+        "reason": "entry wire:3882"
+      },
+      {
+        "va": "0x143b23910",
+        "reason": "entry wire:3882"
+      },
+      {
+        "va": "0x1441ede50",
+        "reason": "entry type:de0fb0f0-8dc9-48f3-acfd-4cb3f2998cf5"
+      }
+    ],
+    "inventory-equipment": [
+      {
+        "va": "0x14151fe90",
+        "reason": "entry wire:5517"
+      },
+      {
+        "va": "0x14151ffb0",
+        "reason": "entry wire:5517"
+      },
+      {
+        "va": "0x141530f60",
+        "reason": "entry wire:6741"
+      },
+      {
+        "va": "0x141530ff0",
+        "reason": "entry wire:6741"
+      },
+      {
+        "va": "0x14153ca60",
+        "reason": "entry wire:6369"
+      },
+      {
+        "va": "0x14153cbe0",
+        "reason": "entry wire:6369"
+      },
+      {
+        "va": "0x1416cbd40",
+        "reason": "entry wire:5517"
+      },
+      {
+        "va": "0x1416fbb40",
+        "reason": "entry wire:6741"
+      },
+      {
+        "va": "0x1416ff740",
+        "reason": "entry wire:6369"
+      },
+      {
+        "va": "0x1427bd9c0",
+        "reason": "entry wire:2851"
+      },
+      {
+        "va": "0x14281ba70",
+        "reason": "entry wire:1181"
+      },
+      {
+        "va": "0x14281bb00",
+        "reason": "entry wire:1181"
+      },
+      {
+        "va": "0x14281e7f0",
+        "reason": "entry wire:1181"
+      },
+      {
+        "va": "0x14282d230",
+        "reason": "entry wire:6002"
+      },
+      {
+        "va": "0x14282d2c0",
+        "reason": "entry wire:6002"
+      },
+      {
+        "va": "0x1428364b0",
+        "reason": "entry wire:6002"
+      },
+      {
+        "va": "0x14283bbb0",
+        "reason": "entry wire:1468"
+      },
+      {
+        "va": "0x14283bc40",
+        "reason": "entry wire:1468"
+      },
+      {
+        "va": "0x14283d370",
+        "reason": "entry wire:2464"
+      },
+      {
+        "va": "0x14283d400",
+        "reason": "entry wire:2464"
+      },
+      {
+        "va": "0x142843d10",
+        "reason": "entry wire:2464"
+      },
+      {
+        "va": "0x142844710",
+        "reason": "entry wire:1468"
+      },
+      {
+        "va": "0x142856ff0",
+        "reason": "entry wire:443"
+      },
+      {
+        "va": "0x142857080",
+        "reason": "entry wire:443"
+      },
+      {
+        "va": "0x14285ec00",
+        "reason": "entry wire:443"
+      },
+      {
+        "va": "0x1429096b0",
+        "reason": "entry wire:1962"
+      },
+      {
+        "va": "0x142909740",
+        "reason": "entry wire:1962"
+      },
+      {
+        "va": "0x1429173c0",
+        "reason": "entry wire:1962"
+      },
+      {
+        "va": "0x142922cb0",
+        "reason": "entry wire:6116"
+      },
+      {
+        "va": "0x142922d40",
+        "reason": "entry wire:6116"
+      },
+      {
+        "va": "0x1429254d0",
+        "reason": "entry wire:6116"
+      },
+      {
+        "va": "0x142933870",
+        "reason": "entry wire:6003"
+      },
+      {
+        "va": "0x142933900",
+        "reason": "entry wire:6003"
+      },
+      {
+        "va": "0x142936d40",
+        "reason": "entry wire:6003"
+      },
+      {
+        "va": "0x14293a840",
+        "reason": "entry wire:1483"
+      },
+      {
+        "va": "0x14293a8d0",
+        "reason": "entry wire:1483"
+      },
+      {
+        "va": "0x142941ae0",
+        "reason": "entry wire:1483"
+      },
+      {
+        "va": "0x142caa580",
+        "reason": "entry wire:6817"
+      },
+      {
+        "va": "0x142caa610",
+        "reason": "entry wire:6817"
+      },
+      {
+        "va": "0x142cc63e0",
+        "reason": "entry wire:6817"
+      },
+      {
+        "va": "0x142cd1090",
+        "reason": "entry wire:1512"
+      },
+      {
+        "va": "0x142cd1120",
+        "reason": "entry wire:1512"
+      },
+      {
+        "va": "0x142cd13f0",
+        "reason": "entry wire:5998"
+      },
+      {
+        "va": "0x142cd1480",
+        "reason": "entry wire:5998"
+      },
+      {
+        "va": "0x142cd14a0",
+        "reason": "entry wire:7044"
+      },
+      {
+        "va": "0x142cd1530",
+        "reason": "entry wire:7044"
+      },
+      {
+        "va": "0x142cd1960",
+        "reason": "entry wire:7045"
+      },
+      {
+        "va": "0x142cd19f0",
+        "reason": "entry wire:7045"
+      },
+      {
+        "va": "0x142cd1cb0",
+        "reason": "entry wire:7039"
+      },
+      {
+        "va": "0x142cd1d40",
+        "reason": "entry wire:7039"
+      }
+    ],
+    "loot": [
+      {
+        "va": "0x1428911e0",
+        "reason": "entry wire:72"
+      },
+      {
+        "va": "0x142891270",
+        "reason": "entry wire:72"
+      },
+      {
+        "va": "0x14289a5a0",
+        "reason": "entry wire:72"
+      },
+      {
+        "va": "0x142d3c410",
+        "reason": "entry type:00e43920-5237-42b5-87b7-66a861b88206"
+      },
+      {
+        "va": "0x1430cb570",
+        "reason": "entry wire:1905"
+      },
+      {
+        "va": "0x1430cb620",
+        "reason": "entry wire:1905"
+      },
+      {
+        "va": "0x1430eb7b0",
+        "reason": "entry wire:1905"
+      },
+      {
+        "va": "0x1436f94a0",
+        "reason": "entry type:79a85ccd-3644-41cb-8b01-3de862eb25fc"
+      },
+      {
+        "va": "0x1436f95c0",
+        "reason": "entry type:51f88658-95a6-4802-94a7-b93e77d3f6f3"
+      },
+      {
+        "va": "0x1436fa900",
+        "reason": "entry wire:3768"
+      },
+      {
+        "va": "0x143704f80",
+        "reason": "entry wire:2531"
+      },
+      {
+        "va": "0x143705010",
+        "reason": "entry wire:2531"
+      },
+      {
+        "va": "0x143705100",
+        "reason": "entry wire:3771"
+      },
+      {
+        "va": "0x143705190",
+        "reason": "entry wire:3771"
+      },
+      {
+        "va": "0x1437055a0",
+        "reason": "entry wire:1356"
+      },
+      {
+        "va": "0x143705630",
+        "reason": "entry wire:1356"
+      },
+      {
+        "va": "0x143705900",
+        "reason": "entry wire:1076"
+      },
+      {
+        "va": "0x143705990",
+        "reason": "entry wire:1076"
+      },
+      {
+        "va": "0x1437059b0",
+        "reason": "entry wire:3617"
+      },
+      {
+        "va": "0x143705a40",
+        "reason": "entry wire:3617"
+      },
+      {
+        "va": "0x143705c50",
+        "reason": "entry wire:4763"
+      },
+      {
+        "va": "0x143705ce0",
+        "reason": "entry wire:4763"
+      },
+      {
+        "va": "0x1437062f0",
+        "reason": "entry wire:4764"
+      },
+      {
+        "va": "0x143706400",
+        "reason": "entry wire:4764"
+      },
+      {
+        "va": "0x143706860",
+        "reason": "entry wire:4760"
+      },
+      {
+        "va": "0x1437068f0",
+        "reason": "entry wire:4760"
+      },
+      {
+        "va": "0x143706b40",
+        "reason": "entry wire:6324"
+      },
+      {
+        "va": "0x143706bd0",
+        "reason": "entry wire:6324"
+      },
+      {
+        "va": "0x143706f20",
+        "reason": "entry wire:4765"
+      },
+      {
+        "va": "0x143706fb0",
+        "reason": "entry wire:4765"
+      },
+      {
+        "va": "0x1437071d0",
+        "reason": "entry wire:4823"
+      },
+      {
+        "va": "0x143707260",
+        "reason": "entry wire:4823"
+      },
+      {
+        "va": "0x1437075c0",
+        "reason": "entry wire:4825"
+      },
+      {
+        "va": "0x143707650",
+        "reason": "entry wire:4825"
+      },
+      {
+        "va": "0x143707ae0",
+        "reason": "entry wire:4827"
+      },
+      {
+        "va": "0x143707b70",
+        "reason": "entry wire:4827"
+      },
+      {
+        "va": "0x143707c60",
+        "reason": "entry wire:4838"
+      },
+      {
+        "va": "0x143707cf0",
+        "reason": "entry wire:4838"
+      },
+      {
+        "va": "0x143707d10",
+        "reason": "entry wire:4844"
+      },
+      {
+        "va": "0x143707da0",
+        "reason": "entry wire:4844"
+      },
+      {
+        "va": "0x143708010",
+        "reason": "entry wire:4766"
+      },
+      {
+        "va": "0x1437080a0",
+        "reason": "entry wire:4766"
+      },
+      {
+        "va": "0x143708620",
+        "reason": "entry wire:4767"
+      },
+      {
+        "va": "0x1437086b0",
+        "reason": "entry wire:4767"
+      },
+      {
+        "va": "0x143708a80",
+        "reason": "entry wire:5232"
+      },
+      {
+        "va": "0x143708b10",
+        "reason": "entry wire:5232"
+      },
+      {
+        "va": "0x14370b940",
+        "reason": "entry wire:982"
+      },
+      {
+        "va": "0x14370b9d0",
+        "reason": "entry wire:982"
+      },
+      {
+        "va": "0x14374de20",
+        "reason": "entry type:db0bbdb3-8c0b-4684-8a9d-d001a41f61a4"
+      },
+      {
+        "va": "0x1437553c0",
+        "reason": "entry wire:4767"
+      }
+    ],
+    "mounts": [
+      {
+        "va": "0x14281ae10",
+        "reason": "entry wire:2445"
+      },
+      {
+        "va": "0x14281aea0",
+        "reason": "entry wire:2445"
+      },
+      {
+        "va": "0x14281aec0",
+        "reason": "entry wire:6599"
+      },
+      {
+        "va": "0x14281af50",
+        "reason": "entry wire:6599"
+      },
+      {
+        "va": "0x14281c700",
+        "reason": "entry wire:5957"
+      },
+      {
+        "va": "0x14281c790",
+        "reason": "entry wire:5957"
+      },
+      {
+        "va": "0x14281e3f0",
+        "reason": "entry wire:6599"
+      },
+      {
+        "va": "0x14281eff0",
+        "reason": "entry wire:5957"
+      },
+      {
+        "va": "0x14281f1f0",
+        "reason": "entry wire:2445"
+      },
+      {
+        "va": "0x142846c10",
+        "reason": "entry wire:6251"
+      },
+      {
+        "va": "0x142846ca0",
+        "reason": "entry wire:6251"
+      },
+      {
+        "va": "0x142846cc0",
+        "reason": "entry wire:6103"
+      },
+      {
+        "va": "0x142846d50",
+        "reason": "entry wire:6103"
+      },
+      {
+        "va": "0x14284ed20",
+        "reason": "entry wire:6251"
+      },
+      {
+        "va": "0x14284ef20",
+        "reason": "entry wire:6103"
+      },
+      {
+        "va": "0x1428f8800",
+        "reason": "entry wire:6236"
+      },
+      {
+        "va": "0x1428f88a0",
+        "reason": "entry wire:6236"
+      },
+      {
+        "va": "0x142901cf0",
+        "reason": "entry wire:6236"
+      },
+      {
+        "va": "0x1429054c0",
+        "reason": "entry wire:5702"
+      },
+      {
+        "va": "0x142905550",
+        "reason": "entry wire:5702"
+      },
+      {
+        "va": "0x142917fc0",
+        "reason": "entry wire:5702"
+      },
+      {
+        "va": "0x14362b5f0",
+        "reason": "entry wire:6095"
+      },
+      {
+        "va": "0x14362b680",
+        "reason": "entry wire:6095"
+      },
+      {
+        "va": "0x14363afb0",
+        "reason": "entry wire:6095"
+      },
+      {
+        "va": "0x1438bb6d0",
+        "reason": "entry wire:5619"
+      },
+      {
+        "va": "0x1438bb760",
+        "reason": "entry wire:5619"
+      },
+      {
+        "va": "0x1438bb980",
+        "reason": "entry wire:5750"
+      },
+      {
+        "va": "0x1438bba10",
+        "reason": "entry wire:5750"
+      },
+      {
+        "va": "0x1438bbb00",
+        "reason": "entry wire:5751"
+      },
+      {
+        "va": "0x1438bbb90",
+        "reason": "entry wire:5751"
+      },
+      {
+        "va": "0x1438bbd90",
+        "reason": "entry wire:5972"
+      },
+      {
+        "va": "0x1438bbe20",
+        "reason": "entry wire:5972"
+      },
+      {
+        "va": "0x1438bbe40",
+        "reason": "entry wire:6068"
+      },
+      {
+        "va": "0x1438bbed0",
+        "reason": "entry wire:6068"
+      },
+      {
+        "va": "0x1438bc440",
+        "reason": "entry wire:6271"
+      },
+      {
+        "va": "0x1438bc4d0",
+        "reason": "entry wire:6271"
+      },
+      {
+        "va": "0x1438bc970",
+        "reason": "entry wire:2764"
+      },
+      {
+        "va": "0x1438bca00",
+        "reason": "entry wire:2764"
+      },
+      {
+        "va": "0x1438bcaf0",
+        "reason": "entry wire:5612"
+      },
+      {
+        "va": "0x1438bcb80",
+        "reason": "entry wire:5612"
+      },
+      {
+        "va": "0x1438bcd90",
+        "reason": "entry wire:6008"
+      },
+      {
+        "va": "0x1438bce20",
+        "reason": "entry wire:6008"
+      },
+      {
+        "va": "0x1438bcf10",
+        "reason": "entry wire:6125"
+      },
+      {
+        "va": "0x1438bcfa0",
+        "reason": "entry wire:6125"
+      },
+      {
+        "va": "0x1438bcfc0",
+        "reason": "entry wire:6246"
+      },
+      {
+        "va": "0x1438bd050",
+        "reason": "entry wire:6246"
+      },
+      {
+        "va": "0x1438bd150",
+        "reason": "entry wire:5752"
+      },
+      {
+        "va": "0x1438bd1e0",
+        "reason": "entry wire:5752"
+      },
+      {
+        "va": "0x1438bd530",
+        "reason": "entry wire:5747"
+      },
+      {
+        "va": "0x1438bd5c0",
+        "reason": "entry wire:5747"
+      }
+    ],
+    "movement": [
+      {
+        "va": "0x1414c5110",
+        "reason": "entry wire:1799"
+      },
+      {
+        "va": "0x1414c51b0",
+        "reason": "entry wire:1799"
+      },
+      {
+        "va": "0x1414db8a0",
+        "reason": "entry wire:1858"
+      },
+      {
+        "va": "0x1414db9f0",
+        "reason": "entry wire:1858"
+      },
+      {
+        "va": "0x1414deb00",
+        "reason": "entry wire:250"
+      },
+      {
+        "va": "0x1414deb90",
+        "reason": "entry wire:250"
+      },
+      {
+        "va": "0x1414e0bc0",
+        "reason": "entry wire:690"
+      },
+      {
+        "va": "0x1414e0c60",
+        "reason": "entry wire:690"
+      },
+      {
+        "va": "0x1414e2f90",
+        "reason": "entry wire:1378"
+      },
+      {
+        "va": "0x1414e3050",
+        "reason": "entry wire:1378"
+      },
+      {
+        "va": "0x1414f7280",
+        "reason": "entry wire:2080"
+      },
+      {
+        "va": "0x1414f7320",
+        "reason": "entry wire:2080"
+      },
+      {
+        "va": "0x1414f9f20",
+        "reason": "entry wire:1744"
+      },
+      {
+        "va": "0x1414fa040",
+        "reason": "entry wire:1744"
+      },
+      {
+        "va": "0x1414fa0a0",
+        "reason": "entry wire:5230"
+      },
+      {
+        "va": "0x1414fa1c0",
+        "reason": "entry wire:5230"
+      },
+      {
+        "va": "0x141538a20",
+        "reason": "entry wire:5394"
+      },
+      {
+        "va": "0x141538ab0",
+        "reason": "entry wire:5394"
+      },
+      {
+        "va": "0x141538c00",
+        "reason": "entry wire:6802"
+      },
+      {
+        "va": "0x141538cb0",
+        "reason": "entry wire:6802"
+      },
+      {
+        "va": "0x14153c640",
+        "reason": "entry wire:1259"
+      },
+      {
+        "va": "0x14153c6e0",
+        "reason": "entry wire:1259"
+      },
+      {
+        "va": "0x14153dca0",
+        "reason": "entry wire:1840"
+      },
+      {
+        "va": "0x14153dd40",
+        "reason": "entry wire:1840"
+      },
+      {
+        "va": "0x141699ab0",
+        "reason": "entry type:4a3df78e-c81d-4f7c-bffa-cdd2a16b329e"
+      },
+      {
+        "va": "0x141699ac0",
+        "reason": "entry type:4a3df78e-c81d-4f7c-bffa-cdd2a16b329e"
+      },
+      {
+        "va": "0x1416cad40",
+        "reason": "entry wire:1744"
+      },
+      {
+        "va": "0x1416d5940",
+        "reason": "entry wire:6802"
+      },
+      {
+        "va": "0x1416e9740",
+        "reason": "entry wire:2080"
+      },
+      {
+        "va": "0x1416ea740",
+        "reason": "entry wire:5230"
+      },
+      {
+        "va": "0x1416ebb40",
+        "reason": "entry wire:1259"
+      },
+      {
+        "va": "0x1416f4740",
+        "reason": "entry wire:1799"
+      },
+      {
+        "va": "0x1416f6740",
+        "reason": "entry wire:1858"
+      },
+      {
+        "va": "0x1416ff340",
+        "reason": "entry wire:5394"
+      },
+      {
+        "va": "0x141705140",
+        "reason": "entry wire:1840"
+      },
+      {
+        "va": "0x14170bb40",
+        "reason": "entry wire:250"
+      },
+      {
+        "va": "0x14170d340",
+        "reason": "entry wire:1378"
+      },
+      {
+        "va": "0x14170d540",
+        "reason": "entry wire:690"
+      },
+      {
+        "va": "0x1427fc7f0",
+        "reason": "entry wire:1698"
+      },
+      {
+        "va": "0x1438bc2c0",
+        "reason": "entry wire:6268"
+      },
+      {
+        "va": "0x1438bc350",
+        "reason": "entry wire:6268"
+      },
+      {
+        "va": "0x1438e6370",
+        "reason": "entry type:f9a207d3-7000-4960-be9c-7f2c6e9528eb"
+      },
+      {
+        "va": "0x1438eb6b0",
+        "reason": "entry wire:6268"
+      },
+      {
+        "va": "0x1440f3740",
+        "reason": "entry wire:1698"
+      },
+      {
+        "va": "0x1440f37d0",
+        "reason": "entry wire:1698"
+      },
+      {
+        "va": "0x14481c490",
+        "reason": "entry wire:2810"
+      },
+      {
+        "va": "0x14481c520",
+        "reason": "entry wire:2810"
+      },
+      {
+        "va": "0x14481c610",
+        "reason": "entry wire:2811"
+      },
+      {
+        "va": "0x14481c6a0",
+        "reason": "entry wire:2811"
+      },
+      {
+        "va": "0x14481c6c0",
+        "reason": "entry wire:2629"
+      }
+    ],
+    "music": [
+      {
+        "va": "0x1427a9010",
+        "reason": "entry wire:603"
+      },
+      {
+        "va": "0x1427a90a0",
+        "reason": "entry wire:603"
+      },
+      {
+        "va": "0x1427bbd30",
+        "reason": "entry type:946012a8-c17c-48e7-b36f-bf4362d66cfd"
+      },
+      {
+        "va": "0x1427bbf80",
+        "reason": "entry type:ae979545-c122-41b2-9b43-b9efdd958dbe"
+      },
+      {
+        "va": "0x1427bd7c0",
+        "reason": "entry wire:603"
+      },
+      {
+        "va": "0x1428da5a0",
+        "reason": "entry wire:2512"
+      },
+      {
+        "va": "0x1428da630",
+        "reason": "entry wire:2512"
+      },
+      {
+        "va": "0x1428f25c0",
+        "reason": "entry wire:2512"
+      },
+      {
+        "va": "0x143173120",
+        "reason": "entry wire:6897"
+      },
+      {
+        "va": "0x1431731b0",
+        "reason": "entry wire:6897"
+      },
+      {
+        "va": "0x14318c4f0",
+        "reason": "entry wire:6897"
+      },
+      {
+        "va": "0x143929380",
+        "reason": "entry wire:4883"
+      },
+      {
+        "va": "0x143929410",
+        "reason": "entry wire:4883"
+      },
+      {
+        "va": "0x143929430",
+        "reason": "entry wire:4884"
+      },
+      {
+        "va": "0x1439294c0",
+        "reason": "entry wire:4884"
+      },
+      {
+        "va": "0x143929730",
+        "reason": "entry wire:5059"
+      },
+      {
+        "va": "0x1439297c0",
+        "reason": "entry wire:5059"
+      },
+      {
+        "va": "0x14392b090",
+        "reason": "entry wire:5007"
+      },
+      {
+        "va": "0x14392b120",
+        "reason": "entry wire:5007"
+      },
+      {
+        "va": "0x14392b310",
+        "reason": "entry wire:4971"
+      },
+      {
+        "va": "0x14392b3a0",
+        "reason": "entry wire:4971"
+      },
+      {
+        "va": "0x14392b440",
+        "reason": "entry wire:5015"
+      },
+      {
+        "va": "0x14392b4d0",
+        "reason": "entry wire:5015"
+      },
+      {
+        "va": "0x14392b7f0",
+        "reason": "entry wire:5011"
+      },
+      {
+        "va": "0x14392b880",
+        "reason": "entry wire:5011"
+      },
+      {
+        "va": "0x14392b8a0",
+        "reason": "entry wire:5006"
+      },
+      {
+        "va": "0x14392b930",
+        "reason": "entry wire:5006"
+      },
+      {
+        "va": "0x14392bb60",
+        "reason": "entry wire:5088"
+      },
+      {
+        "va": "0x14392bbf0",
+        "reason": "entry wire:5088"
+      },
+      {
+        "va": "0x14392bef0",
+        "reason": "entry wire:4876"
+      },
+      {
+        "va": "0x14392bf80",
+        "reason": "entry wire:4876"
+      },
+      {
+        "va": "0x143946690",
+        "reason": "entry type:352c4941-8902-4782-9e7a-5cfe4681468b"
+      },
+      {
+        "va": "0x1439467b0",
+        "reason": "entry type:34093ba4-b4e7-4e33-82c2-d5d4649f9e01"
+      },
+      {
+        "va": "0x1439499a0",
+        "reason": "entry wire:5059"
+      },
+      {
+        "va": "0x143949ba0",
+        "reason": "entry wire:4884"
+      },
+      {
+        "va": "0x143949fa0",
+        "reason": "entry wire:4883"
+      },
+      {
+        "va": "0x14394a1a0",
+        "reason": "entry wire:4971"
+      },
+      {
+        "va": "0x14394a3a0",
+        "reason": "entry wire:4876"
+      },
+      {
+        "va": "0x14394a5a0",
+        "reason": "entry wire:5088"
+      },
+      {
+        "va": "0x14394c9a0",
+        "reason": "entry wire:5015"
+      },
+      {
+        "va": "0x14394cba0",
+        "reason": "entry wire:5007"
+      },
+      {
+        "va": "0x14394cda0",
+        "reason": "entry wire:5006"
+      },
+      {
+        "va": "0x14394cfa0",
+        "reason": "entry wire:5011"
+      },
+      {
+        "va": "0x14394d1a0",
+        "reason": "entry wire:4866"
+      },
+      {
+        "va": "0x143962c70",
+        "reason": "entry wire:4896"
+      },
+      {
+        "va": "0x143962d00",
+        "reason": "entry wire:4896"
+      },
+      {
+        "va": "0x143962d20",
+        "reason": "entry wire:4866"
+      },
+      {
+        "va": "0x143962db0",
+        "reason": "entry wire:4866"
+      },
+      {
+        "va": "0x143968c10",
+        "reason": "entry type:aeb966f0-8751-4671-9b0a-6dbb42d07c8e"
+      },
+      {
+        "va": "0x1439694c0",
+        "reason": "entry wire:4896"
+      }
+    ],
+    "npc-ai": [
+      {
+        "va": "0x14151a080",
+        "reason": "entry wire:6634"
+      },
+      {
+        "va": "0x14151a110",
+        "reason": "entry wire:6634"
+      },
+      {
+        "va": "0x1416cbb40",
+        "reason": "entry wire:6634"
+      },
+      {
+        "va": "0x1425f0240",
+        "reason": "entry wire:980"
+      },
+      {
+        "va": "0x1425f02e0",
+        "reason": "entry wire:980"
+      },
+      {
+        "va": "0x1425f0520",
+        "reason": "entry wire:301"
+      },
+      {
+        "va": "0x1425f05b0",
+        "reason": "entry wire:301"
+      },
+      {
+        "va": "0x1425f0800",
+        "reason": "entry wire:1113"
+      },
+      {
+        "va": "0x1425f0890",
+        "reason": "entry wire:1113"
+      },
+      {
+        "va": "0x1425f0b90",
+        "reason": "entry wire:1902"
+      },
+      {
+        "va": "0x1425f0c20",
+        "reason": "entry wire:1902"
+      },
+      {
+        "va": "0x1425f0c40",
+        "reason": "entry wire:2318"
+      },
+      {
+        "va": "0x1425f0cd0",
+        "reason": "entry wire:2318"
+      },
+      {
+        "va": "0x1425f0ea0",
+        "reason": "entry wire:2319"
+      },
+      {
+        "va": "0x1425f0f30",
+        "reason": "entry wire:2319"
+      },
+      {
+        "va": "0x1425f0f50",
+        "reason": "entry wire:6109"
+      },
+      {
+        "va": "0x1425f0fe0",
+        "reason": "entry wire:6109"
+      },
+      {
+        "va": "0x1425f1000",
+        "reason": "entry wire:2320"
+      },
+      {
+        "va": "0x1425f1090",
+        "reason": "entry wire:2320"
+      },
+      {
+        "va": "0x1425f10b0",
+        "reason": "entry wire:5646"
+      },
+      {
+        "va": "0x1425f1140",
+        "reason": "entry wire:5646"
+      },
+      {
+        "va": "0x1425f11b0",
+        "reason": "entry wire:1549"
+      },
+      {
+        "va": "0x1425f1240",
+        "reason": "entry wire:1549"
+      },
+      {
+        "va": "0x1425f13d0",
+        "reason": "entry wire:6370"
+      },
+      {
+        "va": "0x1425f1460",
+        "reason": "entry wire:6370"
+      },
+      {
+        "va": "0x1425f1480",
+        "reason": "entry wire:160"
+      },
+      {
+        "va": "0x1425f1510",
+        "reason": "entry wire:160"
+      },
+      {
+        "va": "0x1425f1530",
+        "reason": "entry wire:2311"
+      },
+      {
+        "va": "0x1425f15c0",
+        "reason": "entry wire:2311"
+      },
+      {
+        "va": "0x1425f15e0",
+        "reason": "entry wire:2264"
+      },
+      {
+        "va": "0x1425f1670",
+        "reason": "entry wire:2264"
+      },
+      {
+        "va": "0x1426067f0",
+        "reason": "entry type:4d6c8256-1a98-4009-805e-b317e9f11774"
+      },
+      {
+        "va": "0x14260bd10",
+        "reason": "entry wire:160"
+      },
+      {
+        "va": "0x14260bf10",
+        "reason": "entry wire:1549"
+      },
+      {
+        "va": "0x14260c110",
+        "reason": "entry wire:6370"
+      },
+      {
+        "va": "0x14260c510",
+        "reason": "entry wire:2311"
+      },
+      {
+        "va": "0x14260c710",
+        "reason": "entry wire:2320"
+      },
+      {
+        "va": "0x14260c910",
+        "reason": "entry wire:6109"
+      },
+      {
+        "va": "0x14260cb10",
+        "reason": "entry wire:2264"
+      },
+      {
+        "va": "0x14260cd10",
+        "reason": "entry wire:5646"
+      },
+      {
+        "va": "0x14260cf10",
+        "reason": "entry wire:1902"
+      },
+      {
+        "va": "0x14260d110",
+        "reason": "entry wire:2318"
+      },
+      {
+        "va": "0x14260d310",
+        "reason": "entry wire:301"
+      },
+      {
+        "va": "0x14260d510",
+        "reason": "entry wire:2319"
+      },
+      {
+        "va": "0x14260d710",
+        "reason": "entry wire:1113"
+      },
+      {
+        "va": "0x14260d910",
+        "reason": "entry wire:980"
+      },
+      {
+        "va": "0x142861610",
+        "reason": "entry wire:1450"
+      },
+      {
+        "va": "0x1428616a0",
+        "reason": "entry wire:1450"
+      },
+      {
+        "va": "0x142869c50",
+        "reason": "entry wire:1450"
+      },
+      {
+        "va": "0x142cc3140",
+        "reason": "entry type:b4696a08-51f0-44bb-92c0-eb91ce945968"
+      }
+    ],
+    "objectives": [
+      {
+        "va": "0x1417b5080",
+        "reason": "entry function:objectives_replicated_state_codec_20261102"
+      },
+      {
+        "va": "0x1426d7490",
+        "reason": "entry wire:2337"
+      },
+      {
+        "va": "0x1426d7520",
+        "reason": "entry wire:2337"
+      },
+      {
+        "va": "0x1426efe50",
+        "reason": "entry wire:2337"
+      },
+      {
+        "va": "0x1428a3d50",
+        "reason": "entry wire:2488"
+      },
+      {
+        "va": "0x1428a3de0",
+        "reason": "entry wire:2488"
+      },
+      {
+        "va": "0x1428af2a0",
+        "reason": "entry wire:2488"
+      },
+      {
+        "va": "0x143123ac0",
+        "reason": "entry wire:117"
+      },
+      {
+        "va": "0x143123b50",
+        "reason": "entry wire:117"
+      },
+      {
+        "va": "0x143123c00",
+        "reason": "entry wire:60"
+      },
+      {
+        "va": "0x143123c90",
+        "reason": "entry wire:60"
+      },
+      {
+        "va": "0x143123e20",
+        "reason": "entry wire:3199"
+      },
+      {
+        "va": "0x143123eb0",
+        "reason": "entry wire:3199"
+      },
+      {
+        "va": "0x143123fb0",
+        "reason": "entry wire:3200"
+      },
+      {
+        "va": "0x143124040",
+        "reason": "entry wire:3200"
+      },
+      {
+        "va": "0x143124190",
+        "reason": "entry wire:3201"
+      },
+      {
+        "va": "0x143124220",
+        "reason": "entry wire:3201"
+      },
+      {
+        "va": "0x143124310",
+        "reason": "entry wire:3202"
+      },
+      {
+        "va": "0x1431243a0",
+        "reason": "entry wire:3202"
+      },
+      {
+        "va": "0x14313fb00",
+        "reason": "entry type:7d828afd-08e3-48b6-aaad-8a3815ecab46"
+      },
+      {
+        "va": "0x143141ab0",
+        "reason": "entry wire:1535"
+      },
+      {
+        "va": "0x143141cb0",
+        "reason": "entry wire:2295"
+      },
+      {
+        "va": "0x1431426b0",
+        "reason": "entry wire:3199"
+      },
+      {
+        "va": "0x1431428b0",
+        "reason": "entry wire:3201"
+      },
+      {
+        "va": "0x143142ab0",
+        "reason": "entry wire:3200"
+      },
+      {
+        "va": "0x143142cb0",
+        "reason": "entry wire:3202"
+      },
+      {
+        "va": "0x143142eb0",
+        "reason": "entry wire:117"
+      },
+      {
+        "va": "0x1431430b0",
+        "reason": "entry wire:60"
+      },
+      {
+        "va": "0x143402390",
+        "reason": "entry wire:2422"
+      },
+      {
+        "va": "0x143402420",
+        "reason": "entry wire:2422"
+      },
+      {
+        "va": "0x143404b80",
+        "reason": "entry wire:3507"
+      },
+      {
+        "va": "0x143404c10",
+        "reason": "entry wire:3507"
+      },
+      {
+        "va": "0x1434467e0",
+        "reason": "entry wire:3507"
+      },
+      {
+        "va": "0x1434469e0",
+        "reason": "entry wire:2422"
+      },
+      {
+        "va": "0x1435f5760",
+        "reason": "entry wire:3757"
+      },
+      {
+        "va": "0x1435f5800",
+        "reason": "entry wire:3757"
+      },
+      {
+        "va": "0x1435f5b90",
+        "reason": "entry wire:6803"
+      },
+      {
+        "va": "0x1435f5c20",
+        "reason": "entry wire:6803"
+      },
+      {
+        "va": "0x143618d30",
+        "reason": "entry wire:6803"
+      },
+      {
+        "va": "0x143618f30",
+        "reason": "entry wire:3757"
+      },
+      {
+        "va": "0x1437069e0",
+        "reason": "entry wire:3772"
+      },
+      {
+        "va": "0x143706a70",
+        "reason": "entry wire:3772"
+      },
+      {
+        "va": "0x143708410",
+        "reason": "entry wire:4762"
+      },
+      {
+        "va": "0x1437084a0",
+        "reason": "entry wire:4762"
+      },
+      {
+        "va": "0x143754bc0",
+        "reason": "entry wire:3772"
+      },
+      {
+        "va": "0x1437557c0",
+        "reason": "entry wire:4762"
+      },
+      {
+        "va": "0x1439cecd0",
+        "reason": "entry type:a6437a67-4281-41a3-b164-872084c203aa"
+      },
+      {
+        "va": "0x1439e9690",
+        "reason": "entry wire:2637"
+      },
+      {
+        "va": "0x1439e9720",
+        "reason": "entry wire:2637"
+      },
+      {
+        "va": "0x1439e99d0",
+        "reason": "entry wire:3836"
+      }
+    ],
+    "own-player-state": [
+      {
+        "va": "0x1414c3a40",
+        "reason": "entry wire:1671"
+      },
+      {
+        "va": "0x1414c3ae0",
+        "reason": "entry wire:1671"
+      },
+      {
+        "va": "0x1414cafb0",
+        "reason": "entry wire:6361"
+      },
+      {
+        "va": "0x1414cb080",
+        "reason": "entry wire:6361"
+      },
+      {
+        "va": "0x1414d6c00",
+        "reason": "entry wire:565"
+      },
+      {
+        "va": "0x1414d6ca0",
+        "reason": "entry wire:565"
+      },
+      {
+        "va": "0x1414e3170",
+        "reason": "entry wire:1689"
+      },
+      {
+        "va": "0x1414e32a0",
+        "reason": "entry wire:1689"
+      },
+      {
+        "va": "0x1414e55c0",
+        "reason": "entry wire:1691"
+      },
+      {
+        "va": "0x1414e5710",
+        "reason": "entry wire:1691"
+      },
+      {
+        "va": "0x1414e6620",
+        "reason": "entry wire:5480"
+      },
+      {
+        "va": "0x1414e6890",
+        "reason": "entry wire:5480"
+      },
+      {
+        "va": "0x1414f5ef0",
+        "reason": "entry wire:1630"
+      },
+      {
+        "va": "0x1414f5f80",
+        "reason": "entry wire:1630"
+      },
+      {
+        "va": "0x1414f8b60",
+        "reason": "entry wire:1635"
+      },
+      {
+        "va": "0x1414f8c00",
+        "reason": "entry wire:1635"
+      },
+      {
+        "va": "0x14151c7f0",
+        "reason": "entry wire:229"
+      },
+      {
+        "va": "0x14151c880",
+        "reason": "entry wire:229"
+      },
+      {
+        "va": "0x1416d7b40",
+        "reason": "entry wire:5480"
+      },
+      {
+        "va": "0x1416dff40",
+        "reason": "entry wire:1635"
+      },
+      {
+        "va": "0x1416e7540",
+        "reason": "entry wire:6361"
+      },
+      {
+        "va": "0x1416ec140",
+        "reason": "entry wire:565"
+      },
+      {
+        "va": "0x1416ec340",
+        "reason": "entry wire:1671"
+      },
+      {
+        "va": "0x1416ec540",
+        "reason": "entry wire:1689"
+      },
+      {
+        "va": "0x1416ec740",
+        "reason": "entry wire:1630"
+      },
+      {
+        "va": "0x141705540",
+        "reason": "entry wire:1691"
+      },
+      {
+        "va": "0x141705740",
+        "reason": "entry wire:229"
+      },
+      {
+        "va": "0x14258ad90",
+        "reason": "entry wire:2267"
+      },
+      {
+        "va": "0x14258ae20",
+        "reason": "entry wire:2267"
+      },
+      {
+        "va": "0x142596f60",
+        "reason": "entry type:f194cc3b-10e8-419e-93fc-c8d97e73b328"
+      },
+      {
+        "va": "0x142597090",
+        "reason": "entry type:57c39a29-75ba-428d-802c-99c46b6b1083"
+      },
+      {
+        "va": "0x142597e20",
+        "reason": "entry wire:2267"
+      },
+      {
+        "va": "0x14259f170",
+        "reason": "entry function:attribute_request_refund_spent_points_writer_20261028"
+      },
+      {
+        "va": "0x14259fa60",
+        "reason": "entry wire:5369"
+      },
+      {
+        "va": "0x14259faf0",
+        "reason": "entry wire:5369"
+      },
+      {
+        "va": "0x1425d3940",
+        "reason": "entry wire:5369"
+      },
+      {
+        "va": "0x1427468a0",
+        "reason": "entry wire:2408"
+      },
+      {
+        "va": "0x142746930",
+        "reason": "entry wire:2408"
+      },
+      {
+        "va": "0x142746b90",
+        "reason": "entry wire:182"
+      },
+      {
+        "va": "0x142746c20",
+        "reason": "entry wire:182"
+      },
+      {
+        "va": "0x142746f00",
+        "reason": "entry wire:2409"
+      },
+      {
+        "va": "0x142746f90",
+        "reason": "entry wire:2409"
+      },
+      {
+        "va": "0x142747060",
+        "reason": "entry wire:6397"
+      },
+      {
+        "va": "0x1427470f0",
+        "reason": "entry wire:6397"
+      },
+      {
+        "va": "0x1427471c0",
+        "reason": "entry wire:1502"
+      },
+      {
+        "va": "0x142747250",
+        "reason": "entry wire:1502"
+      },
+      {
+        "va": "0x1427484d0",
+        "reason": "entry function:request_spend_attribute_points_writer_20261027"
+      },
+      {
+        "va": "0x1427789a0",
+        "reason": "entry function:attribute_apply_attribute_changes_20261027"
+      },
+      {
+        "va": "0x14277ee30",
+        "reason": "entry type:5f268831-c0a6-4e24-98dc-531b6059aaaf"
+      },
+      {
+        "va": "0x142784930",
+        "reason": "entry wire:2408"
+      }
+    ],
+    "persistence": [
+      {
+        "va": "0x1414c2480",
+        "reason": "entry wire:4953"
+      },
+      {
+        "va": "0x1414c2530",
+        "reason": "entry wire:4953"
+      },
+      {
+        "va": "0x1414c69e0",
+        "reason": "entry wire:93"
+      },
+      {
+        "va": "0x1414c6a70",
+        "reason": "entry wire:93"
+      },
+      {
+        "va": "0x141505c50",
+        "reason": "entry wire:1632"
+      },
+      {
+        "va": "0x141505d00",
+        "reason": "entry wire:1632"
+      },
+      {
+        "va": "0x141528290",
+        "reason": "entry wire:6662"
+      },
+      {
+        "va": "0x141528390",
+        "reason": "entry wire:6662"
+      },
+      {
+        "va": "0x14152f9f0",
+        "reason": "entry wire:4952"
+      },
+      {
+        "va": "0x14152fa80",
+        "reason": "entry wire:4952"
+      },
+      {
+        "va": "0x1416cc340",
+        "reason": "entry wire:4952"
+      },
+      {
+        "va": "0x1416e3940",
+        "reason": "entry wire:4953"
+      },
+      {
+        "va": "0x1416e6f40",
+        "reason": "entry wire:93"
+      },
+      {
+        "va": "0x1416eb140",
+        "reason": "entry wire:1632"
+      },
+      {
+        "va": "0x141706740",
+        "reason": "entry wire:6662"
+      },
+      {
+        "va": "0x1432711f0",
+        "reason": "entry wire:5601"
+      },
+      {
+        "va": "0x143271280",
+        "reason": "entry wire:5601"
+      },
+      {
+        "va": "0x1432af310",
+        "reason": "entry wire:5601"
+      },
+      {
+        "va": "0x1435f2500",
+        "reason": "entry wire:5900"
+      },
+      {
+        "va": "0x1435f2590",
+        "reason": "entry wire:5900"
+      },
+      {
+        "va": "0x143617530",
+        "reason": "entry wire:5900"
+      },
+      {
+        "va": "0x143c90820",
+        "reason": "entry wire:2981"
+      },
+      {
+        "va": "0x143c908b0",
+        "reason": "entry wire:2981"
+      },
+      {
+        "va": "0x143c919d0",
+        "reason": "entry wire:6080"
+      },
+      {
+        "va": "0x143c91a60",
+        "reason": "entry wire:6080"
+      },
+      {
+        "va": "0x143cb5b00",
+        "reason": "entry wire:2981"
+      },
+      {
+        "va": "0x143cb6500",
+        "reason": "entry wire:6080"
+      },
+      {
+        "va": "0x146a3b570",
+        "reason": "entry wire:774"
+      },
+      {
+        "va": "0x146a3b600",
+        "reason": "entry wire:774"
+      },
+      {
+        "va": "0x146a3cb40",
+        "reason": "entry wire:842"
+      },
+      {
+        "va": "0x146a3cbd0",
+        "reason": "entry wire:842"
+      },
+      {
+        "va": "0x146a3d3e0",
+        "reason": "entry wire:844"
+      },
+      {
+        "va": "0x146a3d470",
+        "reason": "entry wire:844"
+      },
+      {
+        "va": "0x146a3dd40",
+        "reason": "entry wire:849"
+      },
+      {
+        "va": "0x146a3ddd0",
+        "reason": "entry wire:849"
+      },
+      {
+        "va": "0x146a47ab0",
+        "reason": "entry wire:766"
+      },
+      {
+        "va": "0x146a47b40",
+        "reason": "entry wire:766"
+      },
+      {
+        "va": "0x146a481c0",
+        "reason": "entry wire:98"
+      },
+      {
+        "va": "0x146a48250",
+        "reason": "entry wire:98"
+      },
+      {
+        "va": "0x146a48840",
+        "reason": "entry wire:769"
+      },
+      {
+        "va": "0x146a488d0",
+        "reason": "entry wire:769"
+      },
+      {
+        "va": "0x146a4a410",
+        "reason": "entry wire:272"
+      },
+      {
+        "va": "0x146a4a540",
+        "reason": "entry wire:272"
+      },
+      {
+        "va": "0x146a4b490",
+        "reason": "entry wire:785"
+      },
+      {
+        "va": "0x146a4b530",
+        "reason": "entry wire:785"
+      },
+      {
+        "va": "0x146a4d020",
+        "reason": "entry wire:858"
+      },
+      {
+        "va": "0x146a4d0b0",
+        "reason": "entry wire:858"
+      },
+      {
+        "va": "0x146a4d7a0",
+        "reason": "entry wire:862"
+      },
+      {
+        "va": "0x146a4d830",
+        "reason": "entry wire:862"
+      },
+      {
+        "va": "0x146a4f510",
+        "reason": "entry wire:792"
+      }
+    ],
+    "remote-players": [
+      {
+        "va": "0x1414c9000",
+        "reason": "entry wire:6362"
+      },
+      {
+        "va": "0x1414c90c0",
+        "reason": "entry wire:6362"
+      },
+      {
+        "va": "0x1414d80d0",
+        "reason": "entry wire:6255"
+      },
+      {
+        "va": "0x1414d8170",
+        "reason": "entry wire:6255"
+      },
+      {
+        "va": "0x1414dd1e0",
+        "reason": "entry wire:1369"
+      },
+      {
+        "va": "0x1414dd290",
+        "reason": "entry wire:1369"
+      },
+      {
+        "va": "0x1414de3b0",
+        "reason": "entry wire:4904"
+      },
+      {
+        "va": "0x1414de5a0",
+        "reason": "entry wire:421"
+      },
+      {
+        "va": "0x1414de640",
+        "reason": "entry wire:421"
+      },
+      {
+        "va": "0x1414e0b30",
+        "reason": "entry wire:1517"
+      },
+      {
+        "va": "0x1414e0c50",
+        "reason": "entry wire:1517"
+      },
+      {
+        "va": "0x1414e1090",
+        "reason": "entry wire:1992"
+      },
+      {
+        "va": "0x1414e1140",
+        "reason": "entry wire:1992"
+      },
+      {
+        "va": "0x1414e2cb0",
+        "reason": "entry wire:1816"
+      },
+      {
+        "va": "0x1414e2e20",
+        "reason": "entry wire:1816"
+      },
+      {
+        "va": "0x1414e5840",
+        "reason": "entry wire:161"
+      },
+      {
+        "va": "0x1414e58d0",
+        "reason": "entry wire:161"
+      },
+      {
+        "va": "0x1414e8430",
+        "reason": "entry wire:1818"
+      },
+      {
+        "va": "0x1414e84c0",
+        "reason": "entry wire:1818"
+      },
+      {
+        "va": "0x1414eb870",
+        "reason": "entry wire:1319"
+      },
+      {
+        "va": "0x1414ec2d0",
+        "reason": "entry wire:1319"
+      },
+      {
+        "va": "0x1414f3e20",
+        "reason": "entry wire:2021"
+      },
+      {
+        "va": "0x1414f3f40",
+        "reason": "entry wire:2021"
+      },
+      {
+        "va": "0x1414f6930",
+        "reason": "entry wire:2023"
+      },
+      {
+        "va": "0x1414f69c0",
+        "reason": "entry wire:2023"
+      },
+      {
+        "va": "0x1414f8110",
+        "reason": "entry wire:356"
+      },
+      {
+        "va": "0x1414f81a0",
+        "reason": "entry wire:356"
+      },
+      {
+        "va": "0x1414f8dd0",
+        "reason": "entry wire:288"
+      },
+      {
+        "va": "0x1414f8e60",
+        "reason": "entry wire:288"
+      },
+      {
+        "va": "0x1414fb7a0",
+        "reason": "entry wire:2025"
+      },
+      {
+        "va": "0x1414fb960",
+        "reason": "entry wire:2025"
+      },
+      {
+        "va": "0x1414fddc0",
+        "reason": "entry wire:643"
+      },
+      {
+        "va": "0x1414fdec0",
+        "reason": "entry wire:643"
+      },
+      {
+        "va": "0x141500190",
+        "reason": "entry wire:87"
+      },
+      {
+        "va": "0x141500220",
+        "reason": "entry wire:87"
+      },
+      {
+        "va": "0x141500a00",
+        "reason": "entry wire:1030"
+      },
+      {
+        "va": "0x141500b00",
+        "reason": "entry wire:1030"
+      },
+      {
+        "va": "0x1415028e0",
+        "reason": "entry wire:6383"
+      },
+      {
+        "va": "0x141502980",
+        "reason": "entry wire:6383"
+      },
+      {
+        "va": "0x141505320",
+        "reason": "entry wire:1748"
+      },
+      {
+        "va": "0x141505460",
+        "reason": "entry wire:1748"
+      },
+      {
+        "va": "0x14150b120",
+        "reason": "entry wire:5873"
+      },
+      {
+        "va": "0x14150b1b0",
+        "reason": "entry wire:5873"
+      },
+      {
+        "va": "0x1415212c0",
+        "reason": "entry wire:5271"
+      },
+      {
+        "va": "0x141521350",
+        "reason": "entry wire:5271"
+      },
+      {
+        "va": "0x141522b70",
+        "reason": "entry wire:1444"
+      },
+      {
+        "va": "0x141522c40",
+        "reason": "entry wire:1444"
+      },
+      {
+        "va": "0x1415241a0",
+        "reason": "entry wire:1885"
+      },
+      {
+        "va": "0x141524240",
+        "reason": "entry wire:1885"
+      },
+      {
+        "va": "0x1415257b0",
+        "reason": "entry wire:274"
+      }
+    ],
+    "scale-soak": [
+      {
+        "va": "0x142931db0",
+        "reason": "entry wire:1133"
+      },
+      {
+        "va": "0x142931e40",
+        "reason": "entry wire:1133"
+      },
+      {
+        "va": "0x142936b40",
+        "reason": "entry wire:1133"
+      },
+      {
+        "va": "0x146a48340",
+        "reason": "entry wire:380"
+      },
+      {
+        "va": "0x146a483d0",
+        "reason": "entry wire:380"
+      },
+      {
+        "va": "0x146a49c20",
+        "reason": "entry wire:992"
+      },
+      {
+        "va": "0x146a49cb0",
+        "reason": "entry wire:992"
+      },
+      {
+        "va": "0x146a4b730",
+        "reason": "entry wire:996"
+      },
+      {
+        "va": "0x146a4b8b0",
+        "reason": "entry wire:996"
+      },
+      {
+        "va": "0x146a4c460",
+        "reason": "entry wire:854"
+      },
+      {
+        "va": "0x146a4c4f0",
+        "reason": "entry wire:854"
+      },
+      {
+        "va": "0x146a562b0",
+        "reason": "entry wire:435"
+      },
+      {
+        "va": "0x146a56340",
+        "reason": "entry wire:435"
+      },
+      {
+        "va": "0x146ad0200",
+        "reason": "entry wire:854"
+      },
+      {
+        "va": "0x146ad6080",
+        "reason": "entry wire:435"
+      },
+      {
+        "va": "0x146ad62a0",
+        "reason": "entry wire:992"
+      },
+      {
+        "va": "0x146ad66f0",
+        "reason": "entry wire:996"
+      },
+      {
+        "va": "0x146ad6930",
+        "reason": "entry wire:380"
+      }
+    ],
+    "seasons-store": [
+      {
+        "va": "0x1417b5330",
+        "reason": "entry function:seasons_rewards_replicated_state_codec_20261105"
+      },
+      {
+        "va": "0x1426fd4e0",
+        "reason": "entry wire:2167"
+      },
+      {
+        "va": "0x1426fd570",
+        "reason": "entry wire:2167"
+      },
+      {
+        "va": "0x1426fd6e0",
+        "reason": "entry wire:915"
+      },
+      {
+        "va": "0x1426fd770",
+        "reason": "entry wire:915"
+      },
+      {
+        "va": "0x1427155b0",
+        "reason": "entry type:f807d0cf-fdc5-4612-a39f-f7d560d4f3c8"
+      },
+      {
+        "va": "0x1427185b0",
+        "reason": "entry wire:915"
+      },
+      {
+        "va": "0x1427187b0",
+        "reason": "entry wire:2167"
+      },
+      {
+        "va": "0x1428da440",
+        "reason": "entry wire:5275"
+      },
+      {
+        "va": "0x1428da4d0",
+        "reason": "entry wire:5275"
+      },
+      {
+        "va": "0x1428f21c0",
+        "reason": "entry wire:5275"
+      },
+      {
+        "va": "0x1431d7970",
+        "reason": "entry wire:3243"
+      },
+      {
+        "va": "0x1431d7a00",
+        "reason": "entry wire:3243"
+      },
+      {
+        "va": "0x1431f36c0",
+        "reason": "entry wire:3243"
+      },
+      {
+        "va": "0x14327bde0",
+        "reason": "entry wire:6331"
+      },
+      {
+        "va": "0x14327be70",
+        "reason": "entry wire:6331"
+      },
+      {
+        "va": "0x1432b1310",
+        "reason": "entry wire:6331"
+      },
+      {
+        "va": "0x1436ab060",
+        "reason": "entry wire:5175"
+      },
+      {
+        "va": "0x1436ab0f0",
+        "reason": "entry wire:5175"
+      },
+      {
+        "va": "0x1436ab110",
+        "reason": "entry wire:5190"
+      },
+      {
+        "va": "0x1436ab1a0",
+        "reason": "entry wire:5190"
+      },
+      {
+        "va": "0x1436ce200",
+        "reason": "entry wire:4283"
+      },
+      {
+        "va": "0x1436cf800",
+        "reason": "entry wire:5175"
+      },
+      {
+        "va": "0x1436cfa00",
+        "reason": "entry wire:5190"
+      },
+      {
+        "va": "0x143705b30",
+        "reason": "entry wire:4912"
+      },
+      {
+        "va": "0x143705bc0",
+        "reason": "entry wire:4912"
+      },
+      {
+        "va": "0x143706240",
+        "reason": "entry wire:4933"
+      },
+      {
+        "va": "0x1437062d0",
+        "reason": "entry wire:4933"
+      },
+      {
+        "va": "0x1437065a0",
+        "reason": "entry wire:4945"
+      },
+      {
+        "va": "0x143706630",
+        "reason": "entry wire:4945"
+      },
+      {
+        "va": "0x143706650",
+        "reason": "entry wire:4761"
+      },
+      {
+        "va": "0x1437066e0",
+        "reason": "entry wire:4761"
+      },
+      {
+        "va": "0x1437067b0",
+        "reason": "entry wire:5017"
+      },
+      {
+        "va": "0x143706840",
+        "reason": "entry wire:5017"
+      },
+      {
+        "va": "0x143706a90",
+        "reason": "entry wire:4910"
+      },
+      {
+        "va": "0x143706b20",
+        "reason": "entry wire:4910"
+      },
+      {
+        "va": "0x143706df0",
+        "reason": "entry wire:4932"
+      },
+      {
+        "va": "0x143706e80",
+        "reason": "entry wire:4932"
+      },
+      {
+        "va": "0x14370c7e0",
+        "reason": "entry wire:4913"
+      },
+      {
+        "va": "0x14370c870",
+        "reason": "entry wire:4913"
+      },
+      {
+        "va": "0x14374df50",
+        "reason": "entry type:ece220fd-9626-412f-95a9-89337cfcc3dd"
+      },
+      {
+        "va": "0x1437577c0",
+        "reason": "entry wire:4761"
+      },
+      {
+        "va": "0x143757dc0",
+        "reason": "entry wire:4913"
+      },
+      {
+        "va": "0x143757fc0",
+        "reason": "entry wire:4945"
+      },
+      {
+        "va": "0x1437581c0",
+        "reason": "entry wire:4933"
+      },
+      {
+        "va": "0x1437583c0",
+        "reason": "entry wire:4912"
+      },
+      {
+        "va": "0x1437585c0",
+        "reason": "entry wire:5017"
+      },
+      {
+        "va": "0x1437587c0",
+        "reason": "entry wire:4932"
+      },
+      {
+        "va": "0x1437589c0",
+        "reason": "entry wire:4910"
+      },
+      {
+        "va": "0x143883920",
+        "reason": "entry wire:3802"
+      }
+    ],
+    "social-chat-voice": [
+      {
+        "va": "0x1407c7750",
+        "reason": "entry wire:394"
+      },
+      {
+        "va": "0x1407c77e0",
+        "reason": "entry wire:394"
+      },
+      {
+        "va": "0x1407cec30",
+        "reason": "entry wire:317"
+      },
+      {
+        "va": "0x1407cecc0",
+        "reason": "entry wire:317"
+      },
+      {
+        "va": "0x1407d0690",
+        "reason": "entry wire:322"
+      },
+      {
+        "va": "0x1407d0720",
+        "reason": "entry wire:322"
+      },
+      {
+        "va": "0x1407ee140",
+        "reason": "entry wire:322"
+      },
+      {
+        "va": "0x1407ee360",
+        "reason": "entry wire:317"
+      },
+      {
+        "va": "0x1407f6780",
+        "reason": "entry wire:394"
+      },
+      {
+        "va": "0x1414d36b0",
+        "reason": "entry wire:414"
+      },
+      {
+        "va": "0x1414d3780",
+        "reason": "entry wire:414"
+      },
+      {
+        "va": "0x141502b70",
+        "reason": "entry wire:1584"
+      },
+      {
+        "va": "0x141502c10",
+        "reason": "entry wire:1584"
+      },
+      {
+        "va": "0x14150d3d0",
+        "reason": "entry wire:1595"
+      },
+      {
+        "va": "0x14150d460",
+        "reason": "entry wire:1595"
+      },
+      {
+        "va": "0x1416e8140",
+        "reason": "entry wire:1595"
+      },
+      {
+        "va": "0x1416ee740",
+        "reason": "entry wire:1584"
+      },
+      {
+        "va": "0x1416ee940",
+        "reason": "entry wire:414"
+      },
+      {
+        "va": "0x1426d64f0",
+        "reason": "entry function:chat_add_subscription_writer_20261028"
+      },
+      {
+        "va": "0x14279f420",
+        "reason": "entry function:social_replicated_state_codec_20261104"
+      },
+      {
+        "va": "0x1427bc1f0",
+        "reason": "entry type:9d2e8937-929a-49e0-87b1-4504729abb12"
+      },
+      {
+        "va": "0x14291d500",
+        "reason": "entry wire:2524"
+      },
+      {
+        "va": "0x14291d590",
+        "reason": "entry wire:2524"
+      },
+      {
+        "va": "0x14291fa20",
+        "reason": "entry wire:2524"
+      },
+      {
+        "va": "0x142920a20",
+        "reason": "entry wire:4117"
+      },
+      {
+        "va": "0x14294a700",
+        "reason": "entry wire:2086"
+      },
+      {
+        "va": "0x14294a790",
+        "reason": "entry wire:2086"
+      },
+      {
+        "va": "0x14295ad90",
+        "reason": "entry wire:278"
+      },
+      {
+        "va": "0x14295ae20",
+        "reason": "entry wire:278"
+      },
+      {
+        "va": "0x142967150",
+        "reason": "entry wire:278"
+      },
+      {
+        "va": "0x14296b150",
+        "reason": "entry wire:2086"
+      },
+      {
+        "va": "0x143d94770",
+        "reason": "entry wire:6050"
+      },
+      {
+        "va": "0x143d94800",
+        "reason": "entry wire:6050"
+      },
+      {
+        "va": "0x143d94910",
+        "reason": "entry wire:6047"
+      },
+      {
+        "va": "0x143d949a0",
+        "reason": "entry wire:6047"
+      },
+      {
+        "va": "0x143db51c0",
+        "reason": "entry wire:6047"
+      },
+      {
+        "va": "0x143db57c0",
+        "reason": "entry wire:6050"
+      },
+      {
+        "va": "0x143e5bf90",
+        "reason": "entry wire:1015"
+      },
+      {
+        "va": "0x143e5c020",
+        "reason": "entry wire:1015"
+      },
+      {
+        "va": "0x143e5c040",
+        "reason": "entry wire:4124"
+      },
+      {
+        "va": "0x143e5c0d0",
+        "reason": "entry wire:4124"
+      },
+      {
+        "va": "0x143e5c1c0",
+        "reason": "entry wire:4125"
+      },
+      {
+        "va": "0x143e5c250",
+        "reason": "entry wire:4125"
+      },
+      {
+        "va": "0x143e5c3a0",
+        "reason": "entry wire:4126"
+      },
+      {
+        "va": "0x143e5c4c0",
+        "reason": "entry wire:4126"
+      },
+      {
+        "va": "0x143e5c690",
+        "reason": "entry wire:4127"
+      },
+      {
+        "va": "0x143e5c720",
+        "reason": "entry wire:4127"
+      },
+      {
+        "va": "0x143e5c900",
+        "reason": "entry wire:4129"
+      },
+      {
+        "va": "0x143e5c990",
+        "reason": "entry wire:4129"
+      },
+      {
+        "va": "0x143e5c9b0",
+        "reason": "entry wire:3359"
+      }
+    ],
+    "spectator": [
+      {
+        "va": "0x143f98130",
+        "reason": "entry wire:4208"
+      },
+      {
+        "va": "0x143f981c0",
+        "reason": "entry wire:4208"
+      },
+      {
+        "va": "0x143f98450",
+        "reason": "entry wire:3679"
+      },
+      {
+        "va": "0x143f984e0",
+        "reason": "entry wire:3679"
+      },
+      {
+        "va": "0x143f98500",
+        "reason": "entry wire:4209"
+      },
+      {
+        "va": "0x143f98590",
+        "reason": "entry wire:4209"
+      },
+      {
+        "va": "0x143f98700",
+        "reason": "entry wire:4210"
+      },
+      {
+        "va": "0x143f98790",
+        "reason": "entry wire:4210"
+      },
+      {
+        "va": "0x143f98be0",
+        "reason": "entry wire:1334"
+      },
+      {
+        "va": "0x143f98c70",
+        "reason": "entry wire:1334"
+      },
+      {
+        "va": "0x143f98e00",
+        "reason": "entry wire:4212"
+      },
+      {
+        "va": "0x143f98e90",
+        "reason": "entry wire:4212"
+      },
+      {
+        "va": "0x143f98f90",
+        "reason": "entry wire:3329"
+      },
+      {
+        "va": "0x143f99020",
+        "reason": "entry wire:3329"
+      },
+      {
+        "va": "0x143f99130",
+        "reason": "entry wire:4213"
+      },
+      {
+        "va": "0x143f991c0",
+        "reason": "entry wire:4213"
+      },
+      {
+        "va": "0x143f992f0",
+        "reason": "entry wire:2793"
+      },
+      {
+        "va": "0x143f99380",
+        "reason": "entry wire:2793"
+      },
+      {
+        "va": "0x143fa8440",
+        "reason": "entry type:cea785a2-511a-43d6-9aff-a574a608c2e1"
+      },
+      {
+        "va": "0x143fa9e80",
+        "reason": "entry wire:4210"
+      },
+      {
+        "va": "0x143faa080",
+        "reason": "entry wire:4208"
+      },
+      {
+        "va": "0x143faa280",
+        "reason": "entry wire:3679"
+      },
+      {
+        "va": "0x143faa480",
+        "reason": "entry wire:4209"
+      },
+      {
+        "va": "0x143faa680",
+        "reason": "entry wire:1334"
+      },
+      {
+        "va": "0x143faa880",
+        "reason": "entry wire:3329"
+      },
+      {
+        "va": "0x143faaa80",
+        "reason": "entry wire:4213"
+      },
+      {
+        "va": "0x143faac80",
+        "reason": "entry wire:2793"
+      },
+      {
+        "va": "0x143faae80",
+        "reason": "entry wire:4212"
+      },
+      {
+        "va": "0x143fb58e0",
+        "reason": "entry wire:417"
+      },
+      {
+        "va": "0x143fb5970",
+        "reason": "entry wire:417"
+      },
+      {
+        "va": "0x143fb5b90",
+        "reason": "entry wire:4219"
+      },
+      {
+        "va": "0x143fb5c20",
+        "reason": "entry wire:4219"
+      },
+      {
+        "va": "0x143fb5c40",
+        "reason": "entry wire:2093"
+      },
+      {
+        "va": "0x143fb5cd0",
+        "reason": "entry wire:2093"
+      },
+      {
+        "va": "0x143fb5ee0",
+        "reason": "entry wire:918"
+      },
+      {
+        "va": "0x143fb5f70",
+        "reason": "entry wire:918"
+      },
+      {
+        "va": "0x143fb6450",
+        "reason": "entry wire:4222"
+      },
+      {
+        "va": "0x143fb64e0",
+        "reason": "entry wire:4222"
+      },
+      {
+        "va": "0x143fb65d0",
+        "reason": "entry wire:1324"
+      },
+      {
+        "va": "0x143fb6660",
+        "reason": "entry wire:1324"
+      },
+      {
+        "va": "0x143fb6680",
+        "reason": "entry wire:1243"
+      },
+      {
+        "va": "0x143fb6710",
+        "reason": "entry wire:1243"
+      },
+      {
+        "va": "0x143fb6830",
+        "reason": "entry wire:91"
+      },
+      {
+        "va": "0x143fb68c0",
+        "reason": "entry wire:91"
+      },
+      {
+        "va": "0x143fb68e0",
+        "reason": "entry wire:2840"
+      },
+      {
+        "va": "0x143fb6970",
+        "reason": "entry wire:2840"
+      },
+      {
+        "va": "0x143fb6a90",
+        "reason": "entry wire:3589"
+      },
+      {
+        "va": "0x143fb6b20",
+        "reason": "entry wire:3589"
+      },
+      {
+        "va": "0x143fb6b40",
+        "reason": "entry wire:2743"
+      },
+      {
+        "va": "0x143fb6bd0",
+        "reason": "entry wire:2743"
+      }
+    ],
+    "status-effects": [
+      {
+        "va": "0x1431f40c0",
+        "reason": "entry wire:2700"
+      },
+      {
+        "va": "0x1435408d0",
+        "reason": "entry wire:4856"
+      },
+      {
+        "va": "0x143540960",
+        "reason": "entry wire:4856"
+      },
+      {
+        "va": "0x143585c60",
+        "reason": "entry wire:4856"
+      },
+      {
+        "va": "0x143bbc840",
+        "reason": "entry type:3a882a2a-7749-419c-be7d-c44854e37a0b"
+      },
+      {
+        "va": "0x143fd4bf0",
+        "reason": "entry wire:2700"
+      },
+      {
+        "va": "0x143fd4c80",
+        "reason": "entry wire:2700"
+      },
+      {
+        "va": "0x143fe9d00",
+        "reason": "entry type:d8d64667-4c1f-48f3-b97b-601096e0e6f0"
+      },
+      {
+        "va": "0x143ff8260",
+        "reason": "entry wire:608"
+      },
+      {
+        "va": "0x143ff82f0",
+        "reason": "entry wire:608"
+      },
+      {
+        "va": "0x143ff83b0",
+        "reason": "entry wire:4230"
+      },
+      {
+        "va": "0x143ff8440",
+        "reason": "entry wire:4230"
+      },
+      {
+        "va": "0x143ff85d0",
+        "reason": "entry wire:3962"
+      },
+      {
+        "va": "0x143ff8660",
+        "reason": "entry wire:3962"
+      },
+      {
+        "va": "0x143ff8680",
+        "reason": "entry wire:4231"
+      },
+      {
+        "va": "0x143ff8710",
+        "reason": "entry wire:4231"
+      },
+      {
+        "va": "0x143ff8730",
+        "reason": "entry wire:4024"
+      },
+      {
+        "va": "0x143ff87c0",
+        "reason": "entry wire:4024"
+      },
+      {
+        "va": "0x143ff87e0",
+        "reason": "entry wire:5380"
+      },
+      {
+        "va": "0x143ff8870",
+        "reason": "entry wire:5380"
+      },
+      {
+        "va": "0x143ff8890",
+        "reason": "entry wire:5729"
+      },
+      {
+        "va": "0x143ff8920",
+        "reason": "entry wire:5729"
+      },
+      {
+        "va": "0x143ff89b0",
+        "reason": "entry wire:5727"
+      },
+      {
+        "va": "0x143ff8a40",
+        "reason": "entry wire:5727"
+      },
+      {
+        "va": "0x143ff8ba0",
+        "reason": "entry wire:5056"
+      },
+      {
+        "va": "0x143ff8c30",
+        "reason": "entry wire:5056"
+      },
+      {
+        "va": "0x143ff8dc0",
+        "reason": "entry wire:5087"
+      },
+      {
+        "va": "0x143ff8e50",
+        "reason": "entry wire:5087"
+      },
+      {
+        "va": "0x143ff90f0",
+        "reason": "entry wire:5293"
+      },
+      {
+        "va": "0x143ff9180",
+        "reason": "entry wire:5293"
+      },
+      {
+        "va": "0x143ff95a0",
+        "reason": "entry wire:5730"
+      },
+      {
+        "va": "0x143ff9630",
+        "reason": "entry wire:5730"
+      },
+      {
+        "va": "0x143ff9830",
+        "reason": "entry wire:5291"
+      },
+      {
+        "va": "0x143ff98c0",
+        "reason": "entry wire:5291"
+      },
+      {
+        "va": "0x143ff9b00",
+        "reason": "entry wire:5731"
+      },
+      {
+        "va": "0x143ff9b90",
+        "reason": "entry wire:5731"
+      },
+      {
+        "va": "0x143ff9bc0",
+        "reason": "entry wire:5818"
+      },
+      {
+        "va": "0x143ff9c50",
+        "reason": "entry wire:5818"
+      },
+      {
+        "va": "0x143ff9d60",
+        "reason": "entry wire:6159"
+      },
+      {
+        "va": "0x143ff9df0",
+        "reason": "entry wire:6159"
+      },
+      {
+        "va": "0x143ffa010",
+        "reason": "entry wire:6161"
+      },
+      {
+        "va": "0x143ffa0a0",
+        "reason": "entry wire:6161"
+      },
+      {
+        "va": "0x143ffd820",
+        "reason": "entry wire:4236"
+      },
+      {
+        "va": "0x143ffd8b0",
+        "reason": "entry wire:4236"
+      },
+      {
+        "va": "0x144023000",
+        "reason": "entry type:3418f3a8-ba97-4a0b-8b10-e87d7ee3eaa0"
+      },
+      {
+        "va": "0x1440263b0",
+        "reason": "entry wire:4230"
+      },
+      {
+        "va": "0x1440267b0",
+        "reason": "entry wire:608"
+      },
+      {
+        "va": "0x1440269b0",
+        "reason": "entry wire:5731"
+      },
+      {
+        "va": "0x144026bb0",
+        "reason": "entry wire:5291"
+      },
+      {
+        "va": "0x144026db0",
+        "reason": "entry wire:4236"
+      }
+    ],
+    "territory-war-pvp": [
+      {
+        "va": "0x1407ca440",
+        "reason": "entry wire:280"
+      },
+      {
+        "va": "0x1407ca4d0",
+        "reason": "entry wire:280"
+      },
+      {
+        "va": "0x1407f7d00",
+        "reason": "entry wire:280"
+      },
+      {
+        "va": "0x1414c70a0",
+        "reason": "entry wire:1414"
+      },
+      {
+        "va": "0x1414c71d0",
+        "reason": "entry wire:1414"
+      },
+      {
+        "va": "0x14153c8f0",
+        "reason": "entry wire:5877"
+      },
+      {
+        "va": "0x14153c980",
+        "reason": "entry wire:5877"
+      },
+      {
+        "va": "0x1416d4f40",
+        "reason": "entry wire:1414"
+      },
+      {
+        "va": "0x1416f8740",
+        "reason": "entry wire:5877"
+      },
+      {
+        "va": "0x1426c9740",
+        "reason": "entry wire:4111"
+      },
+      {
+        "va": "0x1427fc5f0",
+        "reason": "entry wire:615"
+      },
+      {
+        "va": "0x1428309d0",
+        "reason": "entry wire:2292"
+      },
+      {
+        "va": "0x142830a60",
+        "reason": "entry wire:2292"
+      },
+      {
+        "va": "0x1428360b0",
+        "reason": "entry wire:2292"
+      },
+      {
+        "va": "0x1428be2c0",
+        "reason": "entry wire:1806"
+      },
+      {
+        "va": "0x1428be350",
+        "reason": "entry wire:1806"
+      },
+      {
+        "va": "0x1428d4cf0",
+        "reason": "entry wire:1806"
+      },
+      {
+        "va": "0x1428de3b0",
+        "reason": "entry wire:2353"
+      },
+      {
+        "va": "0x1428de440",
+        "reason": "entry wire:2353"
+      },
+      {
+        "va": "0x1428f1bc0",
+        "reason": "entry wire:2353"
+      },
+      {
+        "va": "0x142942630",
+        "reason": "entry wire:2536"
+      },
+      {
+        "va": "0x1429426c0",
+        "reason": "entry wire:2536"
+      },
+      {
+        "va": "0x142942f10",
+        "reason": "entry wire:2299"
+      },
+      {
+        "va": "0x142942fa0",
+        "reason": "entry wire:2299"
+      },
+      {
+        "va": "0x142944bf0",
+        "reason": "entry wire:2539"
+      },
+      {
+        "va": "0x142944c80",
+        "reason": "entry wire:2539"
+      },
+      {
+        "va": "0x142945570",
+        "reason": "entry wire:5392"
+      },
+      {
+        "va": "0x142945600",
+        "reason": "entry wire:5392"
+      },
+      {
+        "va": "0x142948830",
+        "reason": "entry wire:2299"
+      },
+      {
+        "va": "0x142948c30",
+        "reason": "entry wire:2536"
+      },
+      {
+        "va": "0x142948e30",
+        "reason": "entry wire:2539"
+      },
+      {
+        "va": "0x142949030",
+        "reason": "entry wire:5392"
+      },
+      {
+        "va": "0x1429b4da0",
+        "reason": "entry wire:6502"
+      },
+      {
+        "va": "0x1429b4e30",
+        "reason": "entry wire:6502"
+      },
+      {
+        "va": "0x1429bb730",
+        "reason": "entry wire:6502"
+      },
+      {
+        "va": "0x1429c0a20",
+        "reason": "entry wire:1746"
+      },
+      {
+        "va": "0x1429c0ab0",
+        "reason": "entry wire:1746"
+      },
+      {
+        "va": "0x1429c1f60",
+        "reason": "entry function:territory_detector_attempt_territory_unlock_writer_20261106"
+      },
+      {
+        "va": "0x1429c2bc0",
+        "reason": "entry wire:2297"
+      },
+      {
+        "va": "0x1429c2c50",
+        "reason": "entry wire:2297"
+      },
+      {
+        "va": "0x1429c2db0",
+        "reason": "entry wire:6416"
+      },
+      {
+        "va": "0x1429c2e40",
+        "reason": "entry wire:6416"
+      },
+      {
+        "va": "0x1429c3070",
+        "reason": "entry wire:2690"
+      },
+      {
+        "va": "0x1429c3100",
+        "reason": "entry wire:2690"
+      },
+      {
+        "va": "0x1429c3380",
+        "reason": "entry wire:2692"
+      },
+      {
+        "va": "0x1429c3410",
+        "reason": "entry wire:2692"
+      },
+      {
+        "va": "0x1429c3780",
+        "reason": "entry wire:2696"
+      },
+      {
+        "va": "0x1429c3810",
+        "reason": "entry wire:2696"
+      },
+      {
+        "va": "0x1429c3830",
+        "reason": "entry wire:5081"
+      },
+      {
+        "va": "0x1429c38c0",
+        "reason": "entry wire:5081"
+      }
+    ],
+    "tutorial": [
+      {
+        "va": "0x143b9a720",
+        "reason": "entry type:f5641edc-19bd-45df-ab22-64ca23bed68d"
+      },
+      {
+        "va": "0x144173b50",
+        "reason": "entry wire:955"
+      },
+      {
+        "va": "0x144173be0",
+        "reason": "entry wire:955"
+      },
+      {
+        "va": "0x144173cf0",
+        "reason": "entry wire:1884"
+      },
+      {
+        "va": "0x144173d80",
+        "reason": "entry wire:1884"
+      },
+      {
+        "va": "0x1441812c0",
+        "reason": "entry type:3072c4a7-5afc-42ab-9b6e-a6834943c45d"
+      },
+      {
+        "va": "0x1441813f0",
+        "reason": "entry type:1dae3496-a9d0-4c9e-b012-55a74bc157c3"
+      },
+      {
+        "va": "0x144182590",
+        "reason": "entry wire:955"
+      },
+      {
+        "va": "0x144182990",
+        "reason": "entry wire:1884"
+      }
+    ],
+    "world-entry": [
+      {
+        "va": "0x1407c2410",
+        "reason": "entry wire:3"
+      },
+      {
+        "va": "0x1407c24a0",
+        "reason": "entry wire:3"
+      },
+      {
+        "va": "0x1407c32c0",
+        "reason": "entry wire:1"
+      },
+      {
+        "va": "0x1407c3350",
+        "reason": "entry wire:1"
+      },
+      {
+        "va": "0x1407c3b80",
+        "reason": "entry wire:2"
+      },
+      {
+        "va": "0x1407c3c10",
+        "reason": "entry wire:2"
+      },
+      {
+        "va": "0x1407c3fc0",
+        "reason": "entry wire:19"
+      },
+      {
+        "va": "0x1407c4050",
+        "reason": "entry wire:19"
+      },
+      {
+        "va": "0x1407f2990",
+        "reason": "entry wire:1"
+      },
+      {
+        "va": "0x1407f2bc0",
+        "reason": "entry wire:2"
+      },
+      {
+        "va": "0x1407f2df0",
+        "reason": "entry wire:19"
+      },
+      {
+        "va": "0x1407f3020",
+        "reason": "entry wire:3"
+      },
+      {
+        "va": "0x141177550",
+        "reason": "entry wire:1058"
+      },
+      {
+        "va": "0x1411775e0",
+        "reason": "entry wire:1058"
+      },
+      {
+        "va": "0x141177600",
+        "reason": "entry wire:1061"
+      },
+      {
+        "va": "0x141177690",
+        "reason": "entry wire:1061"
+      },
+      {
+        "va": "0x14117d720",
+        "reason": "entry wire:1058"
+      },
+      {
+        "va": "0x14117d920",
+        "reason": "entry wire:1061"
+      },
+      {
+        "va": "0x14150f8e0",
+        "reason": "entry wire:728"
+      },
+      {
+        "va": "0x14150f990",
+        "reason": "entry wire:728"
+      },
+      {
+        "va": "0x1415152c0",
+        "reason": "entry wire:1709"
+      },
+      {
+        "va": "0x141515390",
+        "reason": "entry wire:1709"
+      },
+      {
+        "va": "0x1416fdf40",
+        "reason": "entry wire:728"
+      },
+      {
+        "va": "0x1416ff940",
+        "reason": "entry wire:1709"
+      },
+      {
+        "va": "0x1426b3090",
+        "reason": "entry wire:347"
+      },
+      {
+        "va": "0x1426b3120",
+        "reason": "entry wire:347"
+      },
+      {
+        "va": "0x1426c8540",
+        "reason": "entry wire:347"
+      },
+      {
+        "va": "0x14432fe10",
+        "reason": "entry wire:4335"
+      },
+      {
+        "va": "0x14432fea0",
+        "reason": "entry wire:4335"
+      },
+      {
+        "va": "0x144366d10",
+        "reason": "entry wire:4335"
+      },
+      {
+        "va": "0x146437930",
+        "reason": "entry wire:999"
+      },
+      {
+        "va": "0x146437b30",
+        "reason": "entry wire:446"
+      },
+      {
+        "va": "0x146438730",
+        "reason": "entry wire:701"
+      },
+      {
+        "va": "0x1469a5e40",
+        "reason": "entry wire:999"
+      },
+      {
+        "va": "0x1469a5ed0",
+        "reason": "entry wire:999"
+      },
+      {
+        "va": "0x1469a5ef0",
+        "reason": "entry wire:701"
+      },
+      {
+        "va": "0x1469a5f80",
+        "reason": "entry wire:701"
+      },
+      {
+        "va": "0x1469a6050",
+        "reason": "entry wire:446"
+      },
+      {
+        "va": "0x1469a60e0",
+        "reason": "entry wire:446"
+      },
+      {
+        "va": "0x146a50860",
+        "reason": "entry wire:574"
+      },
+      {
+        "va": "0x146a508f0",
+        "reason": "entry wire:574"
+      },
+      {
+        "va": "0x146ad7a90",
+        "reason": "entry wire:574"
+      }
+    ]
+  }
+}

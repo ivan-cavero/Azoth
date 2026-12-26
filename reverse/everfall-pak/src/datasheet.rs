@@ -51,6 +51,17 @@ pub(crate) struct Row {
 }
 
 impl Row {
+    /// Build a row from named cells in column order (tests only).
+    #[cfg(test)]
+    pub(crate) fn from_cells(cells: Vec<(String, Cell)>) -> Self {
+        Self { cells }
+    }
+
+    /// Every cell with its column name, in column order.
+    pub(crate) fn cells(&self) -> &[(String, Cell)] {
+        &self.cells
+    }
+
     fn set(&mut self, name: String, value: Cell) {
         if let Some((_, slot)) = self.cells.iter_mut().find(|(key, _)| *key == name) {
             *slot = value;

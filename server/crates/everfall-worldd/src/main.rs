@@ -35,10 +35,15 @@ mod control;
 mod corpus;
 mod inbound;
 mod input_log;
+mod items;
 mod log;
 mod outbound;
+mod perks;
+mod sequences;
 mod sessions;
+mod terrain;
 mod tick;
+mod wardrobe;
 
 use crate::config::{
     MovementForceLever, input_verbosity_from_env, port_from_args_or_env,
@@ -49,7 +54,9 @@ use crate::inbound::handle_events;
 use crate::input_log::InputLog;
 use crate::outbound::pump_ladder;
 use crate::sessions::{Sessions, trial_config};
+use crate::terrain::Terrain;
 use crate::tick::{TickSchedule, TickStats, run_world_tick, step_timeout};
+use crate::wardrobe::Outfits;
 
 /// The idle poll when no ladder record is imminent (~50 Hz).
 const IDLE_STEP_MS: u64 = 20;
@@ -130,7 +137,18 @@ fn main() -> ExitCode {
     ));
 
     let ladders = build_actor_ladders(&trial);
-    let mut sessions = Sessions::new(trial, ladders);
+    let ground = Terrain::from_env();
+    if !ground.is_present() {
+        log::log(format_args!(
+            "no ground heights: others see players at the height their camera gives"
+        ));
+    }
+    let outfits = Outfits::from_env();
+    log::log(format_args!("{} items to wear", outfits.known_items()));
+    let mut sessions = Sessions::new(trial, ladders)
+        .on_ground(ground)
+        .dressed_from(outfits)
+        .animated_with(sequences::from_env());
     let mut input_logs: HashMap<SocketAddr, InputLog> = HashMap::new();
     let mut tick = TickSchedule::new(Instant::now());
     let mut tick_stats = TickStats::new();

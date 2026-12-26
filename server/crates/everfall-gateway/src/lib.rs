@@ -11,6 +11,7 @@
 )]
 
 mod app;
+mod character_store;
 mod discovery;
 mod etag;
 mod http;

@@ -48,6 +48,7 @@ If the server currently fakes, captures or derives a value, say so explicitly an
 - `path` is a host global. Use `filePath` for filenames; never declare `path` at top level.
 - For small files use `await Bun.file(filePath).text()`. For logs use `const page = await tools.read({ path: filePath, offset: 1, limit: 100 })`; for text, read `page.content` and continue at `page.next` if present. Neither result supports `.stream()` here.
 - Before retrying, check which calls already ran. Verify side effects and retry only the failed step with corrected inputs.
+- For large log reductions, smoke-test one row and verify collection types first. Keep Sets and Maps live until aggregation finishes; serialize entries only at output.
 - Code Mode has no `process`; do not assume Node APIs or child processes exist outside the shell tool.
 - For Markdown containing backticks or fences, pass the content through an `@input` block instead of inlining it in a script.
 - Use only tools listed in the current session. Prefer `tools.patch` when available; otherwise check the catalog for an authorized editor and its signature. Read the file back after every write: `execute` can report completed even when the underlying tool call failed, so check persistence and errors explicitly.

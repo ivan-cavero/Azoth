@@ -23,7 +23,7 @@ const MARKS: &str = r#"<svg class="symbols" aria-hidden="true">
 </svg>"#;
 
 /// How many things one page of a long list shows.
-const PAGE_SIZE: usize = 200;
+pub(crate) const PAGE_SIZE: usize = 200;
 /// A longer list of links starts closed.
 const OPEN_LINKS: usize = 6;
 
@@ -35,15 +35,19 @@ pub(crate) enum Section {
     Activity,
     Dictionary,
     Records,
+    Items,
+    Map,
 }
 
 impl Section {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 7] = [
         Self::Progress,
         Self::Stability,
         Self::Activity,
         Self::Dictionary,
         Self::Records,
+        Self::Items,
+        Self::Map,
     ];
 
     pub(crate) const fn name(self) -> &'static str {
@@ -53,6 +57,8 @@ impl Section {
             Self::Activity => "Activity",
             Self::Dictionary => "Dictionary",
             Self::Records => "Records",
+            Self::Items => "Items",
+            Self::Map => "Map",
         }
     }
 
@@ -63,6 +69,8 @@ impl Section {
             Self::Activity => "/activity",
             Self::Dictionary => "/dictionary",
             Self::Records => "/records",
+            Self::Items => "/items",
+            Self::Map => "/map",
         }
     }
 
@@ -128,6 +136,7 @@ impl Page {
 <body>
 <a class="skip" href="#content">Skip to content</a>
 {}
+<div class="stamp" aria-hidden="true">{}</div>
 <header>
 <a class="brand" href="/" aria-label="Everfall">{}{}</a>
 <nav class="ef-tabs" aria-label="Sections">{}</nav>
@@ -143,6 +152,7 @@ impl Page {
 "##,
             self.title,
             drawing(MARKS),
+            drawing(SEAL),
             drawing(SEAL),
             drawing(WORDMARK),
             tabs,

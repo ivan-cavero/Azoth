@@ -3,6 +3,7 @@
  "kinds": {
   "codec": [
    "codec.alc-replicated-state",
+   "codec.container-component-replicated-state",
    "codec.contracts.blob-256",
    "codec.contracts.blob-64",
    "codec.contracts.u32-vector-5",
@@ -21,6 +22,9 @@
    "codec.objectives-task-states",
    "codec.objectives-tracked-objective",
    "codec.objectives-tracked-objectives",
+   "codec.paperdoll-owner-state",
+   "codec.paperdoll-private-group",
+   "codec.paperdoll-u32-list",
    "codec.player-account-in-probation",
    "codec.player-component-replicated-state",
    "codec.remote-player-identity",
@@ -43,7 +47,11 @@
    "codec.transmog-appearance-list",
    "codec.transmog-appearance-map",
    "codec.transmog-inventory-ready",
-   "codec.transmog-replicated-state"
+   "codec.transmog-replicated-state",
+   "codec.worn-item",
+   "codec.worn-item-list",
+   "codec.worn-item-visual",
+   "codec.worn-item-visual-list"
   ],
   "command": [
    "cmd.ban",
@@ -61,6 +69,19 @@
    "endpoint.queue-login",
    "endpoint.remote-config"
   ],
+  "field": [
+   "field.shot.aim-candidate-identity",
+   "field.shot.aim-candidate-offset",
+   "field.shot.attack-id",
+   "field.shot.damage-table-row",
+   "field.shot.direction",
+   "field.shot.origin",
+   "field.shot.ranged-attack-profile-key",
+   "field.shot.ray-hit-identity",
+   "field.shot.ray-impact",
+   "field.shot.shooter-identity",
+   "field.shot.slice-override"
+  ],
   "flow": [
    "flow.presence",
    "flow.world-entry",
@@ -75,6 +96,9 @@
    "flow.world-entry.rung.v3"
   ],
   "message": [
+   "msg.ability-component-mastery-tree-respec-response",
+   "msg.ability-component-request-change-selected-table",
+   "msg.ability-component-request-mastery-tree-respec",
    "msg.action-list-receive-input-from-client",
    "msg.add-actor",
    "msg.chat-set-profanity-filter-enabled",
@@ -100,6 +124,7 @@
    "msg.replicate-client",
    "msg.request-spend-attribute-points",
    "msg.server-equip-item",
+   "msg.server-unequip-item",
    "msg.set-replicate-storage",
    "msg.social-receive-available-titles",
    "msg.social-request-streamer-mode-data-sync",

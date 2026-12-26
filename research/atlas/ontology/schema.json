@@ -35,7 +35,8 @@
             "enum32be",
             "bitset8",
             "bitset16",
-            "bitset32be"
+            "bitset32be",
+            "bitset56le"
           ]
         },
         { "pattern": "^bytes\\([1-9][0-9]*\\)$" },

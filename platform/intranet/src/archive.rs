@@ -8,7 +8,8 @@ use crate::{
     names::Names,
     record::{
         Capability, Card, Day, Finding, Inventory, Mark, Pending, PendingState, Run, RunResult,
-        Server, State, StateCounts, System, Text, read_history, read_json, read_text,
+        Server, ServerDay, State, StateCounts, System, Text, read_history, read_json,
+        read_server_history, read_text,
     },
 };
 use serde_json::Value;
@@ -68,6 +69,7 @@ pub(crate) struct Archive {
     pub(crate) decisions: BTreeMap<String, Decision>,
     pub(crate) documents: BTreeMap<String, Arc<SourceFile>>,
     pub(crate) history: Vec<Day>,
+    pub(crate) server_history: Vec<ServerDay>,
     pub(crate) inventory: Inventory,
     pub(crate) names: Names,
     /// The cards that explain each wire id.
@@ -125,6 +127,10 @@ impl Archive {
         match read_history(text(library::HISTORY)) {
             Ok(history) => self.history = history,
             Err(failure) => failures.push((library::HISTORY, failure)),
+        }
+        match read_server_history(text(library::SERVER_HISTORY)) {
+            Ok(history) => self.server_history = history,
+            Err(failure) => failures.push((library::SERVER_HISTORY, failure)),
         }
         match read_json(text(library::INVENTORY)) {
             Ok(inventory) => self.inventory = inventory,

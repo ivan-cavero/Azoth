@@ -1,0 +1,59 @@
+{
+  "uid": "codec.worn-item-visual-list",
+  "kind": "codec",
+  "name": "WornItemVisualList",
+  "aliases": [
+    "visibleItemVisualData member body",
+    "0x1469530a0 zero branch"
+  ],
+  "summary": "The visibleItemVisualData member body of the Paperdoll public group in the client reader's element-count-zero branch: a prefix-varint delta count (pinned to 0), the strict zero-or-one delta, then a prefix-varint element count and that many codec.worn-item-visual records.",
+  "purpose": "Replace codec.remote-player-paperdoll member 4's opaque bytes(98) run with a typed list of the item-visual record.",
+  "authority": "server",
+  "wire": { "transport": "rep" },
+  "fields": [
+    {
+      "name": "deltaCount",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "prefix_varint",
+      "evidence": "measured",
+      "max": 0,
+      "note": "The prefix-varint delta count reader 0x146951fc0 reads before it branches; both measured bodies take the zero branch 0x1469530a0 -> 0x1466a3190. The card bounds this field to 0."
+    },
+    {
+      "name": "delta",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "optional(prefix_varint)",
+      "evidence": "measured",
+      "note": "A strict zero-or-one presence byte, then one prefix varint when it is 1. The owner's capture carries delta 6; a remote capture (9 items) carries delta 16, so delta is not pinned here."
+    },
+    {
+      "name": "elements",
+      "meaning": "known",
+      "where": "wire",
+      "type": "counted(nested(codec.worn-item-visual))",
+      "evidence": "measured",
+      "note": "A second prefix-varint element count and that many codec.worn-item-visual records. Owner capture: 8 elements, 98 bytes."
+    }
+  ],
+  "relations": [
+    { "op": "part_of", "to": "codec.remote-player-paperdoll" },
+    { "op": "part_of", "to": "codec.paperdoll-owner-state" },
+    { "op": "consumes", "to": "codec.worn-item-visual" }
+  ],
+  "confidence": "layout",
+  "status": "verified",
+  "evidence": [
+    {
+      "type": "capture",
+      "ref": "research/fixtures/wire/wire-bodies.json wire 8, visibleItemVisualData at public-group offset +58, 98 bytes, 8 elements; research/fixtures/wire/wire-fixtures.json state bundle 21 (0x8a_T0x8_R.bin): 9 elements, delta 16. Both re-encode byte-exactly."
+    },
+    {
+      "type": "decompile",
+      "ref": "finding-2026-12-24-paperdoll-public-members: reader 0x146951fc0 (vtable 0x148553750), zero branch 0x1469530a0 -> 0x1466a3190, writer 0x146855dc0."
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": { "crate": "everfall-wire", "module": null }
+}

@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
+use crate::character_store::CharacterStore;
 use crate::discovery::DiscoveryLog;
 use crate::etag::{etag_for, matches_if_none_match};
 use crate::http::{Headers, ParsedRequest, Response, python_repr};
@@ -42,6 +43,8 @@ pub(crate) struct State {
     pub(crate) identities: InstanceRegistry,
     pub(crate) registry_cache: Mutex<Option<Arc<Registry>>>,
     pub(crate) channel_cache: ChannelCache,
+    pub(crate) characters: CharacterStore,
+    pub(crate) queue_tickets: queue::QueueTickets,
 }
 
 impl State {
@@ -60,6 +63,7 @@ impl State {
         } else {
             None
         };
+        let characters = CharacterStore::new(&cfg.discovery_dir);
         Ok(Self {
             cfg,
             cms,
@@ -70,6 +74,8 @@ impl State {
             identities: InstanceRegistry::new(300.0),
             registry_cache: Mutex::new(None),
             channel_cache: Mutex::new(None),
+            characters,
+            queue_tickets: queue::QueueTickets::default(),
         })
     }
 }
@@ -260,6 +266,7 @@ fn try_special_game_mocks(state: &State, req: &ParsedRequest) -> Option<Response
             &state.registry_cache,
             region.as_deref(),
             request_instance(headers, path),
+            &state.characters,
         );
         return Some(send_and_record(
             state,
@@ -288,9 +295,73 @@ fn try_special_game_mocks(state: &State, req: &ParsedRequest) -> Option<Response
     None
 }
 
+/// Create and delete character routes that persist through `CharacterStore`.
+fn character_mutation_response(
+    state: &State,
+    req: &ParsedRequest,
+    body: &[u8],
+) -> Option<Response> {
+    let method = &req.method;
+    let path = &req.path;
+    let headers = &req.headers;
+    if method == "POST"
+        && let Some(world_id) = characters::world_id_from_create_path(path)
+    {
+        let instance = request_instance(headers, path);
+        return Some(
+            match characters::create_response(world_id, body, instance, &state.characters) {
+                Ok(payload) => send_and_record(
+                    state,
+                    req,
+                    "characters:create",
+                    payload,
+                    "application/json",
+                    AwsHeaders::None,
+                ),
+                Err(message) => {
+                    let doc = json!({"ok": false, "error": message});
+                    simple_response(
+                        400,
+                        "application/json",
+                        format!("{}\n", json::dumps(&doc)).into_bytes(),
+                    )
+                }
+            },
+        );
+    }
+    if method == "DELETE"
+        && let Some(character_id) = characters::character_id_from_delete_path(path)
+    {
+        return Some(
+            match characters::delete_response(&state.characters, character_id) {
+                Ok(payload) => send_and_record(
+                    state,
+                    req,
+                    "characters:delete",
+                    payload,
+                    "application/json",
+                    AwsHeaders::None,
+                ),
+                Err(message) => {
+                    let doc = json!({"ok": false, "error": message});
+                    simple_response(
+                        500,
+                        "application/json",
+                        format!("{}\n", json::dumps(&doc)).into_bytes(),
+                    )
+                }
+            },
+        );
+    }
+    None
+}
+
 /// Post-login game routes, shared by GET/HEAD/POST/PUT/DELETE dispatch.
-fn try_game_mocks(state: &State, req: &ParsedRequest) -> Option<Response> {
+fn try_game_mocks(state: &State, req: &ParsedRequest, body: &[u8]) -> Option<Response> {
     if let Some(response) = try_special_game_mocks(state, req) {
+        return Some(response);
+    }
+    if let Some(response) = character_mutation_response(state, req, body) {
         return Some(response);
     }
     let method = &req.method;
@@ -308,7 +379,11 @@ fn try_game_mocks(state: &State, req: &ParsedRequest) -> Option<Response> {
     } else if characters::is_characters_path(path) {
         (
             "characters",
-            characters::characters_response(discovery_dir, request_instance(headers, path)),
+            characters::characters_response(
+                discovery_dir,
+                request_instance(headers, path),
+                &state.characters,
+            ),
             "application/json",
             AwsHeaders::None,
         )
@@ -326,10 +401,13 @@ fn try_game_mocks(state: &State, req: &ParsedRequest) -> Option<Response> {
             queue::queue_response(
                 discovery_dir,
                 path,
+                body,
                 region.as_deref(),
                 request_instance(headers, path),
                 state.cfg.rep_address.as_deref(),
                 &state.registry_cache,
+                &state.characters,
+                &state.queue_tickets,
             ),
             "application/json",
             AwsHeaders::None,
@@ -438,7 +516,7 @@ fn route_get(state: &State, req: &ParsedRequest) -> Response {
             AwsHeaders::RequestOnly,
         );
     }
-    if let Some(response) = try_game_mocks(state, req) {
+    if let Some(response) = try_game_mocks(state, req, &[]) {
         return response;
     }
     unknown_path_response(state, req, &[])
@@ -500,7 +578,7 @@ fn route_post(state: &State, req: &ParsedRequest, body: &[u8]) -> Response {
             AwsHeaders::RequestOnly,
         );
     }
-    if let Some(response) = try_game_mocks(state, req) {
+    if let Some(response) = try_game_mocks(state, req, body) {
         return response;
     }
     // Unknown POST/PUT/DELETE: dump + clean 404 until mocked.

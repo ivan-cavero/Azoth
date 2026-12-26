@@ -72,7 +72,25 @@ impl Show for Html {
     }
 }
 
+impl Show for bool {
+    fn show(&self, out: &mut Formatter<'_>) -> fmt::Result {
+        write!(out, "{self}")
+    }
+}
+
 impl Show for usize {
+    fn show(&self, out: &mut Formatter<'_>) -> fmt::Result {
+        write!(out, "{self}")
+    }
+}
+
+impl Show for u64 {
+    fn show(&self, out: &mut Formatter<'_>) -> fmt::Result {
+        write!(out, "{self}")
+    }
+}
+
+impl Show for i64 {
     fn show(&self, out: &mut Formatter<'_>) -> fmt::Result {
         write!(out, "{self}")
     }

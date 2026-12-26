@@ -1,6 +1,7 @@
 //! Deadlines: which datagram is due, and how long the driver may sleep.
 
 use everfall_wire::clock_sync;
+use everfall_wire::generated::FlowWorldEntryRungPing;
 
 use crate::ladder::{
     HEARTBEAT_PERIOD_MS, HEARTBEAT_TICK_STEP, LadderError, PlannedRecord, PostV3Ladder,
@@ -8,6 +9,7 @@ use crate::ladder::{
 
 use super::RepSession;
 use super::exchange::RepError;
+use super::reliable::RecordTag;
 
 impl RepSession {
     /// Give the session the post-registration rungs to send after the V3 answer.
@@ -63,7 +65,12 @@ impl RepSession {
             let payload = ladder.heartbeat_payload(self.heartbeat_tick)?;
             self.next_heartbeat_at_ms = Some(clock_ms.wrapping_add(HEARTBEAT_PERIOD_MS));
             self.heartbeat_tick = self.heartbeat_tick.wrapping_add(HEARTBEAT_TICK_STEP);
-            let datagram = self.send_reliable(payload, None, clock_ms)?;
+            let datagram = self.send_reliable(
+                payload,
+                None,
+                RecordTag::wire(FlowWorldEntryRungPing::WIRE_ID),
+                clock_ms,
+            )?;
             return Ok(vec![datagram]);
         }
         if self.ladder.is_none() {
@@ -97,10 +104,11 @@ impl RepSession {
         if record.rung() == crate::ladder::Rung::TimeSynch {
             self.time_synch_at_ms = Some(clock_ms);
         }
-        let (payload, chunk, offset) = (
+        let (payload, chunk, offset, rung) = (
             record.payload().to_vec(),
             record.chunk(),
             record.offset_ms(),
+            record.rung(),
         );
         self.next_post_v3 += 1;
         let next_gap = self
@@ -113,7 +121,7 @@ impl RepSession {
                 next.offset_ms().saturating_sub(offset)
             });
         self.next_release_at_ms = next_gap.map(|gap| clock_ms.wrapping_add(gap));
-        let datagram = self.send_reliable(payload, chunk, clock_ms)?;
+        let datagram = self.send_reliable(payload, chunk, RecordTag::rung(rung), clock_ms)?;
         Ok(vec![datagram])
     }
 

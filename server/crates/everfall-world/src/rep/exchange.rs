@@ -8,6 +8,7 @@ use everfall_wire::{
     decompress_block, is_connect_request,
 };
 
+use crate::inventory::InventoryRecord;
 use crate::ladder::LadderError;
 use crate::{DecisionRecord, DispatchError};
 
@@ -163,6 +164,7 @@ pub fn ack_window_first(ack_last: u16, datagrams_seen: u32, window: u16) -> u16 
 /// The reply datagrams plus the session facts that changed.
 pub(super) struct Outcome {
     pub(super) journal: Vec<Result<DecisionRecord, DispatchError>>,
+    pub(super) inventory: Vec<Result<InventoryRecord, DispatchError>>,
     pub(super) replies: Vec<Vec<u8>>,
     pub(super) records: Vec<ReceivedRecord>,
     pub(super) envelope_sequence: Option<u16>,
@@ -187,6 +189,7 @@ impl Outcome {
         Self {
             replies: Vec::new(),
             journal: Vec::new(),
+            inventory: Vec::new(),
             records: Vec::new(),
             envelope_sequence: None,
             compressed: false,
@@ -204,6 +207,7 @@ impl Outcome {
         RepAnswer {
             replies: self.replies,
             journal: self.journal,
+            inventory: self.inventory,
             records: self.records,
             envelope_sequence: self.envelope_sequence,
             compressed: self.compressed,
@@ -315,7 +319,7 @@ pub(super) fn process(
         && let Some(journal) = journal
     {
         for record in &records {
-            journal.receive(record, &mut outcome.journal);
+            journal.receive(record, &mut outcome.journal, &mut outcome.inventory);
         }
     }
     outcome.records = report_records(

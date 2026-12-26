@@ -1,0 +1,82 @@
+{
+  "uid": "msg.ability-component-mastery-tree-respec-response",
+  "kind": "message",
+  "name": "AbilityComponentClientFacet_MasteryTreeRespecResponse",
+  "aliases": ["wire:0xb2a", "MasteryTreeRespecResponse"],
+  "summary": "The server's only AbilityComponent reply: the shared 16-byte head, then a strict bool byte and a u32 BE table index (21-byte body, S2C). Static writer 0x14656cce0 / reader 0x14656cd40; apply 0x14656cbd0 -> 0x146856f70 stores the index, and when it is >= 0 and the bool is 1 validates the index against the ability-table list and selects the table, then clears the pending index. No live record exists, so the two field meanings are candidates only.",
+  "purpose": "Tell the client the result of a mastery tree respec/selection: a flag and a table index. The client applies it to AbilityComponent state; the response is not a request and has no other reply.",
+  "authority": "server",
+  "lifecycle": {
+    "created_when": ["the server answers a RequestMasteryTreeRespec (0xba) or selects an ability table"],
+    "if_absent": "the client's pending table/respec state is not applied"
+  },
+  "wire": {
+    "id": "0xb2a",
+    "direction": "S2C",
+    "transport": "rep"
+  },
+  "envelope": "Record envelope (owned by javelin/frame.py, not a body field): typed header 00 01 followed by the prefix varint for type_dec 2858 (0xb2a). A client channel-0 record carries that typed header at offset 24, after the 8-byte frame head and the 16-byte actor id.",
+  "fields": [
+    {
+      "name": "local_facet_id",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x00",
+      "size": 8,
+      "type": "u64be",
+      "evidence": "measured",
+      "note": "First u64 of the shared message head (sending facet local id).",
+      "provenance": "finding-2026-11-01-shared-head-first-u64-facet-id"
+    },
+    {
+      "name": "local_actor_id_word0",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x08",
+      "size": 8,
+      "type": "u64be",
+      "evidence": "measured",
+      "note": "Second u64 of the shared message head (client actor id word 0).",
+      "provenance": "finding-2026-11-01-shared-u64-head-recovered"
+    },
+    {
+      "name": "bool_at_0x10",
+      "meaning": "layout-only",
+      "where": "wire",
+      "offset": "0x10",
+      "size": 1,
+      "type": "bool_byte",
+      "evidence": "measured",
+      "note": "One-byte bool from object +0x24, written by 0x14656cce0; apply 0x146856f70 only selects the table when this is 1 and the index is >= 0. Candidate 'apply/commit' flag, not confirmed live.",
+      "provenance": "finding-2026-12-26-ability-and-mastery-message-layouts"
+    },
+    {
+      "name": "u32_at_0x11",
+      "meaning": "layout-only",
+      "where": "wire",
+      "offset": "0x11",
+      "size": 4,
+      "type": "u32be",
+      "evidence": "measured",
+      "note": "u32 BE from object +0x20, written by 0x140876e70 after the bool; reader 0x14656cd40 reads it through 0x1466a16e0. Apply stores it at component+0x100; negative index returns unchanged, otherwise it is checked against the ability-table list and becomes the selected table index. Candidate table index; no live record.",
+      "provenance": "finding-2026-12-26-ability-and-mastery-message-layouts"
+    }
+  ],
+  "relations": [
+    { "op": "part_of", "to": "atlas.interaction-contract" }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "writer 0x14656cce0 writes bool (+0x24) then u32 BE (+0x20); reader 0x14656cd40 mirrors it; apply 0x14656cbd0 -> 0x146856f70 validates/selects table; build 30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033"
+    },
+    {
+      "type": "atlas",
+      "ref": "research/findings/2026-12-26-ability-and-mastery-message-layouts.md"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": { "crate": null, "module": null }
+}

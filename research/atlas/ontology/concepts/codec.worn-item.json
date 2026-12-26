@@ -1,0 +1,140 @@
+{
+  "uid": "codec.worn-item",
+  "kind": "codec",
+  "name": "WornItem",
+  "aliases": [
+    "full-item record, reader 0x145ce9d70",
+    "visibleFullItemData / nonVisibleFullItemData element"
+  ],
+  "summary": "One full worn-item record from the Paperdoll private group's visibleFullItemData / nonVisibleFullItemData maps: a packed u64, eight prefix-varint32 values, four reserved bytes, a 16-byte instance GUID, a flags byte and eight more reserved bytes, 53 bytes total in every captured record (8 visible + 20 non-visible, 28 of 28 match). Live tooltips on 2026-12-24 resolved the packed field's item number and quantity and the varints' gear score and five perk ids; the packed field's other two numbers, the serial varint and the flags byte stay unnamed.",
+  "purpose": "Name the full worn-item record so visibleFullItemData and nonVisibleFullItemData are counted(nested(...)) lists of it instead of an opaque run per map.",
+  "authority": "server",
+  "wire": { "transport": "rep" },
+  "fields": [
+    {
+      "name": "packed",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "u64be",
+      "evidence": "measured",
+      "note": "Packs four numbers (measured arithmetic, 0x145ce9d70): packed % 8001 is the max durability; (packed/8001) & 0xfffff is the item definition number (live 2026-12-24: 1-based row over master item tables in file-name order, equal to the visual record's own number); ((packed/8001)>>20) % 502 is the backpack place (0..340 in the 341 captured backpack stacks, in order; the sentinel 501 in all 28 captured worn items means the item is worn, not in the backpack -- research/findings/2026-12-24-backpack-and-equip-request.md); the same quotient divided by 502 gives byte-17 (& 0x3f, constant in every captured item, unnamed) and the quantity (>> 6, live-confirmed against stacked ammo/potions). The decomposition lives in server code (the business `Item` type's `place: Option<u16>`, `None` for the 501 sentinel), not in this card: the card states only the raw u64."
+    },
+    {
+      "name": "durability",
+      "meaning": "known",
+      "where": "wire",
+      "type": "prefix_varint",
+      "evidence": "measured",
+      "note": "Current durability. Equals the matching slot's value in the visibleDurability / nonVisibleDurability list and packed % 8001 in every captured item (full items in this capture, so current == max)."
+    },
+    {
+      "name": "serial",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "prefix_varint",
+      "evidence": "measured",
+      "note": "176721..914855 across the 28 captured items (all under 2^21, so not a 32-bit hash). Not the backpack stack's name hash (that is a full big-endian u32). Candidate instance counter or crafter serial; unnamed."
+    },
+    {
+      "name": "gearScore",
+      "meaning": "known",
+      "where": "wire",
+      "type": "prefix_varint",
+      "evidence": "measured",
+      "note": "Live 2026-12-24: matches the inventory tooltip's gear score for every visible slot checked (673, 664, 690, 666, 636, 540)."
+    },
+    {
+      "name": "perk1",
+      "meaning": "known",
+      "where": "wire",
+      "type": "prefix_varint",
+      "evidence": "measured",
+      "note": "A perk id, 0 for none. Live 2026-12-24 matched several values to tooltip perk lines (e.g. 379 = PerkID_Gem_EmptyGemSlot, 1488 = armour attribute line Bienestar); which of the five slots a given tooltip line fills is not separated yet (research/pending/paperdoll-worn-items-encoding.md)."
+    },
+    {
+      "name": "perk2",
+      "meaning": "known",
+      "where": "wire",
+      "type": "prefix_varint",
+      "evidence": "measured",
+      "note": "A perk id, 0 for none; see perk1's note."
+    },
+    {
+      "name": "perk3",
+      "meaning": "known",
+      "where": "wire",
+      "type": "prefix_varint",
+      "evidence": "measured",
+      "note": "A perk id, 0 for none; see perk1's note."
+    },
+    {
+      "name": "perk4",
+      "meaning": "known",
+      "where": "wire",
+      "type": "prefix_varint",
+      "evidence": "measured",
+      "note": "A perk id, 0 for none; see perk1's note."
+    },
+    {
+      "name": "perk5",
+      "meaning": "known",
+      "where": "wire",
+      "type": "prefix_varint",
+      "evidence": "measured",
+      "note": "A perk id, 0 for none; see perk1's note."
+    },
+    {
+      "name": "reservedBeforeInstance",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "u32be",
+      "evidence": "measured",
+      "note": "Struct offset +0x50..0x53 in the client record. Zero in all 28 captured items."
+    },
+    {
+      "name": "instance",
+      "meaning": "known",
+      "where": "wire",
+      "type": "guid16",
+      "evidence": "measured",
+      "note": "Which one of all the items in the world this is; struct offset +0x10..0x1f. Unique per captured record; shared role with the backpack stack's own 16-byte GUID (server/crates/everfall-world/src/backpack.rs)."
+    },
+    {
+      "name": "flags",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "Struct offset +0x40. 1 for 25 of 28 captured items, 0 for the three non-visible items with no durability (slots 38, 15, 14). Candidate bound/durability-enabled flag; unnamed."
+    },
+    {
+      "name": "reservedAfterInstance",
+      "meaning": "layout-only",
+      "where": "wire",
+      "type": "u64be",
+      "evidence": "measured",
+      "note": "The feature-flag extra block (struct +0x58 u32be, then +0x68..0x6b, 4 raw bytes), present because the build feature flag g_149f3143c is set. Zero in every captured item."
+    }
+  ],
+  "relations": [
+    { "op": "part_of", "to": "codec.worn-item-list" }
+  ],
+  "confidence": "layout",
+  "status": "verified",
+  "evidence": [
+    {
+      "type": "capture",
+      "ref": "research/fixtures/wire/wire-bodies.json wire 8, fragment key 62 type 3183 payload: 8 visible records at [42,464), 20 non-visible records at [468,1486); every record re-encodes byte-exactly, 53 bytes each."
+    },
+    {
+      "type": "decompile",
+      "ref": "finding-2026-12-24-paperdoll-private-group-and-worn-items: value reader 0x145ce9d70 (u64be via 0x14087af30/0x146168b00; eight prefix-varint32; 4 raw bytes; 16-byte GUID; 1 raw byte; u32be + 4 raw bytes under g_149f3143c)."
+    },
+    {
+      "type": "live",
+      "ref": "Live tooltip measurement 2026-12-24, client A build 1.460.6033.6024067: item definition number, gear score, quantity, perk ids (recorded in finding-2026-12-24-paperdoll-private-group-and-worn-items)."
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": { "crate": "everfall-wire", "module": null }
+}

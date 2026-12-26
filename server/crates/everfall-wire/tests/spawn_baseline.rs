@@ -6,8 +6,11 @@
 //! 48 fragment widths come from `research/derived/spawn-fragments.json`; the
 //! test parses that file and checks the library constant against it.
 //!
-//! Only fragments 17 (key 9, type 3935, `local_player_uuid`) and 23 (key 0,
-//! type 10, `actor_id`) are typed. The rest stay `Unrecovered` runs.
+//! Fragments 17 (key 9, type 3935, `local_player_uuid`), 22 (key 61, type 1755,
+//! the owner's backpack), 23 (key 0, type 10, `actor_id`) and 30 (key 62, type
+//! 3183, the owner's worn items) are typed. The rest stay `Unrecovered` runs,
+//! including fragment 8 (key 76), which shares type index 1755 with the backpack
+//! but is a different, 7-byte shape -- see `codec.container-component-replicated-state`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -120,15 +123,16 @@ fn the_spawn_baseline_decodes_into_48_fragments_and_round_trips() {
         extents.as_slice(),
         "the library extents match spawn-fragments.json"
     );
-    assert_eq!(SpawnBaselineState::type_indices(), &[10, 3935]);
+    assert_eq!(SpawnBaselineState::type_indices(), &[10, 1755, 3183, 3935]);
     for type_index in SpawnBaselineState::type_indices() {
+        let recognized = extents
+            .iter()
+            .filter(|extent| SpawnBaselineState::recognizes(extent.key, extent.type_index))
+            .filter(|extent| extent.type_index == *type_index)
+            .count();
         assert_eq!(
-            extents
-                .iter()
-                .filter(|extent| extent.type_index == *type_index)
-                .count(),
-            1,
-            "typed type index {type_index} appears in exactly one fragment"
+            recognized, 1,
+            "type index {type_index} recognized at one fragment"
         );
     }
 
@@ -186,7 +190,11 @@ fn the_spawn_baseline_decodes_into_48_fragments_and_round_trips() {
         .filter(|fragment| matches!(fragment.payload(), FragmentPayload::Component(_)))
         .map(Fragment::key)
         .collect();
-    assert_eq!(typed, [9, 0], "only the two identity fragments are typed");
+    assert_eq!(
+        typed,
+        [9, 61, 0, 62],
+        "the two identity fragments, the owner's backpack and the owner's paperdoll are typed"
+    );
 
     let mut unrecovered = 0;
     for fragment in record.fragments() {
@@ -201,7 +209,7 @@ fn the_spawn_baseline_decodes_into_48_fragments_and_round_trips() {
             assert_eq!(*type_index, extent.type_index);
         }
     }
-    assert_eq!(unrecovered, 46, "the other 46 fragments stay runs");
+    assert_eq!(unrecovered, 44, "the other 44 fragments stay runs");
 
     let encoded = bundle.encode().expect("the decoded bundle encodes");
     assert_eq!(
@@ -369,4 +377,88 @@ fn mutated_spawn_baseline_round_trips_through_decode() {
             .actor_id(),
         [0x22; 16]
     );
+}
+
+#[test]
+fn what_the_captured_player_wears_is_read_and_written_byte_for_byte() {
+    let full = full_spawn();
+    let mut bundle = decode_spawn(&full, &measured_extents());
+    let worn = bundle.worn().expect("the captured paperdoll");
+
+    assert_eq!(worn.len(), 28);
+    let head = &worn[0];
+    assert!(head.is_visible());
+    assert_eq!((head.slot, head.item.number), (0, 17893));
+    assert_eq!((head.item.gear_score, head.item.max_durability), (673, 750));
+    let potions = worn.iter().find(|worn| worn.slot == 14).expect("a slot");
+    assert_eq!(potions.item.quantity, 80);
+
+    bundle.set_worn(&worn).expect("the same items");
+    assert_eq!(bundle.encode().expect("a bundle"), full);
+}
+
+#[test]
+fn a_player_can_wear_less_than_the_captured_one() {
+    let mut bundle = decode_spawn(&full_spawn(), &measured_extents());
+    let mut worn = bundle.worn().expect("the captured paperdoll");
+    worn.retain(|worn| worn.slot != 0 && worn.slot != 14);
+    bundle.set_worn(&worn).expect("fewer items");
+    assert_eq!(bundle.worn().expect("a paperdoll"), worn);
+}
+
+#[test]
+fn the_captured_backpack_is_read_and_written_byte_for_byte() {
+    let full = full_spawn();
+    let mut bundle = decode_spawn(&full, &measured_extents());
+    let backpack = bundle.backpack().expect("the captured backpack");
+
+    assert_eq!(backpack.len(), 341, "341 of 341 captured backpack stacks");
+    for (index, item) in backpack.iter().enumerate() {
+        assert_eq!(
+            item.place,
+            Some(index as u16),
+            "stack {index} names its own place in the backpack"
+        );
+    }
+    assert!(
+        bundle
+            .worn()
+            .expect("the captured paperdoll")
+            .iter()
+            .all(|worn| worn.item.place.is_none()),
+        "every worn item's place is None, not the 501 sentinel"
+    );
+
+    bundle.set_backpack(&backpack).expect("the same stacks");
+    assert_eq!(bundle.encode().expect("a bundle"), full);
+}
+
+#[test]
+fn a_player_can_carry_fewer_stacks_than_the_captured_one() {
+    let mut bundle = decode_spawn(&full_spawn(), &measured_extents());
+    let mut backpack = bundle.backpack().expect("the captured backpack");
+    backpack.retain(|item| item.place != Some(0) && item.place != Some(340));
+    bundle.set_backpack(&backpack).expect("fewer stacks");
+    assert_eq!(bundle.backpack().expect("a backpack"), backpack);
+}
+
+#[test]
+fn the_unrelated_7_byte_fragment_at_key_76_stays_an_unrecovered_run() {
+    let full = full_spawn();
+    let extents = measured_extents();
+    let bundle = decode_spawn(&full, &extents);
+    let fragment = bundle.records()[0]
+        .fragments()
+        .iter()
+        .find(|fragment| fragment.key() == 76)
+        .expect("fragment key 76 is present");
+    assert_eq!(
+        fragment.payload().type_index(),
+        1755,
+        "shares the backpack's type index"
+    );
+    let FragmentPayload::Unrecovered { run, .. } = fragment.payload() else {
+        unreachable!("key 76 must not be decoded as the backpack card: it is a different shape")
+    };
+    assert_eq!(run.len(), 7);
 }

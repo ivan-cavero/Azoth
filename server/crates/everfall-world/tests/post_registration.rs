@@ -19,6 +19,7 @@
 //! Nothing here opens a socket: it checks the session's datagrams at the DTLS
 //! boundary.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -37,7 +38,9 @@ use everfall_world::ladder::{
 };
 use everfall_world::rep::{RepParseError, RepSession};
 use everfall_world::{
-    Decision, Look, PlanarPoint, Pose, RemoteActorChange, RemoteActorTemplate, RemotePlayer,
+    CAPTURED_CHANGE, Decision, Inventory, ItemStack, LayerProgress, Look, Outfit, PlanarPoint,
+    Pose, RemoteActorChange, RemoteActorTemplate, RemoteActorUpdate, RemotePlayer, Stored,
+    Wardrobe, WeaponKind,
 };
 
 /// Looks along no axis: a component that is zero takes no byte, and
@@ -225,6 +228,7 @@ fn player() -> Arc<RemotePlayer> {
     Arc::new(RemotePlayer {
         character_id: [0x77; 16],
         name: "Azoth_Dev_2".to_owned(),
+        outfit: None,
     })
 }
 
@@ -951,6 +955,7 @@ fn queued_remote_actor_sends_record_90_and_client_remove_entry() {
         position,
         height: 87.5,
         pose: standing(clock),
+        at_ms: now,
     });
     assert_eq!(session.pending_remote_len(), 1);
     let added = session.tick(now).expect("remote add-entry tick");
@@ -1016,6 +1021,88 @@ fn queued_remote_actor_sends_record_90_and_client_remove_entry() {
     assert_eq!(remove_body, actor, "remove body is the 16-byte actor id");
 }
 
+#[test]
+fn a_remote_players_outfit_renders_into_its_own_paperdoll() {
+    let remote =
+        RemoteActorTemplate::from_captured(&bundle_body("0x8a_T0x8_R.bin"), &spawn_baseline())
+            .expect("the remote-actor fixture decodes");
+
+    let spawn = Bundle::<SpawnBaselineState>::decode(&spawn_baseline(), &SPAWN_BASELINE_EXTENTS)
+        .expect("the spawn baseline decodes");
+    let mut outfit = spawn.worn().expect("the paperdoll decodes");
+    outfit.retain(ItemStack::is_visible);
+    let before = outfit.len();
+    assert!(
+        before > 1,
+        "the captured outfit wears more than one visible item"
+    );
+    outfit.pop();
+    assert_ne!(
+        outfit.len(),
+        before,
+        "the remote player's outfit is a different length"
+    );
+
+    let player = Arc::new(RemotePlayer {
+        character_id: [0x44_u8; 16],
+        name: "Azoth_Outfit".to_owned(),
+        outfit: Some(Outfit {
+            items: outfit.clone(),
+            change: 7,
+            takes_shield: [false; 2],
+            weapon_kinds: [WeaponKind::Unarmed; 2],
+            equip_load: everfall_world::EquipLoad::Normal,
+        }),
+    });
+    let update = RemoteActorUpdate {
+        actor: [0x5a_u8; 16],
+        player,
+        position: PlanarPoint::new(9342.75, 2787.5),
+        height: 87.5,
+        pose: standing(0),
+        index: 0,
+        layers: [LayerProgress {
+            state_began_index: 0,
+            seconds: 0.0,
+        }; 2],
+        world_time_us: 0,
+    };
+    let rendered = remote
+        .render(&update, 1)
+        .expect("the template renders the outfit");
+    let paperdoll = rendered
+        .components()
+        .find_map(RemoteActorState::paperdoll)
+        .expect("paperdoll component");
+    assert_eq!(
+        paperdoll.visible_paperdoll_slots.elements,
+        outfit.iter().map(|slot| slot.slot).collect::<Vec<_>>(),
+        "the rendered paperdoll shows the player's own outfit slots"
+    );
+    assert_eq!(
+        paperdoll
+            .visible_item_visual_data
+            .elements
+            .iter()
+            .map(|visual| visual.number)
+            .collect::<Vec<_>>(),
+        outfit
+            .iter()
+            .map(|slot| u64::from(slot.item.number))
+            .collect::<Vec<_>>(),
+        "the rendered paperdoll shows the player's own item numbers"
+    );
+    assert_eq!(
+        [
+            paperdoll.visible_paperdoll_slots.delta,
+            paperdoll.visible_item_visual_data.delta,
+        ],
+        [Some(7), Some(7)],
+        "a client only takes new clothes with a new change number"
+    );
+    rendered.encode().expect("the rendered bundle encodes");
+}
+
 /// The client applies a remote state only when its time is near the client's own
 /// clock, so a state must carry that clock and not the captured time.
 #[test]
@@ -1044,6 +1131,7 @@ fn a_still_remote_actor_keeps_sending_states_on_the_clients_clock() {
         position: PlanarPoint::new(9342.75, 2787.5),
         height: 87.5,
         pose: standing(clock),
+        at_ms: clock + last_offset,
     });
 
     let mut states = Vec::new();
@@ -1075,11 +1163,12 @@ fn a_still_remote_actor_keeps_sending_states_on_the_clients_clock() {
     assert!(states.len() >= 3, "the state repeats: {states:?}");
     for (index, &(elapsed, id, time_us)) in states.iter().enumerate() {
         assert_eq!(usize::from(id), 0x88f3 + index, "ids advance by one");
-        // The send that opens the actor is one chunk after its state was made.
+        // The send that opens the actor is one chunk after its state was made, and a
+        // repeated state says it is 100 ms old.
         let synch_us = 0x0b88_8d68_8141_abb4 / 1000;
         let sent_us = synch_us + u64::from(elapsed - time_synch_offset) * 1000;
         assert!(
-            sent_us.abs_diff(time_us) <= 5_000,
+            sent_us.abs_diff(time_us) <= 105_000,
             "state {index} is {} us from the client's clock",
             sent_us.abs_diff(time_us)
         );
@@ -1122,6 +1211,7 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
         position: p1,
         height: 87.5,
         pose: standing(clock),
+        at_ms: now,
     });
     session.queue_remote_change(RemoteActorChange::Present {
         actor,
@@ -1129,6 +1219,7 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
         position: p2,
         height: 87.5,
         pose: standing(clock),
+        at_ms: now,
     });
     assert_eq!(
         session.pending_remote_len(),
@@ -1170,6 +1261,7 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
         position: p3,
         height: 87.5,
         pose: standing(clock),
+        at_ms: now,
     });
     session.queue_remote_change(RemoteActorChange::Absent { actor });
     assert_eq!(session.pending_remote_len(), 1);
@@ -1194,6 +1286,7 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
         position: p1,
         height: 87.5,
         pose: standing(clock),
+        at_ms: now,
     });
     let readded = session
         .tick(now + 3 * CHUNK_GAP_MS)
@@ -1246,6 +1339,7 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
         position: p1,
         height: 87.5,
         pose: standing(clock),
+        at_ms: now,
     });
     let added = session.tick(now).expect("entry add tick");
     assert_eq!(record_payload(&added[0]).0, 0xa4);
@@ -1259,6 +1353,7 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
         position: p2,
         height: 87.5,
         pose: standing(clock),
+        at_ms: now,
     });
     let moved = session
         .tick(now + 2 * CHUNK_GAP_MS)
@@ -1280,6 +1375,7 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
         position: p1,
         height: 87.5,
         pose: standing(clock),
+        at_ms: now,
     });
     let readded = session
         .tick(now + 4 * CHUNK_GAP_MS)
@@ -1317,6 +1413,7 @@ fn local_state_stream_goes_first_and_remote_state_shares_the_counter() {
         position,
         height: 87.5,
         pose: standing(clock),
+        at_ms: stream_due,
     });
     assert_eq!(session.pending_remote_len(), 1);
 
@@ -2488,6 +2585,106 @@ fn sealing_the_spawn_places_identity_at_measured_offsets() {
     );
 }
 
+/// The spawn payload's inner body length, with its VLQ32 length prefix stripped.
+fn sealed_spawn_inner_len(plan: &PostV3Ladder) -> usize {
+    let payload = plan.rung_payload(Rung::Spawn);
+    let vlq_len = 1 + payload[0].leading_ones() as usize;
+    payload.len() - vlq_len
+}
+
+#[test]
+fn a_wardrobe_outfit_of_a_different_length_decodes_from_the_sealed_spawn() {
+    let actor = [0x88_u8; 16];
+    let character = [0x99_u8; 16];
+
+    let mut baseline = ladder_with_actor(actor);
+    baseline
+        .seal_spawn_identity(character, actor)
+        .expect("the baseline spawn seals");
+    let baseline_inner_len = sealed_spawn_inner_len(&baseline);
+
+    let mut plan = ladder_with_actor(actor);
+    let mut outfit = plan.captured_outfit().expect("the captured outfit decodes");
+    let captured_len = outfit.len();
+    outfit.pop().expect("the captured outfit wears something");
+    assert_ne!(
+        outfit.len(),
+        captured_len,
+        "the wardrobe outfit is a different length"
+    );
+    // The paperdoll groups visible items (clothes, weapons, shield) before hidden
+    // ones, each ascending by slot, once Inventory's slot-keyed map round-trips
+    // through it; sort the same way to compare against the decoded result.
+    outfit.sort_by_key(|stack| (!stack.is_visible(), stack.slot));
+
+    let backpack = plan
+        .captured_backpack()
+        .expect("the captured backpack decodes");
+    let worn: BTreeMap<u32, Stored> = outfit
+        .iter()
+        .map(|stack| {
+            (
+                stack.slot,
+                Stored {
+                    item: stack.item.clone(),
+                    fits: vec![stack.slot],
+                    takes_shield: false,
+                    weapon_kind: WeaponKind::Unarmed,
+                    weight_tenths: 0,
+                },
+            )
+        })
+        .collect();
+    let backpack: BTreeMap<u16, Stored> = backpack
+        .iter()
+        .filter_map(|item| {
+            item.place.map(|place| {
+                (
+                    place,
+                    Stored {
+                        item: item.clone(),
+                        fits: Vec::new(),
+                        takes_shield: false,
+                        weapon_kind: WeaponKind::Unarmed,
+                        weight_tenths: 0,
+                    },
+                )
+            })
+        })
+        .collect();
+    let mut wardrobe = Wardrobe::default();
+    wardrobe.insert(character, Inventory::new(worn, backpack, CAPTURED_CHANGE));
+    plan.set_wardrobe(Arc::new(wardrobe));
+    plan.seal_spawn_identity(character, actor)
+        .expect("the spawn seals with the wardrobe outfit");
+
+    let payload = plan.rung_payload(Rung::Spawn);
+    let vlq_len = 1 + payload[0].leading_ones() as usize;
+    let inner = &payload[vlq_len..];
+    assert_ne!(
+        inner.len(),
+        baseline_inner_len,
+        "a shorter outfit changes the spawn record's length"
+    );
+
+    // Only the paperdoll fragment's width changed; carry that difference into its extent
+    // so the decoder's strict width check matches the re-sealed bytes.
+    let width_delta = inner.len().cast_signed() - baseline_inner_len.cast_signed();
+    let mut extents = SPAWN_BASELINE_EXTENTS.to_vec();
+    for extent in &mut extents {
+        if extent.type_index == 3183 {
+            extent.payload_len = extent.payload_len.wrapping_add_signed(width_delta);
+        }
+    }
+    let bundle = Bundle::<SpawnBaselineState>::decode(inner, &extents)
+        .expect("the re-sealed spawn still decodes");
+    assert_eq!(
+        bundle.worn().expect("the paperdoll decodes"),
+        outfit,
+        "the sealed spawn wears the wardrobe outfit, not the captured one"
+    );
+}
+
 fn synthetic_registration_payload(signature: &str, character_id: &str) -> Vec<u8> {
     let mut out = vec![0_u8; 32];
     out[24..27].copy_from_slice(&[0x00, 0x01, 0x13]);
@@ -3376,6 +3573,32 @@ fn registration_answer_exposes_the_character_uuid_for_correlation() {
             0xff, 0x00,
         ])
     );
+}
+
+#[test]
+fn a_new_characters_registration_uses_its_own_character_id() {
+    let payload = synthetic_registration_payload(
+        "sig:14ebb013-eba6-473e-88e4-85f6d45a63d0",
+        "33333333-3333-4333-8333-333333333333",
+    );
+    let datagram = Datagram::new(
+        Envelope::new(7, Compression::Plaintext),
+        vec![MessageRecord::new(0, payload).with_reliable()],
+    )
+    .encode()
+    .expect("the synthetic V3 encodes");
+    let mut session = RepSession::new();
+    let answer = session
+        .on_app_data_reported(&datagram, 0)
+        .expect("registration answer");
+    assert_eq!(
+        answer.character_id,
+        Some([
+            0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x43, 0x33, 0x83, 0x33, 0x33, 0x33, 0x33, 0x33,
+            0x33, 0x33,
+        ])
+    );
+    assert_ne!(answer.character_id, Some([0x11; 16]));
 }
 
 #[test]

@@ -112,7 +112,7 @@
       "endian": "be",
       "type": "u64be",
       "evidence": "partial",
-      "note": "The last 8 bytes of the body, measured 00 00 00 c1 7f 9b e4 8f. The handler compares it against the component slot it cached last time and RETURNS EARLY when they match, then stores the new value. So it is the dedup key: a repeated LevelInfo with the same key is ignored by the client. This is a second, independent signal for the same fact the lab had already recorded from the capture (the repeated seq 0x663 at 0x4d carries the same key and is ignored).",
+      "note": "The last 8 bytes of the body, measured 00 00 00 c1 7f 9b e4 8f. The handler compares it against the component slot it cached last time and RETURNS EARLY when they match, then stores the new value. So it is the dedup key: a repeated LevelInfo with the same key is ignored by the client. This is a second, independent signal for the same fact the lab had already recorded from the capture (the repeated seq 0x663 at 0x4d carries the same key and is ignored). Update 2026-12-25 (finding-2026-12-25-menu-reenter-dedup-key): GameMessagePort::Reset 0x146464800 does not clear the cached key +0x198, so the server must send a fresh key each connection for a menu re-entry.",
       "provenance": "legacy status=verified evidence=decompile"
     }
   ],

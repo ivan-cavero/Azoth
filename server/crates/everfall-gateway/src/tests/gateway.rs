@@ -375,6 +375,100 @@ fn queue_v2_initial_and_refresh() {
 }
 
 #[test]
+fn queue_uses_the_requested_new_character_and_world() {
+    let tmp = TempDir::new("queue-new-character");
+    let server = start_gateway(gateway_config(&tmp));
+    let port = server.addr().port();
+    let new_id = "33333333-3333-4333-8333-333333333333";
+    let old_id = everfall_identity::FIRST_CHARACTER_ID;
+    let body = json!({
+        "LoginQueueRequest": {
+            "CharacterId": new_id,
+            "ClientCapabilities": [],
+            "IsTrialOwner": false,
+            "SteamAppId": 1_063_730,
+            "SteamAuthTicket": "ticket",
+            "WorldId": "00000000-0000-4000-8000-000000000002"
+        }
+    });
+    let bytes = json::dumps(&body).into_bytes();
+    let initial = http_request(
+        port,
+        "POST",
+        "/prod/game/login/queue/v2/jwt/omni?channelId=STEAM_APP_ID.1063730&tokenVersion=10",
+        &[
+            ("Content-Type", "application/json"),
+            ("X-Forwarded-Host", "d1w0bfy6smo4d1.cloudfront.net"),
+        ],
+        Some(&bytes),
+    );
+    assert_eq!(initial.status, 200);
+    let ticket = &initial.json()["LoginQueueResponse"];
+    assert_eq!(ticket["CharacterId"], Value::String(new_id.to_owned()));
+    assert_ne!(ticket["CharacterId"], Value::String(old_id.to_owned()));
+    assert_eq!(
+        ticket["WorldId"],
+        Value::String("00000000-0000-4000-8000-000000000002".to_owned())
+    );
+    assert_eq!(ticket["WorldName"], Value::String("windsward".to_owned()));
+    let ticket_id = ticket["TicketId"].as_str().expect("TicketId").to_owned();
+    let refresh = http_request(
+        port,
+        "POST",
+        &format!("/prod/game/login/queue/v2/{ticket_id}/jwt/omni?tokenVersion=10"),
+        &[("Content-Type", "application/json")],
+        Some(br#"{"ClientCapabilities":[]}"#),
+    );
+    let token = &refresh.json()["LoginQueueResponse"]["Token"];
+    assert_eq!(token["CharacterId"], Value::String(new_id.to_owned()));
+    assert_ne!(token["CharacterId"], Value::String(old_id.to_owned()));
+    assert_eq!(
+        token["WorldId"],
+        Value::String("00000000-0000-4000-8000-000000000002".to_owned())
+    );
+    assert_eq!(token["WorldName"], Value::String("windsward".to_owned()));
+}
+
+#[test]
+fn queue_without_a_requested_world_uses_the_gateways_region_world() {
+    let tmp = TempDir::new("queue-region-world");
+    let server = start_gateway(gateway_config(&tmp));
+    let port = server.addr().port();
+    let new_id = "33333333-3333-4333-8333-333333333333";
+    let body = json!({
+        "LoginQueueRequest": {
+            "CharacterId": new_id,
+            "ClientCapabilities": [],
+            "IsTrialOwner": false,
+            "SteamAppId": 1_063_730,
+            "SteamAuthTicket": "ticket",
+            "WorldId": ""
+        }
+    });
+    let bytes = json::dumps(&body).into_bytes();
+    let initial = http_request(
+        port,
+        "POST",
+        "/prod/game/login/queue/v2/jwt/omni?channelId=STEAM_APP_ID.1063730&tokenVersion=10",
+        &[
+            ("Content-Type", "application/json"),
+            ("X-Forwarded-Host", "d3bj4csovi1fe8.cloudfront.net"),
+        ],
+        Some(&bytes),
+    );
+    let ticket = &initial.json()["LoginQueueResponse"];
+    assert_eq!(ticket["CharacterId"], Value::String(new_id.to_owned()));
+    assert_eq!(
+        ticket["WorldId"],
+        Value::String("00000000-0000-4000-8000-000000000004".to_owned())
+    );
+    assert_eq!(
+        ticket["WorldName"],
+        Value::String("monarchs-bluffs".to_owned())
+    );
+}
+
+#[test]
 fn characters_list_and_validator() {
     let tmp = TempDir::new("characters");
     let server = start_gateway(gateway_config(&tmp));
@@ -392,6 +486,221 @@ fn characters_list_and_validator() {
     let validator = get(port, "/characters/validator");
     assert_eq!(validator.status, 200);
     assert_eq!(validator.json()["valid"], Value::Bool(true));
+    let validator_world = http_request(
+        port,
+        "POST",
+        "/prod/game/worlds/00000000-0000-4000-8000-000000000004/characters/validator/jwt/omni?channelId=STEAM_APP_ID.1063730",
+        &[("Content-Type", "application/json")],
+        Some(br#"{"ValidateCharacterBody":{"Name":"NuevoDev"}}"#),
+    );
+    assert_eq!(validator_world.status, 200);
+    assert_eq!(validator_world.json()["valid"], Value::Bool(true));
+}
+
+#[test]
+fn create_persists_character_and_getlogininfo_lists_it() {
+    let tmp = TempDir::new("characters-create");
+    let config = gateway_config(&tmp);
+    let server = start_gateway(config.clone());
+    let port = server.addr().port();
+    let body = json!({
+        "CreateCharacterRequest": {
+            "CharacterCreationParams": "e30=",
+            "ClientCapabilities": [],
+            "Name": "NuevoDev",
+            "SkipFtue": false,
+            "SteamAppId": 1_063_730,
+            "SteamAuthTicket": "ticket"
+        }
+    });
+    let bytes = json::dumps(&body).into_bytes();
+    let create = http_request(
+        port,
+        "POST",
+        "/prod/game/worlds/00000000-0000-4000-8000-000000000004/characters/jwt/omni?channelId=STEAM_APP_ID.1063730",
+        &[("Content-Type", "application/json")],
+        Some(&bytes),
+    );
+    assert_eq!(create.status, 200);
+    let character = create.json()["Character"].clone();
+    let new_id = character["CharacterId"]
+        .as_str()
+        .expect("CharacterId")
+        .to_owned();
+    assert_ne!(new_id, everfall_identity::FIRST_CHARACTER_ID);
+    assert_eq!(character["Name"], Value::String("NuevoDev".to_owned()));
+    assert_eq!(
+        character["NormalizedName"],
+        Value::String("nuevodev".to_owned())
+    );
+    assert_eq!(
+        character["PersonaId"],
+        Value::String(AZOTH_PERSONA.to_owned())
+    );
+    assert_eq!(
+        character["WorldId"],
+        Value::String("00000000-0000-4000-8000-000000000004".to_owned())
+    );
+    assert_eq!(character["FtueCompleted"], Value::Bool(false));
+    assert_eq!(character["IsFreshStart"], Value::Bool(true));
+
+    let login = get(port, "/prod/game/getlogininfo/jwt/omni").json();
+    let list = login["LoginInfoList"]["Characters"]
+        .as_array()
+        .expect("Characters");
+    assert_eq!(list.len(), 2);
+    assert_eq!(
+        list[0]["CharacterId"],
+        Value::String(everfall_identity::FIRST_CHARACTER_ID.to_owned())
+    );
+    let stored = list
+        .iter()
+        .find(|character| character["CharacterId"] == Value::String(new_id.clone()))
+        .expect("created character listed");
+    assert_eq!(
+        stored["WorldId"],
+        Value::String("00000000-0000-4000-8000-000000000004".to_owned())
+    );
+    let list_route = get(port, "/characters").json();
+    assert!(
+        list_route
+            .as_array()
+            .expect("array")
+            .iter()
+            .any(|character| character["characterId"] == Value::String(new_id.clone()))
+    );
+
+    server.shutdown();
+    let restarted = start_gateway(config);
+    let login = get(restarted.addr().port(), "/prod/game/getlogininfo/jwt/omni").json();
+    assert!(
+        login["LoginInfoList"]["Characters"]
+            .as_array()
+            .expect("Characters")
+            .iter()
+            .any(|character| character["CharacterId"] == Value::String(new_id.clone()))
+    );
+}
+
+#[test]
+fn created_character_uses_its_own_world_in_the_queue_and_can_be_deleted() {
+    let tmp = TempDir::new("characters-queue-world");
+    let server = start_gateway(gateway_config(&tmp));
+    let port = server.addr().port();
+    let body = json!({
+        "CreateCharacterRequest": {
+            "Name": "NuevoDev",
+            "SkipFtue": false
+        }
+    });
+    let bytes = json::dumps(&body).into_bytes();
+    let create = http_request(
+        port,
+        "POST",
+        "/prod/game/worlds/00000000-0000-4000-8000-000000000004/characters/jwt/omni",
+        &[("Content-Type", "application/json")],
+        Some(&bytes),
+    );
+    let new_id = create.json()["Character"]["CharacterId"]
+        .as_str()
+        .expect("CharacterId")
+        .to_owned();
+    let queue_body = json!({
+        "LoginQueueRequest": {
+            "CharacterId": new_id,
+            "ClientCapabilities": [],
+            "IsTrialOwner": false,
+            "SteamAppId": 1_063_730,
+            "SteamAuthTicket": "ticket",
+            "WorldId": ""
+        }
+    });
+    let queue_bytes = json::dumps(&queue_body).into_bytes();
+    let initial = http_request(
+        port,
+        "POST",
+        "/prod/game/login/queue/v2/jwt/omni?channelId=STEAM_APP_ID.1063730&tokenVersion=10",
+        &[
+            ("Content-Type", "application/json"),
+            ("X-Forwarded-Host", "d1w0bfy6smo4d1.cloudfront.net"),
+        ],
+        Some(&queue_bytes),
+    );
+    let ticket = &initial.json()["LoginQueueResponse"];
+    assert_eq!(ticket["CharacterId"], Value::String(new_id.clone()));
+    assert_eq!(
+        ticket["WorldId"],
+        Value::String("00000000-0000-4000-8000-000000000004".to_owned())
+    );
+    assert_eq!(
+        ticket["WorldName"],
+        Value::String("monarchs-bluffs".to_owned())
+    );
+    assert_eq!(ticket["PersonaId"], Value::String(AZOTH_PERSONA.to_owned()));
+    let ticket_id = ticket["TicketId"].as_str().expect("TicketId").to_owned();
+    let refresh = get(
+        port,
+        &format!("/prod/game/login/queue/v2/{ticket_id}/jwt/omni?tokenVersion=10"),
+    );
+    let token = &refresh.json()["LoginQueueResponse"]["Token"];
+    assert_eq!(token["CharacterId"], Value::String(new_id.clone()));
+    assert_eq!(
+        token["WorldId"],
+        Value::String("00000000-0000-4000-8000-000000000004".to_owned())
+    );
+
+    let delete = http_request(
+        port,
+        "DELETE",
+        &format!("/prod/game/characters/{new_id}/jwt/omni"),
+        &[],
+        None,
+    );
+    assert_eq!(delete.status, 200);
+    let login = get(port, "/prod/game/getlogininfo/jwt/omni").json();
+    let list = login["LoginInfoList"]["Characters"]
+        .as_array()
+        .expect("Characters");
+    assert_eq!(list.len(), 1);
+    assert_eq!(
+        list[0]["CharacterId"],
+        Value::String(everfall_identity::FIRST_CHARACTER_ID.to_owned())
+    );
+}
+
+#[test]
+fn delete_removes_the_default_seed_and_keeps_it_gone_across_restart() {
+    let tmp = TempDir::new("characters-delete-seed");
+    let config = gateway_config(&tmp);
+    let server = start_gateway(config.clone());
+    let port = server.addr().port();
+    let delete = http_request(
+        port,
+        "DELETE",
+        &format!(
+            "/prod/game/characters/{}/jwt/omni",
+            everfall_identity::FIRST_CHARACTER_ID
+        ),
+        &[],
+        None,
+    );
+    assert_eq!(delete.status, 200);
+    let login = get(port, "/prod/game/getlogininfo/jwt/omni").json();
+    assert!(
+        login["LoginInfoList"]["Characters"]
+            .as_array()
+            .expect("Characters")
+            .is_empty()
+    );
+    server.shutdown();
+    let restarted = start_gateway(config);
+    let login = get(restarted.addr().port(), "/prod/game/getlogininfo/jwt/omni").json();
+    assert!(
+        login["LoginInfoList"]["Characters"]
+            .as_array()
+            .expect("Characters")
+            .is_empty()
+    );
 }
 
 #[test]

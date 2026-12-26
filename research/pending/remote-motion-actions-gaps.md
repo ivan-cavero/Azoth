@@ -1,12 +1,12 @@
 ---
 id: pending-remote-motion-actions-gaps
-title: Remote players show wrong gait, drift vertically, flicker, and miss attacks and dodges
+title: Show another player's jumps, dodges and the attacks of every weapon
 area: replication
 priority: next
 state: open
 blocked_by:
 system:
-sources: [finding-2026-12-24-slayer-state-chooses-the-motion, pending-camera-distance, pending-players-see-each-other]
+sources: [finding-2026-12-24-slayer-state-chooses-the-motion, finding-2026-12-25-slayer-sequence-id-is-a-table-index, pending-camera-distance, pending-players-see-each-other]
 ---
 
 Finished when, with two clients side by side and the camera normal, every player's body matches its
@@ -25,21 +25,66 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
 - Position flickers: the remote body sometimes recalculates/jumps position.
 - Dodge/rolls are not reproduced.
 
-## Likely causes to measure before changing
+## Done, 2026-12-24 (`run-20261224-input-timeline`)
 
-- `gait.rs` derives the animation only from distance between camera-derived feet and fixed 0.25 u
-  steps / time thresholds. It cannot tell slow walk from run, a small step from a run, or an attack
-  from moving. It needs the client's own movement mode/action state or keys from the input, not
-  only deltas.
-- Attacks, dodges and many actions live in other Slayer layers or ActionList state; layer 0 may
-  stay Idle/Run. Measure the local body's four layers and frames for attack, dodge, slow walk and
-  run, then carry what changes.
-- Vertical bob/drift: remote height comes from `camera.feet()` (camera height minus 1.66 minus
-  pitch), not from the ground/terrain or the player's real height. When moving or looking the
-  camera, the derived height changes and the body sinks or climbs. Need real feet height and terrain
-  snap, or the client's own state.
-- Flicker/jumps: posição from camera collision/distance and the 250 ms refresh/coalescing; see
-  pending-camera-distance.
-- Order: first make position and height correct (camera-distance/ground), then gait modes from the
-  real client state, then attacks/dodges from the remaining layers; record every run also when the
-  result is negative.
+- Attacks, heavy attacks, block, crouch, drawing, inventory, small steps, runs and backing away come
+  from the player's own actions. 93 to 99 % of the time others see the owner's sequence.
+- The body stays on the ground: height error 0.09 units in 95 % of the steps, was 0.93.
+- No more jumps back and forth: place error 0.09 units in 95 % of the steps, was 0.99, at a steady
+  delay of about 0.2 s.
+
+## Done, 2026-12-24 (`run-20261224-jump-dodge`)
+
+- Jump and dodge: the backpack was too heavy. Both work now, and the other client shows them.
+- The inventory turns the player for others as it does on their own screen.
+- A client that draws 5 times per second no longer looks left behind, and a player who falls off
+  something comes down.
+
+## Done, 2026-12-25 (`run-20261225-weapon-animations`)
+
+- Every weapon has its own sequences, also a sword or a flail with a shield. `everfall-pak weapon-anims` writes them
+  from the game's files and a dump of the live table (`reverse\client-map\read-sequences.ps1`).
+- A shot no longer disconnects the player, and a crouch on a slope is no longer taken for lying down.
+
+## Left
+
+- Falls and climbing over things. Both were seen (states 12 and 10), and others see the player stand.
+  A jump that lands on something ends too late for others.
+- The first weapon's dodge to the right, most of its landings, diagonal dodges, and how fast stamina
+  comes back.
+- Ranged and magic weapons: others see no aim, shot or reload, and the right button of bow, musket and blunderbuss
+  shows a block. Their numbers were measured
+  ([run](../runs/run-20261225-weapon-animations.md)); the server needs the loaded shots first
+  ([server-side-shots](server-side-shots.md)).
+- 2026-12-25 static: the reload and aim actionlists are mapped (reload 1.0 s default, 0.66 s 1H_Ranged;
+  aim uses the aim tag), and the shot body is the 192-byte list 2 of 0x635
+  ([shot record](../findings/2026-12-25-shot-record-and-ammo.md)). The shot fields are partly named
+  ([field meanings](../findings/2026-12-25-shot-field-meanings.md)). Which input bit is reload and whether aim is bit 126 remain unverified.
+- When the attacks of a flail and a spear start their chain again.
+- Slow walk: no key for it was found.
+- A run up a high step shows up to 0.45 units too low for under half a second.
+
+## Progress (2026-12-26, static)
+
+- Done (static, [finding](../findings/2026-12-26-ranged-aim-shoot-reload-static.md)): the client
+  animates ranged aim/shoot/reload on three layers: layer 0 full body (bow idle_bow 4008 ->
+  idle_bow_aim 4007; musket idle 604 -> 4028; blunderbuss 2349 -> 4026), layer 1 weapon action
+  (state 32 shoot: bow 4719, musket 73, blunderbuss 96, fire staff 131/3949/3575; state 35 aim
+  ready/aim/lower: bow 2224/3301/2957, musket 3543/4248/3526, blunderbuss 4224/4247/4240; state 38
+  firearm reload: musket 887/1715, blunderbuss 95) and layer 2 AimPose state 45 (bow 421 idle /
+  4169 hipaim, musket 405/415, blunderbuss 407/415). The server replicates only two layers
+  (`full_body`, `upper_body`) and sets only ALC layers 0/1. Named aim/shoot/reload fragment ids for
+  bow, musket, blunderbuss and fire staff are in the finding. Right mouse is both block and aim:
+  measured bit 126 is shared and the server currently sends Guard for it; mouse1 gives attack bits
+  168/191; the R reload bit is unmeasured and not in `InputAction`. The fire staff right button
+  logged state 36 block, not aim; aim applies to bow/musket/blunderbuss.
+- Next live measurement list (same round as server-side-shots Round 5):
+  1. One input-timeline capture per weapon of hold RMB, one shot, empty/second shot, R reload and
+     auto reload; record raw action bits + owner layers 0..3 (state, sequence, start time) and the
+     unnamed sequence ids 4719/73/887/1715/96/95/131/3949/3575; then a two-client picture in both
+     directions after the server starts sending layer 2 and the ranged states.
+  2. Measure the R bit and confirm the aim bit on bow/musket/blunderbuss (candidate 126 only).
+- Concrete next step after that live round: server side, add ranged states/cells for the three
+  layers (aim hold on bit 126 only for bow/musket/blunderbuss, shoot state 32, aim substate 35,
+  reload substate 38, AimPose layer 2 state 45) and stop treating bit 126 as Guard for ranged
+  weapons; then compare two live clients at full-size pictures.

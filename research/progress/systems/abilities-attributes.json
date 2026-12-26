@@ -30,9 +30,12 @@
       "knowledge": "decoded",
       "server": "none",
       "evidence": [
-        "finding:finding-2026-10-29-ability-progression-entry-layouts"
+        "finding:finding-2026-10-29-ability-progression-entry-layouts",
+        "finding:finding-2026-12-26-ability-component-state-and-mapped-abilities",
+        "finding:finding-2026-12-26-ability-and-mastery-message-layouts",
+        "finding:finding-2026-12-26-mastery-ranks-and-categorical-progression-state"
       ],
-      "missing": "Live records for 0xb29, 0xa8d and 0x458, Ability state layout and mastery data."
+      "missing": "Static layouts and AbilityComponent/CategoricalProgression state decoded; still no live records for 0xb29, 0x8d3, 0x458, 0xa8d, 0x47e, 0xba, 0xb2a, no map from m_abilityInputs button indexes to 0x635 bits, and no server output."
     },
     {
       "id": "xp-levels",
@@ -51,9 +54,22 @@
       "knowledge": "identified",
       "server": "none",
       "evidence": [
-        "research/docs/sim-blueprint/DATASHEETS.md"
+        "research/docs/sim-blueprint/DATASHEETS.md",
+        "finding:finding-2026-12-26-cooldown-timers-state-and-tables",
+        "finding:finding-2026-12-26-reload-and-loaded-ammo-contract"
       ],
-      "missing": "CooldownTimers state layout and ability activation input."
+      "missing": "Cooldown, mana and stamina tables and actionlist gates are static; CooldownTimers state has three identical 98-ability arrays, but its clock, array semantics and 0xcb4 body are unmeasured and no activation input bit is named."
+    },
+    {
+      "id": "weapon-mastery",
+      "title": "A player's weapon mastery ranks, points and ability-tree unlocks are kept",
+      "knowledge": "decoded",
+      "server": "none",
+      "evidence": [
+        "finding:finding-2026-12-26-mastery-ranks-and-categorical-progression-state",
+        "finding:finding-2026-12-26-ability-and-mastery-message-layouts"
+      ],
+      "missing": "Live CategoricalProgression/AbilityComponent deltas, the exact u64 points/XP rule, the 0x458/0xb29/0x8d3/0xba/0xb2a request flow, and server output."
     }
   ]
 }

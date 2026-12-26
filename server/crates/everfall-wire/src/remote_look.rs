@@ -7,7 +7,6 @@ use crate::state_bundle::Bundle;
 use crate::state_component::{RemoteActorState, SpawnBaselineState};
 
 const APPEARANCE_TYPE: u64 = 1195;
-const PAPERDOLL_TYPE: u64 = 3183;
 const PROGRESSION_TYPE: u64 = 899;
 
 /// The body, the visible gear and the level of one player.
@@ -22,11 +21,6 @@ pub struct RemoteLook {
 }
 
 impl RemoteLook {
-    /// Where the public group starts in the captured paperdoll, whose bag of
-    /// private members before it is not decoded.
-    const PUBLIC_PAPERDOLL_AT: usize = 1891;
-    /// The first bytes of that group: its member mask and two measured members.
-    const PUBLIC_PAPERDOLL_HEAD: [u8; 5] = [0x1f, 0x00, 0x02, 0x00, 0x3f];
     /// The group mask of a paperdoll with only the public group.
     const PUBLIC_GROUP: u8 = 0x04;
 
@@ -41,14 +35,19 @@ impl RemoteLook {
             .run(APPEARANCE_TYPE)
             .ok_or(missing("player_appearance"))?;
 
-        let paperdoll = spawn.run(PAPERDOLL_TYPE).ok_or(missing("paperdoll"))?;
-        let public = paperdoll
-            .as_slice()
-            .get(Self::PUBLIC_PAPERDOLL_AT..)
-            .filter(|group| group.starts_with(&Self::PUBLIC_PAPERDOLL_HEAD))
-            .ok_or(missing("paperdoll_public_group"))?;
-        let mut worn = vec![Self::PUBLIC_GROUP];
-        worn.extend_from_slice(public);
+        let owner = spawn
+            .components()
+            .find_map(SpawnBaselineState::paperdoll)
+            .ok_or(missing("paperdoll"))?;
+        let paperdoll = CodecRemotePlayerPaperdoll {
+            group_mask: Self::PUBLIC_GROUP,
+            member_mask: owner.group2_member_mask,
+            sheathe_map: owner.sheathe_map,
+            item_slots_attachment_status: owner.item_slots_attachment_status,
+            active_map: owner.active_map,
+            visible_paperdoll_slots: owner.visible_paperdoll_slots.clone(),
+            visible_item_visual_data: owner.visible_item_visual_data.clone(),
+        };
 
         let progression = spawn.run(PROGRESSION_TYPE).ok_or(missing("progression"))?;
         let [_, 0x01, a, b, c, d, ..] = *progression.as_slice() else {
@@ -56,7 +55,7 @@ impl RemoteLook {
         };
         Ok(Self {
             appearance: appearance.clone(),
-            paperdoll: CodecRemotePlayerPaperdoll::decode(&worn)?,
+            paperdoll,
             level_index: u32::from_be_bytes([a, b, c, d]),
         })
     }

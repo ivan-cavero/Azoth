@@ -94,6 +94,28 @@ pub(crate) fn pump_ladder(sessions: &mut Sessions, server: &mut Server, start: I
             Pumped::ResendError { peer, error } => {
                 log::log_peer(peer, format_args!("resend error: {error}"));
             }
+            Pumped::Stalled { peer, report } => {
+                let chunk = report.chunk.map_or_else(
+                    || "-".to_owned(),
+                    |(index, count)| format!("{index}/{count}"),
+                );
+                let rung = report
+                    .rung
+                    .map_or_else(|| "-".to_owned(), |rung| format!("{rung:?}"));
+                log::log_peer(
+                    peer,
+                    format_args!(
+                        "reliable stalled: wire={:#x} rung={rung} envelope={} message_seq={} reliable_seq={} chunk={chunk} payload={} bytes resends={} in_flight={}",
+                        report.wire_id,
+                        report.envelope,
+                        report.message_seq,
+                        report.reliable_seq,
+                        report.payload_len,
+                        report.resends,
+                        report.in_flight
+                    ),
+                );
+            }
         }
     }
 }

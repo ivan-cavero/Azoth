@@ -1655,12 +1655,12 @@ pub struct MsgServerEquipItem {
     pub local_facet_id: u64,
     /// Body field `local_actor_id_word0` (`u64be`).
     pub local_actor_id_word0: u64,
-    /// Body field `field_c` (`u32be`); meaning unnamed.
-    pub field_c: u32,
-    /// Body field `field_d` (`u32be`); meaning unnamed.
-    pub field_d: u32,
-    /// Body field `field_e` (`u32be`); meaning unnamed.
-    pub field_e: u32,
+    /// Body field `backpack_place` (`u32be`).
+    pub backpack_place: u32,
+    /// Body field `paperdoll_slot` (`u32be`).
+    pub paperdoll_slot: u32,
+    /// Body field `quantity` (`u32be`).
+    pub quantity: u32,
     /// Body field `item_id` (`guid16`).
     pub item_id: [u8; 16],
     /// Body field `field_g` (`bool_byte`); meaning unnamed.
@@ -1694,9 +1694,9 @@ impl MsgServerEquipItem {
         Ok(Self {
             local_facet_id: reader.u64be("local_facet_id")?,
             local_actor_id_word0: reader.u64be("local_actor_id_word0")?,
-            field_c: reader.u32be("field_c")?,
-            field_d: reader.u32be("field_d")?,
-            field_e: reader.u32be("field_e")?,
+            backpack_place: reader.u32be("backpack_place")?,
+            paperdoll_slot: reader.u32be("paperdoll_slot")?,
+            quantity: reader.u32be("quantity")?,
             item_id: reader.guid16("item_id")?,
             field_g: reader.bool_byte("field_g")?,
         })
@@ -1718,11 +1718,88 @@ impl MsgServerEquipItem {
     pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
         writer.u64be(self.local_facet_id);
         writer.u64be(self.local_actor_id_word0);
-        writer.u32be(self.field_c);
-        writer.u32be(self.field_d);
-        writer.u32be(self.field_e);
+        writer.u32be(self.backpack_place);
+        writer.u32be(self.paperdoll_slot);
+        writer.u32be(self.quantity);
         writer.raw(&self.item_id);
         writer.u8(u8::from(self.field_g));
+        Ok(())
+    }
+}
+
+/// `msg.server-unequip-item` — one Atlas card.
+///
+/// Message card, wire id `3896`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MsgServerUnequipItem {
+    /// Body field `local_facet_id` (`u64be`).
+    pub local_facet_id: u64,
+    /// Body field `local_actor_id_word0` (`u64be`).
+    pub local_actor_id_word0: u64,
+    /// Body field `paperdoll_slot` (`u32be`).
+    pub paperdoll_slot: u32,
+    /// Body field `backpack_place` (`i32be`).
+    pub backpack_place: i32,
+    /// Body field `quantity` (`u32be`).
+    pub quantity: u32,
+    /// Body field `field_f` (`bool_byte`); meaning unnamed.
+    pub field_f: bool,
+}
+
+impl MsgServerUnequipItem {
+    /// The Atlas card id.
+    pub const UID: &'static str = "msg.server-unequip-item";
+    /// The card wire id.
+    pub const WIRE_ID: u32 = 3896;
+
+    /// Decode one `msg.server-unequip-item` body.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when the body is shorter, longer, or outside
+    /// a bound the card states.
+    pub fn decode(body: &[u8]) -> Result<Self, WireError> {
+        let mut reader = Reader::new(body);
+        let value = Self::read_from(&mut reader)?;
+        reader.finish()?;
+        Ok(value)
+    }
+
+    /// Read one body from the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a field is truncated or outside a bound the
+    /// card states.
+    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        Ok(Self {
+            local_facet_id: reader.u64be("local_facet_id")?,
+            local_actor_id_word0: reader.u64be("local_actor_id_word0")?,
+            paperdoll_slot: reader.u32be("paperdoll_slot")?,
+            backpack_place: reader.i32be("backpack_place")?,
+            quantity: reader.u32be("quantity")?,
+            field_f: reader.bool_byte("field_f")?,
+        })
+    }
+
+    /// Encode one `msg.server-unequip-item` body, appending to `out`.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {
+        let mut writer = Writer::new(out);
+        self.write_to(&mut writer)
+    }
+
+    /// Write one body into the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        writer.u64be(self.local_facet_id);
+        writer.u64be(self.local_actor_id_word0);
+        writer.u32be(self.paperdoll_slot);
+        writer.i32be(self.backpack_place);
+        writer.u32be(self.quantity);
+        writer.u8(u8::from(self.field_f));
         Ok(())
     }
 }
@@ -3215,6 +3292,77 @@ impl CodecAlcReplicatedState {
                 }
             }
         }
+        Ok(())
+    }
+}
+
+/// `codec.container-component-replicated-state` — one Atlas card.
+///
+/// Nested sub-codec card (no wire id).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodecContainerComponentReplicatedState {
+    /// Body field `groupMask` (`u8`); meaning unnamed.
+    pub group_mask: u8,
+    /// Body field `memberMask` (`u8`); meaning unnamed.
+    pub member_mask: u8,
+    /// Body field `items` (`nested(codec.worn-item-list)`).
+    pub items: CodecWornItemList,
+    /// Body field `weightLimit` (`u32be`).
+    pub weight_limit: u32,
+    /// Body field `unnamed` (`u8`); meaning unnamed.
+    pub unnamed: u8,
+}
+
+impl CodecContainerComponentReplicatedState {
+    /// The Atlas card id.
+    pub const UID: &'static str = "codec.container-component-replicated-state";
+
+    /// Decode one `codec.container-component-replicated-state` body.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when the body is shorter, longer, or outside
+    /// a bound the card states.
+    pub fn decode(body: &[u8]) -> Result<Self, WireError> {
+        let mut reader = Reader::new(body);
+        let value = Self::read_from(&mut reader)?;
+        reader.finish()?;
+        Ok(value)
+    }
+
+    /// Read one body from the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a field is truncated or outside a bound the
+    /// card states.
+    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        Ok(Self {
+            group_mask: reader.u8("groupMask")?,
+            member_mask: reader.u8("memberMask")?,
+            items: CodecWornItemList::read_from(reader)?,
+            weight_limit: reader.u32be("weightLimit")?,
+            unnamed: reader.u8("unnamed")?,
+        })
+    }
+
+    /// Encode one `codec.container-component-replicated-state` body, appending to `out`.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {
+        let mut writer = Writer::new(out);
+        self.write_to(&mut writer)
+    }
+
+    /// Write one body into the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        writer.u8(self.group_mask);
+        writer.u8(self.member_mask);
+        self.items.write_to(writer)?;
+        writer.u32be(self.weight_limit);
+        writer.u8(self.unnamed);
         Ok(())
     }
 }
@@ -4904,6 +5052,221 @@ impl CodecObjectivesTrackedObjectives {
     }
 }
 
+/// `codec.paperdoll-owner-state` — one Atlas card.
+///
+/// Nested sub-codec card (no wire id).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodecPaperdollOwnerState {
+    /// Body field `groupMask` (`u8`).
+    pub group_mask: u8,
+    /// Body field `group1MemberMask` (`u8`).
+    pub group1_member_mask: u8,
+    /// Body field `visibleDurability` (`nested(codec.paperdoll-u32-list)`).
+    pub visible_durability: CodecPaperdollU32List,
+    /// Body field `visibleFullItemData` (`nested(codec.worn-item-list)`).
+    pub visible_full_item_data: CodecWornItemList,
+    /// Body field `nonVisibleFullItemData` (`nested(codec.worn-item-list)`).
+    pub non_visible_full_item_data: CodecWornItemList,
+    /// Body field `nonVisiblePaperdollSlots` (`nested(codec.paperdoll-u32-list)`).
+    pub non_visible_paperdoll_slots: CodecPaperdollU32List,
+    /// Body field `nonVisibleDurability` (`nested(codec.paperdoll-u32-list)`).
+    pub non_visible_durability: CodecPaperdollU32List,
+    /// Body field `afterItems` (`bytes(237)`); meaning unnamed.
+    pub after_items: Opaque,
+    /// Body field `group2MemberMask` (`u8`).
+    pub group2_member_mask: u8,
+    /// Body field `sheatheMap` (`bitset56le`).
+    pub sheathe_map: u64,
+    /// Body field `itemSlotsAttachmentStatus` (`bitset56le`).
+    pub item_slots_attachment_status: u64,
+    /// Body field `activeMap` (`bitset56le`).
+    pub active_map: u64,
+    /// Body field `visiblePaperdollSlots` (`nested(codec.paperdoll-u32-list)`).
+    pub visible_paperdoll_slots: CodecPaperdollU32List,
+    /// Body field `visibleItemVisualData` (`nested(codec.worn-item-visual-list)`).
+    pub visible_item_visual_data: CodecWornItemVisualList,
+}
+
+impl CodecPaperdollOwnerState {
+    /// The Atlas card id.
+    pub const UID: &'static str = "codec.paperdoll-owner-state";
+
+    /// Decode one `codec.paperdoll-owner-state` body.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when the body is shorter, longer, or outside
+    /// a bound the card states.
+    pub fn decode(body: &[u8]) -> Result<Self, WireError> {
+        let mut reader = Reader::new(body);
+        let value = Self::read_from(&mut reader)?;
+        reader.finish()?;
+        Ok(value)
+    }
+
+    /// Read one body from the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a field is truncated or outside a bound the
+    /// card states.
+    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        Ok(Self {
+            group_mask: reader.u8("groupMask")?,
+            group1_member_mask: reader.u8("group1MemberMask")?,
+            visible_durability: CodecPaperdollU32List::read_from(reader)?,
+            visible_full_item_data: CodecWornItemList::read_from(reader)?,
+            non_visible_full_item_data: CodecWornItemList::read_from(reader)?,
+            non_visible_paperdoll_slots: CodecPaperdollU32List::read_from(reader)?,
+            non_visible_durability: CodecPaperdollU32List::read_from(reader)?,
+            after_items: reader.opaque(
+                "afterItems",
+                "codec.paperdoll-owner-state.afterItems",
+                237,
+            )?,
+            group2_member_mask: reader.u8("group2MemberMask")?,
+            sheathe_map: reader.bitset56le("sheatheMap")?,
+            item_slots_attachment_status: reader.bitset56le("itemSlotsAttachmentStatus")?,
+            active_map: reader.bitset56le("activeMap")?,
+            visible_paperdoll_slots: CodecPaperdollU32List::read_from(reader)?,
+            visible_item_visual_data: CodecWornItemVisualList::read_from(reader)?,
+        })
+    }
+
+    /// Encode one `codec.paperdoll-owner-state` body, appending to `out`.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {
+        let mut writer = Writer::new(out);
+        self.write_to(&mut writer)
+    }
+
+    /// Write one body into the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        writer.u8(self.group_mask);
+        writer.u8(self.group1_member_mask);
+        self.visible_durability.write_to(writer)?;
+        self.visible_full_item_data.write_to(writer)?;
+        self.non_visible_full_item_data.write_to(writer)?;
+        self.non_visible_paperdoll_slots.write_to(writer)?;
+        self.non_visible_durability.write_to(writer)?;
+        writer.opaque(&self.after_items);
+        writer.u8(self.group2_member_mask);
+        writer.bitset56le(self.sheathe_map);
+        writer.bitset56le(self.item_slots_attachment_status);
+        writer.bitset56le(self.active_map);
+        self.visible_paperdoll_slots.write_to(writer)?;
+        self.visible_item_visual_data.write_to(writer)?;
+        Ok(())
+    }
+}
+
+/// `codec.paperdoll-u32-list` — one Atlas card.
+///
+/// Nested sub-codec card (no wire id).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodecPaperdollU32List {
+    /// Body field `deltaCount` (`prefix_varint`); meaning unnamed.
+    pub delta_count: u64,
+    /// Body field `delta` (`optional(prefix_varint)`); meaning unnamed.
+    pub delta: Option<u64>,
+    /// Body field `elements` (`counted(u32be)`).
+    pub elements: Vec<u32>,
+}
+
+impl CodecPaperdollU32List {
+    /// The Atlas card id.
+    pub const UID: &'static str = "codec.paperdoll-u32-list";
+
+    /// Decode one `codec.paperdoll-u32-list` body.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when the body is shorter, longer, or outside
+    /// a bound the card states.
+    pub fn decode(body: &[u8]) -> Result<Self, WireError> {
+        let mut reader = Reader::new(body);
+        let value = Self::read_from(&mut reader)?;
+        reader.finish()?;
+        Ok(value)
+    }
+
+    /// Read one body from the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a field is truncated or outside a bound the
+    /// card states.
+    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        Ok(Self {
+            delta_count: {
+                let value = reader.prefix_varint("deltaCount")?;
+                if value > 0 {
+                    return Err(WireError::OutOfRange {
+                        field: "deltaCount",
+                        max: 0,
+                        value,
+                    });
+                }
+                value
+            },
+            delta: {
+                let flag = reader.u8("delta")?;
+                if flag > 1 {
+                    return Err(WireError::NotBoolean {
+                        field: "delta",
+                        value: flag,
+                    });
+                }
+                if flag == 1 {
+                    Some(reader.prefix_varint("delta")?)
+                } else {
+                    None
+                }
+            },
+            elements: {
+                let count = reader.prefix_varint("elements")?;
+                let mut value = Vec::new();
+                for _ in 0..count {
+                    value.push(reader.u32be("elements")?);
+                }
+                value
+            },
+        })
+    }
+
+    /// Encode one `codec.paperdoll-u32-list` body, appending to `out`.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {
+        let mut writer = Writer::new(out);
+        self.write_to(&mut writer)
+    }
+
+    /// Write one body into the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        writer.prefix_varint(self.delta_count)?;
+        match &self.delta {
+            Some(value) => {
+                writer.u8(1);
+                writer.prefix_varint(*value)?;
+            }
+            None => {
+                writer.u8(0);
+            }
+        }
+        writer.prefix_varint(self.elements.len() as u64)?;
+        for value in &self.elements {
+            writer.u32be(*value);
+        }
+        Ok(())
+    }
+}
+
 /// `codec.player-account-in-probation` — one Atlas card.
 ///
 /// Nested sub-codec card (no wire id).
@@ -5263,8 +5626,18 @@ impl CodecRemotePlayerLevel {
 pub struct CodecRemotePlayerPaperdoll {
     /// Body field `group_mask` (`u8`).
     pub group_mask: u8,
-    /// Body field `public_members` (`bytes(156)`); meaning unnamed.
-    pub public_members: Opaque,
+    /// Body field `member_mask` (`u8`).
+    pub member_mask: u8,
+    /// Body field `sheathe_map` (`bitset56le`).
+    pub sheathe_map: u64,
+    /// Body field `item_slots_attachment_status` (`bitset56le`).
+    pub item_slots_attachment_status: u64,
+    /// Body field `active_map` (`bitset56le`).
+    pub active_map: u64,
+    /// Body field `visible_paperdoll_slots` (`nested(codec.paperdoll-u32-list)`).
+    pub visible_paperdoll_slots: CodecPaperdollU32List,
+    /// Body field `visible_item_visual_data` (`nested(codec.worn-item-visual-list)`).
+    pub visible_item_visual_data: CodecWornItemVisualList,
 }
 
 impl CodecRemotePlayerPaperdoll {
@@ -5291,11 +5664,12 @@ impl CodecRemotePlayerPaperdoll {
     pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
         Ok(Self {
             group_mask: reader.u8("group_mask")?,
-            public_members: reader.opaque(
-                "public_members",
-                "codec.remote-player-paperdoll.public_members",
-                156,
-            )?,
+            member_mask: reader.u8("member_mask")?,
+            sheathe_map: reader.bitset56le("sheathe_map")?,
+            item_slots_attachment_status: reader.bitset56le("item_slots_attachment_status")?,
+            active_map: reader.bitset56le("active_map")?,
+            visible_paperdoll_slots: CodecPaperdollU32List::read_from(reader)?,
+            visible_item_visual_data: CodecWornItemVisualList::read_from(reader)?,
         })
     }
 
@@ -5314,7 +5688,12 @@ impl CodecRemotePlayerPaperdoll {
     /// Returns [`WireError`] when a value exceeds a width the card states.
     pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
         writer.u8(self.group_mask);
-        writer.opaque(&self.public_members);
+        writer.u8(self.member_mask);
+        writer.bitset56le(self.sheathe_map);
+        writer.bitset56le(self.item_slots_attachment_status);
+        writer.bitset56le(self.active_map);
+        self.visible_paperdoll_slots.write_to(writer)?;
+        self.visible_item_visual_data.write_to(writer)?;
         Ok(())
     }
 }
@@ -7295,6 +7674,380 @@ impl CodecTransmogReplicatedState {
                     }
                 }
             }
+        }
+        Ok(())
+    }
+}
+
+/// `codec.worn-item` — one Atlas card.
+///
+/// Nested sub-codec card (no wire id).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodecWornItem {
+    /// Body field `packed` (`u64be`); meaning unnamed.
+    pub packed: u64,
+    /// Body field `durability` (`prefix_varint`).
+    pub durability: u64,
+    /// Body field `serial` (`prefix_varint`); meaning unnamed.
+    pub serial: u64,
+    /// Body field `gearScore` (`prefix_varint`).
+    pub gear_score: u64,
+    /// Body field `perk1` (`prefix_varint`).
+    pub perk1: u64,
+    /// Body field `perk2` (`prefix_varint`).
+    pub perk2: u64,
+    /// Body field `perk3` (`prefix_varint`).
+    pub perk3: u64,
+    /// Body field `perk4` (`prefix_varint`).
+    pub perk4: u64,
+    /// Body field `perk5` (`prefix_varint`).
+    pub perk5: u64,
+    /// Body field `reservedBeforeInstance` (`u32be`); meaning unnamed.
+    pub reserved_before_instance: u32,
+    /// Body field `instance` (`guid16`).
+    pub instance: [u8; 16],
+    /// Body field `flags` (`u8`); meaning unnamed.
+    pub flags: u8,
+    /// Body field `reservedAfterInstance` (`u64be`); meaning unnamed.
+    pub reserved_after_instance: u64,
+}
+
+impl CodecWornItem {
+    /// The Atlas card id.
+    pub const UID: &'static str = "codec.worn-item";
+
+    /// Decode one `codec.worn-item` body.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when the body is shorter, longer, or outside
+    /// a bound the card states.
+    pub fn decode(body: &[u8]) -> Result<Self, WireError> {
+        let mut reader = Reader::new(body);
+        let value = Self::read_from(&mut reader)?;
+        reader.finish()?;
+        Ok(value)
+    }
+
+    /// Read one body from the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a field is truncated or outside a bound the
+    /// card states.
+    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        Ok(Self {
+            packed: reader.u64be("packed")?,
+            durability: reader.prefix_varint("durability")?,
+            serial: reader.prefix_varint("serial")?,
+            gear_score: reader.prefix_varint("gearScore")?,
+            perk1: reader.prefix_varint("perk1")?,
+            perk2: reader.prefix_varint("perk2")?,
+            perk3: reader.prefix_varint("perk3")?,
+            perk4: reader.prefix_varint("perk4")?,
+            perk5: reader.prefix_varint("perk5")?,
+            reserved_before_instance: reader.u32be("reservedBeforeInstance")?,
+            instance: reader.guid16("instance")?,
+            flags: reader.u8("flags")?,
+            reserved_after_instance: reader.u64be("reservedAfterInstance")?,
+        })
+    }
+
+    /// Encode one `codec.worn-item` body, appending to `out`.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {
+        let mut writer = Writer::new(out);
+        self.write_to(&mut writer)
+    }
+
+    /// Write one body into the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        writer.u64be(self.packed);
+        writer.prefix_varint(self.durability)?;
+        writer.prefix_varint(self.serial)?;
+        writer.prefix_varint(self.gear_score)?;
+        writer.prefix_varint(self.perk1)?;
+        writer.prefix_varint(self.perk2)?;
+        writer.prefix_varint(self.perk3)?;
+        writer.prefix_varint(self.perk4)?;
+        writer.prefix_varint(self.perk5)?;
+        writer.u32be(self.reserved_before_instance);
+        writer.raw(&self.instance);
+        writer.u8(self.flags);
+        writer.u64be(self.reserved_after_instance);
+        Ok(())
+    }
+}
+
+/// `codec.worn-item-list` — one Atlas card.
+///
+/// Nested sub-codec card (no wire id).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodecWornItemList {
+    /// Body field `deltaCount` (`prefix_varint`); meaning unnamed.
+    pub delta_count: u64,
+    /// Body field `delta` (`optional(prefix_varint)`); meaning unnamed.
+    pub delta: Option<u64>,
+    /// Body field `elements` (`counted(nested(codec.worn-item))`).
+    pub elements: Vec<CodecWornItem>,
+}
+
+impl CodecWornItemList {
+    /// The Atlas card id.
+    pub const UID: &'static str = "codec.worn-item-list";
+
+    /// Decode one `codec.worn-item-list` body.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when the body is shorter, longer, or outside
+    /// a bound the card states.
+    pub fn decode(body: &[u8]) -> Result<Self, WireError> {
+        let mut reader = Reader::new(body);
+        let value = Self::read_from(&mut reader)?;
+        reader.finish()?;
+        Ok(value)
+    }
+
+    /// Read one body from the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a field is truncated or outside a bound the
+    /// card states.
+    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        Ok(Self {
+            delta_count: {
+                let value = reader.prefix_varint("deltaCount")?;
+                if value > 0 {
+                    return Err(WireError::OutOfRange {
+                        field: "deltaCount",
+                        max: 0,
+                        value,
+                    });
+                }
+                value
+            },
+            delta: {
+                let flag = reader.u8("delta")?;
+                if flag > 1 {
+                    return Err(WireError::NotBoolean {
+                        field: "delta",
+                        value: flag,
+                    });
+                }
+                if flag == 1 {
+                    Some(reader.prefix_varint("delta")?)
+                } else {
+                    None
+                }
+            },
+            elements: {
+                let count = reader.prefix_varint("elements")?;
+                let mut value = Vec::new();
+                for _ in 0..count {
+                    value.push(CodecWornItem::read_from(reader)?);
+                }
+                value
+            },
+        })
+    }
+
+    /// Encode one `codec.worn-item-list` body, appending to `out`.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {
+        let mut writer = Writer::new(out);
+        self.write_to(&mut writer)
+    }
+
+    /// Write one body into the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        writer.prefix_varint(self.delta_count)?;
+        match &self.delta {
+            Some(value) => {
+                writer.u8(1);
+                writer.prefix_varint(*value)?;
+            }
+            None => {
+                writer.u8(0);
+            }
+        }
+        writer.prefix_varint(self.elements.len() as u64)?;
+        for value in &self.elements {
+            value.write_to(writer)?;
+        }
+        Ok(())
+    }
+}
+
+/// `codec.worn-item-visual` — one Atlas card.
+///
+/// Nested sub-codec card (no wire id).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodecWornItemVisual {
+    /// Body field `number` (`prefix_varint`).
+    pub number: u64,
+    /// Body field `flags` (`u8`); meaning unnamed.
+    pub flags: u8,
+    /// Body field `reserved` (`u64be`); meaning unnamed.
+    pub reserved: u64,
+}
+
+impl CodecWornItemVisual {
+    /// The Atlas card id.
+    pub const UID: &'static str = "codec.worn-item-visual";
+
+    /// Decode one `codec.worn-item-visual` body.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when the body is shorter, longer, or outside
+    /// a bound the card states.
+    pub fn decode(body: &[u8]) -> Result<Self, WireError> {
+        let mut reader = Reader::new(body);
+        let value = Self::read_from(&mut reader)?;
+        reader.finish()?;
+        Ok(value)
+    }
+
+    /// Read one body from the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a field is truncated or outside a bound the
+    /// card states.
+    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        Ok(Self {
+            number: reader.prefix_varint("number")?,
+            flags: reader.u8("flags")?,
+            reserved: reader.u64be("reserved")?,
+        })
+    }
+
+    /// Encode one `codec.worn-item-visual` body, appending to `out`.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {
+        let mut writer = Writer::new(out);
+        self.write_to(&mut writer)
+    }
+
+    /// Write one body into the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        writer.prefix_varint(self.number)?;
+        writer.u8(self.flags);
+        writer.u64be(self.reserved);
+        Ok(())
+    }
+}
+
+/// `codec.worn-item-visual-list` — one Atlas card.
+///
+/// Nested sub-codec card (no wire id).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodecWornItemVisualList {
+    /// Body field `deltaCount` (`prefix_varint`); meaning unnamed.
+    pub delta_count: u64,
+    /// Body field `delta` (`optional(prefix_varint)`); meaning unnamed.
+    pub delta: Option<u64>,
+    /// Body field `elements` (`counted(nested(codec.worn-item-visual))`).
+    pub elements: Vec<CodecWornItemVisual>,
+}
+
+impl CodecWornItemVisualList {
+    /// The Atlas card id.
+    pub const UID: &'static str = "codec.worn-item-visual-list";
+
+    /// Decode one `codec.worn-item-visual-list` body.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when the body is shorter, longer, or outside
+    /// a bound the card states.
+    pub fn decode(body: &[u8]) -> Result<Self, WireError> {
+        let mut reader = Reader::new(body);
+        let value = Self::read_from(&mut reader)?;
+        reader.finish()?;
+        Ok(value)
+    }
+
+    /// Read one body from the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a field is truncated or outside a bound the
+    /// card states.
+    pub fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
+        Ok(Self {
+            delta_count: {
+                let value = reader.prefix_varint("deltaCount")?;
+                if value > 0 {
+                    return Err(WireError::OutOfRange {
+                        field: "deltaCount",
+                        max: 0,
+                        value,
+                    });
+                }
+                value
+            },
+            delta: {
+                let flag = reader.u8("delta")?;
+                if flag > 1 {
+                    return Err(WireError::NotBoolean {
+                        field: "delta",
+                        value: flag,
+                    });
+                }
+                if flag == 1 {
+                    Some(reader.prefix_varint("delta")?)
+                } else {
+                    None
+                }
+            },
+            elements: {
+                let count = reader.prefix_varint("elements")?;
+                let mut value = Vec::new();
+                for _ in 0..count {
+                    value.push(CodecWornItemVisual::read_from(reader)?);
+                }
+                value
+            },
+        })
+    }
+
+    /// Encode one `codec.worn-item-visual-list` body, appending to `out`.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), WireError> {
+        let mut writer = Writer::new(out);
+        self.write_to(&mut writer)
+    }
+
+    /// Write one body into the middle of a larger record.
+    ///
+    /// # Errors
+    /// Returns [`WireError`] when a value exceeds a width the card states.
+    pub fn write_to(&self, writer: &mut Writer<'_>) -> Result<(), WireError> {
+        writer.prefix_varint(self.delta_count)?;
+        match &self.delta {
+            Some(value) => {
+                writer.u8(1);
+                writer.prefix_varint(*value)?;
+            }
+            None => {
+                writer.u8(0);
+            }
+        }
+        writer.prefix_varint(self.elements.len() as u64)?;
+        for value in &self.elements {
+            value.write_to(writer)?;
         }
         Ok(())
     }

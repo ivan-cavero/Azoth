@@ -13,6 +13,7 @@ mod crc32;
 mod datasheet;
 mod dds;
 mod dds_tables;
+mod equipment;
 mod error;
 mod inflate;
 mod input_contract;
@@ -25,11 +26,13 @@ mod pakwrite;
 mod paths;
 mod png;
 mod pyjson;
+mod terrain;
 #[cfg(test)]
 mod testutil;
 mod uiassets;
 mod uicanvas;
 mod util;
+mod weaponanims;
 mod zip;
 
 const USAGE: &str = r"Usage: everfall-pak <command> ...
@@ -44,7 +47,10 @@ Commands:
   uicanvas         read/roundtrip an AZ ObjectStream canvas
   uiassets         build/selftest the LyShine UI inventory
   lyshine          render/set/patch a LyShine UI canvas
-  input-contract   derive and check the client input contract";
+  input-contract   derive and check the client input contract
+  terrain          write the open world's ground heights for the server
+  equipment        write the equippable item catalogue, summary and icons
+  weapon-anims     write the per-weapon Mannequin fragment catalogue";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -64,6 +70,9 @@ fn main() -> ExitCode {
         "uiassets" => uiassets::run(rest),
         "lyshine" => lyshine::run(rest),
         "input-contract" => input_contract::run(rest),
+        "terrain" => terrain::run(rest),
+        "equipment" => equipment::run(rest),
+        "weapon-anims" => weaponanims::run(rest),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
             0

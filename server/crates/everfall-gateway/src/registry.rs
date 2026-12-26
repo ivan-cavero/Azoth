@@ -13,6 +13,7 @@ use std::time::UNIX_EPOCH;
 
 use serde_json::{Map, Value, json};
 
+use crate::character_store::CharacterStore;
 use crate::identity::{character_for_instance, character_name_for_instance, persona_for_instance};
 use crate::json;
 use crate::settings::data_dir;
@@ -141,12 +142,19 @@ pub(crate) fn active_world<'a>(reg: &'a Registry, world_name: Option<&str>) -> O
 /// yields a ticket the client can parse.
 pub(crate) fn queue_fields(
     reg: &Registry,
+    world_id: Option<&str>,
     world_name: Option<&str>,
     region_id: Option<&str>,
     rep_address: Option<&str>,
 ) -> (Value, Value, Value) {
-    let mut chosen: Option<&Value> = None;
-    if let Some(region) = region_id.filter(|value| !value.is_empty()) {
+    let mut chosen: Option<&Value> = world_id.filter(|value| !value.is_empty()).and_then(|id| {
+        reg.worlds
+            .iter()
+            .find(|world| str_field(world, "id") == Some(id))
+    });
+    if chosen.is_none()
+        && let Some(region) = region_id.filter(|value| !value.is_empty())
+    {
         chosen = reg.worlds.iter().find(|world| {
             str_field(world, "regionId") == Some(region)
                 && is_status(world, "ACTIVE")
@@ -306,24 +314,46 @@ fn login_world_gate(world: &Value) -> Value {
     })
 }
 
-/// PascalCase CharacterMetadata (FUN_1474e1f60) so the character panel has
-/// something to render; the client then proceeds to validate/queue instead of
-/// stalling on an empty Characters vector.
+/// PascalCase CharacterMetadata (FUN_1474e1f60).
 ///
-/// The NAME must also vary per instance. A derived CharacterId with the default
-/// name produced a level-1 placeholder called `Azoth_Dev` on a second client,
-/// and the client showed it in the panel but would not start a login from it -
-/// the Play button did nothing, so that client never opened a REP socket at all
-/// (measured 2026-10-22, screenshots of both windows).
-fn seed_character(world: &Value, instance: Option<i64>) -> Value {
+/// The NAME must also vary per instance for the default seed. A derived
+/// CharacterId with the default name produced a level-1 placeholder called
+/// `Azoth_Dev` on a second client, and the client showed it in the panel but
+/// would not start a login from it - the Play button did nothing, so that client
+/// never opened a REP socket at all (measured 2026-10-22, screenshots of both
+/// windows).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FtueState {
+    /// A new character that still has to play the FTUE.
+    Fresh,
+    /// The character skips or has passed the FTUE.
+    Completed,
+}
+
+impl FtueState {
+    fn is_completed(self) -> bool {
+        matches!(self, Self::Completed)
+    }
+
+    fn is_fresh_start(self) -> bool {
+        matches!(self, Self::Fresh)
+    }
+}
+
+pub(crate) fn character_metadata(
+    character_id: &str,
+    name: &str,
+    persona_id: &str,
+    world_id: &Value,
+    ftue: FtueState,
+) -> Value {
     let now = utc_iso_now();
-    let default_name =
-        str_field(world, "characterName").unwrap_or(everfall_identity::DEFAULT_CHARACTER_NAME);
     json!({
-        "CharacterId": character_for_instance(instance),
-        "Name": character_name_for_instance(instance, default_name),
-        "PersonaId": persona_for_instance(instance),
-        "WorldId": field_or(world, "id", AZOTH_WORLD_ID),
+        "CharacterId": character_id,
+        "Name": name,
+        "NormalizedName": name.to_lowercase(),
+        "PersonaId": persona_id,
+        "WorldId": world_id,
         "CreatedDate": now,
         "ModifiedDate": now,
         "NameModifiedDate": now,
@@ -345,14 +375,64 @@ fn seed_character(world: &Value, instance: Option<i64>) -> Value {
         "TransferFreeCooldownEndTime": 0,
         "TransferData": "",
         "TransferReason": "",
-        "FtueCompleted": true,
-        "IsFreshStart": false,
+        "FtueCompleted": ftue.is_completed(),
+        "IsFreshStart": ftue.is_fresh_start(),
         "IsNameLatent": false,
         "IsTrialOwner": false,
         "MustRename": false,
         "NeedsTransfer": false,
         "Transferrable": false,
     })
+}
+
+/// Default local character for one game instance, bound to the region's world.
+pub(crate) fn seed_character(world: &Value, instance: Option<i64>) -> Value {
+    let default_name =
+        str_field(world, "characterName").unwrap_or(everfall_identity::DEFAULT_CHARACTER_NAME);
+    character_metadata(
+        &character_for_instance(instance),
+        &character_name_for_instance(instance, default_name),
+        &persona_for_instance(instance),
+        &field_or(world, "id", AZOTH_WORLD_ID),
+        FtueState::Completed,
+    )
+}
+
+/// Characters of one persona: the local default seed first, then persisted ones.
+fn characters_for(world: &Value, instance: Option<i64>, store: &CharacterStore) -> Vec<Value> {
+    let persona_id = persona_for_instance(instance);
+    let seed = seed_character(world, instance);
+    let seed_id = seed
+        .get("CharacterId")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let records = store.records();
+    let deleted = records.deleted;
+    let is_deleted = |id: &str| deleted.iter().any(|entry| entry == id);
+    let mut characters = Vec::new();
+    let stored_has_seed = records.characters.iter().any(|character| {
+        character.get("CharacterId").and_then(Value::as_str) == Some(seed_id.as_str())
+    });
+    if !stored_has_seed && !is_deleted(&seed_id) {
+        characters.push(seed);
+    }
+    for character in records.characters {
+        let id = character
+            .get("CharacterId")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let owner = character
+            .get("PersonaId")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        if owner == persona_id && !is_deleted(&id) {
+            characters.push(character);
+        }
+    }
+    characters
 }
 
 /// GetLoginInfoResult body - TWO schemas in one document, both proven on the
@@ -367,10 +447,11 @@ pub(crate) fn getlogininfo_doc(
     reg: &Registry,
     region_id: Option<&str>,
     instance: Option<i64>,
+    store: &CharacterStore,
 ) -> Value {
     let worlds = worlds_for_region(reg, region_id);
-    // Bind the character to a world this response lists. active_world() is the
-    // first ACTIVE world globally (EU). A US West login then renders that
+    // Bind the default seed to a world this response lists. active_world() is
+    // the first ACTIVE world globally (EU). A US West login then renders that
     // character as "world unavailable" and the Play button does nothing.
     let fallback_world = active_world(reg, None).cloned();
     let world = if worlds.is_empty() {
@@ -393,7 +474,7 @@ pub(crate) fn getlogininfo_doc(
         "recommendedWorlds": [],
         "LoginInfoList": {
             "Worlds": gate_worlds,
-            "Characters": [seed_character(&world, instance)],
+            "Characters": characters_for(&world, instance, store),
             "MaxChannelCharacters": 4,
             "CrossRegionTransferCooldownMins": 0,
             "NameReservations": [],

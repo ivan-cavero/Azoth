@@ -18,7 +18,10 @@ pub(crate) enum Outcome {
     Failed,
 }
 
-fn open(args: &Args) -> Result<Pe> {
+/// Open the game executable (`--exe`, or the installed build) and print its
+/// build hash. `map put` reuses this to open the same executable for its own
+/// checks.
+pub(crate) fn open(args: &Args) -> Result<Pe> {
     let path = match args.path("--exe") {
         Some(path) => path,
         None => paths::game_executable()?,

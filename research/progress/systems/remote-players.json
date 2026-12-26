@@ -30,14 +30,15 @@
       "id": "remote-position",
       "title": "Another player's accepted movement is sent to observers",
       "knowledge": "decoded",
-      "server": "implemented",
+      "server": "verified",
       "evidence": [
         "server/crates/everfall-wire/tests/remote_actor.rs",
         "server/crates/everfall-world/tests/post_registration.rs",
-        "server/crates/everfall-world/src/camera.rs",
-        "run:run-20261224-remote-drawn"
+        "server/crates/everfall-world/src/body.rs",
+        "finding:finding-2026-12-24-others-play-a-player-late",
+        "run:run-20261224-input-timeline"
       ],
-      "missing": "Rotation of the body, and the delay and smoothness of its movement."
+      "missing": "A player whose camera something holds close while they attack or back into a wall is about 1 unit off until they stop."
     },
     {
       "id": "remote-body-visible",
@@ -55,16 +56,29 @@
     {
       "id": "remote-animation",
       "title": "Other players animate instead of standing in T-pose",
-      "knowledge": "identified",
+      "knowledge": "decoded",
       "server": "partial",
       "evidence": [
         "card:flow.presence",
         "finding:finding-2026-12-24-animation-counter-writer",
         "finding:finding-2026-12-24-slayer-state-chooses-the-motion",
         "run:run-20261224-remote-walk",
-        "run:run-20261224-remote-run"
+        "run:run-20261224-remote-run",
+        "finding:finding-2026-12-24-input-frames-carry-the-actions",
+        "run:run-20261224-input-timeline",
+        "finding:finding-2026-12-24-jump-and-dodge-measured",
+        "finding:finding-2026-12-24-inventory-turns-the-player",
+        "run:run-20261224-jump-dodge",
+        "finding:finding-2026-12-25-slayer-sequence-id-is-a-table-index",
+        "finding:finding-2026-12-25-weapon-mannequin-fragments-and-tags",
+        "run:run-20261225-weapon-animations",
+        "server/crates/everfall-world/src/weapon.rs",
+        "server/crates/everfall-world/src/animation/sequences.rs",
+        "server/crates/everfall-worldd/src/sequences.rs",
+        "reverse/everfall-pak/src/weaponanims.rs",
+        "finding:finding-2026-12-26-ranged-aim-shoot-reload-static"
       ],
-      "missing": "Running, stopping and backing away play. A wrong strafe shows when the camera comes close to the player. Jumping, dodging and fighting are not sent."
+      "missing": "Swimming, hard landings and some climbs. The dodge does not follow the load, and the aim, shot and reload of ranged and magic weapons are not shown: the client uses three layers (full body aim-tagged idle, action state 32 shoot / 35 aim / 38 reload, AimPose layer 2 state 45) and named sequence ids while the server sends only two layers and treats bit 126 as Guard."
     },
     {
       "id": "nameplate",
@@ -83,14 +97,17 @@
     {
       "id": "remote-appearance",
       "title": "Other players show their own gear and looks",
-      "knowledge": "identified",
+      "knowledge": "decoded",
       "server": "partial",
       "evidence": [
         "server/crates/everfall-wire/src/remote_look.rs",
+        "server/crates/everfall-wire/src/weapon_in_hand.rs",
         "finding:finding-2026-12-24-remote-player-identity",
-        "run:run-20261224-remote-identity"
+        "run:run-20261224-remote-identity",
+        "card:codec.remote-player-paperdoll",
+        "finding:finding-2026-12-24-paperdoll-public-members"
       ],
-      "missing": "Decode the members of the appearance and the paperdoll: every player still has the look of our one spawn baseline."
+      "missing": "Others see the weapon in the hand change. The gear itself is still that of the one captured spawn, for everybody."
     }
   ]
 }

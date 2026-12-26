@@ -35,7 +35,7 @@ The player stayed at (9350.184, 2773.256, 87.59) in all seven rows. The sent poi
 | 2.8094 | -0.1309 | 9350.6807 | 2776.2312 | 88.847 |
 | 2.5476 | 0 | 9351.4482 | 2776.0222 | 89.250 |
 
-The test in `server/crates/everfall-world/src/camera.rs` keeps these rows.
+A test kept these rows until `server/crates/everfall-world/src/body.rs` replaced the fixed distance.
 
 ## Not tested
 

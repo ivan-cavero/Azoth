@@ -6,13 +6,15 @@
     {
       "id": "inventory-contents",
       "title": "The bag shows the character's items",
-      "knowledge": "identified",
-      "server": "none",
+      "knowledge": "decoded",
+      "server": "partial",
       "evidence": [
         "card:msg.inventories-on-query-inventories",
-        "finding:finding-2026-12-24-inventory-grammar-remeasured"
+        "finding:finding-2026-12-24-inventory-grammar-remeasured",
+        "card:codec.container-component-replicated-state",
+        "run:run-20261225-change-gear"
       ],
-      "missing": "Nested service types inside OnQueryInventories and the Container state layout.",
+      "missing": "Items are read from a text file at each entry. Moving, dropping and keeping them remain.",
       "lab": true
     },
     {
@@ -22,20 +24,28 @@
       "server": "partial",
       "evidence": [
         "card:msg.server-equip-item",
-        "server/crates/everfall-world/tests/inbound_requests.rs"
+        "server/crates/everfall-world/tests/inbound_requests.rs",
+        "card:codec.paperdoll-private-group",
+        "card:codec.remote-player-paperdoll",
+        "finding:finding-2026-12-24-paperdoll-private-group-and-worn-items",
+        "run:run-20261224-own-outfits",
+        "finding:finding-2026-12-25-live-gear-change",
+        "run:run-20261225-change-gear"
       ],
-      "missing": "The server only notes the attempt; needs ownership checks and Paperdoll state output."
+      "missing": "Works from the menu and both players see it. The shield in the hand, drag and drop and keeping it remain."
     },
     {
       "id": "unequip-item",
       "title": "A player removes equipped items",
       "knowledge": "decoded",
-      "server": "none",
+      "server": "partial",
       "evidence": [
         "finding:finding-2026-10-28-0x658-mismap-javelin-trait",
-        "finding:finding-2026-10-28-paperdoll-serverunequip-0xf38-layout"
+        "finding:finding-2026-10-28-paperdoll-serverunequip-0xf38-layout",
+        "card:msg.server-unequip-item",
+        "run:run-20261225-change-gear"
       ],
-      "missing": "Live record and Rust handling for wires 0xf38 and 0x4e5."
+      "missing": "One item at a time works. Wire 0x4e5, all items at once, remains."
     },
     {
       "id": "loadouts",
@@ -73,13 +83,16 @@
     {
       "id": "encumbrance",
       "title": "Carrying too much weight slows the player",
-      "knowledge": "identified",
+      "knowledge": "decoded",
       "server": "none",
       "evidence": [
         "research/docs/sim-blueprint/DATASHEETS.md",
-        "research/docs/sim-blueprint/datasheet-samples.json"
+        "research/docs/sim-blueprint/datasheet-samples.json",
+        "finding:finding-2026-12-24-paperdoll-private-group-and-worn-items",
+        "finding:finding-2026-12-24-encumbered-players-cannot-jump",
+        "finding:finding-2026-12-24-worn-weight-rule"
       ],
-      "missing": "Load the limits table, compute weight and find the state that carries it."
+      "missing": "The rule and the limits are known. The server does not work out the load yet."
     }
   ]
 }

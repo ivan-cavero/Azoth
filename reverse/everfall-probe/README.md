@@ -23,6 +23,10 @@ do, not what the server makes it do.
 one with `VA@1`, and reports what they returned. `--fields` reads that object too: `1cd3:1` is one byte at +0x1cd3, `8>20` follows the
 pointer at +8. `--every 60` reads those fields every 60 ms, for a timeline. Use it to compare the local body with a remote one.
 
+`input-timeline --seconds 60 --out FILE` notes, for each input frame the client builds, the
+actions, the camera, the player's real place, the animation layers, and the place of the other
+bodies. Run it on two clients at once to compare what one does with what the other shows.
+
 `watch-write` sets a Frida hardware write watchpoint on every client thread (and on new
 threads every 400 ms) for one word: `--target local|remote` resolves the CCCharInstance helper
 through the render gate, or `--address 0xRUNTIME` watches an absolute address. It reports each
@@ -57,6 +61,9 @@ are embedded in the program; `js/prelude.js` has the shared helpers. What a hook
 what freezes the game, is in the `everfall-live` skill.
 
 ## Frida
+
+The build reads C headers with libclang. If it stops in `time.h` or `stdlib.h` of LLVM-MinGW, set
+`LIBCLANG_PATH` to `C:\Program Files\LLVM\bin` and take the MinGW folder out of `PATH`.
 
 The crate `frida 0.17.2` pins Frida core 17.9.5 and downloads its development kit from Frida's
 GitHub releases (`frida-core-devkit-17.9.5-windows-x86_64.tar.xz`, SHA-256

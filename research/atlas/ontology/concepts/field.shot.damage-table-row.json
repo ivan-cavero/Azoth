@@ -1,0 +1,56 @@
+{
+  "uid": "field.shot.damage-table-row",
+  "kind": "field",
+  "name": "Shot DamageTableRow id",
+  "aliases": [
+    "shot body +0x114",
+    "list 2 member 21",
+    "RangedAttackContext.DamageTableRow"
+  ],
+  "summary": "The weapon item's damage table row id: RangedAttackContext.DamageTableRow (+0x10) copied to B+0x114; when it is empty, 0x14368e6e0(clip) returns the weapon item's damage table row (reads *(u32*)(obj+0x68); logs 'Unable to retrieve the damage table row for item' if 0). It is a DamageTableRow id, NOT a generic event id. u32BE at B+0x114 (wire member 21).",
+  "purpose": "Server resolves base damage from this row id and the equipped weapon's row; it validates the row belongs to the weapon and ignores the client's row when it does not match. RangedAttackData stores falloff multipliers/distances and a combatSettingsId, not a damage scalar.",
+  "authority": "client",
+  "lifecycle": {
+    "created_when": [
+      "when the client builds a shot for input list 2 of 0x635 (writer 0x142a29470; the same 192-byte body as FireProjectile 0x63d, which this build never sends)"
+    ],
+    "if_absent": "the server has no shot claim for that frame; it can still enforce its own ammo/reload and never sees a 0x63d"
+  },
+  "fields": [
+    {
+      "name": "damage_table_row_id",
+      "meaning": "known",
+      "where": "memory",
+      "offset": "0x114",
+      "size": 4,
+      "endian": "be",
+      "type": "u32be",
+      "evidence": "measured",
+      "note": "u32BE at B+0x114 (wire member 21) written at 0x14256ecc7 from RangedAttackContext.DamageTableRow (r15+0x10) or fallback 0x14368e6e0(clip) reading obj+0x68; logs 'Unable to retrieve the damage table row for item' when 0. Default 0.",
+      "provenance": "research/findings/2026-12-25-shot-sliceoverride-and-input-bits.md and research/findings/2026-12-25-shot-fields-radb.md"
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "msg.action-list-receive-input-from-client"
+    }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-25-shot-sliceoverride-and-input-bits.md +0x114: RangedAttackContext.DamageTableRow (+0x10) copied to B+0x114; empty -> 0x14368e6e0(clip) reads obj+0x68"
+    },
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-25-shot-fields-radb.md B+0x114 comes from [r15+0x10]; fallback 0x14368e6e0 logs 'Unable to retrieve the damage table row for item'"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": null,
+    "module": null
+  }
+}

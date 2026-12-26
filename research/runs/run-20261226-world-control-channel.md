@@ -69,6 +69,12 @@ All results are simulated/local, not a live game run.
 
 ## Not tested
 
+Integration with origin/main d20d325b: the fallback is now 10 s of silence.
+After adapting the control fixtures, server workspace tests (66 worldd unit
+tests plus standalone) and manager tests (107 unit, 15 e2e, 5 ignored)
+passed with --locked. Format and Clippy with warnings denied passed in both
+workspaces. These checks do not measure live client departure latency.
+
 - No live client close, no live A/B view of a remote actor leaving, no live port reuse, no live
   echo of server logs; `pending-peer-close-ghost` stays open for that measured run.
 - The close path shortens only clean `efm close` after confirmed process exit; crashes still

@@ -53,6 +53,7 @@ const FOLDERS: [Folder; 12] = [
 
 pub(crate) const COMPONENTS: &str = "research/progress/components.json";
 pub(crate) const HISTORY: &str = "research/progress/history.jsonl";
+pub(crate) const SERVER_HISTORY: &str = "research/progress/server-history.jsonl";
 pub(crate) const INVENTORY: &str = "research/functions/inventory.json";
 pub(crate) const FUNCTIONS: &str = "research/atlas/client-functions.json";
 pub(crate) const TYPES: &str = "research/atlas/az-type-registry.json";
@@ -60,9 +61,10 @@ pub(crate) const WIRES: &str = "research/derived/message-names.json";
 pub(crate) const STATUS: &str = "STATUS.md";
 pub(crate) const UNNAMED: &str = "research/UNNAMED.md";
 
-const FILES: [&str; 20] = [
+const FILES: [&str; 21] = [
     COMPONENTS,
     HISTORY,
+    SERVER_HISTORY,
     INVENTORY,
     FUNCTIONS,
     TYPES,

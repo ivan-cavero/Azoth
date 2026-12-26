@@ -26,6 +26,23 @@ a few seconds (or the server closes its transport), with a measured run.
   to 13.7 s under load; a peer that sends `close_notify` is removed immediately. Next: find why
   the closed client sends no `close_notify`, or lower the fallback with a measured margin.
 
+## Progress (2026-12-26)
+
+- Done: `efm close` posts `WM_CLOSE`; no saved server log has a `close_notify` from a closed
+  client, so the client exits without a DTLS alert. All saved worldd/netd logs with
+  `datagram received` show a largest client datagram gap of 0.947 s
+  (`run-20261223-efm-live`), not 13.7 s (that number is the late bodyless-signal range in
+  `research/docs/AFTER-INGAME.md:60`). Lowered `SILENCE_LIMIT` from 30 s to 10 s: tenfold margin
+  over the measured gap and equal to the client's own 10 s transport silence error. Reason and
+  tradeoff are in [finding](../findings/2026-12-26-close-silence-limit-and-rejoin-diagnostics.md);
+  unit tests cover 9 s staying and 10 s closing
+  ([run](../runs/run-20261226-close-timeout-and-rejoin-diagnostics.md)).
+- Consequence: a closed or crashed peer that stops sending is dropped in ~10.5 s instead of
+  30.5 s; a fatal dialog time before the socket stops still adds on top.
+- Next live test: with A and B in world, `efm close A` and confirm B logs `remote-actor leave`
+  at ~10.5 s and worldd logs `Closed: silent for 10 s`; then kill A without closing and confirm
+  the same. During a healthy two-client run under load, confirm no `silent for 10 s` appears.
+
 - 2026-12-26: log audit (`run-20261226-peer-close-ghost`). Clean close sends no DTLS
   `close_notify` (0 lines in 2,765,516-line world.log) and no app-level leave; after
   `Close requested` 10:22:38.342Z A's last datagram is 10:22:38.845881Z and
@@ -64,7 +81,7 @@ a few seconds (or the server closes its transport), with a measured run.
   port's `(instance, generation)` while alive, posts `WM_CLOSE` as before, waits up to 10 s
   for `WaitForSingleObject` on that exact process handle, and only after real exit sends the
   generation-conditional close; missing control/unconfirmed exit/rejection falls back to the
-  unchanged 30 s `SILENCE_LIMIT`. Tests green: server workspace including existing everfall-net
+  pre-integration 30 s `SILENCE_LIMIT`. Tests green: server workspace including existing everfall-net
   close_notify handshake test, worldd control tests (A-only immediate leave with B active, port
   reuse new generation, stale/foreign/duplicate/malformed/ambiguous rejection, silence
   fallback), standalone worldd ignores stdin control lines, client-manager mailslot round trips
@@ -74,3 +91,5 @@ a few seconds (or the server closes its transport), with a measured run.
   ghost is not yet measured shortened), crash/74.6 s ghost unchanged. Same-Windows-user trust:
   any same-user process knowing the fixed slot can issue the narrow lookup/conditional close
   (no generic admin; other users denied by DACL).
+
+- Integration: the merged fallback is 10 s of silence. The 30 s timings above are historical. Test clean manager exit separately from timeout and crash, including a healthy peer under load.
