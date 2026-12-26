@@ -49,6 +49,10 @@ Una hipótesis o una prueba simulada no cierran una comprobación visual.
 
 ## P2 · Sesión, movimiento y personajes
 
+- [ ] [Evaluar la persistencia](docs/persistence.md) y [probar fallos](pending/persistence-architecture.md):
+  un mundo por proceso e identidad estable del personaje dentro de su mundo. Medir guardado
+  y recuperación por mundo, máquina y proceso, sin añadir campos al cliente.
+
 - [ ] [Entrada sin bloqueos](pending/loading-stuck.md), [retorno desde menú](pending/menu-reenter-stuck.md),
   [aparición propia](pending/own-spawn.md) y [prólogo](pending/ftue-prologue-zone.md).
 - [ ] [Visibilidad mutua](pending/players-see-each-other.md), [nombre](pending/remote-nameplate.md)
@@ -62,7 +66,7 @@ Una hipótesis o una prueba simulada no cierran una comprobación visual.
 - [ ] [Sesiones de 30 min y 2 h sin sondas](pending/long-session.md) y
   [pruebas con el cliente original](pending/stock-client.md).
 - [ ] [Persistencia](progress/systems/persistence.json): personaje, posición, inventario y progreso
-  sobreviven a reinicio y reconexión sin pérdidas ni duplicados.
+  sobreviven a reinicio y reconexión según los límites de pérdida acordados, sin duplicados.
 
 ## P3 · Una zona con entidades, antes del combate
 
@@ -83,7 +87,10 @@ Una hipótesis o una prueba simulada no cierran una comprobación visual.
 - [ ] [PvP controlado](progress/systems/territory-war-pvp.json): repetir contra otro jugador,
   probar desconexión durante daño y definir la política de gracia con evidencia.
 
-## P5 · Capacidad, zonas y capas
+## P5 · Capacidad y múltiples mundos
+
+- [ ] [Comparar despliegues](../reports/Tecnologías%20para%20mundos%20y%20capas.md): medir carga, coste y
+  recuperación por mundo, máquina y proceso. Saturar un mundo y verificar el aislamiento de otro.
 
 El objetivo son 10.000 jugadores repartidos por un mundo. Condiciona desde ahora lo que se escribe:
 el trabajo por jugador depende de quién está cerca, no de cuántos hay conectados. Los límites
@@ -96,10 +103,13 @@ conocidos y las reglas están en [server-capacity](pending/server-capacity.md).
   10.000 jugadores activos. Registrar hardware, versión, duración, CPU,
   RAM, tráfico por jugador, latencia, p95/p99 del tick y cuántos superan 20 ms.
 - [ ] Comparar población dispersa, [50 jugadores en alcance mutuo](pending/remote-state-rate.md),
-  concentraciones en ciudad, cambios de zona y reconexiones.
-- [ ] [Zonas y layers](pending/server-zones-layers.md): traspaso entre procesos o máquinas,
-  aislamiento de capas, grupos juntos, continuidad de estado y ausencia de duplicados.
-  Repetir los mismos benchmarks antes y después.
+  concentraciones en ciudad, desplazamientos por el mapa y reconexiones.
+- [ ] Solo si se mide un límite espacial en un proceso, [evaluar partición](pending/server-zones-layers.md)
+  entre procesos. Repetir la carga y medir por partición el coste de fronteras y traspasos.
+- [ ] Contrastar los [hubs de simulación de 2022 y shards locales de 2024](docs/new-world-zones.md)
+  con la versión 1.460: alcance y protocolo desconocidos. Separar instancias de contenido
+  de copias de áreas abiertas. Solo tras validar el gameplay y medir saturación local,
+  evaluar un prototipo de copias y medir por copia la continuidad de grupos.
 
 ## P6 · Contenido y distribución a futuro
 

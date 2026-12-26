@@ -12,7 +12,7 @@
         "research/docs/sim-blueprint/BLUEPRINT.md",
         "research/atlas/az-type-registry.json"
       ],
-      "missing": "Database choice, schema and a storage crate."
+      "missing": "Gateway JSON persists character metadata. Implement and test authenticated world state, schema, storage and recovery; see research/docs/persistence.md."
     },
     {
       "id": "save-position",
