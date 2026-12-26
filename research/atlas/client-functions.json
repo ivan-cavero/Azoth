@@ -1,4 +1,58 @@
 {
+  "action_list_frame_delta_writer_1460": {
+    "va": "0x142a26320",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Static, partial (Zword; entry RUNTIME_FUNCTION 0x142a26320..0x142a26339 with chained unwind fragments through 0x142a26d2f; 0x142a26340 is a fragment of the same frame). Delta serializer for one 0x490-byte 0x635 input-frame element: saves the stream position, reserves a 3-byte mask, writes the unconditional u16 BE id at element 0x0a, then writes fields only when their mask bit differs from the reference element and finally seeks back to write the 3-byte mask. Field order and codecs: bit0 flags u64 at 0x00 (sub_140877c30 varint); bit1 u8 0x08; bit2 u8 0x0c; bit3 u8 0x28; bit4 f32 0x2c quantized to u16 BE over 0..10 (sub_140870c50/140877470); always sub_142a29250 for subobject 0x30; bit5 raw f32 0xc0 (0.05 marker, sub_140876ea0); bit6 quaternion 0xd0 reduced to yaw/pitch f32 (0x1408779b0); bit7 sub_142a19110 for position 0xe0 (x f32, y f32, quantized height u16 over -100..1000); always sub_144165d30 for subobject 0x110; bit8 sub_1435e7850 for 0x140; then flags-controlled fields and three vectors (0x400/0x420/0x440), 0x100 vector, flags bit18 byte 0x35c, and mask fields 0x470/0x474/0x478. See finding-2026-12-26-delta-frame-fields-camera-only.",
+    "found_by": "2026-12-26: Zword decompile of stock 30fe6461 (D:\\Games\\New World\\Bin64\\NewWorld.exe, SHA-256 rechecked); caller 0x142a28f30 at 0x142a28fe6; checked against all 119 payloads of run-20261224-camera-position (109 marker bodies, 575 frames, no remainder)."
+  },
+  "action_list_frame_delta_reader_1460": {
+    "va": "0x142a26d30",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Static, partial (Zword). Mirror reader for the 0x490-byte input-frame delta element written by 0x142a26320: reads the 3-byte mask with 0x1408787b0, validates it, reads the id and each field in the same order (0x14087a360, 0x14087b910, 0x14087a330, 0x14087af90, 0x142a2f9c0 subobject 0x30, 0x14087a410 raw f32 0xc0, 0x14087b640 0xd0, 0x142a1aac0 0xe0, 0x14416fc40 0x110, 0x1435ecca0 0x140, then vectors and tail fields). It confirms the writer's mask bit order is the reader's parse order.",
+    "found_by": "2026-12-26: Zword decompile of stock 30fe6461; caller 0x142a2f430 at 0x142a2f5ab."
+  },
+  "action_list_frame_axes_writer_1460": {
+    "va": "0x142a29250",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229abd74033",
+    "what": "Static, partial (Zword). Always-serialized subobject at element 0x30 of an input frame: writes one-byte count of u32 words, then pairs of words packed into one 64-bit prefix-varint (sub_140877c30) with an odd last word written by sub_140877b10, then four u8 axes derived from f32 at element 0xa8/0xac/0xb8/0xbc: trunc(clamp((x+1)*128,0,255)) using constants -1, 128, 255; 0x80 means zero. In all 119 run payloads the four bytes were 128/128/128/128 and the newest frame had 19 words.",
+    "found_by": "2026-12-26: Zword decompile of stock 30fe6461; caller 0x142a26340 at 0x142a264ae; constants read from PE .rdata g_147efb3a0=-1, g_1480ffcac=128, g_147f41178=255; replayed against run-20261224-camera-position."
+  },
+  "action_list_frame_position_writer_1460": {
+    "va": "0x142a19110",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Static, partial (Zword). Serializer for the 16-byte struct at element 0xe0 of an input frame: if any of the compared fields differs from the reference it writes two raw f32 (sub_140876ea0) and one f32 quantized to u16 BE (sub_140870c50 range -100..1000, sub_140877470). In the 0x635 input frame the two raw floats at 0xe0 are camera x and y and the quantized value is the camera height (height = value/65535*1100 - 100); no feet or boom distance was observed.",
+    "found_by": "2026-12-26: Zword decompile of stock 30fe6461; callers 0x142a26340 and 0x142a26d30; replayed on run-20261224-camera-position (109/109 decoded x/y/yaw/pitch matched verbose)."
+  },
+  "action_list_frame_rotation_writer_1460": {
+    "va": "0x1408779b0",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Static, partial (Zword). Takes the 16-byte quaternion at element 0xd0 and writes two raw f32 (sub_146166840) at the 0x635 frame's bit6: measured as camera yaw and pitch (the decoded values matched the verbose yaw/pitch in all 109 marker payloads).",
+    "found_by": "2026-12-26: Zword decompile of stock 30fe6461; caller 0x142a26340; compared to run-20261224-camera-position verbose lines."
+  },
+  "action_list_input_block_writer_1460": {
+    "va": "0x142a29020",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Static, partial (Zword). Writes the 0x635 message state block placed after the 16-byte shared head and before the frame count: four u8, varint of a u64 divided by 1000, two u32 varints, one u8, sub_146168080 (flag + optional u64 varint + u64), one u8, three u16 varints, one u8, a bounded list of 0x18-byte entries (sub_141159a20: two u64 varints each), then two u64 varints and two u32 varints. In all 119 run payloads this block is exactly 30 bytes (body 0x10..0x2d) so the frame count sits at 0x2e.",
+    "found_by": "2026-12-26: Zword decompile of stock 30fe6461; caller 0x142a28f30; parsed to exact end on all 119 payloads of run-20261224-camera-position."
+  },
+  "action_list_input_list_writer_1460": {
+    "va": "0x142a28f30",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Static, partial (Zword). Writes the 0x635 input list: calls 0x142a29020 for the 30-byte block, writes the frame count as one u8, then walks up to N 0x490-byte elements. It zeroes a local 0x490 buffer, initializes it with 0x142a1e3a0 as the reference for the first element, and serializes each element against the previous one; ends by calling 0x142a1f9a0.",
+    "found_by": "2026-12-26: Zword decompile of stock 30fe6461; caller 0x144869020 at 0x144869055; replay matches 30-byte block and counts 1..5 or 5."
+  },
+  "action_list_input_frame_producer_1460": {
+    "va": "0x142a24660",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Static, partial (Zword). Client-side producer that fills one 0x490 input-frame element from the player/camera context: writes flags at 0x00, camera-derived quaternion at 0xd0 and camera position at 0xe0 from virtual calls on the context, action vector at 0x30 from +0x410/+0x430, field 0x2c, and other state. It establishes that the frame's 0xe0 position comes from the same context as the camera and that the 0x140 struct is filled by a virtual call (+0x6c0) only in states not exercised by the capture.",
+    "found_by": "2026-12-26: Zword decompile of stock 30fe6461 (offset 0); caller 0x14486d870; not run live."
+  },
+  "action_list_input_default_frame_1460": {
+    "va": "0x142a1e3a0",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Static, partial (Zword). Default 0x490 input-frame constructor used as the delta reference for the first frame of a 0x635 list: zero flags at 0x00, 0x0c=0, f32 0x18=1.0, 0x2c=0, 0xc0=0, 0xd0=zeroed 16 bytes, 0xe0/0xf0/0x100=0, subobjects 0x110 and 0x140 initialized, 0x350=-1, 0x358=-1, 0x380=0, 0x470=0, 0x474=0. Explains why the newest loaded frame must write its camera fields against this default and why the unchecked fields stay absent when equal to it.",
+    "found_by": "2026-12-26: Zword decompile of stock 30fe6461; callers 0x142a28f30 at 0x142a28fc3 and 0x142a2f505/0x142a2f579; used as reference in replay."
+  },
   "slice_transform_lookup_1460": {
     "va": "0x14167a3e0",
     "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

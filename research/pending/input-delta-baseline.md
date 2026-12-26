@@ -6,7 +6,7 @@ priority: later
 state: open
 blocked_by:
 system:
-sources: [research/findings/2026-10-26-field-names-not-encodings.md, research/findings/2026-11-09-0x635-delta-input-container.md, research/findings/2026-12-19-channel-1-movement-read-only.md]
+sources: [research/findings/2026-10-26-field-names-not-encodings.md, research/findings/2026-11-09-0x635-delta-input-container.md, research/findings/2026-12-19-channel-1-movement-read-only.md, research/findings/2026-12-26-delta-frame-fields-camera-only]
 ---
 
 Finished when the baseline of the delta frames is read and a live body decodes without opaque bytes.
@@ -22,3 +22,5 @@ Finished when the baseline of the delta frames is read and a live body decodes w
 - Open question from `finding-2026-12-19-channel-1-movement-read-only`: A live F1c full 121 B body hex is still missing.
 - Open question from `finding-2026-12-19-channel-1-movement-read-only`: The 1.460 accessor/frame-offset check remains partial.
 - Open question from `finding-2026-12-19-channel-1-movement-read-only`: The delta reference baseline remains unread.
+
+- 2026-12-26, `finding-2026-12-26-delta-frame-fields-camera-only`: the reference baseline is now measured as the default 0x490 element from 0x142a1e3a0 for the first (newest) frame and the previous element in the list for later frames (writer 0x142a26320 / reader 0x142a26d30, frame prefix 3-byte mask + u16 BE id). All 119 payloads in `run-20261224-camera-position` parse with no remainder (109 marker bodies, 575 frames); observed fields are decoded in the finding. Still unexercised: non-empty 0x110, 0x140, 0x28, 0x380, vectors 0x400/0x420/0x440, 0x100 and 0x470/0x474/0x478 state; the card stays candidate.
