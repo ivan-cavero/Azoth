@@ -15,7 +15,9 @@ use std::time::{Duration, Instant};
 
 use everfall_net::{Milestone, NetError, RsaIdentity, Server};
 use openssl::nid::Nid;
-use openssl::ssl::{ErrorCode, Ssl, SslContext, SslMethod, SslStream, SslVerifyMode};
+use openssl::ssl::{
+    ErrorCode, ShutdownResult, Ssl, SslContext, SslMethod, SslStream, SslVerifyMode,
+};
 
 const PING: &[u8] = b"everfall-ping";
 const PONG: &[u8] = b"everfall-pong";
@@ -252,6 +254,68 @@ fn garbage_from_second_address_does_not_break_first_client() {
             Milestone::Closed { peer: p, .. } if *p == peer
         )),
         "first client {peer} was closed: {milestones:?}"
+    );
+}
+
+#[test]
+fn a_client_close_notify_closes_only_that_peer() {
+    let identity = RsaIdentity::generate().expect("server identity");
+    let server =
+        Server::bind("127.0.0.1:0".parse().expect("server addr"), &identity).expect("bind server");
+    let client_context = verified_client_context(&identity);
+    let server_addr = server.local_addr().expect("server local addr");
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let server_thread = {
+        let stop = Arc::clone(&stop);
+        thread::spawn(move || run_server(server, &stop))
+    };
+
+    let mut client_a = connect_client(&client_context, server_addr).expect("client A connect");
+    assert!(
+        exchange(&mut client_a, PING_A, PONG_A).expect("client A round trip"),
+        "client A did not receive its own pong"
+    );
+    let mut client_b = connect_client(&client_context, server_addr).expect("client B connect");
+    assert!(
+        exchange(&mut client_b, PING_B, PONG_B).expect("client B round trip"),
+        "client B did not receive its own pong"
+    );
+    assert_eq!(
+        client_a.shutdown().expect("client A close_notify"),
+        ShutdownResult::Sent,
+        "client A did not send close_notify"
+    );
+    assert!(
+        exchange(&mut client_b, PING_B, PONG_B).expect("client B round trip after A closed"),
+        "client B lost its pong after client A closed"
+    );
+
+    stop.store(true, Ordering::Relaxed);
+    let milestones = server_thread.join().expect("server thread panicked");
+    let peer_a = milestone_peer_for(&milestones, PING_A).expect("server received client A ping");
+    let peer_b = milestone_peer_for(&milestones, PING_B).expect("server received client B ping");
+    assert!(
+        milestones.contains(&Milestone::CloseNotify { peer: peer_a }),
+        "server did not see close_notify from {peer_a}: {milestones:?}"
+    );
+    assert!(
+        !milestones
+            .iter()
+            .any(|m| matches!(m, Milestone::CloseNotify { peer } if *peer == peer_b)),
+        "client B was closed with client A: {milestones:?}"
+    );
+    assert!(
+        !milestones
+            .iter()
+            .any(|m| matches!(m, Milestone::Closed { peer, .. } if *peer == peer_a)),
+        "closed client A was also reported as a failure: {milestones:?}"
+    );
+    assert!(
+        !milestones
+            .iter()
+            .any(|m| matches!(m, Milestone::Closed { peer, .. } if *peer == peer_b)),
+        "live client B was closed: {milestones:?}"
     );
 }
 
