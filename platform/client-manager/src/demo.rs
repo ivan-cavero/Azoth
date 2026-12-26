@@ -9,7 +9,7 @@ use crate::{
     control::{Event, Holder, Lease, Probe},
     metrics::{Client, Sample, Usage},
     progress::{Line, Progress, Stage},
-    server::{self, Place, Player, Step, World},
+    server::{self, Movement, Place, Player, Step, World},
     services::{ALL, Names, Report, Status},
     trust::Certificate,
 };
@@ -307,7 +307,9 @@ fn walker(port: u16, slot: Option<Slot>, name: Option<&str>, from: [f32; 2], ben
         port,
         client: slot,
         connected_ms: Some(NOW - 12 * MINUTE),
+        last_ms: Some(NOW),
         actor: Some(format!("00112233445566778899aabbccdd{port:04x}")),
+        character_id: Some("11111111-1111-1111-1111-111111111111".into()),
         name: name.map(str::to_owned),
         sees: Some(2),
         place: Some(Place {
@@ -317,7 +319,30 @@ fn walker(port: u16, slot: Option<Slot>, name: Option<&str>, from: [f32; 2], ben
             pitch: 0.,
             moving: bend > 0.,
         }),
+        height: Some(87.489),
+        motion: Some(if bend > 0. {
+            "Run".into()
+        } else {
+            "Idle".into()
+        }),
+        remote_at_ms: Some(NOW),
         held: None,
+        movement: Movement {
+            authority: Some("client".into()),
+            samples: Some(201),
+            adopted: Some(201),
+            held_claims: Some(0),
+            violations: Some(0),
+            stream_flowing: Some(true),
+            pending: Some(0),
+            dropped: Some(0),
+            dropped_nonmonotonic: Some(0),
+            action: Some("accept".into()),
+            reason: Some("plausible".into()),
+            ready_after_ms: Some(9_720),
+            ready_observations: Some(148),
+            at_ms: Some(NOW),
+        },
         trail: trail.collect(),
     }
 }

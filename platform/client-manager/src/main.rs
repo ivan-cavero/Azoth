@@ -73,7 +73,7 @@ const USAGE: &str = "Usage: efm COMMAND
   services start ACTOR [OBJECTIVE...]   the world server plays with this actor
   services logs gateway|world|caddy [COUNT]
   services trust                   make Windows trust the certificate Caddy uses now
-  players                          who is connected to the world server, and where they stand
+  players                          who is connected to the world server, with identity, place and movement
   install check|patch              check the private game copy, or write its one change on disk
   shrink FILE [OUT] [MAXPX] | diff BEFORE AFTER   offline picture tools
   compare OUT.png [--crop X,Y,W,H] [--left TITLE] [--right TITLE] ROW...
