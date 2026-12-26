@@ -84,8 +84,15 @@ Una hipótesis o una prueba simulada no cierran una comprobación visual.
 
 ## P5 · Capacidad, zonas y capas
 
-- [ ] [Benchmarks reproducibles](pending/server-capacity.md): 100 → 500 → 1.000 → 2.500 jugadores
-  activos; objetivo futuro 10.000 en un mundo. Registrar hardware, versión, duración, CPU,
+El objetivo son 10.000 jugadores repartidos por un mundo. Condiciona desde ahora lo que se escribe:
+el trabajo por jugador depende de quién está cerca, no de cuántos hay conectados. Los límites
+conocidos y las reglas están en [server-capacity](pending/server-capacity.md).
+
+- [ ] Quitar los límites conocidos antes de subir la carga: celdas de mapa para decidir quién ve a
+  quién, recepción que toque una sola conexión, estados más pequeños y menos frecuentes a distancia.
+- [ ] Ver a más de 38 jugadores a la vez y elegir a quién se dibuja en una multitud.
+- [ ] [Benchmarks reproducibles](pending/server-capacity.md): 100 → 500 → 1.000 → 2.500 → 5.000 →
+  10.000 jugadores activos. Registrar hardware, versión, duración, CPU,
   RAM, tráfico por jugador, latencia, p95/p99 del tick y cuántos superan 20 ms.
 - [ ] Comparar población dispersa, [50 jugadores en alcance mutuo](pending/remote-state-rate.md),
   concentraciones en ciudad, cambios de zona y reconexiones.
