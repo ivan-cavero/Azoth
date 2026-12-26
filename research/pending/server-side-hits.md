@@ -3,8 +3,8 @@ id: pending-server-side-hits
 title: The server decides hits, damage, stagger and abilities that move the attacker
 area: combat
 priority: normal
-state: open
-blocked_by:
+state: blocked
+blocked_by: pending-zone-test-mob
 system: combat
 sources: [user request 2026-12-25]
 ---

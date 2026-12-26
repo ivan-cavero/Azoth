@@ -2,7 +2,7 @@
 id: pending-peer-close-ghost
 title: Remove a crashed client from other players without a 74-second ghost
 area: replication
-priority: normal
+priority: next
 state: open
 blocked_by:
 system:
@@ -120,7 +120,7 @@ a few seconds (or the server closes its transport), with a measured run.
 
 - [Embedded control layout](../findings/2026-12-26-state-bundle-0x08-serialization-control.md):
   the two trailing zeros are empty stop and total counts. The embedded list is
-  limited to 100 entries. Verify the remaining flags and use a normal state update
+  limited to 100 entries. Use a normal state update
   without the departing actor for the first live trial. No nonempty list has
   been observed in the sanitized captures; visual removal remains untested.
 
@@ -134,3 +134,7 @@ a few seconds (or the server closes its transport), with a measured run.
   the exact sequence and the ordinary bundle counter are separate. Check the
   expected sequence and level context after entry and immediately before leave.
   Reset initializes the exact counter to 1; intervening messages may consume it.
+
+- [Remaining flags](../findings/2026-12-26-state-bundle-flags-and-piggyback-stop.md): a normal bundle can
+  carry the stop next to other records, with the header bytes we already send. The departing
+  record must not be in that bundle. No existing read-only probe shows whether the client entity is gone.
