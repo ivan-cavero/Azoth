@@ -35,3 +35,18 @@ Finished when each route has a body derived from the client's parser or from a c
 - Next question: what does the client accept from the validator when invalid, and from create/delete errors?
   Live: try a duplicate/invalid/too-long server response and the region dropdown (ListWorlds); then a new character
   entry and queue with Position>0.
+
+- Live prologue 2026-12-25 ([finding](../findings/2026-12-25-new-character-prologue-live.md),
+  [run](../runs/run-20261225-new-character-prologue.md)): accepted bodies observed end to end:
+  validator ValidateCharacterBody{Name} -> {"valid":true}; create CreateCharacterRequest with
+  ClientCapabilities:[], CharacterCreationParams (base64+zlib JSON), Name, SkipFtue:false,
+  SteamAppId 1063730, SteamAuthTicket 2048 chars -> {"Character": CharacterMetadata PascalCase};
+  queue LoginQueueRequest{CharacterId,ClientCapabilities:[],IsTrialOwner,SteamAppId,SteamAuthTicket,
+  WorldId:""} and refresh {ClientCapabilities:[]} -> LoginQueueResponse Position 0, QueueName
+  eu-central-1, Token with old placeholder CharacterId 11111111... and world ...0001 everfall.
+  Client accepted all; CharacterCreationParams decoded (currency 0, visualsBlob, position 0, level 0,
+  worldId ...0004, embedded appearance/Archetype_Soldier strings).
+- Not checked: server validator false / create duplicate/name-error bodies and status codes, delete
+  errors, ListWorlds response; QueueName table / FTUE000 vs open world; Queue wait screen.
+- Next question: capture/derive exact validator false and create/delete error envelopes the client
+  displays, then ListWorlds/FTUE queue world selection.
