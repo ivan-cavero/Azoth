@@ -1,0 +1,59 @@
+{
+  "uid": "msg.client-remove-entry",
+  "kind": "message",
+  "name": "ClientRemoveEntryMsg",
+  "aliases": [
+    "wire:0xa8"
+  ],
+  "summary": "Revoke the recipient's permission to route messages to one actor. The stock handler erases the actor ID from its authorization list. It does not request visual removal.",
+  "purpose": "Withdraw routing authorization when an actor leaves an observer's view. Track the remote portrayal separately.",
+  "authority": "server",
+  "wire": {
+    "id": "0xa8",
+    "direction": "S2C",
+    "transport": "rep"
+  },
+  "domain_types": [
+    "ActorId"
+  ],
+  "fields": [
+    {
+      "name": "actor_id",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x00",
+      "size": 16,
+      "type": "guid16",
+      "evidence": "measured",
+      "note": "The sole body field identifies the actor previously authorized by ClientAddEntryMsg. No reason or interest ID is carried.",
+      "provenance": "research/findings/2026-12-26-client-actor-removal.md"
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "flow.presence"
+    }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "doc",
+      "ref": "research/findings/2026-12-26-client-actor-removal.md"
+    },
+    {
+      "type": "doc",
+      "ref": "research/runs/run-20261226-live-range-exit.md"
+    },
+    {
+      "type": "doc",
+      "ref": "research/runs/run-20261226-live-close-rejoin.md"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": null,
+    "module": null
+  }
+}

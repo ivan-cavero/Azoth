@@ -92,6 +92,7 @@
   "msg.add-actor",
   "msg.chat-set-profanity-filter-enabled",
   "msg.client-add-entry",
+  "msg.client-remove-entry",
   "msg.contracts-lookup-contracts-by-participant",
   "msg.contracts-on-lookup-contracts-by-participant",
   "msg.event-notification-sync-notifications",

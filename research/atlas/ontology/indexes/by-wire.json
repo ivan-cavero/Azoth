@@ -39,6 +39,7 @@
   "0x9fc": "msg.contracts-lookup-contracts-by-participant",
   "0xa39": "msg.objectives-notify-open-ui-screen",
   "0xa4": "msg.client-add-entry",
+  "0xa8": "msg.client-remove-entry",
   "0xa95": "msg.objectives-set-objective-auto-pinning",
   "0xb2a": "msg.ability-component-mastery-tree-respec-response",
   "0xba": "msg.ability-component-request-mastery-tree-respec",

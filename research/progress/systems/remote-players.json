@@ -16,15 +16,18 @@
     },
     {
       "id": "enter-leave",
-      "title": "Nearby players are announced on arrival and removed on leaving",
+      "title": "Nearby players gain and lose actor routing authorization",
       "knowledge": "decoded",
       "server": "implemented",
       "evidence": [
         "server/crates/everfall-world/src/remote.rs",
         "server/crates/everfall-world/tests/post_registration.rs",
-        "card:msg.client-add-entry"
+        "card:msg.client-add-entry",
+        "card:msg.client-remove-entry",
+        "run:run-20261226-live-range-exit",
+        "run:run-20261226-live-close-rejoin"
       ],
-      "missing": "Live proof that the game client removes the entity; cited run folder is absent here."
+      "missing": "The remote body and name persist after both range exit and close. Verify the separate replication stop path and check visual removal in both cases."
     },
     {
       "id": "remote-position",
