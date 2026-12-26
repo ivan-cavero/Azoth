@@ -125,3 +125,5 @@ foreach($p in 'D:\Games\New World\Bin64\NewWorld.exe','D:\Games\New World Privat
 - Server contract now: keep per-observer presence keyed by actor GUID; on Present send `0xa4` + record 90
   once when the actor is absent, on Absent send `0xa8` and clear it. Do not omit the re-enter; do not
   send record 90 alone. A fresh actor GUID for a reconnecting peer is an untested workaround, not a contract.
+
+- 2026-12-26, [live A/B](../runs/run-20261226-live-close-rejoin.md): A and B each restarted once with peer port reuse. Both observers survived and saw the returning actor move. Intermittent crash still open.

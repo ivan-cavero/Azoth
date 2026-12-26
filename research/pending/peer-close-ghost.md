@@ -93,3 +93,11 @@ a few seconds (or the server closes its transport), with a measured run.
   (no generic admin; other users denied by DACL).
 
 - Integration: the merged fallback is 10 s of silence. The 30 s timings above are historical. Test clean manager exit separately from timeout and crash, including a healthy peer under load.
+
+- 2026-12-26, [live A/B](../runs/run-20261226-live-close-rejoin.md): Both generations removed individually, but A still drew B 38.75 s after the leave log. Trace delivery and client removal before changing the timeout.
+
+- Player recollection (unverified): an interrupted connection could leave the actor in
+  world and vulnerable for a grace period; menu logout or process termination appeared
+  to remove it. Compare menu logout, managed close, forced exit and temporary network
+  loss separately. Measure visibility, server presence, damage eligibility and recovery
+  independently. No grace duration established. The live test covered managed close only.

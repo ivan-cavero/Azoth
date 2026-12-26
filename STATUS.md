@@ -29,8 +29,8 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 - With the camera held close by a wall the place is about 1 u off until the player stops
   ([camera-distance](research/pending/camera-distance.md)). Buildings have no height data.
 - A client crashed 122 ms after another player rejoined; a client back at the menu after its AFK
-  timeout cannot re-enter until restarted. Clean `efm close` targets the verified session after
-  exit (simulated only). Crashes still wait for 10 s of silence
+  timeout cannot re-enter until restarted. Clean `efm close` removed the session, but the
+  other client [still drew the body 38.75 s later](research/runs/run-20261226-live-close-rejoin.md)
   ([client-rejoin-crash](research/pending/client-rejoin-crash.md),
   [menu-reenter-stuck](research/pending/menu-reenter-stuck.md),
   [peer-close-ghost](research/pending/peer-close-ghost.md)).
