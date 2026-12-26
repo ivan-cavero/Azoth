@@ -118,10 +118,11 @@ a few seconds (or the server closes its transport), with a measured run.
   Confirm their session values and ordering before sending. The optional encoding
   alone does not establish that omission passes the port's sequence check.
 
-- [Embedded control evidence](../findings/2026-12-26-embedded-control-in-state-bundle-0x08.md):
-  no nonempty stop list identified in the sanitized bundles. Check the bundle
-  reader and writer before assigning meanings to constant bytes. Decoded object
-  offsets cannot be used directly as message offsets.
+- [Embedded control layout](../findings/2026-12-26-state-bundle-0x08-serialization-control.md):
+  the two trailing zeros are empty stop and total counts. The embedded list is
+  limited to 100 entries. Verify the remaining flags and use a normal state update
+  without the departing actor for the first live trial. No nonempty list has
+  been observed in the sanitized captures; visual removal remains untested.
 
 - [Static removal candidate](../findings/2026-12-26-remote-actor-visual-removal-trigger.md):
   ReplicationControl stop clears the portrayal slot. Verify the named header

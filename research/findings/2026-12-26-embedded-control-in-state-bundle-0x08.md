@@ -2,8 +2,8 @@
 id: finding-2026-12-26-embedded-control-in-state-bundle-0x08
 date: 2026-12-26
 title: ReplicatedStateBundle 0x08 has no documented embedded-control wire layout; sanitized fixtures and local code carry only the fixed empty prologue
-status: current
-replaced_by:
+status: superseded
+replaced_by: finding-2026-12-26-state-bundle-0x08-serialization-control
 evidence: [capture, static-data, decompile, inference]
 builds: [30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033]
 wires: [0x8]
@@ -178,3 +178,14 @@ Static client check (stock `D:\Games\New World\Bin64\NewWorld.exe`, SHA-256
   resolved, `0x08` embedded control cannot be implemented for retirement without
   guessing headers; related open item:
   [pending-peer-close-ghost](../pending/peer-close-ghost.md).
+
+## Correction
+
+Superseded by [finding-2026-12-26-state-bundle-0x08-serialization-control](2026-12-26-state-bundle-0x08-serialization-control.md).
+That finding reads the stock `ReplicatedStateBundle` writer/reader and maps the wire
+body: the old "prologue head + sequence varint" is the optional sequence field at
+`message+0x28`; the first fixed byte is the context byte at `message+0x30`; the two
+trailing zero bytes are verified empty VLQ32 `stopCount` and `totalCount` from the
+embedded control writer/reader, not an unexplained prologue. The wire layout and the
+conditions for a single embedded stop entry are now documented; this earlier finding's
+conclusion that the wire representation was unavailable is withdrawn.
