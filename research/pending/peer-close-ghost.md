@@ -101,3 +101,9 @@ a few seconds (or the server closes its transport), with a measured run.
   to remove it. Compare menu logout, managed close, forced exit and temporary network
   loss separately. Measure visibility, server presence, damage eligibility and recovery
   independently. No grace duration established. The live test covered managed close only.
+
+- 2026-12-26: [send and ACK reconstruction](../findings/2026-12-26-leave-delivered-acked-not-removed.md)
+  and [client handler](../findings/2026-12-26-client-actor-removal.md) separate routing
+  from visual removal. The stock 0xa8 branch erases routing authorization only.
+  Next identify what initiates removal of the remote body and nameplate. Confirm
+  the two paths separately in a live observer before changing server behavior.

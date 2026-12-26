@@ -44,6 +44,15 @@ Server-side removal succeeded twice. Logging leave does not demonstrate
 delivery, client processing or visual removal. Trace that path before
 changing timeouts. Neither re-entry reproduced the prior crash.
 
+Observer cross-check: count world.log input: verbose lines by peer from
+10:27:00 inclusive to 10:27:35 UTC exclusive (observer-input-counts.txt).
+There are 700 for A (27000), zero for B (27001). The HUD clock advances
+from 10:26:59.217 in alone-A-2.png to 10:27:35.666 in after-30.png.
+Comparing decoded RGB pixels at x=620..709, y=350..484 around B, 1743
+of 12150 pixels differ by more than 60 summed absolute channel units.
+The captures are different frames. This does not establish whether the
+remote entity was active, vulnerable, or still receiving server updates.
+
 ## Photos
 
 - mutual.png: both visible before first close (8 ms skew).
