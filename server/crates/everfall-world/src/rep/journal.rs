@@ -870,6 +870,7 @@ mod tests {
                 fits: fits.to_vec(),
                 takes_shield: false,
                 weapon_kind: crate::weapon::WeaponKind::Unarmed,
+                weight_tenths: 0,
             },
         );
         Inventory::new(std::collections::BTreeMap::new(), backpack, 6)
@@ -1006,6 +1007,7 @@ mod tests {
                 fits: vec![24],
                 takes_shield: false,
                 weapon_kind: crate::weapon::WeaponKind::Unarmed,
+                weight_tenths: 0,
             },
         );
         session.journal.as_mut().expect("journal").inventory =

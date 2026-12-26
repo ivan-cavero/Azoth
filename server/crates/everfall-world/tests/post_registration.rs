@@ -1051,6 +1051,7 @@ fn a_remote_players_outfit_renders_into_its_own_paperdoll() {
             change: 7,
             takes_shield: [false; 2],
             weapon_kinds: [WeaponKind::Unarmed; 2],
+            equip_load: everfall_world::EquipLoad::Normal,
         }),
     });
     let update = RemoteActorUpdate {
@@ -2629,6 +2630,7 @@ fn a_wardrobe_outfit_of_a_different_length_decodes_from_the_sealed_spawn() {
                     fits: vec![stack.slot],
                     takes_shield: false,
                     weapon_kind: WeaponKind::Unarmed,
+                    weight_tenths: 0,
                 },
             )
         })
@@ -2644,6 +2646,7 @@ fn a_wardrobe_outfit_of_a_different_length_decodes_from_the_sealed_spawn() {
                         fits: Vec::new(),
                         takes_shield: false,
                         weapon_kind: WeaponKind::Unarmed,
+                        weight_tenths: 0,
                     },
                 )
             })
@@ -3570,6 +3573,32 @@ fn registration_answer_exposes_the_character_uuid_for_correlation() {
             0xff, 0x00,
         ])
     );
+}
+
+#[test]
+fn a_new_characters_registration_uses_its_own_character_id() {
+    let payload = synthetic_registration_payload(
+        "sig:14ebb013-eba6-473e-88e4-85f6d45a63d0",
+        "33333333-3333-4333-8333-333333333333",
+    );
+    let datagram = Datagram::new(
+        Envelope::new(7, Compression::Plaintext),
+        vec![MessageRecord::new(0, payload).with_reliable()],
+    )
+    .encode()
+    .expect("the synthetic V3 encodes");
+    let mut session = RepSession::new();
+    let answer = session
+        .on_app_data_reported(&datagram, 0)
+        .expect("registration answer");
+    assert_eq!(
+        answer.character_id,
+        Some([
+            0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x43, 0x33, 0x83, 0x33, 0x33, 0x33, 0x33, 0x33,
+            0x33, 0x33,
+        ])
+    );
+    assert_ne!(answer.character_id, Some([0x11; 16]));
 }
 
 #[test]

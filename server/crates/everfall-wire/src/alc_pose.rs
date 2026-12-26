@@ -283,6 +283,20 @@ mod tests {
     }
 
     #[test]
+    fn the_wire_carries_a_sequence_id_plus_one_and_zero_for_none() {
+        let mut encoded = Vec::new();
+        write_id(&mut Writer::new(&mut encoded), Some(4844)).expect("id writes");
+        let mut plus_one = Vec::new();
+        Writer::new(&mut plus_one)
+            .prefix_varint(4845)
+            .expect("varint writes");
+        assert_eq!(encoded, plus_one, "the wire value is the id plus one");
+        let mut none = Vec::new();
+        write_id(&mut Writer::new(&mut none), None).expect("none writes");
+        assert_eq!(none, [0], "zero means no sequence");
+    }
+
+    #[test]
     fn sequence_times_survive_the_wire() {
         for seconds in [0.0, 0.00001, 0.02, 0.35, 1.0, 1.35, 15.999, 223.8, 4000.3] {
             let got = SequenceTime::from_seconds(seconds).seconds();

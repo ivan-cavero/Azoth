@@ -32,6 +32,7 @@ pub use self::motion::{Motion, Posture, Way};
 pub use self::pose::{Look, Playing, Pose};
 pub use self::sequences::SequenceTable;
 use self::stance::{LAND_MS, START, Stance};
+use crate::equip_load::EquipLoad;
 use crate::stamina::Stamina;
 use crate::weapon::WeaponKind;
 
@@ -73,6 +74,10 @@ pub(crate) struct Animator {
     kinds: [WeaponKind; 2],
     /// Whether each of the two weapons is held together with the one shield.
     shields: [bool; 2],
+    /// Current equip load class of the worn items.
+    load: EquipLoad,
+    /// Class picked when the current dodge began, so a gear change mid-roll waits.
+    dodge_load: Option<EquipLoad>,
     /// What was asked for during an attack or a dodge and follows it.
     queued: Option<Queued>,
     /// The weapon whose key was pressed and not used yet, and when. The hands of a player
@@ -92,12 +97,20 @@ pub(crate) struct Animator {
 }
 
 impl Animator {
-    pub(crate) fn new(look: Look, now_ms: u32, kinds: [WeaponKind; 2], shields: [bool; 2]) -> Self {
+    pub(crate) fn new(
+        look: Look,
+        now_ms: u32,
+        kinds: [WeaponKind; 2],
+        shields: [bool; 2],
+        load: EquipLoad,
+    ) -> Self {
         Self {
             stance: START,
             arms: Arms::Free,
             kinds,
             shields,
+            load,
+            dodge_load: None,
             queued: None,
             wants_weapon: None,
             jumped: false,
@@ -109,10 +122,16 @@ impl Animator {
         }
     }
 
-    /// Follow an equip or an unequip of either weapon slot, mid-play.
-    pub(crate) const fn wear(&mut self, kinds: [WeaponKind; 2], shields: [bool; 2]) {
+    /// Follow an equip or an unequip of either weapon slot or armour, mid-play.
+    pub(crate) const fn wear(
+        &mut self,
+        kinds: [WeaponKind; 2],
+        shields: [bool; 2],
+        load: EquipLoad,
+    ) {
         self.kinds = kinds;
         self.shields = shields;
+        self.load = load;
     }
 
     pub(crate) const fn pose(&self) -> Pose {
@@ -152,7 +171,12 @@ impl Animator {
         let arms = self.follow_stance(motion, arms, now_ms);
         self.stance.tired = self.stamina.is_exhausted(now_ms);
 
-        let sequence = Some(self.stance.sequence(motion, self.kinds, sequences));
+        let load = if matches!(motion, Motion::Dodge(_)) {
+            self.dodge_load.unwrap_or(self.load)
+        } else {
+            self.load
+        };
+        let sequence = Some(self.stance.sequence(motion, self.kinds, sequences, load));
         if motion != self.pose.motion || self.dodged {
             self.pose.full_body.play(motion.state(), sequence, now_ms);
         } else if self.stance != before {
@@ -402,18 +426,23 @@ impl Animator {
         {
             return dodge;
         }
-        if actions.contains(InputAction::Jump) {
+        if actions.contains(InputAction::Jump) && self.load != EquipLoad::Overburdened {
             return Motion::Jump(Way::of(actions));
         }
         self.movement(actions, elapsed)
     }
 
-    /// A dodge, unless the player is too tired for one.
+    /// A dodge, unless the player is too tired or carrying too much for one.
     fn dodge(&mut self, actions: &InputActions, now_ms: u32) -> Option<Motion> {
         self.queued = None;
-        self.dodged = self.stamina.dodge(now_ms);
-        self.dodged
-            .then(|| Motion::Dodge(Way::of(actions).unwrap_or(Way::Back)))
+        if self.load == EquipLoad::Overburdened {
+            return None;
+        }
+        self.dodged = self.stamina.dodge(now_ms, self.load.dodge_stamina());
+        self.dodged.then(|| {
+            self.dodge_load = Some(self.load);
+            Motion::Dodge(Way::of(actions).unwrap_or(Way::Back))
+        })
     }
 
     fn strike(&mut self, place: u8) -> Motion {

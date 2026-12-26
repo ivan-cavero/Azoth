@@ -45,6 +45,14 @@ pub(crate) enum Cell {
     DodgeBack,
     DodgeLeft,
     DodgeRight,
+    DodgeFastAhead,
+    DodgeFastBack,
+    DodgeFastLeft,
+    DodgeFastRight,
+    DodgeSlowAhead,
+    DodgeSlowBack,
+    DodgeSlowLeft,
+    DodgeSlowRight,
     JumpNone,
     JumpAhead,
     JumpBack,
@@ -119,6 +127,14 @@ const CELLS: &[(Cell, &str)] = &[
     (Cell::DodgeBack, "dodge_back"),
     (Cell::DodgeLeft, "dodge_left"),
     (Cell::DodgeRight, "dodge_right"),
+    (Cell::DodgeFastAhead, "dodge_fast_ahead"),
+    (Cell::DodgeFastBack, "dodge_fast_back"),
+    (Cell::DodgeFastLeft, "dodge_fast_left"),
+    (Cell::DodgeFastRight, "dodge_fast_right"),
+    (Cell::DodgeSlowAhead, "dodge_slow_ahead"),
+    (Cell::DodgeSlowBack, "dodge_slow_back"),
+    (Cell::DodgeSlowLeft, "dodge_slow_left"),
+    (Cell::DodgeSlowRight, "dodge_slow_right"),
     (Cell::JumpNone, "jump_none"),
     (Cell::JumpAhead, "jump_ahead"),
     (Cell::JumpBack, "jump_back"),
@@ -273,5 +289,77 @@ mod tests {
         assert_eq!(table.get(WeaponKind::Greatsword, Cell::Run), Some(1843));
         assert_eq!(table.get(WeaponKind::Hatchet, Cell::Run), Some(1566));
         assert_eq!(table.get(WeaponKind::Sword, Cell::Run), None);
+    }
+
+    #[test]
+    fn the_144_fast_and_slow_dodge_ids_match_the_canonical_names() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let fixture =
+            std::fs::read_to_string(root.join("research/fixtures/animations/dodge-load-rows.tsv"))
+                .expect("committed dodge load fixture");
+        let table = SequenceTable::parse(&fixture);
+        let cells = [
+            (Cell::DodgeFastAhead, "dodge_fast_ahead"),
+            (Cell::DodgeFastBack, "dodge_fast_back"),
+            (Cell::DodgeFastLeft, "dodge_fast_left"),
+            (Cell::DodgeFastRight, "dodge_fast_right"),
+            (Cell::DodgeSlowAhead, "dodge_slow_ahead"),
+            (Cell::DodgeSlowBack, "dodge_slow_back"),
+            (Cell::DodgeSlowLeft, "dodge_slow_left"),
+            (Cell::DodgeSlowRight, "dodge_slow_right"),
+        ];
+        let expected: [(&str, [u16; 8]); 18] = [
+            ("unarmed", [4844, 4821, 2148, 2313, 708, 1858, 4740, 4700]),
+            ("sword", [1997, 3604, 4837, 1142, 4766, 4765, 3745, 4764]),
+            ("rapier", [1997, 3604, 4837, 1142, 2140, 4773, 4272, 4768]),
+            ("flail", [4842, 4841, 4839, 4838, 4778, 4777, 4776, 4774]),
+            (
+                "sword_shield",
+                [4808, 1258, 4804, 4802, 1993, 4720, 1856, 1364],
+            ),
+            (
+                "flail_shield",
+                [3413, 4818, 2254, 3956, 4728, 4424, 733, 756],
+            ),
+            ("hatchet", [1997, 3604, 4837, 1142, 4784, 1053, 4783, 3075]),
+            (
+                "greatsword",
+                [4006, 2099, 4831, 3486, 2039, 4758, 4754, 3387],
+            ),
+            ("great_axe", [4833, 4832, 4825, 916, 4761, 4760, 2448, 4759]),
+            (
+                "war_hammer",
+                [4833, 4832, 4825, 916, 4751, 4750, 4749, 4748],
+            ),
+            ("spear", [4833, 4832, 4825, 916, 4752, 1094, 3244, 2950]),
+            ("bow", [3519, 4486, 834, 4005, 4742, 3993, 4741, 4241]),
+            ("musket", [3238, 3585, 742, 4822, 4747, 1923, 2973, 4743]),
+            (
+                "blunderbuss",
+                [4824, 1455, 681, 4823, 4747, 1923, 2973, 4743],
+            ),
+            (
+                "fire_staff",
+                [4820, 4819, 4231, 3672, 4403, 4736, 4114, 4731],
+            ),
+            (
+                "life_staff",
+                [4820, 4819, 4231, 3672, 1403, 4734, 4733, 4729],
+            ),
+            (
+                "ice_gauntlet",
+                [4844, 4821, 2148, 2313, 4186, 3564, 4260, 704],
+            ),
+            (
+                "void_gauntlet",
+                [4844, 4821, 2148, 2313, 4738, 2936, 2158, 3255],
+            ),
+        ];
+        for (weapon, numbers) in expected {
+            let kind = WeaponKind::parse_name(weapon).expect("weapon name");
+            for ((cell, cell_name), want) in cells.iter().zip(numbers) {
+                assert_eq!(table.get(kind, *cell), Some(want), "{weapon} {cell_name}");
+            }
+        }
     }
 }

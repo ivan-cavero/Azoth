@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use everfall_wire::ItemStack;
 
+use crate::equip_load::EquipLoad;
 use crate::inventory::Inventory;
 use crate::weapon::WeaponKind;
 
@@ -18,6 +19,8 @@ pub struct Outfit {
     pub takes_shield: [bool; 2],
     /// What the first and the second weapon are.
     pub weapon_kinds: [WeaponKind; 2],
+    /// Equip load class of the worn items.
+    pub equip_load: EquipLoad,
 }
 
 impl From<&Inventory> for Outfit {
@@ -27,6 +30,9 @@ impl From<&Inventory> for Outfit {
             change: inventory.change(),
             takes_shield: [24, 25].map(|slot| inventory.takes_shield(slot)),
             weapon_kinds: [24, 25].map(|slot| inventory.weapon_kind(slot)),
+            // shortcut: the server has no non-zero bonusEquipLoad source yet; the
+            // captured paperdoll state carries 0.
+            equip_load: inventory.equip_load(0),
         }
     }
 }

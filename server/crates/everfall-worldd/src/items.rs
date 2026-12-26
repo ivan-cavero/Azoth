@@ -27,6 +27,8 @@ pub(crate) struct ItemDefinition {
     pub(crate) takes_shield: bool,
     /// What weapon this is, or [`WeaponKind::Unarmed`] when it is not one.
     pub(crate) weapon_kind: WeaponKind,
+    /// Shown weight in tenths: `floor(WeightOverride)`.
+    pub(crate) weight_tenths: i32,
 }
 
 /// Every item that can be worn or carried, by its id in lower case and by its number.
@@ -82,7 +84,10 @@ fn definition(line: &str, perks: &Perks) -> Option<(String, ItemDefinition)> {
     let [_weight_class, _two_handed] = [columns.next()?, columns.next()?];
     // These columns are newer than the rest and may be absent on an older table.
     let perk_names = columns.next().unwrap_or("");
-    let _shown_weight = columns.next();
+    let weight_tenths = columns
+        .next()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
     let weapon_kind = columns
         .next()
         .map_or(WeaponKind::Unarmed, WeaponKind::from_tag);
@@ -95,6 +100,7 @@ fn definition(line: &str, perks: &Perks) -> Option<(String, ItemDefinition)> {
         perks: perk_numbers(perk_names, perks),
         takes_shield,
         weapon_kind,
+        weight_tenths,
     };
     Some((id, item))
 }
@@ -128,6 +134,16 @@ mod tests {
             [1, 2, 0, 0, 0]
         );
         assert_eq!(items.get("musket").expect("musket").perks, [0; 5]);
+    }
+
+    #[test]
+    fn the_shown_weight_tenths_column_is_read_and_absence_is_zero() {
+        let with = "number\tid\tslots\tdurability\tweight\ttier\tmin\tmax\tclass\ttwo\tperks\tshown\tweapon_tag\ttakes_shield\n\
+            17893\tMediumHead\tEquippableHead\t750\t40\t5\t625\t650\tMedium\t0\t\t47\tUnarmed\t0\n";
+        let items = Items::parse(with, &perks());
+        assert_eq!(items.get("mediumhead").expect("head").weight_tenths, 47);
+        let items = Items::parse(TABLE, &perks());
+        assert_eq!(items.get("mediumhead").expect("head").weight_tenths, 0);
     }
 
     #[test]

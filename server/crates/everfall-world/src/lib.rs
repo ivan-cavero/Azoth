@@ -24,6 +24,7 @@ mod animation;
 mod body;
 mod dispatcher;
 pub mod emitter;
+mod equip_load;
 pub mod inventory;
 pub mod ladder;
 mod movement;
@@ -41,6 +42,7 @@ pub use crate::dispatcher::{
     DecisionRecord, DispatchError, FrameError, OBJECTIVES_REPLY_WIRE_ID, World,
 };
 pub use crate::emitter::{Emission, EmitError, emit};
+pub use crate::equip_load::EquipLoad;
 pub use crate::inventory::{
     BACKPACK_PLACES, CAPTURED_CHANGE, Inventory, InventoryDecision, InventoryError,
     InventoryRecord, Stored,

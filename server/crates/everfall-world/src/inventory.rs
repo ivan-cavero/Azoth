@@ -11,10 +11,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use everfall_sim::ActorId;
 use everfall_wire::{Item, ItemStack};
 
+use crate::equip_load::EquipLoad;
 use crate::weapon::WeaponKind;
 
 /// The paperdoll slot of the shield.
 const SHIELD_SLOT: u32 = 27;
+/// The five armour paperdoll slots: head, chest, hands, legs, feet.
+const ARMOUR_SLOTS: core::ops::RangeInclusive<u32> = 0..=4;
+/// The three off-hand slots (`OFF_HAND_OPTION_1..3`).
+const OFF_HAND_SLOTS: core::ops::RangeInclusive<u32> = 27..=29;
 
 /// How many stacks a backpack holds. With this many the client says it is full, and with two more
 /// it never enters the world.
@@ -88,6 +93,8 @@ pub struct Stored {
     pub takes_shield: bool,
     /// What weapon this is, or [`WeaponKind::Unarmed`] when it is not one.
     pub weapon_kind: WeaponKind,
+    /// Shown weight in tenths: `floor(WeightOverride)` from the item table.
+    pub weight_tenths: i32,
 }
 
 /// A character's worn items and backpack.
@@ -176,6 +183,27 @@ impl Inventory {
             .values()
             .map(|stored| stored.item.clone())
             .collect()
+    }
+
+    /// The worn weight in tenths: armour and off-hand, each item already truncated.
+    ///
+    /// `paperdoll.paperdolldb` sets `Counts Toward Equip Load` on slots 0..=4 and
+    /// 27..=29 and `Counts Toward Equip Load When Unsheathed` on none, so main weapons
+    /// (24/25) never count.
+    /// (research/findings/2026-12-25-paperdoll-slot-flags-and-weight-filter.md)
+    #[must_use]
+    pub fn equip_load_weight_tenths(&self) -> i32 {
+        self.worn
+            .iter()
+            .filter(|(slot, _)| ARMOUR_SLOTS.contains(slot) || OFF_HAND_SLOTS.contains(slot))
+            .map(|(_, stored)| stored.weight_tenths)
+            .sum()
+    }
+
+    /// This inventory's equip load class, with a signed `bonusEquipLoad`.
+    #[must_use]
+    pub fn equip_load(&self, bonus_equip_load: i16) -> EquipLoad {
+        EquipLoad::from_weight(self.equip_load_weight_tenths(), bonus_equip_load)
     }
 
     /// Move the backpack item at `place` into paperdoll slot `slot`.
@@ -303,6 +331,7 @@ mod tests {
             fits: fits.to_vec(),
             takes_shield: false,
             weapon_kind: WeaponKind::Unarmed,
+            weight_tenths: 0,
         }
     }
 
@@ -313,6 +342,29 @@ mod tests {
         backpack.insert(0, stored(2, 1, &[24, 25]));
         backpack.insert(1, stored(3, 5, &[27]));
         Inventory::new(worn, backpack, 6)
+    }
+
+    #[test]
+    fn worn_armour_and_off_hand_count_and_the_main_weapons_do_not() {
+        let mut worn = BTreeMap::new();
+        let mut head = stored(1, 1, &[0]);
+        head.weight_tenths = 47;
+        let mut weapon = stored(2, 1, &[24]);
+        weapon.weight_tenths = 85;
+        let mut shield = stored(3, 1, &[27]);
+        shield.weight_tenths = 27;
+        let mut off_two = stored(4, 1, &[28]);
+        off_two.weight_tenths = 11;
+        let mut off_three = stored(5, 1, &[29]);
+        off_three.weight_tenths = 13;
+        worn.insert(0, head);
+        worn.insert(24, weapon);
+        worn.insert(27, shield);
+        worn.insert(28, off_two);
+        worn.insert(29, off_three);
+        let inv = Inventory::new(worn, BTreeMap::new(), 1);
+        assert_eq!(inv.equip_load_weight_tenths(), 98);
+        assert_eq!(inv.equip_load(0), crate::equip_load::EquipLoad::Fast);
     }
 
     #[test]

@@ -31,6 +31,7 @@ fn feet_follow_the_players_own_position() {
             0,
             [WeaponKind::Greatsword, WeaponKind::Hatchet],
             [false; 2],
+            EquipLoad::Normal,
         );
         let mut before = first;
         let mut aside = Vec::new();
@@ -80,6 +81,7 @@ fn wrong_animations(steps: &[crate::owner_steps::OwnerStep], lost: Option<InputA
         0,
         [WeaponKind::Greatsword, WeaponKind::Hatchet],
         [false; 2],
+        EquipLoad::Normal,
     );
     let mut lost = lost;
     let mut wrong = 0;
@@ -143,6 +145,7 @@ fn standing_body() -> Body {
         0,
         [WeaponKind::Greatsword, WeaponKind::Hatchet],
         [false; 2],
+        EquipLoad::Normal,
     )
 }
 
@@ -266,6 +269,7 @@ fn a_jump_and_a_dodge_go_where_the_players_own_went() {
         0,
         [WeaponKind::Greatsword, WeaponKind::Hatchet],
         [false; 2],
+        EquipLoad::Normal,
     );
     let mut before = first;
     let mut ground = first.height;
@@ -339,6 +343,7 @@ fn a_client_that_draws_five_frames_a_second_is_not_left_behind() {
         0,
         [WeaponKind::Greatsword, WeaponKind::Hatchet],
         [false; 2],
+        EquipLoad::Normal,
     );
     let mut before = first;
     let mut aside = Vec::new();
@@ -375,6 +380,7 @@ fn a_player_who_dodges_off_a_crate_comes_down() {
         0,
         [WeaponKind::Greatsword, WeaponKind::Hatchet],
         [false; 2],
+        EquipLoad::Normal,
     );
     let mut highest = f32::MIN;
     for (index, step) in steps.iter().enumerate() {
@@ -412,6 +418,7 @@ fn a_climb_and_a_fall_look_like_the_players_own() {
             0,
             [WeaponKind::Greatsword, WeaponKind::Hatchet],
             [false; 2],
+            EquipLoad::Normal,
         );
         let mut other = 0;
         let mut turned = 0;

@@ -11,6 +11,7 @@ use everfall_sim::PlanarPoint;
 use everfall_wire::{InputAction, InputFrame};
 
 use crate::animation::{Animator, Look, Motion, Pose, SequenceTable, Support};
+use crate::equip_load::EquipLoad;
 use crate::weapon::WeaponKind;
 
 mod leap;
@@ -159,6 +160,7 @@ impl Body {
         now_ms: u32,
         kinds: [WeaponKind; 2],
         shields: [bool; 2],
+        load: EquipLoad,
     ) -> Self {
         Self {
             frame_id: None,
@@ -187,13 +189,13 @@ impl Body {
             wheel_steps: WHEEL_STEPS,
             look,
             unconfirmed: None,
-            animator: Animator::new(look, now_ms, kinds, shields),
+            animator: Animator::new(look, now_ms, kinds, shields, load),
         }
     }
 
-    /// Follow an equip or an unequip of either weapon slot, mid-play.
-    pub const fn wear(&mut self, kinds: [WeaponKind; 2], shields: [bool; 2]) {
-        self.animator.wear(kinds, shields);
+    /// Follow an equip or an unequip of either weapon slot or armour, mid-play.
+    pub const fn wear(&mut self, kinds: [WeaponKind; 2], shields: [bool; 2], load: EquipLoad) {
+        self.animator.wear(kinds, shields, load);
     }
 
     /// Where the player stands.

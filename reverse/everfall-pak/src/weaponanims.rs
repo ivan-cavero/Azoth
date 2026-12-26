@@ -400,6 +400,46 @@ const CELLS: &[Cell] = &[
         extra: &["RightNav"],
     },
     Cell {
+        name: "dodge_fast_ahead",
+        fragment: "Dodge_Roll_Fast",
+        extra: &[],
+    },
+    Cell {
+        name: "dodge_fast_back",
+        fragment: "Dodge_Roll_Fast",
+        extra: &["BackNav"],
+    },
+    Cell {
+        name: "dodge_fast_left",
+        fragment: "Dodge_Roll_Fast",
+        extra: &["LeftNav"],
+    },
+    Cell {
+        name: "dodge_fast_right",
+        fragment: "Dodge_Roll_Fast",
+        extra: &["RightNav"],
+    },
+    Cell {
+        name: "dodge_slow_ahead",
+        fragment: "Dodge_Roll_Slow",
+        extra: &[],
+    },
+    Cell {
+        name: "dodge_slow_back",
+        fragment: "Dodge_Roll_Slow",
+        extra: &["BackNav"],
+    },
+    Cell {
+        name: "dodge_slow_left",
+        fragment: "Dodge_Roll_Slow",
+        extra: &["LeftNav"],
+    },
+    Cell {
+        name: "dodge_slow_right",
+        fragment: "Dodge_Roll_Slow",
+        extra: &["RightNav"],
+    },
+    Cell {
         name: "jump_none",
         fragment: "Jump_Standing",
         extra: &[],

@@ -7,6 +7,7 @@ use super::hands::weapon_in_hand;
 use super::sequences::SequenceTable;
 use super::stance::START;
 use super::{Motion, Posture};
+use crate::equip_load::EquipLoad;
 use crate::weapon::WeaponKind;
 
 /// Where a player's camera points, in radians: yaw from +Y, pitch positive downwards.
@@ -88,7 +89,7 @@ impl Pose {
             full_body: Playing {
                 state: Motion::Idle.state(),
                 state_since_ms: now_ms,
-                sequence: Some(START.sequence(Motion::Idle, kinds, &sequences)),
+                sequence: Some(START.sequence(Motion::Idle, kinds, &sequences, EquipLoad::Fast)),
                 sequence_since_ms: now_ms,
             },
             upper_body: Playing {

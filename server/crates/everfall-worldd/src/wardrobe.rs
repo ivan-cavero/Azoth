@@ -129,6 +129,7 @@ impl Outfits {
                     Stored {
                         takes_shield: self.takes_shield(stack.item.number),
                         weapon_kind: self.weapon_kind(stack.item.number),
+                        weight_tenths: self.weight_tenths(stack.item.number),
                         item: stack.item,
                         fits,
                     },
@@ -152,6 +153,7 @@ impl Outfits {
                 let fits = self.fits_or(item.number, Vec::new);
                 let takes_shield = self.takes_shield(item.number);
                 let weapon_kind = self.weapon_kind(item.number);
+                let weight_tenths = self.weight_tenths(item.number);
                 (
                     place,
                     Stored {
@@ -159,6 +161,7 @@ impl Outfits {
                         fits,
                         takes_shield,
                         weapon_kind,
+                        weight_tenths,
                     },
                 )
             })
@@ -176,6 +179,12 @@ impl Outfits {
         self.items
             .get_by_number(number)
             .map_or(WeaponKind::Unarmed, |definition| definition.weapon_kind)
+    }
+
+    fn weight_tenths(&self, number: u32) -> i32 {
+        self.items
+            .get_by_number(number)
+            .map_or(0, |definition| definition.weight_tenths)
     }
 
     fn fits_or(&self, number: u32, fallback: impl FnOnce() -> Vec<u32>) -> Vec<u32> {

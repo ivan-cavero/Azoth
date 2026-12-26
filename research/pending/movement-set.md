@@ -19,8 +19,8 @@ and height, in a recorded run.
 | Draw and change weapon standing | done, also which weapon is in the hand |
 | Draw and change weapon on the run, in a jump, in a dodge | animation done; the weapon in the hand seen on the run and in a dodge, not while it changes |
 | Sheathe | done standing; the key does nothing on the run |
-| Dodge ahead, back, left, right | done for one equip load only, the `Media` of the spawn |
-| Dodge with a light, a heavy and an overburdened equip load | ids of Fast/Slow done; live not measured (see Progress) |
+| Dodge ahead, back, left, right | done live for `Media`, Fast and Slow own and the other client sees Fast/Slow (Round 5) |
+| Dodge with a light, a heavy and an overburdened equip load | Fast and Slow live and seen by the other client; Overburdened not measured |
 | Diagonal dodge and jump; dodge out of an attack, a guard or a crouch | done |
 | Slow walk, lying down, and both in a crouch | done |
 | Sprint | none: the run is what the script calls Sprint |
@@ -70,3 +70,30 @@ and height, in a recorded run.
   private copy's bytes differ from the stock build (live e983146704488974 vs file 48896c2410488974), so that
   address must be rechecked on the private client. No weight result was recorded; client A closed and world
   stopped by the director.
+
+- Round 3 (static, build 30fe6461, [finding](../findings/2026-12-25-paperdoll-slot-flags-and-weight-filter.md)):
+  PaperdollSlotDatabase is sharedassets/genericassets/paperdoll.paperdolldb (47 blocks, 140 B; SlotData fields
+  Slot Type at +8, Can Be Sheathed +0xc, Can Be Active +0xd, Counts Toward Equip Load +0xe, Counts Toward Equip
+  Load When Unsheathed +0xf). +0x0e=1 on slots 0..4 and 27..29; +0x0f=0 on all 47, so no unsheathed weight.
+  Filter HasClass(0x72) or sub_1B8 (slots 24/25) does not change armor/shield weight.
+- Not checked: flag writers at runtime, class re-decision during a dodge, live bonus !=0 and unsheathed weight.
+- Next question: live HUD weight with greatsword sheathed vs unsheathed (should be equal) and a bonusEquipLoad
+  non-zero test; then whether an equipped piece changed mid-dodge changes the in-flight class.
+
+- Round 4 live 2026-12-25 ([finding](../findings/2026-12-25-weight-and-fast-slow-dodge-live.md),
+  [run](../runs/run-20261225-weight-and-fast-slow-dodge.md)): HUD weight greatsword sheathed vs unsheathed
+  equal (total 86,3/1239,5, Ligero 10,0; no unsheathed weight). Fast own ids 4844/4821/2148/2313 by
+  ahead/back/left/right, 10 frames ~0,42-0,47 s, displacement 4,03/3,74/3,76/3,58 u first-last;
+  Slow own 708/1858/4740/4700, 10 frames ~0,44-0,45 s, 2,43/2,31/2,16/2,09 u. Other client sees Normal
+  4840/4876/4037/1549 for both loads (lag 82-211 ms). Mid-roll equip chest at 388 ms of Fast dodge kept
+  seq 4844; next dodge was Slow 708. bonusEquipLoad still 0 (no source/config).
+- Not checked: Overburdened live and exact 13.0/23.0/50.0 boundaries; numeric stamina cost live;
+  matched-moment picture of remote Fast/Slow roll; bonus != 0 live.
+- Next question: make the other client receive the mover's Fast/Slow sequence, then measure Overburdened
+  and exact boundary weights live.
+
+- Round 5 live 2026-12-26 ([run](../runs/run-20261226-two-client-load-dodge.md)): fresh A (light) and B (heavy)
+  both see each other's dodge sequence: A own Fast 4844, B remote A 4844; B own Slow 708, A remote B
+  708 (before: remote showed Normal 4840). Server motion log shows RunStart/Dodge(Ahead)/Run/RunStop/Idle
+  both directions; compare sheets 13-17 ms apart. Not tested: Overburdened and boundary weights live,
+  stamina cost live, bonusEquipLoad != 0.

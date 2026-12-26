@@ -43,6 +43,7 @@ mod tests {
     use crate::animation::Animator;
     use crate::animation::sequences::SequenceTable;
     use crate::animation::{Look, Support};
+    use crate::equip_load::EquipLoad;
     use crate::weapon::WeaponKind;
     use everfall_wire::{InputAction, InputActions};
 
@@ -57,6 +58,7 @@ mod tests {
             0,
             [WeaponKind::Greatsword, WeaponKind::Hatchet],
             [false; 2],
+            EquipLoad::Normal,
         );
         let mut seen = Vec::new();
         for now_ms in (50..4000).step_by(50) {

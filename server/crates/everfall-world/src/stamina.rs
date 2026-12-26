@@ -7,7 +7,6 @@
 use core::time::Duration;
 
 const FULL: f32 = 100.0;
-const DODGE_COST: f32 = 45.0;
 /// Nothing comes back until this long after a dodge began: the dodge and one second.
 const REST_MS: u32 = 1500;
 /// What comes back per second. shortcut: anything from 17.5 up explains the 21 dodges
@@ -38,14 +37,14 @@ impl Stamina {
     }
 
     /// Spend a dodge. Returns `false` when the player is too tired.
-    pub(crate) fn dodge(&mut self, now_ms: u32) -> bool {
+    pub(crate) fn dodge(&mut self, now_ms: u32, cost: f32) -> bool {
         if self.is_exhausted(now_ms) {
             return false;
         }
         let elapsed = now_ms.wrapping_sub(self.dodged_ms);
         let rested = Duration::from_millis(u64::from(elapsed.saturating_sub(REST_MS)));
         let now = (self.left + PER_SECOND * rested.as_secs_f32()).min(FULL);
-        self.left = (now - DODGE_COST).max(0.0);
+        self.left = (now - cost).max(0.0);
         self.dodged_ms = now_ms;
         true
     }
@@ -74,7 +73,7 @@ mod tests {
         ];
         let mut stamina = Stamina::full(0);
         for (now_ms, dodged) in presses {
-            assert_eq!(stamina.dodge(now_ms), dodged, "at {now_ms} ms");
+            assert_eq!(stamina.dodge(now_ms, 45.0), dodged, "at {now_ms} ms");
         }
     }
 }

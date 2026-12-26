@@ -2,6 +2,7 @@
 
 use super::sequences::{Cell, SequenceTable};
 use super::{Motion, Posture, Way, Weapon, weapon_index};
+use crate::equip_load::EquipLoad;
 use crate::weapon::WeaponKind;
 
 const RUN_START_MS: u32 = 1350;
@@ -65,8 +66,9 @@ impl Stance {
         motion: Motion,
         kinds: [WeaponKind; 2],
         sequences: &SequenceTable,
+        load: EquipLoad,
     ) -> u16 {
-        let (cell, legacy) = self.cell_and_legacy(motion);
+        let (cell, legacy) = self.cell_and_legacy(motion, load);
         let kind = self.kind(kinds);
         // What the owner's client was seen to play comes before what the files suggest.
         let measured = match kind {
@@ -92,7 +94,7 @@ impl Stance {
     /// The named cell a motion falls into, and the numbers measured for it: in each
     /// row, sheathed, the greatsword (every player's first weapon), the hatchet (every
     /// player's second weapon) -- `research/findings/2026-12-25-weapon-mannequin-fragments-and-tags.md`.
-    const fn cell_and_legacy(self, motion: Motion) -> (Cell, [u16; 3]) {
+    const fn cell_and_legacy(self, motion: Motion, load: EquipLoad) -> (Cell, [u16; 3]) {
         match motion {
             Motion::Idle if self.is_prone() => (Cell::IdleProne, [3835; 3]),
             Motion::RunStart | Motion::Run if self.is_prone() => (Cell::RunProne, [1814; 3]),
@@ -127,15 +129,27 @@ impl Stance {
             Motion::Shift(Posture::Prone) => (Cell::ShiftToProne, [3871; 3]),
             Motion::Guard => (Cell::Guard, [1672, 1672, 1248]),
             Motion::GuardWalk => (Cell::GuardWalk, [1250, 1250, 1037]),
-            Motion::Dodge(Way::Ahead | Way::AheadLeft | Way::AheadRight) => {
-                (Cell::DodgeAhead, [4840, 1789, 2654])
-            }
-            Motion::Dodge(Way::Back | Way::BackLeft | Way::BackRight) => {
-                (Cell::DodgeBack, [4876, 4886, 1396])
-            }
-            Motion::Dodge(Way::Left) => (Cell::DodgeLeft, [4037, 1309, 3262]),
+            Motion::Dodge(Way::Ahead | Way::AheadLeft | Way::AheadRight) => match load {
+                EquipLoad::Fast => (Cell::DodgeFastAhead, [4844, 4006, 1997]),
+                EquipLoad::Slow => (Cell::DodgeSlowAhead, [708, 2039, 4784]),
+                _ => (Cell::DodgeAhead, [4840, 1789, 2654]),
+            },
+            Motion::Dodge(Way::Back | Way::BackLeft | Way::BackRight) => match load {
+                EquipLoad::Fast => (Cell::DodgeFastBack, [4821, 2099, 3604]),
+                EquipLoad::Slow => (Cell::DodgeSlowBack, [1858, 4758, 1053]),
+                _ => (Cell::DodgeBack, [4876, 4886, 1396]),
+            },
+            Motion::Dodge(Way::Left) => match load {
+                EquipLoad::Fast => (Cell::DodgeFastLeft, [2148, 4831, 4837]),
+                EquipLoad::Slow => (Cell::DodgeSlowLeft, [4740, 4754, 4783]),
+                _ => (Cell::DodgeLeft, [4037, 1309, 3262]),
+            },
             // To the right with the first weapon was not seen.
-            Motion::Dodge(Way::Right) => (Cell::DodgeRight, [1549, 1549, 4895]),
+            Motion::Dodge(Way::Right) => match load {
+                EquipLoad::Fast => (Cell::DodgeFastRight, [2313, 3486, 1142]),
+                EquipLoad::Slow => (Cell::DodgeSlowRight, [4700, 3387, 3075]),
+                _ => (Cell::DodgeRight, [1549, 1549, 4895]),
+            },
             Motion::Jump(None) => (Cell::JumpNone, [685, 1586, 1842]),
             Motion::Jump(Some(Way::Ahead)) => (Cell::JumpAhead, [1207, 1560, 3674]),
             Motion::Jump(Some(Way::Back)) => (Cell::JumpBack, [1040, 813, 776]),
@@ -285,14 +299,34 @@ mod tests {
             drawn: true,
             ..START
         };
-        let run = |kind| drawn.sequence(Motion::Run, [kind; 2], &table);
+        let run = |kind| drawn.sequence(Motion::Run, [kind; 2], &table, EquipLoad::Normal);
         assert_eq!(run(WeaponKind::Greatsword), 1843);
         assert_eq!(run(WeaponKind::Sword), 2);
         let dodge = drawn.sequence(
             Motion::Dodge(Way::Right),
             [WeaponKind::Greatsword; 2],
             &table,
+            EquipLoad::Normal,
         );
         assert_eq!(dodge, 3, "never measured, so the table knows better");
+    }
+
+    #[test]
+    fn the_load_class_picks_the_dodge_cell() {
+        let table = SequenceTable::parse(
+            "sword\tdodge_ahead\t11\nsword\tdodge_left\t15\nsword\tdodge_fast_ahead\t12\nsword\tdodge_fast_left\t14\nsword\tdodge_slow_ahead\t13\nsword\tdodge_slow_left\t16\n",
+        );
+        let drawn = Stance {
+            drawn: true,
+            ..START
+        };
+        let pick =
+            |way, load| drawn.sequence(Motion::Dodge(way), [WeaponKind::Sword; 2], &table, load);
+        assert_eq!(pick(Way::Ahead, EquipLoad::Fast), 12);
+        assert_eq!(pick(Way::Ahead, EquipLoad::Normal), 11);
+        assert_eq!(pick(Way::Ahead, EquipLoad::Slow), 13);
+        assert_eq!(pick(Way::Left, EquipLoad::Fast), 14);
+        assert_eq!(pick(Way::Left, EquipLoad::Normal), 15);
+        assert_eq!(pick(Way::Left, EquipLoad::Slow), 16);
     }
 }

@@ -15,6 +15,7 @@ fn the_body_plays_what_the_owner_plays() {
             0,
             [WeaponKind::Greatsword, WeaponKind::Hatchet],
             [false; 2],
+            EquipLoad::Normal,
         );
         let sequence = first.full_body.1;
         animator.stance.drawn = !matches!(sequence, Some(1080 | 2793));
@@ -103,6 +104,7 @@ fn play(steps: &[(&[InputAction], u32)]) -> Vec<Motion> {
         0,
         [WeaponKind::Greatsword, WeaponKind::Hatchet],
         [false; 2],
+        EquipLoad::Normal,
     );
     let mut seen = vec![Motion::Idle];
     let mut now_ms = 0;
@@ -198,4 +200,119 @@ fn a_running_jump_goes_on_as_a_run() {
             Motion::Idle,
         ]
     );
+}
+
+#[test]
+fn a_dodge_freezes_the_load_class_it_started_with() {
+    let look = Look {
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    let table = SequenceTable::parse(
+        "sword\tdodge_fast_ahead\t111\nsword\tdodge_ahead\t222\nsword\tdodge_slow_ahead\t333\n",
+    );
+    let mut animator = Animator::new(
+        look,
+        0,
+        [WeaponKind::Sword, WeaponKind::Sword],
+        [false; 2],
+        EquipLoad::Fast,
+    );
+    animator.stance.drawn = true;
+    let dodge_ahead = InputActions::of(&[InputAction::Dodge, InputAction::Forward]);
+    animator.step(&dodge_ahead, look, Support::Ground, 50, &table);
+    assert!(matches!(animator.pose().motion, Motion::Dodge(Way::Ahead)));
+    assert_eq!(animator.pose().full_body.sequence, Some(111));
+    animator.wear(
+        [WeaponKind::Sword, WeaponKind::Sword],
+        [false; 2],
+        EquipLoad::Slow,
+    );
+    // Exhaust the dodge and spend the stamina, so the stance changes on the next
+    // step and the sequence is selected again: it must still use the frozen load.
+    let _ = animator.stamina.dodge(0, 100.0);
+    animator.step(&InputActions::of(&[]), look, Support::Ground, 100, &table);
+    assert!(matches!(animator.pose().motion, Motion::Dodge(Way::Ahead)));
+    assert_eq!(
+        animator.pose().full_body.sequence,
+        Some(111),
+        "changing gear mid-dodge waits for the next dodge"
+    );
+}
+
+#[test]
+fn an_overburdened_player_cannot_dodge_or_jump() {
+    let look = Look {
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    let mut animator = Animator::new(
+        look,
+        0,
+        [WeaponKind::Greatsword, WeaponKind::Hatchet],
+        [false; 2],
+        EquipLoad::Overburdened,
+    );
+    animator.step(
+        &InputActions::of(&[InputAction::Dodge]),
+        look,
+        Support::Ground,
+        50,
+        &SequenceTable::default(),
+    );
+    assert_eq!(animator.pose().motion, Motion::Idle, "no dodge");
+    animator.step(
+        &InputActions::of(&[InputAction::Jump]),
+        look,
+        Support::Ground,
+        100,
+        &SequenceTable::default(),
+    );
+    assert_eq!(animator.pose().motion, Motion::Idle, "no jump");
+}
+
+#[test]
+fn the_normal_and_slow_loads_still_dodge_and_jump() {
+    let look = Look {
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    for load in [EquipLoad::Fast, EquipLoad::Normal, EquipLoad::Slow] {
+        let mut animator = Animator::new(
+            look,
+            0,
+            [WeaponKind::Greatsword, WeaponKind::Hatchet],
+            [false; 2],
+            load,
+        );
+        animator.step(
+            &InputActions::of(&[InputAction::Dodge, InputAction::Forward]),
+            look,
+            Support::Ground,
+            50,
+            &SequenceTable::default(),
+        );
+        assert!(
+            matches!(animator.pose().motion, Motion::Dodge(Way::Ahead)),
+            "{load:?} dodges"
+        );
+        let mut jumper = Animator::new(
+            look,
+            0,
+            [WeaponKind::Greatsword, WeaponKind::Hatchet],
+            [false; 2],
+            load,
+        );
+        jumper.step(
+            &InputActions::of(&[InputAction::Jump]),
+            look,
+            Support::Ground,
+            50,
+            &SequenceTable::default(),
+        );
+        assert!(
+            matches!(jumper.pose().motion, Motion::Jump(_)),
+            "{load:?} jumps"
+        );
+    }
 }

@@ -58,16 +58,21 @@ impl PeerState {
         let spawn = self
             .spawn
             .unwrap_or_else(|| feet_from_wire(PlanarPoint::new(*x, *y)));
-        let (kinds, shields) = self
+        let (kinds, shields, load) = self
             .player
             .as_ref()
             .and_then(|player| player.outfit.as_ref())
-            .map_or(([WeaponKind::Unarmed; 2], [false; 2]), |outfit| {
-                (outfit.weapon_kinds, outfit.takes_shield)
-            });
+            .map_or(
+                (
+                    [WeaponKind::Unarmed; 2],
+                    [false; 2],
+                    everfall_world::EquipLoad::Fast,
+                ),
+                |outfit| (outfit.weapon_kinds, outfit.takes_shield, outfit.equip_load),
+            );
         let body = self
             .body
-            .get_or_insert_with(|| Body::new(spawn, look, clock_ms, kinds, shields));
+            .get_or_insert_with(|| Body::new(spawn, look, clock_ms, kinds, shields, load));
         body.observe(frames, clock_ms, sequences, |place| ground.height(place));
         Ok(Some(body.feet()))
     }
@@ -737,7 +742,8 @@ mod tests {
             Pumped::Ladder { peer, .. }
             | Pumped::Resend { peer, .. }
             | Pumped::LadderError { peer, .. }
-            | Pumped::ResendError { peer, .. } => *peer == healthy,
+            | Pumped::ResendError { peer, .. }
+            | Pumped::Stalled { peer, .. } => *peer == healthy,
         }));
     }
 
