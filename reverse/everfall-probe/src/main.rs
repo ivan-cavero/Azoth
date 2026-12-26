@@ -2,6 +2,7 @@
 //!
 //! One program, one JavaScript file per probe, and one shared security and shutdown module.
 
+mod actor_slots;
 mod agent;
 mod args;
 #[path = "../../everfall-re/src/bytes.rs"]
@@ -34,6 +35,8 @@ everfall-probe <command> [options]
 
   call-rate [VA ...] [--pid PID] [--seconds 10] [--out FILE]
       Calls per second at each address
+  actor-slots [--seconds 30] [--every 200] [--stop-file FILE] [--pid PID] [--out FILE]
+      Read-only: remote-actor slots and the stop/GDE removal/record handlers
   unmarshal [--pid PID] [--timeout 600] [--out FILE]
       Shapes of the messages the client unmarshals
   remote-render-shim [--pid PID] [--wait 180] [--timeout 120] [--delay-ms 5000]
@@ -76,6 +79,7 @@ fn fail(error: &Error) -> ExitCode {
 
 fn run(command: &str, args: &mut Args) -> Result<()> {
     match command {
+        "actor-slots" => actor_slots::run(args),
         "call-rate" => call_rate::run(args),
         "call-values" => call_values::run(args),
         "input-timeline" => input_timeline::run(args),

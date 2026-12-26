@@ -19,6 +19,14 @@ probe's addresses belong to.
 `remote-render-shim` without `--dry-run` writes client memory. It shows what the client can
 do, not what the server makes it do.
 
+`actor-slots [--seconds 30] [--every 200] [--stop-file FILE] [--out FILE]` is read-only: it hooks the state bundle
+handler, the ReplicationControl stop handler, the GDE removal and the record dispatcher, checks
+the live bytes against the file, and every interval records the hook counts and which interest
+slots (local 1, remote 90..127) hold a record pointer, actor id and GDE id. It writes samples to
+`<out>.jsonl` as it goes and the hook counts and last events to the JSON output. It ends
+orderly when `--stop-file` appears, so a long live session can be stopped without killing it. A frame hook
+(`0x14486e6f0`) is the control count.
+
 `call-values` groups the calls of each function by its first argument, or by another
 one with `VA@1`, and reports what they returned. `--fields` reads that object too: `1cd3:1` is one byte at +0x1cd3, `8>20` follows the
 pointer at +8. `--every 60` reads those fields every 60 ms, for a timeline. Use it to compare the local body with a remote one.
