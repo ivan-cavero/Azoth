@@ -12,9 +12,10 @@
         "card:msg.action-list-receive-input-from-client",
         "server/crates/everfall-wire/src/action_list_input.rs",
         "server/crates/everfall-wire/tests/input_stream.rs",
-        "run:run-20261219-f3d-authority"
+        "run:run-20261219-f3d-authority",
+        "finding:finding-2026-12-26-delta-frame-fields-camera-only"
       ],
-      "missing": "Name the rest of the input body: only part of it is used."
+      "missing": "Name the rest of the input body: only part of it is used. The observed 0x490 frame fields are decoded in the 2026-12-26 finding; unexercised 0x110/0x140 fields remain unknown."
     },
     {
       "id": "walk",
