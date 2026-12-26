@@ -35,6 +35,7 @@
   "0x8": "flow.world-entry.rung.spawn",
   "0x8e6": "msg.contracts-on-lookup-contracts-by-participant",
   "0x8f9": "msg.territory-detector-attempt-territory-unlock",
+  "0x9": "msg.replication-control",
   "0x9d3": "msg.receive-settings-from-client",
   "0x9fc": "msg.contracts-lookup-contracts-by-participant",
   "0xa39": "msg.objectives-notify-open-ui-screen",

@@ -123,6 +123,7 @@
    "msg.receive-settings-from-client",
    "msg.replicate",
    "msg.replicate-client",
+   "msg.replication-control",
    "msg.request-spend-attribute-points",
    "msg.server-equip-item",
    "msg.server-unequip-item",

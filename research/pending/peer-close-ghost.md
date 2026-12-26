@@ -113,6 +113,11 @@ a few seconds (or the server closes its transport), with a measured run.
   Reproduce without restarting clients by crossing 50 units and approaching
   the last replicated point while the other player keeps moving away.
 
+- [Standalone control](../atlas/ontology/concepts/msg.replication-control.json):
+  the two header fields are now identified as sequence and client context instance.
+  Confirm their session values and ordering before sending. The optional encoding
+  alone does not establish that omission passes the port's sequence check.
+
 - [Static removal candidate](../findings/2026-12-26-remote-actor-visual-removal-trigger.md):
   ReplicationControl stop clears the portrayal slot. Verify the two unnamed header
   fields and embedded control layout before encoding. Bind to the observer's actual

@@ -1,0 +1,78 @@
+{
+  "uid": "msg.replication-control",
+  "kind": "message",
+  "name": "ReplicationControl",
+  "aliases": [
+    "wire:0x9"
+  ],
+  "summary": "Stop or pause replication for interest IDs belonging to the receiving client. The standalone message is checked against the current context and expected sequence before dispatch.",
+  "purpose": "Withdraw a portrayal using its assigned interest ID. Runtime values and visual removal are unverified. Do not send from a guessed sequence or context.",
+  "authority": "server",
+  "wire": {
+    "id": "0x9",
+    "direction": "S2C",
+    "transport": "rep"
+  },
+  "fields": [
+    {
+      "name": "seq",
+      "meaning": "known",
+      "where": "wire",
+      "type": "optional(prefix_varint64)",
+      "evidence": "partial",
+      "note": "Sequence expected by the receiving replication port. Flag 0 omits the value; acceptance of an absent sequence is unconfirmed.",
+      "provenance": "research/findings/2026-12-26-replication-control-seq-and-context-fields.md"
+    },
+    {
+      "name": "client_context_instance_id",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "partial",
+      "note": "Identifies the active client context; a mismatched context prevents normal dispatch.",
+      "provenance": "research/findings/2026-12-26-replication-control-seq-and-context-fields.md"
+    },
+    {
+      "name": "stop_count",
+      "meaning": "known",
+      "where": "wire",
+      "type": "prefix_varint",
+      "evidence": "measured",
+      "note": "Number of leading entries to stop. Must not exceed the total number of entries.",
+      "provenance": "research/findings/2026-12-26-remote-actor-visual-removal-trigger.md"
+    },
+    {
+      "name": "interest_ids",
+      "meaning": "known",
+      "where": "wire",
+      "type": "counted(u16be)",
+      "evidence": "measured",
+      "note": "Total count followed by per-observer interest IDs. Stop the first stop_count entries and pause the rest. The prefix is included in this codec.",
+      "provenance": "research/findings/2026-12-26-remote-actor-visual-removal-trigger.md",
+      "max": 512
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "flow.presence"
+    }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "doc",
+      "ref": "research/findings/2026-12-26-replication-control-seq-and-context-fields.md"
+    },
+    {
+      "type": "doc",
+      "ref": "research/findings/2026-12-26-remote-actor-visual-removal-trigger.md"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": null,
+    "module": null
+  }
+}
