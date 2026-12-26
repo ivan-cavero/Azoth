@@ -3,12 +3,13 @@
 mod movement;
 mod remote;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 mod trial;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
 use everfall_world::Decision;
@@ -29,6 +30,8 @@ fn collect_objectives(ids: impl Iterator<Item = u64>) -> Vec<u64> {
 #[derive(Debug)]
 struct PeerState {
     id: PeerId,
+    /// Process-unique session generation; never reused after this peer leaves.
+    generation: u64,
     actor: Option<[u8; 16]>,
     session: RepSession,
     /// Who other players see, once the client registered.
@@ -79,6 +82,10 @@ impl PeerState {
 #[derive(Debug)]
 pub(crate) struct Sessions {
     by_peer: HashMap<SocketAddr, PeerState>,
+    /// Unique for this worldd process so old control orders from another run cannot match.
+    instance: u64,
+    /// Next session generation (starts at 1 and never repeats within this process).
+    next_generation: u64,
     /// Ladder per actor GUID; `None` means that actor's ladder failed to build.
     ladders: HashMap<[u8; 16], Option<PostV3Ladder>>,
     /// Legacy fallback ladder when the trial has no actor list.
@@ -95,6 +102,47 @@ pub(crate) struct Sessions {
     /// Whether the force lever was engaged on any peer; lets the off path skip
     /// sorting and allocating peer work every tick.
     force_engaged: bool,
+}
+
+/// Lookup of the single live session that owns a local loopback game port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PortLookup {
+    /// No session currently uses that port.
+    None,
+    /// Exactly one session uses that port.
+    One { generation: u64 },
+    /// More than one loopback peer claims the port; closing either would be a guess.
+    Ambiguous,
+}
+
+/// Why a generation-conditional control close was rejected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CloseRejection {
+    /// The order named a different worldd process.
+    ForeignInstance,
+    /// No live session has that generation (old, duplicate, unknown or replaced).
+    UnknownGeneration,
+    /// More than one session claimed that generation.
+    Ambiguous,
+}
+
+impl CloseRejection {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::ForeignInstance => "foreign-instance",
+            Self::UnknownGeneration => "unknown-generation",
+            Self::Ambiguous => "ambiguous",
+        }
+    }
+}
+
+/// Result of a generation-conditional control close.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CloseOutcome {
+    /// The matching session was removed from `Sessions`; transport cleanup follows.
+    Closed { peer: SocketAddr },
+    /// Nothing was removed.
+    Rejected(CloseRejection),
 }
 
 /// The outcome of one application datagram for a peer.
@@ -145,6 +193,14 @@ impl Sessions {
     /// trial actor list is empty (legacy no-CLI-actor mode), the first available
     /// ladder is kept as fallback for journal-less sessions.
     pub(crate) fn new(trial: TrialConfig, ladders: Vec<([u8; 16], Option<PostV3Ladder>)>) -> Self {
+        Self::with_instance(trial, ladders, new_instance_id())
+    }
+
+    pub(crate) fn with_instance(
+        trial: TrialConfig,
+        ladders: Vec<([u8; 16], Option<PostV3Ladder>)>,
+        instance: u64,
+    ) -> Self {
         let mut by_actor: HashMap<[u8; 16], Option<PostV3Ladder>> = HashMap::new();
         let mut fallback_ladder = None;
         for (actor, ladder) in ladders {
@@ -155,6 +211,8 @@ impl Sessions {
         }
         Self {
             by_peer: HashMap::new(),
+            instance,
+            next_generation: 1,
             ladders: by_actor,
             fallback_ladder,
             trial,
@@ -164,6 +222,53 @@ impl Sessions {
             forced_peers: BTreeSet::new(),
             force_engaged: false,
         }
+    }
+
+    /// Identity of this worldd process, included in every control session reference.
+    pub(crate) fn instance(&self) -> u64 {
+        self.instance
+    }
+
+    /// Session generation assigned to `peer`, for the connection log.
+    pub(crate) fn peer_generation(&self, peer: SocketAddr) -> Option<u64> {
+        self.by_peer.get(&peer).map(|state| state.generation)
+    }
+
+    /// Find the single live loopback session bound to `port`.
+    pub(crate) fn port_lookup(&self, port: u16) -> PortLookup {
+        let mut matches = self
+            .by_peer
+            .iter()
+            .filter(|(address, _)| address.port() == port && address.ip().is_loopback());
+        let Some((_, first)) = matches.next() else {
+            return PortLookup::None;
+        };
+        if matches.next().is_some() {
+            return PortLookup::Ambiguous;
+        }
+        PortLookup::One {
+            generation: first.generation,
+        }
+    }
+
+    /// Remove the single live session of `generation` from `instance`.
+    pub(crate) fn close_generation(&mut self, instance: u64, generation: u64) -> CloseOutcome {
+        if instance != self.instance {
+            return CloseOutcome::Rejected(CloseRejection::ForeignInstance);
+        }
+        let mut matches = self
+            .by_peer
+            .iter()
+            .filter(|(_, state)| state.generation == generation)
+            .map(|(peer, _)| *peer);
+        let Some(peer) = matches.next() else {
+            return CloseOutcome::Rejected(CloseRejection::UnknownGeneration);
+        };
+        if matches.next().is_some() {
+            return CloseOutcome::Rejected(CloseRejection::Ambiguous);
+        }
+        self.remove(peer);
+        CloseOutcome::Closed { peer }
     }
 
     fn allocate_peer_id(&mut self) -> PeerId {
@@ -219,11 +324,16 @@ impl Sessions {
             }
             session.set_ladder(ladder);
         }
+        let generation = self.next_generation;
+        self.next_generation = generation
+            .checked_add(1)
+            .ok_or_else(|| "session generation exhausted".to_owned())?;
         let id = self.allocate_peer_id();
         let initial_view = movement.view();
         self.world.record(id, initial_view);
         let state = PeerState {
             id,
+            generation,
             actor,
             session,
             player: None,
@@ -351,6 +461,31 @@ impl Sessions {
         }
         actions
     }
+}
+
+#[cfg(test)]
+impl Sessions {
+    pub(crate) fn contains_peer(&self, peer: SocketAddr) -> bool {
+        self.by_peer.contains_key(&peer)
+    }
+
+    pub(crate) fn pending_remote_len(&self, peer: SocketAddr) -> Option<usize> {
+        self.by_peer
+            .get(&peer)
+            .map(|state| state.session.pending_remote_len())
+    }
+
+    pub(crate) fn remote_changes(&self, peer: SocketAddr) -> Option<&RemoteChanges> {
+        self.by_peer.get(&peer).map(|state| &state.changes)
+    }
+}
+
+fn new_instance_id() -> u64 {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos() as u64);
+    let id = nanos ^ (u64::from(std::process::id()) << 32);
+    if id == 0 { 1 } else { id }
 }
 
 #[cfg(test)]

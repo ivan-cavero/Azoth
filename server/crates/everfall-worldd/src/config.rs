@@ -31,6 +31,9 @@ const MOVEMENT_FORCE_FILE_ENV: &str = "EVERFALL_MOVEMENT_FORCE_FILE";
 /// Optional path where the process writes its PUBLIC certificate (never the key).
 const PUBLIC_CERT_FILE_ENV: &str = "EVERFALL_PUBLIC_CERT_FILE";
 
+/// Enable the inherited local session-close control channel on stdin.
+const WORLD_CONTROL_ENV: &str = "EVERFALL_WORLD_CONTROL";
+
 /// Lab-compatible strict coordinate bound: `-100000 < value < 100000`.
 const MOVEMENT_FORCE_LIMIT: f32 = 100_000.0;
 
@@ -69,6 +72,14 @@ pub(crate) fn port_from_args_or_env() -> Result<u16, String> {
 /// The trial arguments after `argv[1]`: optional actor GUID and objective IDs.
 pub(crate) fn trial_args() -> impl Iterator<Item = String> {
     env::args().skip(2)
+}
+
+/// Read `EVERFALL_WORLD_CONTROL=1` (or `true`); absent or anything else stays standalone.
+pub(crate) fn world_control_enabled() -> bool {
+    matches!(
+        env::var(WORLD_CONTROL_ENV),
+        Ok(value) if value == "1" || value.eq_ignore_ascii_case("true")
+    )
 }
 
 /// Read `EVERFALL_INPUT_VERBOSE=1` (or `true`); anything else stays summary.

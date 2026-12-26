@@ -628,17 +628,167 @@ pub(crate) fn take_over(slot: Slot, limit: Option<std::time::Duration>) -> Resul
     }
 }
 
+/// How long to wait for a real client exit before skipping the worldd close order.
+const EXIT_CONFIRM_LIMIT_MS: u32 = 10_000;
+
+#[derive(Debug, PartialEq, Eq)]
+enum SessionClose {
+    /// The client was still running at the deadline: worldd must keep its session.
+    NotExited,
+    /// Worldd removed the exact generation after the process exit was confirmed.
+    Closed,
+    /// Worldd rejected the generation (stale, duplicate, foreign or ambiguous).
+    Rejected(String),
+    /// The worldd control channel was unavailable or gave no valid answer.
+    Unconfirmed,
+}
+
+fn wait_for_exit(handle: HANDLE, timeout_ms: u32) -> bool {
+    // SAFETY: this is the open PROCESS_SYNCHRONIZE handle of the verified client process.
+    unsafe { WaitForSingleObject(handle, timeout_ms) == WAIT_OBJECT_0 }
+}
+
+fn finish_close(
+    handle: HANDLE,
+    session: crate::world_control::Session,
+    timeout_ms: u32,
+    close: impl FnOnce(crate::world_control::Session) -> Option<crate::world_control::CloseOutcome>,
+) -> SessionClose {
+    if !wait_for_exit(handle, timeout_ms) {
+        return SessionClose::NotExited;
+    }
+    match close(session) {
+        Some(crate::world_control::CloseOutcome::Closed) => SessionClose::Closed,
+        Some(crate::world_control::CloseOutcome::Rejected(reason)) => {
+            SessionClose::Rejected(reason)
+        }
+        None => SessionClose::Unconfirmed,
+    }
+}
+
+#[test]
+#[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
+fn world_close_is_sent_only_after_confirmed_process_exit() -> Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let name = crate::world_control::test_name("exit-confirmed");
+    let server = crate::world_control::spawn_reply_server(&name, |request| {
+        let fields: Vec<&str> = request.split(' ').collect();
+        assert_eq!(&fields[..4], ["close", fields[1], "55", "7"]);
+        format!("close {} closed 7", fields[1])
+    });
+    // A real child process that exits after about a second, not a real game client.
+    let mut child = Command::new("cmd")
+        .args(["/C", "ping -n 2 127.0.0.1 > nul"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let started = Instant::now();
+    let outcome = finish_close(
+        HANDLE(child.as_raw_handle()),
+        crate::world_control::Session {
+            instance: 55,
+            generation: 7,
+        },
+        10_000,
+        |session| crate::world_control::close_session_at(&name, session),
+    );
+    let waited = started.elapsed();
+    let _ = child.wait();
+    server.join().expect("fake worldd");
+    assert_eq!(outcome, SessionClose::Closed);
+    assert!(
+        waited >= Duration::from_millis(200),
+        "close was not delayed for the real exit: {waited:?}"
+    );
+    Ok(())
+}
+
+#[test]
+#[expect(clippy::panic_in_result_fn, reason = "a failed assertion is the test")]
+fn world_close_is_skipped_without_confirmed_exit() -> Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use std::process::{Command, Stdio};
+
+    let mut child = Command::new("cmd")
+        .args(["/C", "ping -n 5 127.0.0.1 > nul"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut sent = false;
+    let outcome = finish_close(
+        HANDLE(child.as_raw_handle()),
+        crate::world_control::Session {
+            instance: 55,
+            generation: 7,
+        },
+        50,
+        |_| {
+            sent = true;
+            None
+        },
+    );
+    let _ = child.kill();
+    let _ = child.wait();
+    assert_eq!(outcome, SessionClose::NotExited);
+    assert!(
+        !sent,
+        "close order must not be sent before real process exit"
+    );
+    Ok(())
+}
+
 pub(crate) fn close(slot: Slot) -> Result<String> {
     // Ending the game under an attached agent can crash it, and ending the probe can too.
     if let Some(probe) = control::probe(slot) {
         return Err(control::probe_running(slot, &probe).into());
     }
-    window(slot, |hwnd, _, _| {
-        // SAFETY: window() verified the process and its creation time; WM_CLOSE has no payload.
+    let (id, handle, _owner) = process(slot)?;
+    // Associate the worldd session with this exact live process and its current game port
+    // before asking the client to close; generation revalidation follows after real exit.
+    let session = crate::ports::game_exclusive(id.pid)
+        .ok()
+        .flatten()
+        .and_then(|port| {
+            // SAFETY: `handle` is the verified process handle held for the whole close.
+            let alive = unsafe { WaitForSingleObject(handle, 0) == WAIT_TIMEOUT };
+            let same_port = crate::ports::game_exclusive(id.pid).ok().flatten() == Some(port);
+            (alive && same_port)
+                .then(|| crate::world_control::session_for_port(port))
+                .flatten()
+        });
+    desktop::window(&id, slot, |hwnd| {
+        // SAFETY: process(slot) verified this process image and creation time; handle stays open.
         unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0))? }
         Ok(())
     })?;
     control::log(slot, "Close requested")?;
+    if let Some(session) = session {
+        let outcome = finish_close(
+            handle,
+            session,
+            EXIT_CONFIRM_LIMIT_MS,
+            crate::world_control::close_session,
+        );
+        let event = match outcome {
+            SessionClose::Closed => format!(
+                "Client exited; world session generation={} closed",
+                session.generation
+            ),
+            SessionClose::Rejected(reason) => {
+                format!("Client exited; world session close rejected: {reason}")
+            }
+            SessionClose::Unconfirmed => {
+                String::from("Client exited; world session close not confirmed; timeout fallback")
+            }
+            SessionClose::NotExited => {
+                String::from("Client exit not confirmed; world session close skipped")
+            }
+        };
+        control::log(slot, &event)?;
+    }
     Ok(format!("Closing client {slot}"))
 }
 

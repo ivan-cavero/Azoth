@@ -47,6 +47,9 @@ pub(crate) fn handle_events(
                     }
                     None => log::log_peer(peer, format_args!("session actor=(none)")),
                 }
+                if let Some(generation) = sessions.peer_generation(peer) {
+                    log::log_peer(peer, format_args!("session generation={generation}"));
+                }
                 input_logs.insert(peer, InputLog::new(verbosity));
             }
             Milestone::ApplicationData { peer, data } => {

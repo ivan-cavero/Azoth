@@ -21,6 +21,7 @@ mod services;
 mod snapshot;
 mod trust;
 mod view;
+mod world_control;
 use client::{SLOTS, Slot};
 use control::Owner;
 use metrics::Query;

@@ -65,12 +65,14 @@
     {
       "id": "dead-peer-cleanup",
       "title": "A crashed client's session is removed automatically",
-      "knowledge": "identified",
-      "server": "none",
+      "knowledge": "decoded",
+      "server": "implemented",
       "evidence": [
-        "server/README.md"
+        "server/crates/everfall-net/src/server.rs",
+        "server/crates/everfall-net/tests/handshake.rs",
+        "run:run-20261226-peer-close-ghost"
       ],
-      "missing": "Idle timeout; a killed client currently leaves a stale peer being resent data."
+      "missing": "Clean close now uses the local owner-only inherited mailslot efm<->worldd control channel (generation-conditional close after confirmed real process exit; see finding-2026-12-26-local-world-control-channel and run-20261226-world-control-channel), simulated only: a live A/B run measuring immediate individual leave and live port reuse is still missing. Crashes still wait 30 s silence; no close_notify."
     }
   ]
 }

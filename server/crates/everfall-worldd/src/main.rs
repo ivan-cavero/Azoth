@@ -31,6 +31,7 @@ use std::time::Instant;
 use everfall_net::{RsaIdentity, Server};
 
 mod config;
+mod control;
 mod corpus;
 mod inbound;
 mod input_log;
@@ -70,6 +71,10 @@ fn elapsed_ms(start: Instant) -> u64 {
     u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one startup-and-loop sequence keeps the control poll beside the transport step"
+)]
 fn main() -> ExitCode {
     let start = Instant::now();
     let port = match port_from_args_or_env() {
@@ -130,8 +135,15 @@ fn main() -> ExitCode {
     let mut tick = TickSchedule::new(Instant::now());
     let mut tick_stats = TickStats::new();
     let mut movement_force = MovementForceLever::from_env();
+    let control = control::Control::from_env();
 
     loop {
+        control::serve(
+            control.as_ref(),
+            &mut sessions,
+            &mut server,
+            &mut input_logs,
+        );
         run_world_tick(
             &mut sessions,
             &mut server,
@@ -167,6 +179,12 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
+        control::serve(
+            control.as_ref(),
+            &mut sessions,
+            &mut server,
+            &mut input_logs,
+        );
         pump_ladder(&mut sessions, &mut server, start);
     }
 }

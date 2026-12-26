@@ -232,9 +232,22 @@ impl Service {
             fs::rename(&path, path.with_extension("previous.log"))?;
         }
         let log = fs::File::create(&path)?;
-        let mut child = self
-            .command(world_args)
-            .stdin(Stdio::null())
+        let mut command = self.command(world_args);
+        if self == Self::World {
+            match crate::world_control::Inbound::create() {
+                Ok(inbound) => {
+                    command.env(crate::world_control::ENABLE_ENV, "1");
+                    command.stdin(inbound.stdio());
+                }
+                Err(error) => {
+                    eprintln!("world control unavailable, using silence fallback: {error}");
+                    command.stdin(Stdio::null());
+                }
+            }
+        } else {
+            command.stdin(Stdio::null());
+        }
+        let mut child = command
             .stdout(log.try_clone()?)
             .stderr(log)
             .creation_flags(CREATE_NO_WINDOW.0)

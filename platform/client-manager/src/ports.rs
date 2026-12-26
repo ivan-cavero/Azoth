@@ -1,5 +1,6 @@
 //! Which process holds which local port, from Windows' own tables: nothing is connected to.
 use crate::client::Result;
+use std::collections::BTreeSet;
 use std::ffi::c_void;
 use windows::Win32::{
     NetworkManagement::IpHelper::{
@@ -72,6 +73,39 @@ pub(crate) fn game(pid: u32) -> Result<Option<u16>> {
     let mut ports = udp()?.into_iter();
     let found = ports.find(|(port, owner)| *owner == pid && (27000..27100).contains(port));
     Ok(found.map(|(port, _)| port))
+}
+
+/// The single game port owned only by `pid`, or `None` when it is missing or ambiguous.
+pub(crate) fn game_exclusive(pid: u32) -> Result<Option<u16>> {
+    Ok(exclusive_game(&udp()?, pid))
+}
+
+fn exclusive_game(rows: &[Held], pid: u32) -> Option<u16> {
+    let ports: BTreeSet<u16> = rows
+        .iter()
+        .filter(|(port, owner)| *owner == pid && (27000..27100).contains(port))
+        .map(|(port, _)| *port)
+        .collect();
+    let mut unique = ports.iter();
+    let &port = unique.next()?;
+    if unique.next().is_some() {
+        return None;
+    }
+    let owners: BTreeSet<u32> = rows
+        .iter()
+        .filter(|(candidate, _)| *candidate == port)
+        .map(|(_, owner)| *owner)
+        .collect();
+    (owners.len() == 1 && owners.contains(&pid)).then_some(port)
+}
+
+#[test]
+fn only_a_single_unshared_game_port_is_associated() {
+    let rows = [(27001, 10), (27001, 11), (27002, 10), (27003, 10)];
+    assert_eq!(exclusive_game(&rows, 10), None, "shared and multiple ports");
+    assert_eq!(exclusive_game(&[(27002, 10), (9000, 10)], 10), Some(27002));
+    assert_eq!(exclusive_game(&[(9000, 10)], 10), None);
+    assert_eq!(exclusive_game(&[(27002, 11)], 10), None);
 }
 
 #[test]

@@ -28,7 +28,9 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 - Remote height/position is derived from the camera, not real feet; camera collision and inventory
   still move it ([camera-distance](research/pending/camera-distance.md)).
 - A client crashed 122 ms after another player rejoined; a client back at the menu after its AFK
-  timeout cannot re-enter until restarted; a closed client stays visible to others for 30.5 s
+  timeout cannot re-enter until restarted; clean `efm close` now closes the verified world session
+  generation after real exit (simulated tests only, live A/B run still pending); crashes still
+  leave a 30 s silence ghost
   ([client-rejoin-crash](research/pending/client-rejoin-crash.md),
   [menu-reenter-stuck](research/pending/menu-reenter-stuck.md),
   [peer-close-ghost](research/pending/peer-close-ghost.md)).
