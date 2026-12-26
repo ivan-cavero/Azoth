@@ -124,7 +124,12 @@ a few seconds (or the server closes its transport), with a measured run.
   offsets cannot be used directly as message offsets.
 
 - [Static removal candidate](../findings/2026-12-26-remote-actor-visual-removal-trigger.md):
-  ReplicationControl stop clears the portrayal slot. Verify the two unnamed header
-  fields and embedded control layout before encoding. Bind to the observer's actual
+  ReplicationControl stop clears the portrayal slot. Verify the named header
+  values in the active session before encoding. Bind to the observer's actual
   remote interest ID (90 in this trial only). Check entity and nameplate removal
   on both range exit and close; downstream visual teardown remains unproven.
+
+- [Port sequence and context](../findings/2026-12-26-port-seq-context-existing-state.md):
+  the exact sequence and the ordinary bundle counter are separate. Check the
+  expected sequence and level context after entry and immediately before leave.
+  Reset initializes the exact counter to 1; intervening messages may consume it.
