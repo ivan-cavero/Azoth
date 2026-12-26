@@ -107,3 +107,8 @@ a few seconds (or the server closes its transport), with a measured run.
   from visual removal. The stock 0xa8 branch erases routing authorization only.
   Next identify what initiates removal of the remote body and nameplate. Confirm
   the two paths separately in a live observer before changing server behavior.
+
+- [Range test](../runs/run-20261226-live-range-exit.md): both clients online, zero nearby
+  actors, yet A saw stale B at +161.25 s. Re-entry cleared the old spot.
+  Reproduce without restarting clients by crossing 50 units and approaching
+  the last replicated point while the other player keeps moving away.
