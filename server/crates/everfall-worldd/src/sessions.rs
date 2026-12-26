@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 #[cfg(test)]
 use everfall_world::Decision;
+use everfall_world::rep::ReliableStall;
 use everfall_world::{
     Body, InventoryDecision, PeerId, PeerMovement, PlanarPoint, PostV3Ladder, RemotePlayer,
     RepAnswer, RepError, RepSession, SequenceTable, Wardrobe, WorldState,
@@ -48,6 +49,8 @@ struct PeerState {
     unread_logged: bool,
     /// Each remote actor, as last queued for this peer.
     remote_views: BTreeMap<[u8; 16], RemoteView>,
+    /// Remote actors this peer has ever been shown, so a rejoin is visible in the log.
+    seen_actors: BTreeSet<[u8; 16]>,
     changes: RemoteChanges,
     /// When a step of this player last went out ahead of the world tick.
     shared_at_ms: Option<u64>,
@@ -83,6 +86,23 @@ impl PeerState {
     }
 }
 
+/// Seed a process-unique source for fresh `0x663` level context keys.
+///
+/// The client caches `level_context_key` across `GameMessagePort::Reset`, so a
+/// re-entry needs a key different from the first session's. Mixing wall time into
+/// the counter also keeps a restarted server from replaying a key a still-open
+/// client cached.
+fn level_context_key_seed() -> u64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX)
+        });
+    let seed = nanos.rotate_left(17) ^ 0x9e37_79b9_7f4a_7c15;
+    if seed == 0 { 1 } else { seed }
+}
+
 /// One REP session and movement policy per connected peer, plus the shared ladder.
 #[derive(Debug)]
 pub(crate) struct Sessions {
@@ -91,6 +111,10 @@ pub(crate) struct Sessions {
     ladders: HashMap<[u8; 16], Option<PostV3Ladder>>,
     /// Legacy fallback ladder when the trial has no actor list.
     fallback_ladder: Option<PostV3Ladder>,
+    /// First ladder-connected session keeps the captured `0x663` key unchanged.
+    first_ladder_keeps_captured_key: bool,
+    /// Fresh `level_context_key` source for every later connection.
+    next_level_context_key: u64,
     trial: TrialConfig,
     /// Per-peer movement views, keyed by local peer id.
     world: WorldState,
@@ -146,6 +170,10 @@ pub(crate) enum Pumped {
         peer: SocketAddr,
         error: RepError,
     },
+    Stalled {
+        peer: SocketAddr,
+        report: ReliableStall,
+    },
 }
 
 impl Sessions {
@@ -168,6 +196,8 @@ impl Sessions {
             by_peer: HashMap::new(),
             ladders: by_actor,
             fallback_ladder,
+            first_ladder_keeps_captured_key: true,
+            next_level_context_key: level_context_key_seed(),
             trial,
             world: WorldState::new(),
             ground: Terrain::default(),
@@ -254,6 +284,15 @@ impl Sessions {
                 movement = PeerMovement::with_seed(position);
                 spawn = Some(feet_from_wire(position));
             }
+            if self.first_ladder_keeps_captured_key {
+                self.first_ladder_keeps_captured_key = false;
+            } else {
+                let key = self.next_level_context_key;
+                ladder
+                    .set_level_context_key(key)
+                    .map_err(|error| error.to_string())?;
+                self.next_level_context_key = self.next_level_context_key.wrapping_add(1);
+            }
             session.set_ladder(ladder);
         }
         let id = self.allocate_peer_id();
@@ -271,6 +310,7 @@ impl Sessions {
             body: None,
             unread_logged: false,
             remote_views: BTreeMap::new(),
+            seen_actors: BTreeSet::new(),
             shared_at_ms: None,
             changes: RemoteChanges::default(),
         };
@@ -338,7 +378,7 @@ impl Sessions {
                 ) && let Some(outfit) = session.live_outfit()
                 {
                     if let Some(body) = &mut state.body {
-                        body.wear(outfit.weapon_kinds, outfit.takes_shield);
+                        body.wear(outfit.weapon_kinds, outfit.takes_shield, outfit.equip_load);
                     }
                     state.player = Some(Arc::new(RemotePlayer {
                         outfit: Some(outfit),
@@ -403,6 +443,9 @@ impl Sessions {
                     }
                 }
                 Err(error) => actions.push(Pumped::ResendError { peer, error }),
+            }
+            for report in session.take_stall_reports() {
+                actions.push(Pumped::Stalled { peer, report });
             }
         }
         actions
@@ -477,6 +520,38 @@ mod tests {
         assert_eq!(
             by_peer[0].1, by_peer[1].1,
             "each peer starts its own envelope sequence"
+        );
+    }
+
+    #[test]
+    fn a_menu_reentry_gets_a_fresh_level_context_key_after_the_first_entry() {
+        // The client keeps GameMessagePort+0x198 across Reset, so a repeated key
+        // makes it ignore 0x663 on re-entry. The first entry stays byte-for-byte
+        // captured; the re-entry must carry a different level_context_key.
+        const CAPTURED_KEY: u64 = 0x0000_00c1_7f9b_e48f;
+        let actor = [0x33; 16];
+        let trial = TrialConfig {
+            actors: vec![actor],
+            catalog: vec![],
+        };
+        let ladder = post_v3_ladder(Some(actor)).expect("ladder loads");
+        let mut sessions = sessions_with_single_ladder(trial, Some(ladder));
+        let address = peer(27_012);
+        sessions.connect(address).expect("first connect");
+        let first = sessions.by_peer[&address]
+            .session
+            .level_context_key()
+            .expect("first ladder key");
+        assert_eq!(first, CAPTURED_KEY, "first entry keeps the captured key");
+        assert!(sessions.remove(address));
+        sessions.connect(address).expect("menu re-entry connect");
+        let second = sessions.by_peer[&address]
+            .session
+            .level_context_key()
+            .expect("re-entry ladder key");
+        assert_ne!(
+            first, second,
+            "a re-entering client needs a fresh level_context_key to apply 0x663 again"
         );
     }
 

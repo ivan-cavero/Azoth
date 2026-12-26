@@ -225,6 +225,24 @@ pub enum Rung {
     State,
 }
 
+impl Rung {
+    /// The wire id of the record this rung carries.
+    #[must_use]
+    pub const fn wire_id(self) -> u32 {
+        match self {
+            Self::CalendarConnected => 0x40a,
+            Self::CoatlicueTiming => 0x1be,
+            Self::SelfIdentification => 0x65c,
+            Self::SpawnPoint => SPAWN_POINT_WIRE_ID,
+            Self::ClientAddEntry => 0xa4,
+            Self::TimeSynch => 0x14f,
+            Self::GridTracking => 0x18a6,
+            Self::LevelInfo => FlowWorldEntryRungLevelInfo::WIRE_ID,
+            Self::Spawn | Self::State => 0x08,
+        }
+    }
+}
+
 /// The captured bodies one ladder is assembled from.
 ///
 /// Grouped in a struct because the ladder is now six bodies and a positional
@@ -370,6 +388,8 @@ impl PlannedRecord {
 pub struct PostV3Ladder {
     heartbeat: Heartbeat,
     plan: Vec<PlannedRecord>,
+    /// The decoded `0x663` card, kept so a session can replace only its dedup key.
+    level_info: FlowWorldEntryRungLevelInfo,
     /// The four typed local-player bundles in stream order (`0x98`, `0x9a`,
     /// `0x9c`, `0x9e`), kept so the stream can rotate and re-emit each with a
     /// fresh replication counter instead of only sending one once as a rung.
@@ -591,6 +611,7 @@ impl PostV3Ladder {
                 (Rung::Spawn, spawn_payload),
                 (Rung::State, state_payload),
             ]),
+            level_info: level_info.clone(),
             state: Some(states),
             next_state_seq: STATE_STREAM_SEQ_FLOOR,
             next_state_variant: 0,
@@ -601,6 +622,44 @@ impl PostV3Ladder {
             world_time_ns,
             remote_actor: None,
         })
+    }
+
+    /// Replace the `0x663` dedup key for this session.
+    ///
+    /// The client caches `level_context_key` in its message port (build 30fe6461,
+    /// `GameMessagePort+0x198`) and `GameMessagePort::Reset` does not clear it, so
+    /// a re-entering client ignores a `0x663` whose key equals the cached one. The
+    /// server therefore authors a fresh key per session; only that field changes,
+    /// while the level name, path, bounds and rung position stay as captured.
+    ///
+    /// # Errors
+    /// Returns [`LadderError`] when the card refuses to encode or the plan has no
+    /// `LevelInfo` rung.
+    pub fn set_level_context_key(&mut self, key: u64) -> Result<(), LadderError> {
+        if self.level_info.level_context_key == key {
+            return Ok(());
+        }
+        let mut updated = self.level_info.clone();
+        updated.level_context_key = key;
+        let mut body = Vec::new();
+        updated.encode(&mut body)?;
+        let payload = framed(FlowWorldEntryRungLevelInfo::WIRE_ID, &body)?;
+        let record = self
+            .plan
+            .iter_mut()
+            .find(|record| record.rung == Rung::LevelInfo)
+            .ok_or(LadderError::MissingRung {
+                rung: Rung::LevelInfo,
+            })?;
+        record.payload = payload;
+        self.level_info = updated;
+        Ok(())
+    }
+
+    /// The `level_context_key` this ladder currently carries in `0x663`.
+    #[must_use]
+    pub const fn level_context_key(&self) -> u64 {
+        self.level_info.level_context_key
     }
 
     /// Plan every rung again, with this spawn record. Only before the first one is sent.
@@ -677,6 +736,7 @@ impl PostV3Ladder {
                         fits: vec![stack.slot],
                         takes_shield: false,
                         weapon_kind: crate::weapon::WeaponKind::Unarmed,
+                        weight_tenths: 0,
                         item: stack.item,
                     },
                 )
@@ -694,6 +754,7 @@ impl PostV3Ladder {
                         fits: Vec::new(),
                         takes_shield: false,
                         weapon_kind: crate::weapon::WeaponKind::Unarmed,
+                        weight_tenths: 0,
                         item,
                     },
                 )
@@ -1265,6 +1326,11 @@ pub enum LadderError {
         /// The index that was requested.
         index: usize,
     },
+    /// The ladder has no record for the rung that was addressed.
+    MissingRung {
+        /// The rung that was not planned.
+        rung: Rung,
+    },
     /// The spawn baseline was about to be sent before its identity was sealed.
     UnsealedSpawn,
     /// The spawn baseline identity or shape failed validation.
@@ -1323,6 +1389,7 @@ impl fmt::Display for LadderError {
                 write!(f, "a chunked record declares {count} chunks, over a u16")
             }
             Self::NoSuchRecord { index } => write!(f, "no planned record at index {index}"),
+            Self::MissingRung { rung } => write!(f, "the ladder has no {rung:?} record"),
             Self::UnsealedSpawn => write!(f, "the spawn baseline identity is not sealed"),
             Self::SpawnIdentity { field } => write!(f, "spawn baseline identity: {field}"),
             Self::StateBundle { index, source } => {
@@ -1349,5 +1416,114 @@ impl std::error::Error for LadderError {
             Self::RemoteActor(source) => Some(source),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The key the captured `0x663` body carries (wire-bodies fixture).
+    const CAPTURED_LEVEL_CONTEXT_KEY: u64 = 0x0000_00c1_7f9b_e48f;
+
+    fn ladder_with_captured_level_info() -> PostV3Ladder {
+        let mut body = Vec::new();
+        body.push(20);
+        body.extend_from_slice(b"NewWorld_VitaeEterna");
+        body.push(30);
+        body.extend_from_slice(b"coatlicue/NewWorld_VitaeEterna");
+        for bound in [2048.0_f32, 16.0, 12_272.0, 10_250.0] {
+            body.extend_from_slice(&bound.to_be_bytes());
+        }
+        body.extend_from_slice(&0_u64.to_be_bytes());
+        body.extend_from_slice(&0x0101_0000_u32.to_be_bytes());
+        body.extend_from_slice(&0x9cfa_5861_7814_69f2_u64.to_be_bytes());
+        body.extend_from_slice(&[0x65, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x00]);
+        body.extend_from_slice(&CAPTURED_LEVEL_CONTEXT_KEY.to_be_bytes());
+        let level_info = FlowWorldEntryRungLevelInfo::decode(&body).expect("level info body");
+        let payload =
+            framed(FlowWorldEntryRungLevelInfo::WIRE_ID, &body).expect("level info record frames");
+        let ping = FlowWorldEntryRungPing::decode(&[0; 8]).expect("ping body");
+        PostV3Ladder {
+            heartbeat: Heartbeat {
+                card: ping,
+                offset_ms: HEARTBEAT_OFFSET_MS,
+                period_ms: HEARTBEAT_PERIOD_MS,
+            },
+            plan: vec![PlannedRecord {
+                rung: Rung::LevelInfo,
+                offset_ms: MESSAGE_INTERVAL_MS,
+                payload,
+                chunk: None,
+            }],
+            level_info,
+            state: None,
+            next_state_seq: STATE_STREAM_SEQ_FLOOR,
+            next_state_variant: 0,
+            spawn: None,
+            spawn_sealed: false,
+            wardrobe: Arc::default(),
+            actor_guid: [0; 16],
+            world_time_ns: 0,
+            remote_actor: None,
+        }
+    }
+
+    #[test]
+    fn a_fresh_level_context_key_changes_only_the_dedup_key_so_reentry_is_not_ignored() {
+        // The client caches level_context_key and Reset does not clear it; matching
+        // key makes it ignore 0x663 on re-entry. The server changes that key alone
+        // so the first entry's level, bounds and rung position stay identical.
+        let mut ladder = ladder_with_captured_level_info();
+        let original = ladder.records()[0].payload().to_vec();
+        let original_offset = ladder.records()[0].offset_ms();
+        let fresh_key = 0x1122_3344_5566_7788;
+
+        ladder
+            .set_level_context_key(fresh_key)
+            .expect("the 0x663 rung re-encodes with a fresh key");
+
+        let updated = ladder.records()[0].payload();
+        let mut expected = ladder.level_info.clone();
+        expected.level_context_key = fresh_key;
+        let mut body = Vec::new();
+        expected.encode(&mut body).expect("expected body encodes");
+        let expected_payload =
+            framed(FlowWorldEntryRungLevelInfo::WIRE_ID, &body).expect("expected record frames");
+        assert_eq!(updated, expected_payload.as_slice());
+        assert_eq!(
+            &updated[..updated.len() - 8],
+            &original[..original.len() - 8],
+            "everything before level_context_key is byte-identical"
+        );
+        assert_eq!(
+            &updated[updated.len() - 8..],
+            &fresh_key.to_be_bytes(),
+            "only the 8-byte level_context_key changes"
+        );
+        assert_eq!(
+            ladder.records().len(),
+            1,
+            "the rung count and position stay unchanged"
+        );
+        assert_eq!(ladder.records()[0].offset_ms(), original_offset);
+        assert_eq!(ladder.records()[0].rung(), Rung::LevelInfo);
+        assert_eq!(ladder.level_context_key(), fresh_key);
+
+        let decoded = FlowWorldEntryRungLevelInfo::decode(&body).expect("body decodes");
+        assert_eq!(decoded.level_name, "NewWorld_VitaeEterna");
+        assert_eq!(decoded.level_path, "coatlicue/NewWorld_VitaeEterna");
+        assert_eq!(decoded.level_bounds, [2048.0, 16.0, 12_272.0, 10_250.0]);
+    }
+
+    #[test]
+    fn the_first_entry_keeps_the_captured_level_context_key_unchanged() {
+        let mut ladder = ladder_with_captured_level_info();
+        let original = ladder.records()[0].payload().to_vec();
+        assert_eq!(ladder.level_context_key(), CAPTURED_LEVEL_CONTEXT_KEY);
+        ladder
+            .set_level_context_key(CAPTURED_LEVEL_CONTEXT_KEY)
+            .expect("the same key is a no-op");
+        assert_eq!(ladder.records()[0].payload(), original.as_slice());
     }
 }

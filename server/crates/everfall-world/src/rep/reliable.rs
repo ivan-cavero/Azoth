@@ -1,10 +1,33 @@
 //! Reliable delivery: framing, ACK bookkeeping and resends.
 
-use crate::ladder::{Chunk, build_datagram};
+use crate::ladder::{Chunk, Rung, build_datagram};
 
 use super::RepSession;
 use super::exchange::RepError;
 use super::time::time_replies;
+
+/// Which wire record a reliable flight carries, for stall diagnostics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct RecordTag {
+    pub(super) wire_id: u32,
+    pub(super) rung: Option<Rung>,
+}
+
+impl RecordTag {
+    pub(super) const fn rung(rung: Rung) -> Self {
+        Self {
+            wire_id: rung.wire_id(),
+            rung: Some(rung),
+        }
+    }
+
+    pub(super) const fn wire(wire_id: u32) -> Self {
+        Self {
+            wire_id,
+            rung: None,
+        }
+    }
+}
 
 /// One reliable record the client has not acknowledged yet.
 #[derive(Debug, Clone)]
@@ -17,6 +40,39 @@ pub(super) struct InFlight {
     pub(super) reliable_seq: u16,
     pub(super) sent_at_ms: u32,
     pub(super) resends: u32,
+    pub(super) tag: RecordTag,
+    /// Set once the threshold report for this flight has been emitted.
+    pub(super) stall_reported: bool,
+}
+
+/// A one-shot report when a reliable record has been resent this many times.
+///
+/// Eight resends take about 8.1 s with the 300, 600, 1200 ms backoff, so this is
+/// a stuck record rather than a slow client, while staying silent during normal
+/// entries (measured max latency 108 ms, zero resends).
+pub const STALL_RESEND_THRESHOLD: u32 = 8;
+
+/// One reliable record that crossed [`STALL_RESEND_THRESHOLD`], reported once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReliableStall {
+    /// The wire type id of the stalled record.
+    pub wire_id: u32,
+    /// The ladder rung when the record is a planned rung, otherwise `None`.
+    pub rung: Option<Rung>,
+    /// The envelope the stalled resend left in.
+    pub envelope: u16,
+    /// The Carrier message sequence, unchanged across resends.
+    pub message_seq: u16,
+    /// The Carrier reliable sequence, unchanged across resends.
+    pub reliable_seq: u16,
+    /// The chunk position `(index, count)` when the record is chunked.
+    pub chunk: Option<(usize, usize)>,
+    /// Payload length of this record or chunk.
+    pub payload_len: usize,
+    /// How many times this record has been resent, threshold included.
+    pub resends: u32,
+    /// Reliable records still in flight on the session when it crossed.
+    pub in_flight: usize,
 }
 
 /// How long a reliable record waits for its ACK before the first resend: the
@@ -47,6 +103,7 @@ impl RepSession {
         &mut self,
         payload: Vec<u8>,
         chunk: Option<Chunk>,
+        tag: RecordTag,
         clock_ms: u32,
     ) -> Result<Vec<u8>, RepError> {
         let flight = InFlight {
@@ -57,6 +114,8 @@ impl RepSession {
             reliable_seq: self.post_v3_reliable_seq,
             sent_at_ms: clock_ms,
             resends: 0,
+            tag,
+            stall_reported: false,
         };
         let datagram = build_datagram(
             &flight.payload,
@@ -101,22 +160,50 @@ impl RepSession {
         due.sort_by_key(|&index| self.in_flight[index].sent_at_ms);
         due.truncate(RESENDS_PER_CALL);
         let mut out = Vec::with_capacity(due.len());
+        let in_flight = self.in_flight.len();
         for index in due {
             let envelope = self.post_v3_envelope_seq;
             self.post_v3_envelope_seq = self.post_v3_envelope_seq.wrapping_add(1);
-            let flight = &mut self.in_flight[index];
-            flight.envelope = envelope;
-            flight.sent_at_ms = clock_ms;
-            flight.resends = flight.resends.saturating_add(1);
-            out.push(build_datagram(
-                &flight.payload,
-                flight.chunk,
-                envelope,
-                flight.message_seq,
-                flight.reliable_seq,
-            )?);
+            let (datagram, stall) = {
+                let flight = &mut self.in_flight[index];
+                flight.envelope = envelope;
+                flight.sent_at_ms = clock_ms;
+                flight.resends = flight.resends.saturating_add(1);
+                let crossed = flight.resends >= STALL_RESEND_THRESHOLD && !flight.stall_reported;
+                if crossed {
+                    flight.stall_reported = true;
+                }
+                let datagram = build_datagram(
+                    &flight.payload,
+                    flight.chunk,
+                    envelope,
+                    flight.message_seq,
+                    flight.reliable_seq,
+                )?;
+                let stall = crossed.then(|| ReliableStall {
+                    wire_id: flight.tag.wire_id,
+                    rung: flight.tag.rung,
+                    envelope,
+                    message_seq: flight.message_seq,
+                    reliable_seq: flight.reliable_seq,
+                    chunk: flight.chunk.map(|chunk| (chunk.index(), chunk.count())),
+                    payload_len: flight.payload.len(),
+                    resends: flight.resends,
+                    in_flight,
+                });
+                (datagram, stall)
+            };
+            out.push(datagram);
+            if let Some(stall) = stall {
+                self.stall_reports.push(stall);
+            }
         }
         Ok(out)
+    }
+
+    /// Take the one-shot stall reports produced by resends since the last call.
+    pub fn take_stall_reports(&mut self) -> Vec<ReliableStall> {
+        std::mem::take(&mut self.stall_reports)
     }
 
     /// The `TimeComponent` client facet id the client's `0x1098` named, once it did.
@@ -151,8 +238,8 @@ impl RepSession {
             return Ok(Vec::new());
         }
         let mut out = Vec::with_capacity(payloads.len());
-        for payload in payloads {
-            out.push(self.send_reliable(payload, None, clock_ms)?);
+        for (wire_id, payload) in payloads {
+            out.push(self.send_reliable(payload, None, RecordTag::wire(wire_id), clock_ms)?);
         }
         Ok(out)
     }
@@ -164,8 +251,8 @@ impl RepSession {
     ) -> Result<Vec<Vec<u8>>, RepError> {
         let payloads = std::mem::take(&mut self.pending_time_replies);
         let mut out = Vec::with_capacity(payloads.len());
-        for payload in payloads {
-            out.push(self.send_reliable(payload, None, clock_ms)?);
+        for (wire_id, payload) in payloads {
+            out.push(self.send_reliable(payload, None, RecordTag::wire(wire_id), clock_ms)?);
         }
         Ok(out)
     }
@@ -202,5 +289,84 @@ impl RepSession {
         if next.wrapping_sub(self.post_v3_envelope_seq).cast_signed() > 0 {
             self.post_v3_envelope_seq = next;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ladder::Rung;
+
+    #[test]
+    fn a_stalled_reliable_record_is_reported_once_at_the_resend_threshold() {
+        // A client that never ACKs one wire record must surface its identity and
+        // envelope once after about 8 s, not on every resend; normal entries have
+        // zero resends, so this stays silent there.
+        let mut session = RepSession::new();
+        session
+            .send_reliable(
+                vec![0xAA, 0xBB, 0xCC],
+                None,
+                RecordTag::rung(Rung::LevelInfo),
+                0,
+            )
+            .expect("the record frames");
+        let mut now = 0_u32;
+        for _ in 1..STALL_RESEND_THRESHOLD {
+            now = now.wrapping_add(1200);
+            assert_eq!(session.resend_due(now).expect("resend").len(), 1);
+            assert!(
+                session.take_stall_reports().is_empty(),
+                "no report before the threshold"
+            );
+        }
+
+        now = now.wrapping_add(1200);
+        assert_eq!(session.resend_due(now).expect("threshold resend").len(), 1);
+        let reports = session.take_stall_reports();
+        assert_eq!(reports.len(), 1, "one report when the threshold is crossed");
+        let report = &reports[0];
+        assert_eq!(
+            report.wire_id, 0x663,
+            "the stalled record is LevelInfoChanged"
+        );
+        assert_eq!(report.rung, Some(Rung::LevelInfo));
+        assert_eq!(report.envelope, 8, "the envelope of the threshold resend");
+        assert_eq!(report.message_seq, 1);
+        assert_eq!(report.reliable_seq, 1);
+        assert_eq!(report.chunk, None);
+        assert_eq!(report.payload_len, 3);
+        assert_eq!(report.resends, STALL_RESEND_THRESHOLD);
+        assert_eq!(report.in_flight, 1);
+
+        now = now.wrapping_add(1200);
+        assert_eq!(session.resend_due(now).expect("later resend").len(), 1);
+        assert!(
+            session.take_stall_reports().is_empty(),
+            "the report is emitted once, never on every later resend"
+        );
+    }
+
+    #[test]
+    fn every_stuck_record_gets_its_own_one_shot_report() {
+        let mut session = RepSession::new();
+        session
+            .send_reliable(vec![0x01], None, RecordTag::wire(0x15d), 0)
+            .expect("first record frames");
+        session
+            .send_reliable(vec![0x02], None, RecordTag::rung(Rung::LevelInfo), 0)
+            .expect("second record frames");
+        let mut now = 0_u32;
+        let mut total = 0_usize;
+        for _ in 0..STALL_RESEND_THRESHOLD {
+            now = now.wrapping_add(1200);
+            assert_eq!(session.resend_due(now).expect("resend").len(), 2);
+            total += session.take_stall_reports().len();
+        }
+        assert_eq!(total, 2, "each stuck record reports once");
+        assert_eq!(session.in_flight(), 2, "nothing is dropped while stuck");
+        now = now.wrapping_add(1200);
+        assert_eq!(session.resend_due(now).expect("resend").len(), 2);
+        assert!(session.take_stall_reports().is_empty());
     }
 }

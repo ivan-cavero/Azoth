@@ -84,7 +84,7 @@ pub(super) fn time_replies(
     facet_id: u64,
     actor_word0: u64,
     time_of_day: u64,
-) -> Result<Vec<Vec<u8>>, RepError> {
+) -> Result<Vec<(u32, Vec<u8>)>, RepError> {
     let calendar = Calendar::captured();
     let change = MsgTimeSyncTimeChange {
         local_facet_id: facet_id,
@@ -114,7 +114,13 @@ pub(super) fn time_replies(
     let mut phase_body = Vec::new();
     phase.encode(&mut phase_body)?;
     Ok(vec![
-        typed_record(TIME_CHANGE_WIRE_ID, &change_body)?,
-        typed_record(DAY_PHASE_WIRE_ID, &phase_body)?,
+        (
+            TIME_CHANGE_WIRE_ID,
+            typed_record(TIME_CHANGE_WIRE_ID, &change_body)?,
+        ),
+        (
+            DAY_PHASE_WIRE_ID,
+            typed_record(DAY_PHASE_WIRE_ID, &phase_body)?,
+        ),
     ])
 }

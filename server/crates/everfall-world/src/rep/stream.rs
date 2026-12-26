@@ -1,19 +1,21 @@
 //! The periodic local-player state stream and remote-actor presence.
 
 use crate::animation::{Playing, Pose};
-use crate::ladder::{CHUNK_GAP_MS, PostV3Ladder, STATE_STREAM_PERIOD_MS, chunk_state_record};
+use crate::ladder::{CHUNK_GAP_MS, PostV3Ladder, Rung, STATE_STREAM_PERIOD_MS, chunk_state_record};
 use crate::remote::{
-    LayerProgress, RemoteActorChange, RemoteActorUpdate, RemotePlayer, client_add_entry_record,
-    client_remove_entry_record,
+    CLIENT_REMOVE_ENTRY_WIRE_ID, LayerProgress, RemoteActorChange, RemoteActorUpdate, RemotePlayer,
+    client_add_entry_record, client_remove_entry_record,
 };
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use everfall_sim::PlanarPoint;
+use everfall_wire::generated::MsgClientAddEntry;
 
 use super::exchange::RepError;
-use super::{RepSession, StateChunk};
+use super::reliable::RecordTag;
+use super::{QueuedChunk, RepSession};
 
 /// How often an observer gets the state of a remote actor that does not move.
 ///
@@ -213,11 +215,19 @@ impl RepSession {
         change: RemoteActorChange,
         clock_ms: u32,
         world_time_us: u64,
-    ) -> Result<Vec<StateChunk>, RepError> {
+    ) -> Result<Vec<QueuedChunk>, RepError> {
         let (actor, player, position, height, pose, at_ms) = match change {
             RemoteActorChange::Absent { actor } => {
                 self.registered_remote.remove(&actor);
-                return Ok(chunk_state_record(client_remove_entry_record(actor)?));
+                return Ok(chunk_state_record(client_remove_entry_record(actor)?)
+                    .into_iter()
+                    .map(|chunk| {
+                        QueuedChunk::from_state_chunk(
+                            chunk,
+                            RecordTag::wire(CLIENT_REMOVE_ENTRY_WIRE_ID),
+                        )
+                    })
+                    .collect());
             }
             RemoteActorChange::Present {
                 actor,
@@ -256,18 +266,32 @@ impl RepSession {
         };
         let mut chunks = Vec::new();
         if sent.is_none() {
-            chunks.extend(chunk_state_record(client_add_entry_record(actor)?));
+            chunks.extend(
+                chunk_state_record(client_add_entry_record(actor)?)
+                    .into_iter()
+                    .map(|chunk| {
+                        QueuedChunk::from_state_chunk(
+                            chunk,
+                            RecordTag::wire(MsgClientAddEntry::WIRE_ID),
+                        )
+                    }),
+            );
         }
-        chunks.extend(ladder.remote_actor_chunks(&RemoteActorUpdate {
-            actor,
-            player: Arc::clone(&player),
-            position,
-            height,
-            pose,
-            index,
-            layers: [progress(0), progress(1)],
-            world_time_us: world_time_us.saturating_sub(age_us),
-        })?);
+        chunks.extend(
+            ladder
+                .remote_actor_chunks(&RemoteActorUpdate {
+                    actor,
+                    player: Arc::clone(&player),
+                    position,
+                    height,
+                    pose,
+                    index,
+                    layers: [progress(0), progress(1)],
+                    world_time_us: world_time_us.saturating_sub(age_us),
+                })?
+                .into_iter()
+                .map(|chunk| QueuedChunk::from_state_chunk(chunk, RecordTag::rung(Rung::State))),
+        );
         self.registered_remote.insert(
             actor,
             SentRemote {
@@ -317,15 +341,25 @@ impl RepSession {
                         selection.tracked().iter().map(|id| id.value()).collect(),
                     )?;
                 }
-                self.state_burst = ladder.state_stream_chunks()?;
+                self.state_burst = ladder
+                    .state_stream_chunks()?
+                    .into_iter()
+                    .map(|chunk| QueuedChunk::from_state_chunk(chunk, RecordTag::rung(Rung::State)))
+                    .collect();
                 if self.pending_inventory_resends > 0
                     && let Some(journal) = &self.journal
                 {
                     let worn = journal.inventory.paperdoll();
                     let backpack = journal.inventory.backpack_items();
                     let change = journal.inventory.change();
-                    self.state_burst
-                        .extend(ladder.inventory_change_chunks(&worn, &backpack, change)?);
+                    self.state_burst.extend(
+                        ladder
+                            .inventory_change_chunks(&worn, &backpack, change)?
+                            .into_iter()
+                            .map(|chunk| {
+                                QueuedChunk::from_state_chunk(chunk, RecordTag::rung(Rung::State))
+                            }),
+                    );
                     self.pending_inventory_resends -= 1;
                 }
                 self.next_state_at_ms = Some(clock_ms.wrapping_add(STATE_STREAM_PERIOD_MS));
@@ -339,7 +373,11 @@ impl RepSession {
                 return Ok(Vec::new());
             }
         }
-        let (payload, chunk) = if self.state_burst.is_empty() {
+        let QueuedChunk {
+            payload,
+            chunk,
+            tag,
+        } = if self.state_burst.is_empty() {
             let Some(chunk) = self.remote_burst.first().cloned() else {
                 self.state_burst_at_ms = None;
                 return Ok(Vec::new());
@@ -359,7 +397,7 @@ impl RepSession {
         } else {
             Some(clock_ms.wrapping_add(CHUNK_GAP_MS))
         };
-        let datagram = self.send_reliable(payload, chunk, clock_ms)?;
+        let datagram = self.send_reliable(payload, chunk, tag, clock_ms)?;
         Ok(vec![datagram])
     }
 }
