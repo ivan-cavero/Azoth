@@ -1,0 +1,51 @@
+{
+  "uid": "field.shot.direction",
+  "kind": "field",
+  "name": "Shot direction",
+  "aliases": [
+    "shot body +0x20 (memory)",
+    "list 2 member 2"
+  ],
+  "summary": "Unit direction of the shot. Measured by decompile in 0x14256d960 and 0x145c825e0: normalize(vector1 - vector0), rewritten to normalize(candidate point - origin) when an aim target candidate is found, and possibly adjusted again with gravity in 0x145c825e0. It is the second float triple of the shot body. Not live-verified.",
+  "purpose": "Server uses the direction together with origin and the RangedAttackName profile key to validate reach, falloff and hitScan; the server recomputes the real trajectory and damage.",
+  "authority": "client",
+  "lifecycle": {
+    "created_when": [
+      "when the client builds a shot for input list 2 of 0x635 (writer 0x142a29470; the same 192-byte body as FireProjectile 0x63d, which this build never sends)"
+    ],
+    "if_absent": "the server has no shot claim for that frame; it can still enforce its own ammo/reload and never sees a 0x63d"
+  },
+  "fields": [
+    {
+      "name": "direction_xyz",
+      "meaning": "known",
+      "where": "memory",
+      "offset": "0x20",
+      "size": 12,
+      "endian": "be",
+      "type": "bytes(12)",
+      "evidence": "measured",
+      "note": "Three big-endian f32 at B+0x20 (wire member 2, 12 bytes), written/read by 0x140876ea0/0x14087a410. Measured as unit direction normalize(vector1 - vector0), rewritten to normalize(candidate point - B+0x10) when a target candidate is found; 0x145c825e0 also adjusts it against B+0x100 and gravity. Default 0.",
+      "provenance": "research/findings/2026-12-25-shot-field-meanings.md and research/findings/2026-12-25-shot-fields-radb.md"
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "msg.action-list-receive-input-from-client"
+    }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-25-shot-field-meanings.md Measured (writer flow in 0x14256d960, 0x1425785b0 and 0x145c825e0): +0x20 is the unit direction"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": null,
+    "module": null
+  }
+}

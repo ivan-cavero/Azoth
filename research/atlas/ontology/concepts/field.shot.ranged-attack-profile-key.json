@@ -1,0 +1,55 @@
+{
+  "uid": "field.shot.ranged-attack-profile-key",
+  "kind": "field",
+  "name": "Shot RangedAttackName / RangedAttackData profile key",
+  "aliases": [
+    "shot body +0x110",
+    "list 2 member 20"
+  ],
+  "summary": "The RangedAttackName resolved to a numeric key (r14+0x118) and copied to B+0x110; used as the RangedAttackData profile key via a vtable+0x300 lookup (0x14256db7f..89). The radb profile database (rangedattackdatabase.radb) is keyed by name with named variants; which variant a normal player shot selects is not closed. u32BE at B+0x110 (wire member 20).",
+  "purpose": "Server uses this key to look up (profile key + attack variant) in rangedattackdatabase and validate reach, falloff, penetration, radius and hitScan; rejects a profile that does not match the equipped weapon.",
+  "authority": "client",
+  "lifecycle": {
+    "created_when": [
+      "when the client builds a shot for input list 2 of 0x635 (writer 0x142a29470; the same 192-byte body as FireProjectile 0x63d, which this build never sends)"
+    ],
+    "if_absent": "the server has no shot claim for that frame; it can still enforce its own ammo/reload and never sees a 0x63d"
+  },
+  "fields": [
+    {
+      "name": "ranged_attack_name_key",
+      "meaning": "known",
+      "where": "memory",
+      "offset": "0x110",
+      "size": 4,
+      "endian": "be",
+      "type": "u32be",
+      "evidence": "measured",
+      "note": "u32BE at B+0x110 (wire member 20), written at 0x14256ecdb from [r14+0x118], earlier loaded from [r15+8] at 0x14256db14..34 and passed to vtable+0x300 to resolve the RangedAttackData profile. Which named radb variant (e.g. Musket Basic vs Basic_Ranged) a normal shot uses is not measured.",
+      "provenance": "research/findings/2026-12-25-shot-fields-radb.md and research/findings/2026-12-25-shot-sliceoverride-and-input-bits.md"
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "msg.action-list-receive-input-from-client"
+    }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-25-shot-fields-radb.md B+0x110: [r14+0x118] written at 0x14256ecdb; key passed to vtable+0x300 to resolve the RangedAttackData profile (0x14256db7f..89)"
+    },
+    {
+      "type": "decompile",
+      "ref": "rangedattackdatabase.radb parse on build 30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033: 49-field RangedAttackData database keyed by name/variant (maxRange, radius, hitScanRange, penetration, falloff distances, hitScan flags); exact variant selection unknown"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": null,
+    "module": null
+  }
+}

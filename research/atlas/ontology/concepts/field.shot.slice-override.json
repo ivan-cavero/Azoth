@@ -1,0 +1,62 @@
+{
+  "uid": "field.shot.slice-override",
+  "kind": "field",
+  "name": "Shot SliceOverride resolution (raw16 + u32)",
+  "aliases": [
+    "shot body +0x50 raw16 and +0x60 u32",
+    "RangedAttackContext.SliceOverride"
+  ],
+  "summary": "The result of resolving RangedAttackContext.SliceOverride. Measured by decompile: 0x14256d960 passes r15+0x28 = RangedAttackContext.SliceOverride as the key string to the name dispatcher 0x14031eb80 (context 0x14a32a8b0, functor 0x1405715fc), which walks a TLS listener list and returns 32 bytes copied to B+0x50..+0x6f; only raw16 at +0x50 and u32BE at +0x60 travel on the wire. The concrete resolver/object type is UNKNOWN, so the pair stays opaque and the server must not interpret it yet.",
+  "purpose": "Server stores or ignores it as an opaque SliceOverride resolution until the resolver type is named; no server field encodes or validates it now.",
+  "authority": "client",
+  "lifecycle": {
+    "created_when": [
+      "when the client builds a shot for input list 2 of 0x635 (writer 0x142a29470; the same 192-byte body as FireProjectile 0x63d, which this build never sends)"
+    ],
+    "if_absent": "the server has no shot claim for that frame; it can still enforce its own ammo/reload and never sees a 0x63d"
+  },
+  "fields": [
+    {
+      "name": "slice_override_raw16",
+      "meaning": "known",
+      "where": "memory",
+      "offset": "0x50",
+      "size": 16,
+      "type": "bytes(16)",
+      "evidence": "partial",
+      "note": "16-byte part of the resolved SliceOverride result at B+0x50 (wire member 5); default 0 from 0x1425762a0. The result object type is not identified.",
+      "provenance": "research/findings/2026-12-25-shot-sliceoverride-and-input-bits.md +0x50/+0x60 come from RangedAttackContext.SliceOverride through 0x14031eb80"
+    },
+    {
+      "name": "slice_override_u32",
+      "meaning": "known",
+      "where": "memory",
+      "offset": "0x60",
+      "size": 4,
+      "endian": "be",
+      "type": "u32be",
+      "evidence": "partial",
+      "note": "u32BE at B+0x60 (wire member 6) from the same 32-byte resolver result; type unknown, keep opaque.",
+      "provenance": "research/findings/2026-12-25-shot-sliceoverride-and-input-bits.md"
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "msg.action-list-receive-input-from-client"
+    }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-25-shot-sliceoverride-and-input-bits.md RangedAttackContext fields (0x14256ccc0): +0x28 SliceOverride; 0x14256d960 passes it to 0x14031eb80; concrete resolver/object type unknown"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": null,
+    "module": null
+  }
+}

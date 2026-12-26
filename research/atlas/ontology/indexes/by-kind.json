@@ -69,6 +69,19 @@
    "endpoint.queue-login",
    "endpoint.remote-config"
   ],
+  "field": [
+   "field.shot.aim-candidate-identity",
+   "field.shot.aim-candidate-offset",
+   "field.shot.attack-id",
+   "field.shot.damage-table-row",
+   "field.shot.direction",
+   "field.shot.origin",
+   "field.shot.ranged-attack-profile-key",
+   "field.shot.ray-hit-identity",
+   "field.shot.ray-impact",
+   "field.shot.shooter-identity",
+   "field.shot.slice-override"
+  ],
   "flow": [
    "flow.presence",
    "flow.world-entry",
@@ -83,6 +96,9 @@
    "flow.world-entry.rung.v3"
   ],
   "message": [
+   "msg.ability-component-mastery-tree-respec-response",
+   "msg.ability-component-request-change-selected-table",
+   "msg.ability-component-request-mastery-tree-respec",
    "msg.action-list-receive-input-from-client",
    "msg.add-actor",
    "msg.chat-set-profanity-filter-enabled",

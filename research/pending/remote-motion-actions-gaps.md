@@ -63,3 +63,28 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
 - When the attacks of a flail and a spear start their chain again.
 - Slow walk: no key for it was found.
 - A run up a high step shows up to 0.45 units too low for under half a second.
+
+## Progress (2026-12-26, static)
+
+- Done (static, [finding](../findings/2026-12-26-ranged-aim-shoot-reload-static.md)): the client
+  animates ranged aim/shoot/reload on three layers: layer 0 full body (bow idle_bow 4008 ->
+  idle_bow_aim 4007; musket idle 604 -> 4028; blunderbuss 2349 -> 4026), layer 1 weapon action
+  (state 32 shoot: bow 4719, musket 73, blunderbuss 96, fire staff 131/3949/3575; state 35 aim
+  ready/aim/lower: bow 2224/3301/2957, musket 3543/4248/3526, blunderbuss 4224/4247/4240; state 38
+  firearm reload: musket 887/1715, blunderbuss 95) and layer 2 AimPose state 45 (bow 421 idle /
+  4169 hipaim, musket 405/415, blunderbuss 407/415). The server replicates only two layers
+  (`full_body`, `upper_body`) and sets only ALC layers 0/1. Named aim/shoot/reload fragment ids for
+  bow, musket, blunderbuss and fire staff are in the finding. Right mouse is both block and aim:
+  measured bit 126 is shared and the server currently sends Guard for it; mouse1 gives attack bits
+  168/191; the R reload bit is unmeasured and not in `InputAction`. The fire staff right button
+  logged state 36 block, not aim; aim applies to bow/musket/blunderbuss.
+- Next live measurement list (same round as server-side-shots Round 5):
+  1. One input-timeline capture per weapon of hold RMB, one shot, empty/second shot, R reload and
+     auto reload; record raw action bits + owner layers 0..3 (state, sequence, start time) and the
+     unnamed sequence ids 4719/73/887/1715/96/95/131/3949/3575; then a two-client picture in both
+     directions after the server starts sending layer 2 and the ranged states.
+  2. Measure the R bit and confirm the aim bit on bow/musket/blunderbuss (candidate 126 only).
+- Concrete next step after that live round: server side, add ranged states/cells for the three
+  layers (aim hold on bit 126 only for bow/musket/blunderbuss, shoot state 32, aim substate 35,
+  reload substate 38, AimPose layer 2 state 45) and stop treating bit 126 as Guard for ranged
+  weapons; then compare two live clients at full-size pictures.

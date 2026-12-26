@@ -1,0 +1,55 @@
+{
+  "uid": "field.shot.origin",
+  "kind": "field",
+  "name": "Shot origin point",
+  "aliases": [
+    "shot body +0x10 (memory)",
+    "list 2 member 1"
+  ],
+  "summary": "Start point of the shot's rays. Measured by decompile in the writer flow 0x14256d960: B+0x10 is vector[0] after the scatter/camera correction 0x145bf26e0, and 0x145bfcd10 computes the four 16-byte launch blocks it comes from. On the wire it is the first of the four float triples of the 192-byte shot body (list 2 of 0x635, or the nested body of 0x63d). The server treats it as a client claim to validate, never as authoritative position.",
+  "purpose": "Server validation of a client's shot claim: check that the origin is plausible for the shooter's equipped weapon and actor position before using direction and profile. The server owns the real projectile start.",
+  "authority": "client",
+  "lifecycle": {
+    "created_when": [
+      "when the client builds a shot for input list 2 of 0x635 (writer 0x142a29470; the same 192-byte body as FireProjectile 0x63d, which this build never sends)"
+    ],
+    "if_absent": "the server has no shot claim for that frame; it can still enforce its own ammo/reload and never sees a 0x63d"
+  },
+  "fields": [
+    {
+      "name": "origin_xyz",
+      "meaning": "known",
+      "where": "memory",
+      "offset": "0x10",
+      "size": 12,
+      "endian": "be",
+      "type": "bytes(12)",
+      "evidence": "measured",
+      "note": "Three big-endian f32 at B+0x10 (wire member 1 of 25, 12 bytes), written by 0x140876ea0 / read by 0x14087a410; it is the start point of both rays (vector[0] after 0x145bf26e0). Default from constructor 0x1425762a0 is 0.",
+      "provenance": "research/findings/2026-12-25-shot-field-meanings.md (writer flow 0x14256d960); research/findings/2026-12-25-shot-record-and-ammo.md (192-byte body table)"
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "msg.action-list-receive-input-from-client"
+    }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-25-shot-field-meanings.md Measured (writer flow in 0x14256d960): +0x10 is the start point of both rays (vector[0] after 0x145bf26e0)"
+    },
+    {
+      "type": "decompile",
+      "ref": ".azoth/tmp/prioridad/disparos.md section 1.2 member 1 and 1.3 step 2 (build 30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033)"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": null,
+    "module": null
+  }
+}

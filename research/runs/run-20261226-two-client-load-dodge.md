@@ -5,8 +5,8 @@ title: Two private clients see each other's Fast and Slow dodges; review of the 
 result: confirmed
 build: 97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c
 client: private-patched
-server: 20261226 working tree (worldd debug rebuilt after equip-load changes)
-folder: .azoth/logs/runs/run-20261226-review
+server: 68bdf14147fd4b972c91967eaedf60ec22deab699702fd3c40094ec19035a4f7
+folder: .azoth/logs/runs/run-20261226-two-client-load-dodge
 findings: [finding-2026-12-25-equip-load-and-dodge-by-load, finding-2026-12-25-dodge-sequence-ids, finding-2026-12-25-paperdoll-slot-flags-and-weight-filter, finding-2026-12-25-weight-and-fast-slow-dodge-live]
 ---
 
@@ -28,7 +28,7 @@ instead of the old Normal one?
   same moment while one client walked W 1100 ms and pressed shift 80 ms. Raw timelines:
   fresh-A-fast.json / fresh-B-sees-fast.json (A Fast), fresh-A-sees-slow.json /
   fresh-B-slow.json (B Slow).
-- Full artifacts under .azoth/logs/runs/run-20261226-review/ (timelines, probe outputs,
+- Full artifacts under .azoth/logs/runs/run-20261226-two-client-load-dodge/ (timelines, probe outputs,
   compare sheets, captures). Earlier attempts with both clients on the same character name
   (both Azoth_Dev, same outfit) recorded remote idle; fresh A (Azoth_Dev) + B (Azoth_Dev_2)
   is the clean measurement.

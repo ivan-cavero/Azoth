@@ -1,0 +1,55 @@
+{
+  "uid": "field.shot.aim-candidate-offset",
+  "kind": "field",
+  "name": "Shot aim-candidate offset (not a proven normal)",
+  "aliases": [
+    "shot body +0x30 (memory)",
+    "list 2 member 3"
+  ],
+  "summary": "Measured as the aim-candidate offset vector, NOT as a surface normal. The only writer is 0x145c825e0: [B+0x30] = [entry+0x40] where entry is a 0x60-byte aim candidate from 0x145bdeda0 and entry+0x40 = candidate_point - property_vector (xmm9 - xmm6); with no candidate the constructor 0x1425762a0 leaves it 0. No writer stores a surface normal there and no validator checks unit length. Whether it is ever a normal against a wall or floor is unproven and needs a live shot. The server must not read it as a normal.",
+  "purpose": "Stored only as a client hint for the aim candidate; the server does not consume it as a surface normal or use it for damage or collision.",
+  "authority": "client",
+  "lifecycle": {
+    "created_when": [
+      "when the client builds a shot for input list 2 of 0x635 (writer 0x142a29470; the same 192-byte body as FireProjectile 0x63d, which this build never sends)"
+    ],
+    "if_absent": "the server has no shot claim for that frame; it can still enforce its own ammo/reload and never sees a 0x63d"
+  },
+  "fields": [
+    {
+      "name": "aim_candidate_offset_xyz",
+      "meaning": "known",
+      "where": "memory",
+      "offset": "0x30",
+      "size": 12,
+      "endian": "be",
+      "type": "bytes(12)",
+      "evidence": "partial",
+      "note": "Three big-endian f32 at B+0x30 (wire member 3, 12 bytes); its carrying meaning (candidate offset = candidate_point - property_vector) is measured from decompile, but the 'normal' reading is unproven and rejected here until a live wall/floor shot confirms. Default 0.",
+      "provenance": "research/findings/2026-12-25-shot-fields-radb.md Measured +0x30 is written only by 0x145c825e0; research/findings/2026-12-25-shot-sliceoverride-and-input-bits.md normal not closed"
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "msg.action-list-receive-input-from-client"
+    }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-25-shot-fields-radb.md +0x30 is written only by 0x145c825e0: [B+0x30] = [entry+0x40] (xmm9 - xmm6), no writer stores a surface normal and no validator checks unit length"
+    },
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-25-shot-sliceoverride-and-input-bits.md +0x30 only writer 0x145c825e0; normal still unproven (needs live wall/floor shot)"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": null,
+    "module": null
+  }
+}

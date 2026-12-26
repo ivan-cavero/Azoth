@@ -1,0 +1,66 @@
+{
+  "uid": "field.shot.aim-candidate-identity",
+  "kind": "field",
+  "name": "Shot aim-candidate actor identity",
+  "aliases": [
+    "shot body +0xc8 group (raw16 at +0xd8, u64 at +0xe8)",
+    "list 2 members 12-13"
+  ],
+  "summary": "The aim-candidate actor and its object id: raw16 at B+0xd8 and u64BE at B+0xe8 (subobject B+0xc8), written step 7 by 0x145c825e0 when a candidate result exists. When these groups differ, +0x20 and +0x30 point to the candidate while +0x40/+0x98 point to the ray hit. Client hint, not authoritative.",
+  "purpose": "Server may use it only as an aim hint; target selection and hit validation stay authoritative on the server.",
+  "authority": "client",
+  "lifecycle": {
+    "created_when": [
+      "when the client builds a shot for input list 2 of 0x635 (writer 0x142a29470; the same 192-byte body as FireProjectile 0x63d, which this build never sends)"
+    ],
+    "if_absent": "the server has no shot claim for that frame; it can still enforce its own ammo/reload and never sees a 0x63d"
+  },
+  "fields": [
+    {
+      "name": "aim_candidate_identity_bytes",
+      "meaning": "known",
+      "where": "memory",
+      "offset": "0xd8",
+      "size": 16,
+      "type": "bytes(16)",
+      "evidence": "measured",
+      "note": "16-byte identity at B+0xd8 (subobject B+0xc8 +0x10, wire member 12), written via 0x1429d6af0; default 0xffffffff.",
+      "provenance": ".azoth/tmp/prioridad/disparos.md section 1.2 member 12"
+    },
+    {
+      "name": "aim_candidate_object_id",
+      "meaning": "known",
+      "where": "memory",
+      "offset": "0xe8",
+      "size": 8,
+      "endian": "be",
+      "type": "u64be",
+      "evidence": "measured",
+      "note": "u64BE at B+0xe8 (subobject +0x20, wire member 13), written via 0x1429d6af0; default 0xffffffff.",
+      "provenance": "research/findings/2026-12-25-shot-field-meanings.md +0xc8 group is the aim candidate actor and its object id"
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "msg.action-list-receive-input-from-client"
+    }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-25-shot-field-meanings.md +0xc8 group is the aim candidate actor and its object id"
+    },
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-25-shot-sliceoverride-and-input-bits.md +0x20/+0x30 point to candidate while +0x40/+0x98 point to ray hit"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": null,
+    "module": null
+  }
+}

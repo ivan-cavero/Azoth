@@ -1,0 +1,75 @@
+{
+  "uid": "msg.ability-component-request-change-selected-table",
+  "kind": "message",
+  "name": "AbilityComponentServerFacet_RequestChangeSelectedTable",
+  "aliases": ["wire:0x47e", "RequestChangeSelectedTable"],
+  "summary": "The client asks to change the selected ability table: the shared 16-byte facet/actor head, then one u16 BE table index (18-byte body, C2S). The client's writer 0x1430c9f70 and reader 0x1430c9fb0 agree. The apply handler 0x146596b00 validates the u16 index against the ability-table list and sets the selected table index and id in AbilityComponent, or logs 'RequestChangeSelectedTable: Selected table index (%d) out of range (%d).'.",
+  "purpose": "Select which weapon/ability table the skills panel is editing. The server changes replicated AbilityComponent state; there is no reply message.",
+  "authority": "client",
+  "lifecycle": {
+    "created_when": ["the player selects an ability table in the skills panel (RequestChangeSelectedTable)"],
+    "if_absent": "the selected table does not change and the panel stays on the previous table"
+  },
+  "wire": {
+    "id": "0x47e",
+    "direction": "C2S",
+    "transport": "rep"
+  },
+  "envelope": "Record envelope (owned by javelin/frame.py, not a body field): typed header 00 01 followed by the prefix varint for type_dec 1150 (0x47e). A client channel-0 record carries that typed header at offset 24, after the 8-byte frame head and the 16-byte actor id.",
+  "fields": [
+    {
+      "name": "local_facet_id",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x00",
+      "size": 8,
+      "type": "u64be",
+      "evidence": "measured",
+      "note": "First u64 of the shared message head, from the sending facet's identity. See msg.request-spend-attribute-points and finding-2026-11-01-shared-head-first-u64-facet-id.",
+      "provenance": "finding-2026-11-01-shared-head-first-u64-facet-id"
+    },
+    {
+      "name": "local_actor_id_word0",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x08",
+      "size": 8,
+      "type": "u64be",
+      "evidence": "measured",
+      "note": "Second u64 of the shared message head, the first 8 bytes of the client's own actor id. See finding-2026-11-01-shared-u64-head-recovered.",
+      "provenance": "finding-2026-11-01-shared-u64-head-recovered"
+    },
+    {
+      "name": "table_index",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x10",
+      "size": 2,
+      "type": "u16be",
+      "evidence": "measured",
+      "note": "u16 BE ability-table index. Writer 0x1430c9f70 writes object +0x20 through 0x140876e40; reader 0x1430c9fb0 reads it into +0x20. Apply 0x146596b00 -> 0x146910fb0 rejects an index >= (array_end-array_start)/4 and otherwise writes selected table index at component+0x698 and the table id at +0x684. No live record yet.",
+      "provenance": "finding-2026-12-26-ability-and-mastery-message-layouts"
+    }
+  ],
+  "relations": [
+    { "op": "part_of", "to": "atlas.interaction-contract" }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "writer 0x1430c9f70 writes shared head then one u16 BE (0x1430c9fb0 reads it); apply 0x146596b00 calls 0x146910fb0 with the u16 index; build 30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033"
+    },
+    {
+      "type": "decompile",
+      "ref": "0x146910fb0 error string 'RequestChangeSelectedTable: Selected table index (%d) out of range (%d).' and selected table fields component+0x698 and +0x684"
+    },
+    {
+      "type": "atlas",
+      "ref": "research/findings/2026-12-26-ability-and-mastery-message-layouts.md"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": { "crate": null, "module": null }
+}

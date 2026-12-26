@@ -11,9 +11,10 @@
       "evidence": [
         "card:msg.action-list-receive-input-from-client",
         "finding:finding-2026-11-09-0x635-delta-input-container",
-        "finding:finding-2026-12-19-channel-1-movement-read-only"
+        "finding:finding-2026-12-19-channel-1-movement-read-only",
+        "finding:finding-2026-12-26-ranged-aim-shoot-reload-static"
       ],
-      "missing": "Decode the delta-encoded input frames; only the container and movement block are known."
+      "missing": "The input frames are read and 18 action bits are named; list 2 (shot) and lists 1/3 are skipped, bit 126 is shared block/aim, and the R reload bit is unmeasured."
     },
     {
       "id": "action-state",

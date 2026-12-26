@@ -1,0 +1,55 @@
+{
+  "uid": "field.shot.attack-id",
+  "kind": "field",
+  "name": "Shot attack/action id",
+  "aliases": [
+    "shot body +0x10c",
+    "list 2 member 19"
+  ],
+  "summary": "The attack/action id of the shot. Measured: B+0x10c = edi written at 0x14256ecbd, from the clip's weapon path (vtable+0x250/0x278, or vtable_148256198::vfunc_16 for weapon type 3); only if the name resolver returned empty and edi==0 does 0x14256ed72 store the weapon-type fallback g_14a3fcad8 (type 2) or g_14a3fcadc (type 1). The exact semantic split of +0x10c/+0x110/+0x114 per weapon/attack is not closed. u32BE at B+0x10c (wire member 19).",
+  "purpose": "Server validates the attack/action id against the equipped weapon and the ranged attack profile; it never accepts client damage or timing from it.",
+  "authority": "client",
+  "lifecycle": {
+    "created_when": [
+      "when the client builds a shot for input list 2 of 0x635 (writer 0x142a29470; the same 192-byte body as FireProjectile 0x63d, which this build never sends)"
+    ],
+    "if_absent": "the server has no shot claim for that frame; it can still enforce its own ammo/reload and never sees a 0x63d"
+  },
+  "fields": [
+    {
+      "name": "attack_action_id",
+      "meaning": "known",
+      "where": "memory",
+      "offset": "0x10c",
+      "size": 4,
+      "endian": "be",
+      "type": "u32be",
+      "evidence": "measured",
+      "note": "u32BE at B+0x10c (wire member 19), written at 0x14256ecbd from the clip weapon path with a weapon-type fallback; default 0. Exact per-weapon meaning of the id is not closed.",
+      "provenance": "research/findings/2026-12-25-shot-fields-radb.md B+0x10c: edi written at 0x14256ecbd ... weapon-type fallback g_14a3fcad8/g_14a3fcadc"
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "msg.action-list-receive-input-from-client"
+    }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-25-shot-fields-radb.md B+0x10c: edi written at 0x14256ecbd; fallback only if name resolver empty and edi==0"
+    },
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-25-shot-sliceoverride-and-input-bits.md +0x10c attack/action id written at 0x14256ecbd"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": null,
+    "module": null
+  }
+}

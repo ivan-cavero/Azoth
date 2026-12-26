@@ -1,0 +1,97 @@
+{
+  "uid": "msg.ability-component-request-mastery-tree-respec",
+  "kind": "message",
+  "name": "AbilityComponentServerFacet_RequestMasteryTreeRespec",
+  "aliases": [
+    "wire:0xba",
+    "RequestMasteryTreeRespec"
+  ],
+  "summary": "The client asks to respec/select an ability mastery tree: the shared 16-byte head, then a u16 BE and a strict 0/1 byte (19-byte body, C2S). Static writer 0x1465b56a0 / reader 0x1465b5a70; apply 0x1465b5630 -> 0x146911e30 validates the u16 against the ability-table list and selects the table on success. No live record exists, so the two field meanings are candidates only.",
+  "purpose": "Carry a mastery-tree respec request. The AbilityComponent family has one reply, MasteryTreeRespecResponse 0xb2a; this request itself is fire-and-forget and changes AbilityComponent replicated state.",
+  "authority": "client",
+  "lifecycle": {
+    "created_when": [
+      "the player confirms a mastery tree respec in the skills panel"
+    ],
+    "if_absent": "no respec request is sent and the tree stays as it was"
+  },
+  "wire": {
+    "id": "0xba",
+    "direction": "C2S",
+    "transport": "rep"
+  },
+  "envelope": "Record envelope (owned by javelin/frame.py, not a body field): typed header 00 01 followed by the prefix varint for type_dec 186 (0xba). A client channel-0 record carries that typed header at offset 24, after the 8-byte frame head and the 16-byte actor id.",
+  "fields": [
+    {
+      "name": "local_facet_id",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x00",
+      "size": 8,
+      "type": "u64be",
+      "evidence": "measured",
+      "note": "First u64 of the shared message head (sending facet local id).",
+      "provenance": "finding-2026-11-01-shared-head-first-u64-facet-id"
+    },
+    {
+      "name": "local_actor_id_word0",
+      "meaning": "known",
+      "where": "wire",
+      "offset": "0x08",
+      "size": 8,
+      "type": "u64be",
+      "evidence": "measured",
+      "note": "Second u64 of the shared message head (client actor id word 0).",
+      "provenance": "finding-2026-11-01-shared-u64-head-recovered"
+    },
+    {
+      "name": "u16_at_0x10",
+      "meaning": "layout-only",
+      "where": "wire",
+      "offset": "0x10",
+      "size": 2,
+      "type": "u16be",
+      "evidence": "measured",
+      "note": "Writer 0x1465b56a0 writes object +0x22 through 0x140876e40; reader 0x1465b5a70 reads it. Apply 0x146911e30 checks a u16 index against the ability-table array and uses it to call 0x146910fb0; candidate table index, not confirmed live.",
+      "provenance": "finding-2026-12-26-ability-and-mastery-message-layouts"
+    },
+    {
+      "name": "bool_at_0x12",
+      "meaning": "layout-only",
+      "where": "wire",
+      "offset": "0x12",
+      "size": 1,
+      "type": "bool_byte",
+      "evidence": "measured",
+      "note": "A strict 0-or-1 byte (reader 0x1465b5a70 rejects >1). Passed to 0x146911e30 as a flag; its semantic name is not proven.",
+      "provenance": "finding-2026-12-26-ability-and-mastery-message-layouts"
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "atlas.interaction-contract"
+    }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "writer 0x1465b56a0 and reader 0x1465b5a70 agree field for field (u16 BE then 0/1 byte); apply 0x1465b5630 -> 0x146911e30; build 30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033"
+    },
+    {
+      "type": "decompile",
+      "ref": "0x146911e30 checks the u16 index against the ability table array, runs 0x1428ca050/0x14665b2a0/0x14665f290 and on success calls 0x146910fb0; it contains the string 'This function cannot be called outside of a server build'"
+    },
+    {
+      "type": "atlas",
+      "ref": "research/findings/2026-12-26-ability-and-mastery-message-layouts.md"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": null,
+    "module": null
+  }
+}
