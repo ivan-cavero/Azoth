@@ -1056,6 +1056,7 @@ fn a_remote_players_outfit_renders_into_its_own_paperdoll() {
     });
     let update = RemoteActorUpdate {
         actor: [0x5a_u8; 16],
+        interest_id: 90,
         player,
         position: PlanarPoint::new(9342.75, 2787.5),
         height: 87.5,
@@ -2251,6 +2252,122 @@ fn the_periodic_state_stream_rotates_the_four_variants_in_the_reference_order() 
         differing,
         vec![5_359, 5_360, 5_361],
         "only the 3-byte ALC fragment key16/type11 payload distinguishes 0x98 from 0x9e"
+    );
+}
+
+/// What one record tells an observer about the actors its client draws.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Drawn {
+    Add([u8; 16]),
+    Remove([u8; 16]),
+    /// A state bundle: the interest ids it stops, and its first record id.
+    State(Vec<u16>, u8),
+}
+
+/// Tick `session` over `clock`, without the resends of records already seen.
+fn drawn(session: &mut RepSession, clock: core::ops::Range<u32>) -> Vec<Drawn> {
+    let mut seen: Vec<Vec<u8>> = Vec::new();
+    let mut out = Vec::new();
+    for now in clock {
+        for datagram in session.tick(now).expect("tick") {
+            let decoded = Datagram::decode(&datagram).expect("plaintext");
+            for record in decoded.records() {
+                let payload = record.payload();
+                let Some(first) = payload.first() else {
+                    continue;
+                };
+                let vlq_len = 1 + first.leading_ones() as usize;
+                let Some([0, 1, wire, ..]) = payload.get(vlq_len..) else {
+                    continue;
+                };
+                if seen.iter().any(|old| old == payload) {
+                    continue;
+                }
+                if *wire == 0x08 {
+                    let mut reader = everfall_wire::Reader::new(&payload[vlq_len + 3..]);
+                    reader.u8("sequence present").expect("head");
+                    reader.prefix_varint("replication_seq").expect("seq");
+                    reader.take("flags", 4).expect("flags");
+                    let stop_count = reader.u8("stop_count").expect("stops");
+                    assert_eq!(reader.u8("interest_ids").expect("total"), stop_count);
+                    let stops = (0..stop_count)
+                        .map(|_| reader.u16be("interest_ids").expect("id"))
+                        .collect();
+                    reader.prefix_varint("payload_len").expect("length");
+                    out.push(Drawn::State(stops, reader.u8("record_id").expect("record")));
+                } else if payload.len() == vlq_len + 4 + 16 {
+                    let (wire, actor) = split_payload(payload);
+                    let actor: [u8; 16] = actor.try_into().expect("actor id");
+                    match wire {
+                        0xa4 => out.push(Drawn::Add(actor)),
+                        0xa8 => out.push(Drawn::Remove(actor)),
+                        _ => continue,
+                    }
+                } else {
+                    continue;
+                }
+                seen.push(payload.to_vec());
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn an_actor_that_leaves_is_stopped_alone_even_while_the_observer_walks() {
+    let guid = 42u128.to_le_bytes();
+    let mut session = RepSession::with_journal(guid, [11, 12]);
+    let plan = ladder();
+    let start = plan.records().last().expect("plan").offset_ms() + 1;
+    bursts_after_entry(&mut session, plan, 1);
+    let start = start + 5_000;
+    session.set_player_state_flowing(false, start);
+    drawn(&mut session, start..start + 200);
+
+    let present = |actor, at_ms| RemoteActorChange::Present {
+        actor,
+        player: player(),
+        position: PlanarPoint::new(9342.75, 2787.5),
+        height: 87.5,
+        pose: standing(0),
+        at_ms,
+    };
+    let (a, b, c) = ([0xAA; 16], [0xBB; 16], [0xCC; 16]);
+    session.queue_remote_change(present(a, start + 200));
+    session.queue_remote_change(present(b, start + 200));
+    let enter = drawn(&mut session, start + 200..start + 300);
+    assert_eq!(
+        enter,
+        [
+            Drawn::Add(a),
+            Drawn::State(vec![], 90),
+            Drawn::Add(b),
+            Drawn::State(vec![], 91),
+        ],
+        "each actor has a slot of its own"
+    );
+
+    session.queue_remote_change(RemoteActorChange::Absent { actor: a });
+    let leave = drawn(&mut session, start + 300..start + 1_000);
+    assert_eq!(
+        leave[..2],
+        [Drawn::State(vec![90], 1), Drawn::Remove(a)],
+        "the stop travels with the observer's own record, before the removal"
+    );
+    assert!(leave.len() > 2, "B is still refreshed");
+    assert!(
+        leave[2..]
+            .iter()
+            .all(|event| *event == Drawn::State(vec![], 91)),
+        "nothing draws A again: {leave:?}"
+    );
+
+    session.queue_remote_change(present(c, start + 1_000));
+    let next = drawn(&mut session, start + 1_000..start + 1_100);
+    assert!(next.contains(&Drawn::Add(c)));
+    assert!(
+        next.contains(&Drawn::State(vec![], 90)),
+        "a free slot is used again: {next:?}"
     );
 }
 

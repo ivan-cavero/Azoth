@@ -16,18 +16,21 @@
     },
     {
       "id": "enter-leave",
-      "title": "Nearby players gain and lose actor routing authorization",
+      "title": "Nearby players appear, and disappear when they leave",
       "knowledge": "decoded",
-      "server": "implemented",
+      "server": "verified",
       "evidence": [
         "server/crates/everfall-world/src/remote.rs",
         "server/crates/everfall-world/tests/post_registration.rs",
         "card:msg.client-add-entry",
         "card:msg.client-remove-entry",
         "run:run-20261226-live-range-exit",
-        "run:run-20261226-live-close-rejoin"
+        "run:run-20261226-live-close-rejoin",
+        "card:msg.replication-control",
+        "finding:finding-2026-12-26-stop-list-removes-the-remote-player",
+        "run:run-20261226-live-stop-removal"
       ],
-      "missing": "The remote body and name persist after both range exit and close. Verify the separate replication stop path and check visual removal in both cases."
+      "missing": "Three players at once have only a unit test. An observer sees at most 38 others."
     },
     {
       "id": "remote-position",

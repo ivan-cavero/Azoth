@@ -3,7 +3,7 @@ id: pending-peer-close-ghost
 title: Remove a crashed client from other players without a 74-second ghost
 area: replication
 priority: next
-state: open
+state: done
 blocked_by:
 system:
 sources: [run-20261224-a-rejoin-crash, finding-2026-12-24-rejoin-crash, run-20261226-peer-close-ghost]
@@ -138,3 +138,11 @@ a few seconds (or the server closes its transport), with a measured run.
 - [Remaining flags](../findings/2026-12-26-state-bundle-flags-and-piggyback-stop.md): a normal bundle can
   carry the stop next to other records, with the header bytes we already send. The departing
   record must not be in that bundle. No existing read-only probe shows whether the client entity is gone.
+
+## Closed
+
+- 2026-12-26: a player who leaves by distance, by `efm close` or by silence disappears from the other client, body and
+  name, 19 to 51 ms after the server's leave, and comes back once
+  ([run](../runs/run-20261226-live-stop-removal.md),
+  [finding](../findings/2026-12-26-stop-list-removes-the-remote-player.md)). A silent client is still noticed only after 10 s.
+- Left for [client-rejoin-crash](client-rejoin-crash.md): a killed process, a network cut and the grace period.

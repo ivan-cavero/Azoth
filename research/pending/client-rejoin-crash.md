@@ -127,3 +127,8 @@ foreach($p in 'D:\Games\New World\Bin64\NewWorld.exe','D:\Games\New World Privat
   send record 90 alone. A fresh actor GUID for a reconnecting peer is an untested workaround, not a contract.
 
 - 2026-12-26, [live A/B](../runs/run-20261226-live-close-rejoin.md): A and B each restarted once with peer port reuse. Both observers survived and saw the returning actor move. Intermittent crash still open.
+
+- 2026-12-26, [stop list](../runs/run-20261226-live-stop-removal.md): 17 more returns of a player, 10 by distance and 7
+  after a new entry, without a crash. The server now frees the actor's slot before it comes back; whether that was the
+  cause is not known. Still to test, moved from peer-close-ghost: a killed process, a network cut, and how long a player
+  who lost the connection should stay in the world.

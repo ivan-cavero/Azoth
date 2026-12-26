@@ -18,13 +18,14 @@ Una hipótesis o una prueba simulada no cierran una comprobación visual.
 - [x] Identificar el [control integrado y sus contadores vacíos](findings/2026-12-26-state-bundle-0x08-serialization-control.md).
 - [x] Aclarar por análisis estático los [dos indicadores restantes](findings/2026-12-26-state-bundle-flags-and-piggyback-stop.md)
   y que un bundle normal puede llevar la retirada. Sus nombres oficiales siguen sin conocerse.
-- [ ] Documentar en el atlas las condiciones de envío y [implementar en Rust](pending/peer-close-ghost.md)
+- [x] Documentar en el atlas las condiciones de envío y [implementar en Rust](pending/peer-close-ghost.md)
   la retirada por observador. Probar que conserva al jugador local y a terceros, y que
   no actualiza al actor retirado.
-- [ ] Validar en memoria, en modo lectura: antes de entrar, visible, fuera de alcance y de vuelta.
-  Falta una sonda que lo mida. Distinguir reutilización de duplicación.
-- [ ] Con dos clientes, invertir A/B y guardar capturas sincronizadas: desaparecen cuerpo y
-  nombre al salir del radio y al cerrar; al volver hay un solo actor y se mueve.
+- [x] [Validar en memoria](runs/run-20261226-live-stop-removal.md), en modo lectura: visible, fuera de alcance
+  y de vuelta. La entidad se elimina y, al volver, ocupa un solo hueco.
+- [x] [Con dos clientes, en ambos sentidos](runs/run-20261226-live-stop-removal.md): desaparecen cuerpo y
+  nombre al salir del radio y al cerrar; al volver hay un solo actor. 17 salidas y 17 regresos.
+- [ ] Repetirlo con tres clientes a la vez. Hoy lo cubre solo una prueba automática.
 - [ ] [Repetir reconexiones](pending/client-rejoin-crash.md) y registrar cuántas, errores y tiempos.
   Separar salida por menú, cierre gestionado, caída del proceso y corte temporal de red.
   Medir el periodo de gracia; comprobar vulnerabilidad cuando exista daño.

@@ -6,7 +6,7 @@
     "wire:0x9"
   ],
   "summary": "Stop or pause replication for interest IDs belonging to the receiving client. The standalone message is checked against the current context and expected sequence before dispatch.",
-  "purpose": "Withdraw a portrayal using its assigned interest ID. Runtime values and visual removal are unverified. Do not send from a guessed sequence or context.",
+  "purpose": "Withdraw a portrayal using its assigned interest ID. stop_count and interest_ids also travel inside the 0x08 state bundle, between its flags and its payload length, limited to 100 ids; the server uses that form, which needs no sequence of its own. Do not send the standalone form from a guessed sequence or context.",
   "authority": "server",
   "wire": {
     "id": "0x9",

@@ -1,7 +1,8 @@
 //! Generic framing for the type-0x08 replicated-state bundle.
 //!
 //! A bundle body is `00 01 08`, an eight-byte prologue (`0x01`, the prefix-varint
-//! replication counter, then six bytes that never vary), the prefix-varint
+//! replication counter, four bytes that never vary, then the count of interest ids to
+//! stop and the count of ids listed), the listed ids, the prefix-varint
 //! payload length, and the payload. The payload is a sequence of records, each
 //! `[u8 record_id][u8 fragment_count][fragment*]`, and a fragment is
 //! `[varint key][varint type_index][payload]` with NO length field.
@@ -29,8 +30,12 @@ pub const STATE_BUNDLE_TYPE: u64 = 0x08;
 /// The byte that opens the prologue, before the replication counter.
 pub const PROLOGUE_HEAD: u8 = 0x01;
 
-/// The six bytes that follow the replication counter in every observed body.
-pub const PROLOGUE_TAIL: [u8; 6] = [0x01, 0x01, 0x01, 0x01, 0x00, 0x00];
+/// The four bytes that follow the replication counter in every observed body. The
+/// last one says that the list of stopped interest ids follows.
+pub const PROLOGUE_TAIL: [u8; 4] = [0x01, 0x01, 0x01, 0x01];
+
+/// The most interest ids one bundle may list; the client's reader refuses more.
+pub const MAX_STOPPED_INTERESTS: usize = 100;
 
 /// Largest bundle byte count the transport delivers in one chunk.
 ///
@@ -222,10 +227,12 @@ impl<T> Record<T> {
 /// A type-0x08 replicated-state bundle.
 ///
 /// The prologue and the payload length are framing, never a field: a caller sees
-/// the replication counter and the records, and the framing writes the rest.
+/// the replication counter, the stopped interests and the records, and the framing
+/// writes the rest.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Bundle<T> {
     replication_seq: u64,
+    stopped_interests: Vec<u16>,
     records: Vec<Record<T>>,
 }
 
@@ -234,6 +241,7 @@ impl<T: StateComponent> Bundle<T> {
     pub fn new(replication_seq: u64, records: Vec<Record<T>>) -> Self {
         Self {
             replication_seq,
+            stopped_interests: Vec::new(),
             records,
         }
     }
@@ -287,6 +295,27 @@ impl<T: StateComponent> Bundle<T> {
             });
         }
 
+        let stop_count = reader.u8("stop_count")?;
+        let listed = reader.u8("interest_ids")?;
+        if usize::from(listed) > MAX_STOPPED_INTERESTS {
+            return Err(BundleError::HeaderOutOfRange {
+                field: "interest_ids",
+                value: u64::from(listed),
+                max: MAX_STOPPED_INTERESTS as u64,
+            });
+        }
+        // Ids past the stop count are paused, which this server never asks for.
+        if stop_count != listed {
+            return Err(BundleError::PrologueMoved {
+                field: "stop_count",
+                expected: listed,
+                found: stop_count,
+            });
+        }
+        let stopped_interests = (0..listed)
+            .map(|_| reader.u16be("interest_ids"))
+            .collect::<Result<Vec<_>, _>>()?;
+
         // The declared length must reach the end of the body exactly: the record
         // is the whole body, so a short or long payload is a moved layout, not a
         // tolerated tail.
@@ -317,6 +346,7 @@ impl<T: StateComponent> Bundle<T> {
 
         Ok(Self {
             replication_seq,
+            stopped_interests,
             records,
         })
     }
@@ -325,8 +355,15 @@ impl<T: StateComponent> Bundle<T> {
     ///
     /// # Errors
     /// Returns [`BundleError`] when a record id or fragment count does not fit
-    /// its one byte, or when a card's codec refuses a value.
+    /// its one byte, when more than [`MAX_STOPPED_INTERESTS`] are stopped, or when a card's codec refuses a value.
     pub fn encode(&self) -> Result<Vec<u8>, BundleError> {
+        if self.stopped_interests.len() > MAX_STOPPED_INTERESTS {
+            return Err(BundleError::HeaderOutOfRange {
+                field: "interest_ids",
+                value: self.stopped_interests.len() as u64,
+                max: MAX_STOPPED_INTERESTS as u64,
+            });
+        }
         let payload = self.encode_payload()?;
 
         let mut out = Vec::new();
@@ -336,6 +373,13 @@ impl<T: StateComponent> Bundle<T> {
         writer.u8(PROLOGUE_HEAD);
         writer.prefix_varint(self.replication_seq)?;
         writer.raw(&PROLOGUE_TAIL);
+        // First how many to stop, then how many are listed: all of them.
+        let listed = self.stopped_interests.len() as u8;
+        writer.u8(listed);
+        writer.u8(listed);
+        for &interest_id in &self.stopped_interests {
+            writer.u16be(interest_id);
+        }
         writer.prefix_varint(payload.len() as u64)?;
         out.extend_from_slice(&payload);
         Ok(out)
@@ -382,6 +426,26 @@ impl<T: StateComponent> Bundle<T> {
     pub fn with_replication_seq(mut self, replication_seq: u64) -> Self {
         self.replication_seq = replication_seq;
         self
+    }
+
+    /// The interest ids whose actors the client stops drawing.
+    pub fn stopped_interests(&self) -> &[u16] {
+        &self.stopped_interests
+    }
+
+    /// The same bundle, which also makes the client stop drawing the actors in
+    /// these record ids. The client does that before it reads the records.
+    #[must_use]
+    pub fn with_stopped_interests(mut self, interest_ids: Vec<u16>) -> Self {
+        self.stopped_interests = interest_ids;
+        self
+    }
+
+    /// Give every record of the bundle the client slot `record_id`.
+    pub fn set_record_id(&mut self, record_id: u64) {
+        for record in &mut self.records {
+            record.record_id = record_id;
+        }
     }
 
     /// The records, in wire order.

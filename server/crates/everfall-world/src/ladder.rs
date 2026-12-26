@@ -925,7 +925,7 @@ impl PostV3Ladder {
         self.remote_actor = Some(template);
     }
 
-    /// The chunked records of one remote-actor state send (record 90).
+    /// The chunked records of one remote-actor state send.
     ///
     /// Uses the same session replication counter as the local-player stream so
     /// the client's monotonic high-water stays shared across all state bundles.
@@ -960,6 +960,8 @@ impl PostV3Ladder {
     /// supply the sheathe, attachment and active maps and the weight limit; no
     /// weapon-in-hand state is tracked to source them from instead.
     ///
+    /// The client also stops drawing the actors in `stopped_interests`.
+    ///
     /// # Errors
     /// Returns a `LadderError` when the spawn baseline has no measured paperdoll
     /// or backpack, or the bundle refuses to encode.
@@ -968,6 +970,7 @@ impl PostV3Ladder {
         worn: &[ItemStack],
         backpack: &[Item],
         change: u64,
+        stopped_interests: Vec<u16>,
     ) -> Result<Vec<StateChunk>, LadderError> {
         let spawn = self.spawn.as_ref().ok_or(LadderError::SpawnIdentity {
             field: "spawn_baseline",
@@ -991,7 +994,8 @@ impl PostV3Ladder {
             backpack,
             change,
             seq,
-        );
+        )
+        .with_stopped_interests(stopped_interests);
         let payload = state_record_payload(&bundle)?;
         Ok(chunk_state_record(payload))
     }

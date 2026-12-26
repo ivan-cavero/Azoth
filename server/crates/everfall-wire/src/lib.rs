@@ -74,8 +74,8 @@ pub use crate::registration_request::{
 };
 pub use crate::state_bundle::{
     Bundle, BundleError, CARRIER_HEADROOM, CHUNK_LIMIT, DATAGRAM_CEILING, Fragment, FragmentExtent,
-    FragmentPayload, PROLOGUE_HEAD, PROLOGUE_TAIL, Record, STATE_BUNDLE_TYPE, StateComponent,
-    UNRECOVERED_FRAGMENT_PAYLOAD, chunk_ranges,
+    FragmentPayload, MAX_STOPPED_INTERESTS, PROLOGUE_HEAD, PROLOGUE_TAIL, Record,
+    STATE_BUNDLE_TYPE, StateComponent, UNRECOVERED_FRAGMENT_PAYLOAD, chunk_ranges,
 };
 pub use crate::state_component::{
     LocalPlayerState, REMOTE_ACTOR_RECORD_ID, RemoteActorState, RemoteAlcState,

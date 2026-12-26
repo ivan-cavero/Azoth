@@ -25,7 +25,8 @@ use everfall_wire::generated::{
     CodecStatusEffectsComponentReplicatedStateEntry, CodecTransmogReplicatedStateEntry,
 };
 use everfall_wire::{
-    Bundle, BundleError, Fragment, FragmentExtent, FragmentPayload, LocalPlayerState, PROLOGUE_TAIL,
+    Bundle, BundleError, Fragment, FragmentExtent, FragmentPayload, LocalPlayerState,
+    MAX_STOPPED_INTERESTS, PROLOGUE_TAIL,
 };
 
 fn repo_root() -> PathBuf {
@@ -509,12 +510,13 @@ fn the_measured_bundle_reproduces_byte_for_byte() {
 #[test]
 fn the_payload_length_is_the_measured_7154_bytes() {
     // 7167 body bytes minus the 13-byte prologue: `00 01 08`, the head flag, the
-    // one-byte counter, the six pinned bytes and the two-byte length varint.
+    // one-byte counter, the four pinned bytes, the two empty counts and the two-byte length varint.
     let (body, bundle) = decode();
     let produced = bundle.encode().expect("the bundle encodes");
     assert_eq!(produced.len(), body.len());
     assert_eq!(produced[3], 0x01, "prologue head");
-    assert_eq!(&produced[5..11], &PROLOGUE_TAIL, "six pinned bytes");
+    assert_eq!(&produced[5..9], &PROLOGUE_TAIL, "four pinned bytes");
+    assert_eq!(&produced[9..11], &[0, 0], "nothing is stopped");
     assert_eq!(&produced[11..13], &[0xb2, 0x6f], "length varint of 7154");
 }
 
@@ -528,6 +530,34 @@ fn widening_the_replication_counter_does_not_move_the_payload() {
     assert_eq!(&widened[6..12], &body[5..11], "the pinned bytes follow it");
     assert_eq!(&widened[12..14], &body[11..13], "length field unchanged");
     assert_eq!(&widened[14..], &body[13..], "payload byte-identical");
+}
+
+#[test]
+fn a_stopped_interest_is_listed_before_the_unchanged_payload() {
+    let (body, bundle) = decode();
+    let stopped = bundle.with_stopped_interests(vec![90]);
+    let bytes = stopped.encode().expect("encodes");
+    assert_eq!(&bytes[..9], &body[..9], "header unchanged");
+    assert_eq!(&bytes[9..13], &[1, 1, 0, 90], "stop one, list one, id 90");
+    assert_eq!(&bytes[13..], &body[11..], "length and payload unchanged");
+    let read = Bundle::<LocalPlayerState>::decode(&bytes, &measured_extents()).expect("decodes");
+    assert_eq!(read.stopped_interests(), [90]);
+}
+
+#[test]
+fn more_stopped_interests_than_the_client_reads_are_refused() {
+    let (_, bundle) = decode();
+    let full = bundle.with_stopped_interests(vec![90; MAX_STOPPED_INTERESTS]);
+    assert!(full.encode().is_ok());
+    let over = full.with_stopped_interests(vec![90; MAX_STOPPED_INTERESTS + 1]);
+    assert!(matches!(
+        over.encode(),
+        Err(BundleError::HeaderOutOfRange {
+            field: "interest_ids",
+            value: 101,
+            max: 100
+        })
+    ));
 }
 
 #[test]

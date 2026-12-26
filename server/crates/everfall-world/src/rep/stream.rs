@@ -7,6 +7,7 @@ use crate::remote::{
     client_add_entry_record, client_remove_entry_record,
 };
 
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -30,9 +31,17 @@ const REFRESH_AGE_MS: u32 = 100;
 /// How long one ALC state lasts for the client that owns the body: it makes 20 per second.
 const OWNER_STATE_MS: u32 = 50;
 
+/// The client slots remote actors get, the lowest free one first. 90 is the one of the
+/// captured remote player; above 127 the id would need a second byte.
+///
+/// shortcut: an observer sees at most 38 others, and the next ones wait for a free
+/// slot. Encode two-byte record ids before a crowd test.
+const REMOTE_INTEREST_IDS: RangeInclusive<u16> = 90..=127;
+
 /// The last state of one remote actor this observer was sent.
 #[derive(Debug, Clone)]
 pub(super) struct SentRemote {
+    interest_id: u16,
     player: Arc<RemotePlayer>,
     position: PlanarPoint,
     height: f32,
@@ -209,6 +218,55 @@ impl RepSession {
         self.player_state_paused
     }
 
+    /// The lowest client slot no remote actor of this observer has.
+    fn free_interest_id(&self) -> Option<u16> {
+        REMOTE_INTEREST_IDS.into_iter().find(|id| {
+            self.registered_remote
+                .values()
+                .all(|sent| sent.interest_id != *id)
+        })
+    }
+
+    /// The chunks that make this observer's client stop drawing one remote actor.
+    ///
+    /// `ClientRemoveEntryMsg` alone leaves the body and the name on screen. The stop
+    /// goes with the owner's unchanged gear, which the client ignores: the periodic
+    /// state would move the player back, and it is paused while the player walks.
+    fn stop_drawing_chunks(&mut self, interest_id: u16) -> Result<Vec<QueuedChunk>, RepError> {
+        let (Some(ladder), Some(journal)) = (self.ladder.as_mut(), &self.journal) else {
+            return Ok(Vec::new());
+        };
+        let chunks = ladder.inventory_change_chunks(
+            &journal.inventory.paperdoll(),
+            &journal.inventory.backpack_items(),
+            journal.inventory.change(),
+            vec![interest_id],
+        )?;
+        Ok(chunks
+            .into_iter()
+            .map(|chunk| QueuedChunk::from_state_chunk(chunk, RecordTag::rung(Rung::State)))
+            .collect())
+    }
+
+    /// The chunks that take one remote actor away from this observer.
+    fn removal_chunks(&mut self, actor: [u8; 16]) -> Result<Vec<QueuedChunk>, RepError> {
+        let mut chunks = match self.registered_remote.remove(&actor) {
+            Some(sent) => self.stop_drawing_chunks(sent.interest_id)?,
+            None => Vec::new(),
+        };
+        chunks.extend(
+            chunk_state_record(client_remove_entry_record(actor)?)
+                .into_iter()
+                .map(|chunk| {
+                    QueuedChunk::from_state_chunk(
+                        chunk,
+                        RecordTag::wire(CLIENT_REMOVE_ENTRY_WIRE_ID),
+                    )
+                }),
+        );
+        Ok(chunks)
+    }
+
     /// The chunks that tell this observer about `change`.
     fn remote_chunks(
         &mut self,
@@ -218,16 +276,7 @@ impl RepSession {
     ) -> Result<Vec<QueuedChunk>, RepError> {
         let (actor, player, position, height, pose, at_ms) = match change {
             RemoteActorChange::Absent { actor } => {
-                self.registered_remote.remove(&actor);
-                return Ok(chunk_state_record(client_remove_entry_record(actor)?)
-                    .into_iter()
-                    .map(|chunk| {
-                        QueuedChunk::from_state_chunk(
-                            chunk,
-                            RecordTag::wire(CLIENT_REMOVE_ENTRY_WIRE_ID),
-                        )
-                    })
-                    .collect());
+                return self.removal_chunks(actor);
             }
             RemoteActorChange::Present {
                 actor,
@@ -238,10 +287,16 @@ impl RepSession {
                 at_ms,
             } => (actor, player, position, height, pose, at_ms),
         };
+        let sent = self.registered_remote.get(&actor);
+        let Some(interest_id) = sent
+            .map(|sent| sent.interest_id)
+            .or_else(|| self.free_interest_id())
+        else {
+            return Ok(Vec::new());
+        };
         let Some(ladder) = self.ladder.as_mut() else {
             return Ok(Vec::new());
         };
-        let sent = self.registered_remote.get(&actor);
         let index = sent.map_or(0, |sent| sent.updates);
         // Two states never share a time, whatever the times of the player's inputs were.
         let state_ms = match sent {
@@ -281,6 +336,7 @@ impl RepSession {
             ladder
                 .remote_actor_chunks(&RemoteActorUpdate {
                     actor,
+                    interest_id,
                     player: Arc::clone(&player),
                     position,
                     height,
@@ -295,6 +351,7 @@ impl RepSession {
         self.registered_remote.insert(
             actor,
             SentRemote {
+                interest_id,
                 player,
                 position,
                 height,
@@ -354,7 +411,7 @@ impl RepSession {
                     let change = journal.inventory.change();
                     self.state_burst.extend(
                         ladder
-                            .inventory_change_chunks(&worn, &backpack, change)?
+                            .inventory_change_chunks(&worn, &backpack, change, Vec::new())?
                             .into_iter()
                             .map(|chunk| {
                                 QueuedChunk::from_state_chunk(chunk, RecordTag::rung(Rung::State))

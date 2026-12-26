@@ -86,6 +86,8 @@ pub struct LayerProgress {
 pub struct RemoteActorUpdate {
     /// Actor GUID in wire order.
     pub actor: [u8; 16],
+    /// The slot of this observer's client that draws the actor. No two actors share one.
+    pub interest_id: u16,
     /// Who the player is.
     pub player: Arc<RemotePlayer>,
     /// Authoritative wire-frame position.
@@ -208,6 +210,7 @@ impl RemoteActorTemplate {
             return Err(RemoteActorError::InvalidPosition);
         }
         let mut bundle = self.bundle.clone().with_replication_seq(replication_seq);
+        bundle.set_record_id(u64::from(update.interest_id));
         let mut has_actor = false;
         let mut has_player = false;
         let mut has_movement = false;

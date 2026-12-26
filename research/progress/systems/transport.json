@@ -71,9 +71,10 @@
         "server/crates/everfall-net/src/server.rs",
         "server/crates/everfall-net/tests/handshake.rs",
         "run:run-20261226-peer-close-ghost",
-        "run:run-20261226-live-close-rejoin"
+        "run:run-20261226-live-close-rejoin",
+        "run:run-20261226-live-stop-removal"
       ],
-      "missing": "Live control removed both sessions individually on clean exit. The other player still drew the body 38.75 s after leave. Trace delivery and client removal. Forced crashes and silence fallback remain untested here."
+      "missing": "A closed or silent client is removed and disappears from the other screen. A killed process and a network cut were not tested live."
     }
   ]
 }
