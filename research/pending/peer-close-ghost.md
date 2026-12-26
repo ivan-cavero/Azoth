@@ -112,3 +112,9 @@ a few seconds (or the server closes its transport), with a measured run.
   actors, yet A saw stale B at +161.25 s. Re-entry cleared the old spot.
   Reproduce without restarting clients by crossing 50 units and approaching
   the last replicated point while the other player keeps moving away.
+
+- [Static removal candidate](../findings/2026-12-26-remote-actor-visual-removal-trigger.md):
+  ReplicationControl stop clears the portrayal slot. Verify the two unnamed header
+  fields and embedded control layout before encoding. Bind to the observer's actual
+  remote interest ID (90 in this trial only). Check entity and nameplate removal
+  on both range exit and close; downstream visual teardown remains unproven.
