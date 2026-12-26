@@ -76,6 +76,8 @@ This is not optional and does not wait for the end of a task:
 - For JSON, parse first, serialize changed values with `JSON.stringify`, then parse the
   complete proposed text **before** one write. Re-read to verify. Avoid reformatting the file.
 - A failed script can leave earlier edits applied. Inspect the diff before retrying.
+- For `zword.discover_tools`, omit `limit` (default 10) or use 1–20. Pass `next_offset`
+  as `offset` for more results. Use `name` alone for a known tool's schema.
 
 ## Code
 

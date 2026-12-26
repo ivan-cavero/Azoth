@@ -47,6 +47,10 @@ on the same synthetic claim returned owner and busy. The owner wrote a
 test pin before release; a subsequent claim returned cached. Test marker
 removed. This measures coordination, not cold analyzer latency.
 No new game semantics.
+Zword discovery rejected a limit outside 1–20 during actor removal research.
+Catalog prose gives the range; the generic uint annotation only says minimum 0.
+Verified default discovery (10 rows), limit 20 (20 rows) and continuation at
+offset 20 (20 rows). This checks tool discovery only.
 The movement aggregation script failed on stats.Aq.add: JSON.stringify(new Set())
 had already converted the collection to a string. Keep a Set until aggregation
 finishes, then serialize its entries. The recovered analysis is recorded in
