@@ -3,10 +3,10 @@ id: pending-menu-reenter-stuck
 title: Let a client that returned to the menu enter the world again without restarting the process
 area: world-entry
 priority: next
-state: open
+state: done
 blocked_by:
-system:
-sources: [run-20261224-menu-reenter-stuck, finding-2026-12-24-menu-reenter-stuck]
+system: world-entry
+sources: [run-20261224-menu-reenter-stuck, finding-2026-12-24-menu-reenter-stuck, finding-2026-12-25-level-context-key-per-connection, run-20261226-idle-reentry]
 ---
 
 Finished when a client that has left the world by the idle timeout can choose Play in the menu
@@ -56,3 +56,17 @@ restart.
 - Next question: live re-entry by the same client process after the idle timeout now sends a fresh
   `0x663` key; capture `Game.log`, `world.log`, `efm status` and a picture, and confirm the changing /
   Initialize lines, a position, `0x635` input and appearance to another client without restarting.
+
+## Closed
+
+- 2026-12-26 (two default actors, B's own actor 0a1b2c3d4e...): B PID 26024 left by its real
+  20-minute idle timer at 19:01:35.640Z and chose Play again at 19:02:46.717Z in the SAME
+  process. Server assigned `session actor=0a1b2c3d4e5f60718293a4b5c6d7e8f9` at 19:02:48.869Z;
+  Game.log `19:02:49.241Z LevelInfoChanged ... changing`, `19:02:49.377Z Calling clientContext->Initialize`,
+  `19:02:54.685Z player spawn succeeds, in game`; A in the world saw `remote-actor rejoin` + `enter`
+  at 19:03:15.051Z; server got `type=0x635` at 19:03:24.763Z; B walked and A saw the moves from
+  19:04:18.018Z. Also A PID 16220 same-process re-entry at 18:06:20.967Z alone. Run:
+  [run-20261226-idle-reentry](../runs/run-20261226-idle-reentry.md).
+- Caveat: a third actor 1b2c3d4e... (configured only for testing) still stalls in
+  WaitingForPlayerSpawn, even in a fresh process: [pending-third-actor-entry-stuck](third-actor-entry-stuck.md).
+  Position is reset to the spawn point on return: [pending-reentry-position-not-kept](reentry-position-not-kept.md).

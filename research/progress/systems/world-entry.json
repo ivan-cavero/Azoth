@@ -23,9 +23,10 @@
       "evidence": [
         "server/crates/everfall-world/src/ladder.rs",
         "server/crates/everfall-world/tests/ladder_order.rs",
-        "run:run-20261203-envelope-ahead"
+        "run:run-20261203-envelope-ahead",
+        "run:run-20261226-idle-reentry"
       ],
-      "missing": "Unnamed runs in calendar, timing, self-identification and level-info records."
+      "missing": "Unnamed runs in calendar, timing, self-identification and level-info records. A third actor 1b2c3d4e... stalls in WaitingForPlayerSpawn even in a fresh process (pending-third-actor-entry-stuck)."
     },
     {
       "id": "spawn-player",
@@ -48,7 +49,7 @@
         "server/crates/everfall-world/src/ladder.rs",
         "card:msg.receive-player-spawn-point"
       ],
-      "missing": "Write a chosen or saved position into the spawn; today the captured one is used."
+      "missing": "Write a chosen or saved position into the spawn; today the captured one is used and a returning player appears at 9343.642, 2786.733 instead of where it left (pending-reentry-position-not-kept)."
     },
     {
       "id": "stock-client-entry",

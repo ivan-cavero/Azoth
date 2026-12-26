@@ -132,3 +132,11 @@ foreach($p in 'D:\Games\New World\Bin64\NewWorld.exe','D:\Games\New World Privat
   after a new entry, without a crash. The server now frees the actor's slot before it comes back; whether that was the
   cause is not known. Still to test, moved from peer-close-ghost: a killed process, a network cut, and how long a player
   who lost the connection should stay in the world.
+
+- 2026-12-26, [returns](../runs/run-20261226-returns.md) and [network cuts](../runs/run-20261226-network-cuts.md): 3 more
+  returns of B with A in the world and no crash, on a server without the stop list: after the idle exit, after about 10 s
+  without network, and from the menu after a real 30 s cut. The cut is now measured: 5 s does not disconnect; about 10 s
+  shows the error and comes back alone; 30 s fails its one retry and the player enters again from the menu.
+- **Still to test: at least 2 more returns with A in the world**, on the server with the stop list, one of them with B
+  killed by force. If A crashes, save its Game.log and the dump before restarting. The cause is still not known.
+- Another crash, not this one: a client died during its first load at 17:05:36Z (`NewWorld.exe+0x5e7105f`), with nobody returning.
