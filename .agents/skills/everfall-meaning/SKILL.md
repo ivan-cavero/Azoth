@@ -18,7 +18,7 @@ Read `research/KNOWLEDGE.md` first: it has the formats and the states.
 4. A slice with no meaning yet gets an id in `research/UNNAMED.md`.
 5. When a finding proves an older one wrong, set the older one to `corrected` or `superseded` and link the new one. Never rewrite its text.
 6. Update the capability it changes in `research/progress/systems/`, or add the capability or system if it is new. The rules are in "The dictionary grows". Never set `reviewed: true`.
-7. Run `tools/blood.ps1 records check` and then `tools/blood.ps1 records record <today>`.
+7. Run `tools/blood.ps1 records check`. The coordinating session runs `checks all` then `records record <today>` once after merging results.
 
 A model guess stays a candidate until a second signal agrees. Do not paste a byte string in place of a name. If a field is still unknown, Rust does not encode it. Say that in the card.
 

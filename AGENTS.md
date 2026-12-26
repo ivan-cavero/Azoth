@@ -96,7 +96,7 @@ This is not optional and does not wait for the end of a task:
 | `blood` | any `.blood` file |
 | `security` | secrets, login, Easy Anti-Cheat, probes, dependencies |
 | `naming` | a new file, type, function or crate |
-| `everfall-internals` (subagent) | client memory, binary, build references, addresses, wire codecs or server contract: **always**, it writes the records |
+| `everfall-internals` (subagent) | Reuse current records first. For new client or contract evidence delegate once per build and question, or follow its recording contract yourself. |
 
 ## Never
 

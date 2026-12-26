@@ -17,3 +17,30 @@ cheaper than a live one, and it can be repeated.
 | What do the game's tables, UI or scripts say? | `everfall-pak pak-index`, `pak-read`, `datasheet`, `uicanvas`, `luac` (`cargo build --release` in `reverse/everfall-pak`) | Read-only on the install. Never commit the assets |
 | Which address does this code have in a new build? | Zword `search_bytes` (through `invoke_tool`) with a pattern such as `48 83 bf ?? ?? 00 00 00 0f 84` | Match the content, never the old number |
 | What value does it have while the game runs? Is this code reached at all? | Frida: see the `everfall-live` skill | Only when no row above can answer |
+
+## Ghidra
+
+For a long investigation, use one foreground worker per stock build. From the
+repository root in PowerShell, set these in each terminal (change the hash
+when the installed build changes):
+
+```powershell
+$gh = '.\reverse\everfall-ghidra\target\release\everfall-ghidra.exe'
+$work = 'reverse/builds/30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033'
+$q = "$work/decomp-queue"
+Get-Process everfall-ghidra,java,javaw -ErrorAction SilentlyContinue
+if (Test-Path "$q/server.pid") { Get-Process -Id (Get-Content "$q/server.pid") }
+Get-Item "$q/ready" -ErrorAction SilentlyContinue
+```
+
+Reuse a live launcher with a fresh `ready`. A stale marker can survive
+`stop`. If opening, wait for `ready` and check `$work/decomp-server.log`.
+There is no service `status` command; `campaign status` reports research progress.
+
+Only when idle, with `ghproj/azoth.gpr` and `ghproj/azoth.rep` present under
+`$work`, run `& $gh serve` in a dedicated persistent terminal. Coordinate
+startup: it clears the old queue. Requests use local files, with no port.
+From a second terminal run `& $gh decompile --target <VA>` or
+`& $gh campaign run --phase <phase>` serially. Both reuse the worker.
+Leave it open between queries. Only the owner should run `& $gh stop`
+when everyone is finished.
