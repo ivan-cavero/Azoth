@@ -69,15 +69,22 @@ impl PeerState {
                 pose,
                 at_ms,
             });
-        let actor = actor_hex(actor);
         let place = format!("x={:.3} y={:.3} z={height:.3}", position.x, position.y);
         let Some(previous) = previous else {
             self.changes.entered += 1;
+            let rejoined = !self.seen_actors.insert(actor);
+            let actor = actor_hex(actor);
             let name = &player.name;
-            return vec![format!(
+            let mut lines = Vec::new();
+            if rejoined {
+                lines.push(format!("remote-actor rejoin actor={actor}"));
+            }
+            lines.push(format!(
                 "remote-actor enter actor={actor} {place} name={name}"
-            )];
+            ));
+            return lines;
         };
+        let actor = actor_hex(actor);
         let mut lines = Vec::new();
         if (previous.position, previous.height) != (position, height) {
             self.changes.moved += 1;
@@ -513,5 +520,110 @@ mod tests {
             "observer A queues the removal line: {lines:?}"
         );
         assert_eq!(sessions.by_peer[&a].session.pending_remote_len(), 1);
+    }
+
+    #[test]
+    fn rejoined_actor_is_logged_and_refreshes_do_not_repeat_enter() {
+        let actors = [[1; 16], [2; 16]];
+        let trial = TrialConfig {
+            actors: actors.to_vec(),
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let [a, b, reconnected] = [27001, 27002, 27003].map(peer);
+        sessions.connect(a).expect("connect A");
+        sessions.connect(b).expect("connect B");
+        sessions.observe_inputs(a, &[walking_record(0.0, 0.0)], 0, CLOCK_MS);
+        sessions.observe_inputs(b, &[walking_record(1.0, 0.0)], 0, CLOCK_MS);
+        sessions.drain_movement(0, CLOCK_MS);
+        for address in [a, b] {
+            answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
+            answered_replies(sessions.on_app_data(
+                address,
+                &hex_bytes(V3_REGISTRATION),
+                CLOCK_MS + 100,
+            ));
+        }
+        let first = sessions.refresh_remote_actors(10.0);
+        let first_for_a: Vec<&str> = first
+            .iter()
+            .filter(|(peer, _)| *peer == a)
+            .map(|(_, line)| line.as_str())
+            .collect();
+        assert!(
+            first_for_a
+                .iter()
+                .any(|line| line.starts_with("remote-actor enter ")),
+            "first sight queues one enter: {first_for_a:?}"
+        );
+        assert!(
+            !first_for_a
+                .iter()
+                .any(|line| line.starts_with("remote-actor rejoin ")),
+            "first sight is not a rejoin: {first_for_a:?}"
+        );
+
+        assert!(sessions.remove(b));
+        let left = sessions.refresh_remote_actors(10.0);
+        assert!(
+            left.iter()
+                .any(|(peer, line)| *peer == a && line.contains("remote-actor leave")),
+            "observer A sees the leave first: {left:?}"
+        );
+
+        sessions.connect(reconnected).expect("reconnect B");
+        assert_eq!(sessions.peer_actor(reconnected), Some(actors[1]));
+        sessions.observe_inputs(reconnected, &[walking_record(2.0, 0.0)], 200, CLOCK_MS);
+        sessions.drain_movement(200, CLOCK_MS + 200);
+        answered_replies(sessions.on_app_data(
+            reconnected,
+            &hex_bytes(CONNECT_REQUEST),
+            CLOCK_MS + 200,
+        ));
+        answered_replies(sessions.on_app_data(
+            reconnected,
+            &hex_bytes(V3_REGISTRATION),
+            CLOCK_MS + 300,
+        ));
+        let back = sessions.refresh_remote_actors(10.0);
+        let back_for_a: Vec<&str> = back
+            .iter()
+            .filter(|(peer, _)| *peer == a)
+            .map(|(_, line)| line.as_str())
+            .collect();
+        let rejoin_at = back_for_a
+            .iter()
+            .position(|line| line.starts_with("remote-actor rejoin "))
+            .expect("rejoin is logged before the enter");
+        let enter_at = back_for_a
+            .iter()
+            .position(|line| line.starts_with("remote-actor enter "))
+            .expect("rejoin queues one enter");
+        assert!(rejoin_at < enter_at);
+        assert_eq!(
+            sessions.by_peer[&a].changes,
+            RemoteChanges {
+                entered: 2,
+                moved: 0,
+                left: 1
+            }
+        );
+        assert_eq!(sessions.by_peer[&a].session.pending_remote_len(), 2);
+
+        let settled = sessions.refresh_remote_actors(10.0);
+        assert!(
+            !settled
+                .iter()
+                .any(|(peer, line)| *peer == a && line.contains("remote-actor enter")),
+            "a refresh with nothing new repeats no enter: {settled:?}"
+        );
+        assert_eq!(
+            sessions.by_peer[&a].changes,
+            RemoteChanges {
+                entered: 2,
+                moved: 0,
+                left: 1
+            }
+        );
     }
 }

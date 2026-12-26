@@ -35,9 +35,14 @@ const MAX_CLOSED_REASON_BYTES: usize = 200;
 /// loopback limit; large enough for the handshake flights.
 const MTU: u32 = 1_200;
 
-/// How long a peer may stay silent before its session is dropped. Live clients were measured
-/// silent for up to 13.7 s while the computer was overloaded.
-const SILENCE_LIMIT: Duration = Duration::from_secs(30);
+/// How long a peer may stay silent before its session is dropped.
+///
+/// The largest gap measured between datagrams of a live client across the 2026-12 runs is
+/// 0.95 s (`run-20261223-efm-live`), and the client itself declares `transportError 4`
+/// after 10 s of silence (`finding-2026-12-25-entry-states-and-limits`). Ten seconds keeps
+/// a tenfold margin over the measured gap and drops a dead or closed peer in ~10.5 s
+/// instead of the previous 30.5 s.
+const SILENCE_LIMIT: Duration = Duration::from_secs(10);
 
 /// A milestone the server observed while driving the handshake.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -762,7 +767,7 @@ mod tests {
 
         let events = server.step(Duration::from_millis(1)).expect("step");
         assert!(matches!(events.as_slice(),
-            [Milestone::Closed { peer, reason }] if *peer == silent && reason.contains("silent")));
+            [Milestone::Closed { peer, reason }] if *peer == silent && reason.contains("silent for 10 s")));
         assert!(!server.peers.contains_key(&silent));
         assert!(server.peers.contains_key(&talking));
         assert!(
@@ -771,6 +776,34 @@ mod tests {
                 .expect("next step")
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_peer_silent_under_the_limit_keeps_its_session() {
+        let identity = RsaIdentity::generate().expect("identity");
+        let mut server = Server::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), &identity)
+            .expect("bind server");
+        let address = loopback().local_addr().expect("peer addr");
+        server.ensure_peer(address).expect("peer").last_heard = Instant::now()
+            .checked_sub(SILENCE_LIMIT.saturating_sub(Duration::from_secs(1)))
+            .expect("clock is past the margin");
+
+        let events = server.step(Duration::from_millis(1)).expect("step");
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, Milestone::Closed { peer, .. } if *peer == address)),
+            "a peer one second under the limit must stay: {events:?}"
+        );
+        assert!(server.peers.contains_key(&address));
+
+        server.peers.get_mut(&address).expect("peer").last_heard = Instant::now()
+            .checked_sub(SILENCE_LIMIT)
+            .expect("clock is past the limit");
+        let events = server.step(Duration::from_millis(1)).expect("step");
+        assert!(matches!(events.as_slice(),
+            [Milestone::Closed { peer, .. }] if *peer == address));
+        assert!(!server.peers.contains_key(&address));
     }
     #[test]
     fn garbage_datagram_closes_its_peer_and_step_succeeds() {
