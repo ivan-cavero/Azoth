@@ -226,6 +226,15 @@ impl Server {
         self.peers.remove(&peer).is_some()
     }
 
+    /// Send the peer a DTLS `close_notify` and remove its session.
+    pub fn close_notify(&mut self, peer: SocketAddr) -> bool {
+        let Some(mut state) = self.peers.remove(&peer) else {
+            return false;
+        };
+        let _ = state.stream.shutdown();
+        true
+    }
+
     /// Read at most one datagram from the shared socket, waiting up to
     /// `max_wait`. A timeout leaves no datagram so OpenSSL can still run its
     /// retransmit timers.

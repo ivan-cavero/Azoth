@@ -17,3 +17,6 @@ everfall-world = { path = "../everfall-world" }
 
 # Wall-clock timestamps for the operator log.
 time = { version = "0.3", features = ["formatting"] }
+
+[dev-dependencies]
+everfall-wire = { path = "../everfall-wire" }

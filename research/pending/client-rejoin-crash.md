@@ -6,7 +6,7 @@ priority: next
 state: open
 blocked_by:
 system:
-sources: [finding-2026-12-24-rejoin-crash, run-20261224-a-rejoin-crash, finding-2026-12-26-rejoin-crash-fault-offset, finding-2026-12-27-remote-return-crashes-dumps]
+sources: [finding-2026-12-24-rejoin-crash, run-20261224-a-rejoin-crash, finding-2026-12-26-rejoin-crash-fault-offset, finding-2026-12-27-remote-return-crashes-dumps, finding-2026-12-27-remote-enter-differences, finding-2026-12-27-real-client-crashes-shared-character]
 ---
 
 Finished when a client that stays in the world survives another player leaving and re-entering,
@@ -156,3 +156,12 @@ foreach($p in 'D:\Games\New World\Bin64\NewWorld.exe','D:\Games\New World Privat
 - Conclusion: follows remote-actor event/client crash, not whole-PC stall; confidence high. See [finding](../findings/2026-12-27-remote-return-crashes-dumps.md).
 
 - 2026-12-27: three-player live run ([run](../runs/run-20261227-three-players.md)) crashed observer A 4/4 after a simulated player left on origin/main ef7fbf07 (no local musket commit; worldd bbe75d21...); so the musket commit is not REQUIRED for the crash. Cause still open.
+- 2026-12-27: all five real-client crashes shared one character UUID/name (`11111111...` / `Azoth_Dev`)
+  for both clients, while the 20 clean cycles used `Azoth_Dev` and `Azoth_Dev_2`; enter alone (no leave)
+  reproduced A's crash at +0.57 s with a simulated duplicate character. See
+  [shared-character finding](../findings/2026-12-27-real-client-crashes-shared-character.md) and
+  [remote-enter differences](../findings/2026-12-27-remote-enter-differences.md). The server now enforces
+  one live session per character (latest V3 wins; loser closed with `Closed: duplicate-character`), the
+  replication layer logs and skips a remote whose character id is the observer's own, and the sim client
+  defaults to its own character with `--character UUID`. Unit/integration tests pass; whether this fixes
+  the real-client crash still needs a live enter-only test (do not claim it yet).

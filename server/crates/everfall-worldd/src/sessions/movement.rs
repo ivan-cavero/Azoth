@@ -234,7 +234,7 @@ impl Sessions {
 mod tests {
     use super::super::test_support::{
         CLOCK_MS, CONNECT_REQUEST, V3_REGISTRATION, a1_claim, answered_replies, hex_bytes,
-        movement_record, peer, sessions_with_single_ladder, walking_record,
+        movement_record, peer, sessions_with_single_ladder, v3_registration, walking_record,
     };
     use super::*;
     use crate::corpus::post_v3_ladder;
@@ -586,16 +586,17 @@ mod tests {
         let offender = peer(27_041);
         sessions.connect(healthy).expect("connect healthy");
         sessions.connect(offender).expect("connect offender");
-        for peer_addr in [healthy, offender] {
+        for (peer_addr, instance) in [(healthy, 1_i64), (offender, 2)] {
             let flight = answered_replies(sessions.on_app_data(
                 peer_addr,
                 &hex_bytes(CONNECT_REQUEST),
                 CLOCK_MS,
             ));
             assert_eq!(flight.len(), 1);
+            let character = everfall_identity::character_for_instance(Some(instance));
             let registration = answered_replies(sessions.on_app_data(
                 peer_addr,
-                &hex_bytes(V3_REGISTRATION),
+                &v3_registration(&character),
                 CLOCK_MS + 100,
             ));
             assert_eq!(registration.len(), 2);

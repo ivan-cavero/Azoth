@@ -85,6 +85,11 @@ spawn, and position, inventory and progress can be keyed by (world_id, character
   client headers can still claim another instance's persona.
 - **Not done:** restore of position/inventory keyed by VerifiedCharacter; one active
   session per verified character; same-process menu re-entry measurement.
+- **Duplicate live sessions (2026-12-27):** latest V3 wins per `(world_id, character_id)` closes the
+  old session immediately; a verified session is not displaced by an unverified newcomer while it is
+  live. Before enforce is switched on, define how a verified newcomer replaces a verified owner and
+  the ticket replay one-active-session policy (the old verified session currently stays until
+  close/silence). With identity off a declared character UUID can displace its owner.
 
 ## Live procedure
 

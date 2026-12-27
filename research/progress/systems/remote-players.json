@@ -28,9 +28,10 @@
         "run:run-20261226-live-close-rejoin",
         "card:msg.replication-control",
         "finding:finding-2026-12-26-stop-list-removes-the-remote-player",
-        "run:run-20261226-live-stop-removal"
+        "run:run-20261226-live-stop-removal",
+        "finding:finding-2026-12-27-real-client-crashes-shared-character"
       ],
-      "missing": "Three players at once have only a unit test. An observer sees at most 38 others."
+      "missing": "Three players at once have only a unit test. An observer sees at most 38 others. Duplicate-character rule tests pass; live confirmation against the real-client crash is pending."
     },
     {
       "id": "remote-position",

@@ -34,6 +34,8 @@ pub struct FreezeOptions {
 /// What the simulated player does after it enters.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunConfig {
+    /// Character UUID the client declares in its V3 registration.
+    pub character_id: String,
     /// Standing or walking.
     pub path: PathMode,
     /// How long to stay in the world after entry before leaving.
@@ -49,6 +51,8 @@ pub struct RunConfig {
 impl Default for RunConfig {
     fn default() -> Self {
         Self {
+            // Third local character: distinct from the two real clients (instances 1 and 2).
+            character_id: everfall_identity::character_for_instance(Some(3)),
             path: PathMode::Stand,
             run_for: Duration::from_secs(3),
             ending: Ending::CleanLeave,
@@ -86,6 +90,10 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Cli, String>
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
+            "--character" => {
+                let value = iter.next().ok_or("--character needs a UUID")?;
+                config.character_id = parse_character(&value)?;
+            }
             "--path" => {
                 let value = iter.next().ok_or("--path needs stand or walk")?;
                 config.path = match value.as_str() {
@@ -183,7 +191,26 @@ pub fn parse_process_args() -> Result<Cli, String> {
 /// One-line usage for the CLI.
 #[must_use]
 pub const fn usage() -> &'static str {
-    "usage: everfall-sim-client <127.0.0.1:PORT> --cert PEM [--path stand|walk] [--seconds N] [--leave clean|silence] [--reconnect] [--freeze-ms N --freeze-delay-ms M]"
+    "usage: everfall-sim-client <127.0.0.1:PORT> --cert PEM [--character UUID] [--path stand|walk] [--seconds N] [--leave clean|silence] [--reconnect] [--freeze-ms N --freeze-delay-ms M]"
+}
+
+fn parse_character(value: &str) -> Result<String, String> {
+    if is_uuid(value) {
+        Ok(value.to_owned())
+    } else {
+        Err(format!(
+            "--character must be a lower-case dashed UUID, got {value:?}"
+        ))
+    }
+}
+
+fn is_uuid(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 36
+        && bytes.iter().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => *byte == b'-',
+            _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(byte),
+        })
 }
 
 #[cfg(test)]
@@ -229,6 +256,39 @@ mod tests {
                 delay: Duration::from_millis(1000),
             })
         );
+    }
+
+    #[test]
+    fn default_character_is_own_and_character_is_selectable() {
+        let default = RunConfig::default();
+        let first = everfall_identity::character_for_instance(Some(1));
+        let second = everfall_identity::character_for_instance(Some(2));
+        let third = everfall_identity::character_for_instance(Some(3));
+        assert_eq!(default.character_id, third);
+        assert_ne!(default.character_id, first);
+        assert_ne!(default.character_id, second);
+        let chosen = parse_args([
+            "127.0.0.1:9000".to_owned(),
+            "--cert".to_owned(),
+            "server.pem".to_owned(),
+            "--character".to_owned(),
+            everfall_identity::character_for_instance(Some(4)),
+        ])
+        .expect("character option");
+        assert_eq!(
+            chosen.config.character_id,
+            everfall_identity::character_for_instance(Some(4))
+        );
+        assert_ne!(chosen.config.character_id, default.character_id);
+        let bad = parse_args([
+            "127.0.0.1:9000".to_owned(),
+            "--cert".to_owned(),
+            "server.pem".to_owned(),
+            "--character".to_owned(),
+            "not-a-uuid".to_owned(),
+        ])
+        .expect_err("bad character");
+        assert!(bad.contains("--character"), "{bad}");
     }
 
     #[test]

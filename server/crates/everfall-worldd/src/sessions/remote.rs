@@ -47,6 +47,14 @@ impl PeerState {
         view: RemoteView,
         player: &Arc<RemotePlayer>,
     ) -> Vec<String> {
+        if self.session.character_id() == Some(player.character_id) {
+            self.own_character_skips = self.own_character_skips.saturating_add(1);
+            let actor = actor_hex(actor);
+            return vec![format!(
+                "remote-actor own-character actor={actor} count={}",
+                self.own_character_skips
+            )];
+        }
         let previous = self.remote_views.insert(actor, view);
         // Each step of the player goes out, also of one who stands still: the client
         // plays others later the slower their states come, so a pause would change
@@ -270,7 +278,7 @@ impl Sessions {
 #[cfg(test)]
 mod tests {
     use super::super::test_support::{
-        CLOCK_MS, CONNECT_REQUEST, V3_REGISTRATION, a1_claim, answered_replies, hex_bytes, peer,
+        CLOCK_MS, CONNECT_REQUEST, a1_claim, answered_replies, hex_bytes, peer, v3_registration,
         walking_record,
     };
     use super::*;
@@ -282,6 +290,127 @@ mod tests {
         let feet = feet_from_wire(PlanarPoint::new(x, y));
         let off = (view.position.x - feet.x).hypot(view.position.y - feet.y);
         off < 0.02 && (view.height - (87.5 - 1.66)).abs() < 0.01
+    }
+
+    fn register_review_peer(sessions: &mut Sessions, address: SocketAddr, instance: i64) {
+        answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
+        let character = everfall_identity::character_for_instance(Some(instance));
+        let _ = answered_replies(sessions.on_app_data(
+            address,
+            &v3_registration(&character),
+            CLOCK_MS + 100,
+        ));
+    }
+
+    #[test]
+    fn duplicate_registration_shows_old_leave_before_new_enter() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16], [3; 16]],
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let [observer, old, new] = [27001, 27002, 27003].map(peer);
+        for peer_addr in [observer, old, new] {
+            sessions.connect(peer_addr).expect("connect");
+            sessions.observe_inputs(peer_addr, &[walking_record(0.0, 0.0)], 0, CLOCK_MS);
+        }
+        sessions.drain_movement(0, CLOCK_MS);
+        register_review_peer(&mut sessions, observer, 1);
+        register_review_peer(&mut sessions, old, 2);
+        sessions.refresh_remote_actors(10.0);
+        assert!(
+            !sessions.by_peer[&observer].remote_views.is_empty(),
+            "observer sees old before replacement"
+        );
+        // New peer registers the same character as old; old is removed at that V3.
+        let character = everfall_identity::character_for_instance(Some(2));
+        answered_replies(sessions.on_app_data(new, &v3_registration(&character), CLOCK_MS + 500));
+        let lines = sessions.refresh_remote_actors(10.0);
+        let observer_lines: Vec<&str> = lines
+            .iter()
+            .filter(|(peer, _)| *peer == observer)
+            .map(|(_, line)| line.as_str())
+            .collect();
+        let leave = observer_lines
+            .iter()
+            .position(|line| line.starts_with("remote-actor leave "))
+            .expect("old leaves");
+        let enter = observer_lines
+            .iter()
+            .position(|line| line.starts_with("remote-actor enter "))
+            .expect("new enters");
+        assert!(leave < enter, "leave before enter: {observer_lines:?}");
+        assert_eq!(
+            sessions.by_peer[&observer].session.pending_remote_len(),
+            2,
+            "old removal and new presence queued in leave-then-enter order"
+        );
+    }
+
+    #[test]
+    fn own_character_remote_is_skipped_and_counted() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16]],
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let observer = peer(27001);
+        sessions.connect(observer).expect("connect");
+        register_review_peer(&mut sessions, observer, 1);
+        let own = sessions.by_peer[&observer]
+            .session
+            .character_id()
+            .expect("own character");
+        let actor = [0xaa; 16];
+        let player = Arc::new(RemotePlayer {
+            character_id: own,
+            name: "Observer".to_owned(),
+            outfit: None,
+        });
+        let view = RemoteView {
+            position: PlanarPoint::new(9343.642, 2786.733),
+            height: 87.5,
+            pose: Pose::standing(test_look(), 0),
+            at_ms: CLOCK_MS,
+        };
+        let first = sessions
+            .by_peer
+            .get_mut(&observer)
+            .unwrap()
+            .show(actor, view, &player);
+        assert_eq!(
+            first,
+            vec![
+                "remote-actor own-character actor=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa count=1"
+                    .to_owned()
+            ]
+        );
+        assert!(
+            !sessions.by_peer[&observer]
+                .remote_views
+                .contains_key(&actor)
+        );
+        assert_eq!(sessions.by_peer[&observer].session.pending_remote_len(), 0);
+        let second = sessions
+            .by_peer
+            .get_mut(&observer)
+            .unwrap()
+            .show(actor, view, &player);
+        assert_eq!(
+            second,
+            vec![
+                "remote-actor own-character actor=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa count=2"
+                    .to_owned()
+            ]
+        );
+        assert_eq!(sessions.by_peer[&observer].own_character_skips, 2);
+    }
+
+    fn test_look() -> everfall_world::Look {
+        everfall_world::Look {
+            yaw: 0.0,
+            pitch: 0.0,
+        }
     }
 
     #[test]
@@ -298,11 +427,12 @@ mod tests {
         sessions.observe_inputs(a, &[walking_record(0.0, 0.0)], 0, CLOCK_MS);
         sessions.observe_inputs(b, &[walking_record(1.0, 0.0)], 0, CLOCK_MS);
         sessions.drain_movement(0, CLOCK_MS);
-        for address in [a, b] {
+        for (address, instance) in [(a, 1_i64), (b, 2)] {
             answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
+            let character = everfall_identity::character_for_instance(Some(instance));
             answered_replies(sessions.on_app_data(
                 address,
-                &hex_bytes(V3_REGISTRATION),
+                &v3_registration(&character),
                 CLOCK_MS + 100,
             ));
         }
@@ -340,9 +470,10 @@ mod tests {
             &hex_bytes(CONNECT_REQUEST),
             CLOCK_MS + 200,
         ));
+        let character_b = everfall_identity::character_for_instance(Some(2));
         answered_replies(sessions.on_app_data(
             reconnected,
-            &hex_bytes(V3_REGISTRATION),
+            &v3_registration(&character_b),
             CLOCK_MS + 300,
         ));
         sessions.refresh_remote_actors(10.0);
@@ -443,11 +574,12 @@ mod tests {
         sessions.drain_movement(0, CLOCK_MS);
         sessions.refresh_remote_actors(10.0);
         assert!(ready(&sessions, a).is_empty());
-        for address in [a, b] {
+        for (address, instance) in [(a, 1_i64), (b, 2)] {
             answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
+            let character = everfall_identity::character_for_instance(Some(instance));
             answered_replies(sessions.on_app_data(
                 address,
-                &hex_bytes(V3_REGISTRATION),
+                &v3_registration(&character),
                 CLOCK_MS + 100,
             ));
         }
@@ -536,11 +668,12 @@ mod tests {
         sessions.observe_inputs(a, &[walking_record(0.0, 0.0)], 0, CLOCK_MS);
         sessions.observe_inputs(b, &[walking_record(1.0, 0.0)], 0, CLOCK_MS);
         sessions.drain_movement(0, CLOCK_MS);
-        for address in [a, b] {
+        for (address, instance) in [(a, 1_i64), (b, 2)] {
             answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
+            let character = everfall_identity::character_for_instance(Some(instance));
             answered_replies(sessions.on_app_data(
                 address,
-                &hex_bytes(V3_REGISTRATION),
+                &v3_registration(&character),
                 CLOCK_MS + 100,
             ));
         }
@@ -580,9 +713,10 @@ mod tests {
             &hex_bytes(CONNECT_REQUEST),
             CLOCK_MS + 200,
         ));
+        let character_b = everfall_identity::character_for_instance(Some(2));
         answered_replies(sessions.on_app_data(
             reconnected,
-            &hex_bytes(V3_REGISTRATION),
+            &v3_registration(&character_b),
             CLOCK_MS + 300,
         ));
         let back = sessions.refresh_remote_actors(10.0);

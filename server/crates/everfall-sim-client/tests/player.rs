@@ -163,6 +163,7 @@ impl WorldServer {
 
     fn config(&self, path: PathMode, run_for: Duration, ending: Ending) -> RunConfig {
         RunConfig {
+            character_id: RunConfig::default().character_id,
             path,
             run_for,
             ending,
@@ -338,11 +339,12 @@ fn two_players_see_each_other_enter_and_leave() {
         Duration::from_millis(1900),
         Ending::CleanLeave,
     );
-    let b_config = server.config(
+    let mut b_config = server.config(
         PathMode::Walk,
         Duration::from_millis(900),
         Ending::CleanLeave,
     );
+    b_config.character_id = everfall_identity::character_for_instance(Some(4));
     let a = thread::spawn(move || run_session(address, &a_config));
     let b = thread::spawn(move || run_session(address, &b_config));
     let a_report: SessionReport = a.join().expect("A thread").expect("A session");
@@ -404,6 +406,32 @@ fn two_players_see_each_other_enter_and_leave() {
     );
     assert_eq!(count_line(&lines, "NOT PARSED"), 0, "{log}");
     assert_eq!(count_line(&lines, "malformed=1"), 0, "{log}");
+}
+
+#[test]
+fn duplicate_character_replaces_old_session_and_closes_it() {
+    let server = WorldServer::start(&[ACTOR_A, ACTOR_B]);
+    let address = server.address();
+    let a_config = server.config(
+        PathMode::Stand,
+        Duration::from_millis(3000),
+        Ending::CleanLeave,
+    );
+    let b_config = server.config(
+        PathMode::Stand,
+        Duration::from_millis(300),
+        Ending::CleanLeave,
+    );
+    let a = thread::spawn(move || run_session(address, &a_config));
+    server.wait_for("input: ", 1);
+    let b = run_session(address, &b_config).expect("new session enters");
+    let a_report = a.join().expect("A thread").expect("A session");
+    assert!(a_report.entered, "{a_report:?}");
+    assert!(b.entered, "{b:?}");
+    assert_eq!(count_line(&server.lines(), "registration answered"), 2);
+    let lines = server.wait_for("Closed: duplicate-character", 1);
+    assert_eq!(count_line(&lines, "Closed: duplicate-character"), 1);
+    assert_eq!(count_line(&lines, "NOT PARSED"), 0);
 }
 
 #[test]
@@ -540,11 +568,12 @@ fn freeze_drain_after_leave_and_return_recovers_and_prints_counts() {
             delay: Duration::from_millis(1000),
         },
     );
-    let b_config = server.config(
+    let mut b_config = server.config(
         PathMode::Stand,
         Duration::from_millis(600),
         Ending::CleanLeave,
     );
+    b_config.character_id = everfall_identity::character_for_instance(Some(4));
     let a = thread::spawn(move || run_session(address, &a_config));
     let b = thread::spawn(move || run_with_reconnect(address, &b_config, 1));
     let a_report = a.join().expect("A thread").expect("A session");

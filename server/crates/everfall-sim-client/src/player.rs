@@ -53,9 +53,6 @@ const INITIAL_PITCH: f32 = 0.0;
 /// Measured 1.460 build tag texts, indexed by their tag 0..=5.
 const BUILD_TAGS: [&str; 6] = ["[RETAIL]", "Javelin", "1", "460", "6033", "6024067"];
 
-/// Character UUID the server records for this player.
-const DEFAULT_CHARACTER: &str = "11111111-1111-1111-1111-111111111111";
-
 /// World UUID the client asks to enter.
 const WORLD_ID: &str = "00000000-0000-4000-8000-000000000001";
 
@@ -751,8 +748,13 @@ impl Session {
             .collect();
         let signature = format!("sig:{}", session_uuid());
         let endpoint = self.address.to_string();
-        let payload =
-            encode_registration_request(&tags, &signature, &endpoint, WORLD_ID, DEFAULT_CHARACTER)?;
+        let payload = encode_registration_request(
+            &tags,
+            &signature,
+            &endpoint,
+            WORLD_ID,
+            &self.config.character_id,
+        )?;
         let record = MessageRecord::new(0, payload)
             .with_reliable()
             .with_sequence(0)

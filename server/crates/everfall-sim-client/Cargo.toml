@@ -11,5 +11,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+everfall-identity = { path = "../everfall-identity" }
 everfall-wire = { path = "../everfall-wire" }
 openssl = "0.10"

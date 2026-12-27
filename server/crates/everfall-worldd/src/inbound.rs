@@ -61,7 +61,11 @@ pub(crate) fn handle_events(
                     let input_log = input_logs
                         .entry(peer)
                         .or_insert_with(|| InputLog::new(verbosity));
-                    answer(sessions, server, peer, outgoing, start, input_log, identity);
+                    if let Some(replaced) =
+                        answer(sessions, server, peer, outgoing, start, input_log, identity)
+                    {
+                        input_logs.remove(&replaced);
+                    }
                 }
             }
             Milestone::CloseNotify { peer } => {
@@ -145,11 +149,12 @@ fn answer(
     start: Instant,
     input_log: &mut InputLog,
     identity: Option<&IdentityService>,
-) {
+) -> Option<SocketAddr> {
     match outgoing {
-        Outgoing::Dropped => {}
+        Outgoing::Dropped => None,
         Outgoing::Error(error) => {
             log::log_peer(peer, format_args!("rep error: {error}"));
+            None
         }
         Outgoing::Answered {
             answer,
@@ -158,7 +163,17 @@ fn answer(
             time_facet,
             connect_answered,
             v3_answered_now,
+            replaced,
         } => {
+            if let Some(loser) = replaced {
+                let closed = server.close_notify(loser);
+                log::log_peer(
+                    loser,
+                    format_args!(
+                        "Closed: duplicate-character new_peer={peer} transport_closed={closed}"
+                    ),
+                );
+            }
             report_inbound(peer, &answer, input_log);
             for line in
                 sessions.observe_inputs(peer, &answer.records, elapsed_ms(start), clock_ms(start))
@@ -274,6 +289,7 @@ fn answer(
                     }
                 }
             }
+            replaced
         }
     }
 }

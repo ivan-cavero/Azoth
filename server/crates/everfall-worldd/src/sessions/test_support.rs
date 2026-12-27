@@ -9,6 +9,50 @@ use everfall_world::{
 
 use super::{Outgoing, Sessions, TrialConfig};
 
+/// A plaintext V3 registration request for one character UUID.
+///
+/// Same measured identity prefix as the captured V3 fixture; used by tests that
+/// need two peers to register distinct characters.
+pub(crate) fn v3_registration(character_id: &str) -> Vec<u8> {
+    v3_registration_in_world(character_id, "00000000-0000-4000-8000-000000000001")
+}
+
+/// A plaintext V3 registration request for a character in a chosen world UUID.
+pub(crate) fn v3_registration_in_world(character_id: &str, world_id: &str) -> Vec<u8> {
+    use everfall_wire::{Compression, Datagram, Envelope, MessageRecord};
+    let mut payload = vec![0_u8; 32];
+    payload[24..27].copy_from_slice(&[0x00, 0x01, 0x13]);
+    for (tag, text) in [
+        (4_u32, "6033"),
+        (3, "460"),
+        (2, "1"),
+        (1, "Javelin"),
+        (5, "6024067"),
+        (0, "[RETAIL]"),
+    ] {
+        payload.extend_from_slice(&tag.to_be_bytes());
+        payload.push(text.len() as u8);
+        payload.extend_from_slice(text.as_bytes());
+    }
+    payload.push(0);
+    for text in [
+        "sig:14ebb013-eba6-473e-88e4-85f6d45a63d0",
+        "127.0.0.1:9000",
+        world_id,
+        character_id,
+    ] {
+        payload.push(text.len() as u8);
+        payload.extend_from_slice(text.as_bytes());
+    }
+    let record = MessageRecord::new(0, payload)
+        .with_reliable()
+        .with_sequence(0)
+        .with_reliable_sequence(0);
+    Datagram::new(Envelope::new(6, Compression::Plaintext), vec![record])
+        .encode()
+        .expect("plaintext V3 registration encodes")
+}
+
 pub(crate) fn hex_bytes(value: &str) -> Vec<u8> {
     crate::corpus::hex_bytes(value).expect("valid hex fixture")
 }

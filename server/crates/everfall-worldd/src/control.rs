@@ -213,7 +213,7 @@ mod tests {
     use crate::config::InputVerbosity;
     use crate::sessions::TrialConfig;
     use crate::sessions::test_support::{
-        CLOCK_MS, CONNECT_REQUEST, V3_REGISTRATION, answered_replies, hex_bytes, peer,
+        CLOCK_MS, CONNECT_REQUEST, answered_replies, hex_bytes, peer, v3_registration,
         walking_record,
     };
     use crate::tick::{TickStats, world_tick};
@@ -253,11 +253,12 @@ mod tests {
         sessions.observe_inputs(a, &[walking_record(0.0, 0.0)], 0, CLOCK_MS);
         sessions.observe_inputs(b, &[walking_record(1.0, 0.0)], 0, CLOCK_MS);
         sessions.drain_movement(0, CLOCK_MS);
-        for address in [a, b] {
+        for (address, instance) in [(a, 1_i64), (b, 2)] {
             answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
+            let character = everfall_identity::character_for_instance(Some(instance));
             answered_replies(sessions.on_app_data(
                 address,
-                &hex_bytes(V3_REGISTRATION),
+                &v3_registration(&character),
                 CLOCK_MS + 100,
             ));
         }

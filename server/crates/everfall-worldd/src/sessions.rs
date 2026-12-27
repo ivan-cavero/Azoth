@@ -61,6 +61,8 @@ struct PeerState {
     remote_views: BTreeMap<[u8; 16], RemoteView>,
     /// Remote actors this peer has ever been shown, so a rejoin is visible in the log.
     seen_actors: BTreeSet<[u8; 16]>,
+    /// Remote views skipped because their character id is the observer's own.
+    own_character_skips: u64,
     changes: RemoteChanges,
     /// When a step of this player last went out ahead of the world tick.
     shared_at_ms: Option<u64>,
@@ -217,12 +219,14 @@ pub(crate) enum Outgoing {
     Error(RepError),
     /// The world answered and reported what the datagram contained.
     Answered {
-        answer: RepAnswer,
+        answer: Box<RepAnswer>,
         retained_objectives: Option<Vec<u64>>,
         time_taught: bool,
         time_facet: Option<u64>,
         connect_answered: Option<u32>,
         v3_answered_now: bool,
+        /// Prior live session of the same character removed by this registration.
+        replaced: Option<SocketAddr>,
     },
 }
 
@@ -547,6 +551,7 @@ impl Sessions {
             unread_logged: false,
             remote_views: BTreeMap::new(),
             seen_actors: BTreeSet::new(),
+            own_character_skips: 0,
             shared_at_ms: None,
             changes: RemoteChanges::default(),
         };
@@ -588,7 +593,7 @@ impl Sessions {
         let was_answered = session.v3_responded();
         let connect_replies_before = session.connect_replies();
         let time_facet_before = session.time_facet();
-        match session.on_app_data_reported(data, now) {
+        let (mut outgoing, new_identity) = match session.on_app_data_reported(data, now) {
             Ok(answer) => {
                 let retained_objectives = if answer.journal.is_empty() {
                     None
@@ -602,6 +607,9 @@ impl Sessions {
                 let connect_answered =
                     (connect_replies != connect_replies_before).then_some(connect_replies);
                 let v3_answered_now = !was_answered && session.v3_responded();
+                let new_identity = v3_answered_now
+                    .then(|| (session.world_id(), session.character_id()))
+                    .and_then(|(world, character)| character.map(|character| (world, character)));
                 if v3_answered_now {
                     state.player = session
                         .character_id()
@@ -621,17 +629,44 @@ impl Sessions {
                         ..(**player).clone()
                     }));
                 }
-                Outgoing::Answered {
-                    answer,
-                    retained_objectives,
-                    time_taught,
-                    time_facet,
-                    connect_answered,
-                    v3_answered_now,
+                (
+                    Outgoing::Answered {
+                        answer: Box::new(answer),
+                        retained_objectives,
+                        time_taught,
+                        time_facet,
+                        connect_answered,
+                        v3_answered_now,
+                        replaced: None,
+                    },
+                    new_identity,
+                )
+            }
+            Err(error) => (Outgoing::Error(error), None),
+        };
+        if let Some((world_id, character_id)) = new_identity {
+            // Latest V3 registration wins for the same (world, character), so a
+            // reconnect replaces a session still waiting for the 10 s silence close.
+            // With ticket identity in enforce mode an unverified newcomer must not
+            // displace a verified session; its verification result arrives later.
+            let duplicate = self
+                .by_peer
+                .iter()
+                .find(|(address, state)| {
+                    **address != peer
+                        && state.session.character_id() == Some(character_id)
+                        && state.session.world_id() == world_id
+                        && state.verified.is_none()
+                })
+                .map(|(address, _)| *address);
+            if let Some(loser) = duplicate {
+                self.remove(loser);
+                if let Outgoing::Answered { replaced, .. } = &mut outgoing {
+                    *replaced = Some(loser);
                 }
             }
-            Err(error) => Outgoing::Error(error),
         }
+        outgoing
     }
 
     /// Answer the peer's time sync with the supplied world clock.
@@ -723,7 +758,7 @@ fn new_instance_id() -> u64 {
 mod tests {
     use super::test_support::{
         CLOCK_MS, CONNECT_REQUEST, V3_REGISTRATION, answered_replies, hex_bytes, peer,
-        sessions_with_single_ladder,
+        sessions_with_single_ladder, v3_registration, v3_registration_in_world,
     };
     use super::*;
     use crate::corpus::post_v3_ladder;
@@ -754,16 +789,17 @@ mod tests {
         sessions.connect(peer_a).expect("connect A");
         sessions.connect(peer_b).expect("connect B");
 
-        for address in [peer_a, peer_b] {
+        for (address, instance) in [(peer_a, 1_i64), (peer_b, 2)] {
             let flight = answered_replies(sessions.on_app_data(
                 address,
                 &hex_bytes(CONNECT_REQUEST),
                 CLOCK_MS,
             ));
             assert_eq!(flight.len(), 1, "connect flight for {address}");
+            let character = everfall_identity::character_for_instance(Some(instance));
             let registration = answered_replies(sessions.on_app_data(
                 address,
-                &hex_bytes(V3_REGISTRATION),
+                &v3_registration(&character),
                 CLOCK_MS + 100,
             ));
             assert_eq!(
@@ -788,6 +824,159 @@ mod tests {
             by_peer[0].1, by_peer[1].1,
             "each peer starts its own envelope sequence"
         );
+    }
+
+    fn register_one(sessions: &mut Sessions, address: SocketAddr, character: &str) {
+        answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
+        let _ = answered_replies(sessions.on_app_data(
+            address,
+            &v3_registration(character),
+            CLOCK_MS + 100,
+        ));
+    }
+
+    #[test]
+    fn duplicate_character_replacement_handles_reconnect_inside_silence_and_both_orders() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16]],
+            catalog: vec![],
+        };
+        let [a, b] = [27001, 27002].map(peer);
+        let character = everfall_identity::character_for_instance(Some(1));
+
+        // Reconnect inside the 10 s silence window: no close event for A; B wins at once.
+        let mut sessions = Sessions::new(trial.clone(), Vec::new());
+        sessions.connect(a).expect("connect A");
+        sessions.connect(b).expect("connect B");
+        register_one(&mut sessions, a, &character);
+        answered_replies(sessions.on_app_data(b, &hex_bytes(CONNECT_REQUEST), CLOCK_MS + 1_000));
+        let mut replaced = None;
+        if let Outgoing::Answered {
+            replaced: removed, ..
+        } = sessions.on_app_data(b, &v3_registration(&character), CLOCK_MS + 1_100)
+        {
+            replaced = removed;
+        }
+        assert_eq!(
+            replaced,
+            Some(a),
+            "the new reconnect replaces the silent old session"
+        );
+        assert!(!sessions.contains_peer(a));
+        assert!(sessions.contains_peer(b));
+        assert_eq!(
+            sessions.by_peer[&b].session.character_id(),
+            Some([0x11; 16]),
+            "new registration stays live"
+        );
+        assert!(!sessions.remove(a), "old close later is harmless");
+
+        // Both registration orders: whichever registers second wins.
+        let mut sessions = Sessions::new(trial.clone(), Vec::new());
+        sessions.connect(a).expect("connect A");
+        sessions.connect(b).expect("connect B");
+        register_one(&mut sessions, b, &character);
+        answered_replies(sessions.on_app_data(a, &hex_bytes(CONNECT_REQUEST), CLOCK_MS + 200));
+        let mut replaced = None;
+        if let Outgoing::Answered {
+            replaced: removed, ..
+        } = sessions.on_app_data(a, &v3_registration(&character), CLOCK_MS + 300)
+        {
+            replaced = removed;
+        }
+        assert_eq!(replaced, Some(b));
+        assert!(sessions.contains_peer(a));
+        assert!(!sessions.contains_peer(b));
+
+        // Old close before the new registration: no replacement needed.
+        let mut sessions = Sessions::new(trial, Vec::new());
+        sessions.connect(a).expect("connect A");
+        sessions.connect(b).expect("connect B");
+        register_one(&mut sessions, a, &character);
+        assert!(sessions.remove(a));
+        answered_replies(sessions.on_app_data(b, &hex_bytes(CONNECT_REQUEST), CLOCK_MS + 400));
+        let mut replaced = None;
+        if let Outgoing::Answered {
+            replaced: removed, ..
+        } = sessions.on_app_data(b, &v3_registration(&character), CLOCK_MS + 500)
+        {
+            replaced = removed;
+        }
+        assert_eq!(replaced, None);
+        assert!(sessions.contains_peer(b));
+    }
+
+    #[test]
+    fn duplicate_key_uses_world_and_character() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16]],
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let [a, b] = [27011, 27012].map(peer);
+        sessions.connect(a).expect("connect A");
+        sessions.connect(b).expect("connect B");
+        let character = everfall_identity::character_for_instance(Some(1));
+        register_one(&mut sessions, a, &character);
+        answered_replies(sessions.on_app_data(b, &hex_bytes(CONNECT_REQUEST), CLOCK_MS + 200));
+        let v3 = v3_registration_in_world(&character, "00000000-0000-4000-8000-000000000002");
+        let mut replaced = None;
+        if let Outgoing::Answered {
+            replaced: removed, ..
+        } = sessions.on_app_data(b, &v3, CLOCK_MS + 300)
+        {
+            replaced = removed;
+        }
+        assert_eq!(replaced, None, "another world is a different identity key");
+        assert!(sessions.contains_peer(a));
+        assert!(sessions.contains_peer(b));
+    }
+
+    #[test]
+    fn unverified_newcomer_does_not_displace_verified_session() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16]],
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let [a, b] = [27021, 27022].map(peer);
+        sessions.connect(a).expect("connect A");
+        sessions.connect(b).expect("connect B");
+        let character = everfall_identity::character_for_instance(Some(1));
+        register_one(&mut sessions, a, &character);
+        let registration = sessions.peer_registration(a).expect("registration");
+        let bound = VerifiedCharacter::for_test(
+            registration.character_id,
+            registration.world_id.expect("V3 world"),
+        );
+        let generation = sessions.peer_generation(a).expect("generation");
+        assert!(sessions.apply_identity_result(
+            IdentityResult {
+                peer: a,
+                generation,
+                session_uuid: registration.session_uuid,
+                declared_character: registration.character_id,
+                declared_world: registration.world_id,
+                verified: bound,
+            },
+            0,
+        ));
+        answered_replies(sessions.on_app_data(b, &hex_bytes(CONNECT_REQUEST), CLOCK_MS + 200));
+        let mut replaced = None;
+        if let Outgoing::Answered {
+            replaced: removed, ..
+        } = sessions.on_app_data(b, &v3_registration(&character), CLOCK_MS + 300)
+        {
+            replaced = removed;
+        }
+        assert_eq!(
+            replaced, None,
+            "verified A is not displaced by unverified B"
+        );
+        assert!(sessions.contains_peer(a));
+        assert!(sessions.contains_peer(b));
+        assert_eq!(sessions.verified_character(a), Some(bound));
+        assert_eq!(sessions.verified_character(b), None);
     }
 
     #[test]
@@ -1001,16 +1190,17 @@ mod tests {
             assert_eq!(tracked, vec![0xaa, 0xbb]);
         }
 
-        for peer_addr in [peer1, peer2, peer3] {
+        for (peer_addr, instance) in [(peer1, 1_i64), (peer2, 2), (peer3, 3)] {
             let flight = answered_replies(sessions.on_app_data(
                 peer_addr,
                 &hex_bytes(CONNECT_REQUEST),
                 CLOCK_MS,
             ));
             assert_eq!(flight.len(), 1);
+            let character = everfall_identity::character_for_instance(Some(instance));
             let registration = answered_replies(sessions.on_app_data(
                 peer_addr,
-                &hex_bytes(V3_REGISTRATION),
+                &v3_registration(&character),
                 CLOCK_MS + 100,
             ));
             assert_eq!(registration.len(), 2);
