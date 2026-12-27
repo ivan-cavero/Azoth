@@ -78,6 +78,7 @@ pub use self::reliable::{
 pub use self::report::{
     InputObservation, RECORD_HEAD_BYTES, ReceivedRecord, ReceivedVerdict, RepAnswer, RepParseError,
 };
+pub use self::stream::REMOTE_ACTOR_LIMIT;
 
 /// One queued stream chunk with the wire record it belongs to, for stall diagnostics.
 #[derive(Debug, Clone)]

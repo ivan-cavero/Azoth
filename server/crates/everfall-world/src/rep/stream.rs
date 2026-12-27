@@ -34,8 +34,10 @@ const OWNER_STATE_MS: u32 = 50;
 /// The client slots remote actors get, the lowest free one first. 90 is the one of the
 /// captured remote player; above 127 the id would need a second byte.
 ///
-/// shortcut: an observer sees at most 38 others, and the next ones wait for a free
-/// slot. Encode two-byte record ids before a crowd test.
+/// Limit for more than 39 players in one place: an observer sees at most 38 others
+/// (39 including itself); the rest wait for a free slot, in actor-GUID order with no
+/// distance priority. Two-byte record ids for larger crowds are not implemented.
+pub const REMOTE_ACTOR_LIMIT: usize = 38;
 const REMOTE_INTEREST_IDS: RangeInclusive<u16> = 90..=127;
 
 /// The last state of one remote actor this observer was sent.
@@ -181,6 +183,11 @@ impl RepSession {
         self.pending_remote.len()
     }
 
+    /// Remote actors this observer's client has been given a record id for.
+    pub fn shown_remote_actors(&self) -> impl Iterator<Item = [u8; 16]> + '_ {
+        self.registered_remote.keys().copied()
+    }
+
     /// Pause or resume the periodic local-player state stream (record 1).
     ///
     /// Pausing prevents a NEW burst from starting in `pump_state_stream`
@@ -249,11 +256,14 @@ impl RepSession {
     }
 
     /// The chunks that take one remote actor away from this observer.
+    ///
+    /// An actor never given a record id was never shown, so it needs no stop and
+    /// no 0xa8 remove entry.
     fn removal_chunks(&mut self, actor: [u8; 16]) -> Result<Vec<QueuedChunk>, RepError> {
-        let mut chunks = match self.registered_remote.remove(&actor) {
-            Some(sent) => self.stop_drawing_chunks(sent.interest_id)?,
-            None => Vec::new(),
+        let Some(sent) = self.registered_remote.remove(&actor) else {
+            return Ok(Vec::new());
         };
+        let mut chunks = self.stop_drawing_chunks(sent.interest_id)?;
         chunks.extend(
             chunk_state_record(client_remove_entry_record(actor)?)
                 .into_iter()
@@ -375,6 +385,10 @@ impl RepSession {
     /// `send_reliable` because the stream must pass the client's replication gate
     /// (its counters are fresh, but the Carrier path is the reliable one the
     /// reference uses for every state send).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one stream pump keeps local bursts, waiting remote slots and chunk pacing together"
+    )]
     pub(super) fn pump_state_stream(&mut self, clock_ms: u32) -> Result<Vec<Vec<u8>>, RepError> {
         if let Some(due) = self.state_burst_at_ms
             && clock_ms.wrapping_sub(due).cast_signed() < 0
@@ -431,8 +445,28 @@ impl RepSession {
                 let Some(world_time_us) = self.client_world_time_us(clock_ms) else {
                     return Ok(Vec::new());
                 };
-                let change = self.pending_remote.remove(0);
-                self.remote_burst = self.remote_chunks(change, clock_ms, world_time_us)?;
+                // Absent changes and updates of registered actors process even while
+                // all slots are full; a new Present waits until a slot is free.
+                while let Some(position) =
+                    self.pending_remote.iter().position(|change| match change {
+                        RemoteActorChange::Absent { .. } => true,
+                        RemoteActorChange::Present { actor, .. } => {
+                            self.registered_remote.contains_key(actor)
+                                || self.free_interest_id().is_some()
+                        }
+                    })
+                {
+                    let change = self.pending_remote.remove(position);
+                    let chunks = self.remote_chunks(change, clock_ms, world_time_us)?;
+                    if !chunks.is_empty() {
+                        self.remote_burst = chunks;
+                        break;
+                    }
+                }
+                if self.remote_burst.is_empty() {
+                    self.state_burst_at_ms = None;
+                    return Ok(Vec::new());
+                }
             } else {
                 return Ok(Vec::new());
             }

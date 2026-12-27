@@ -25,7 +25,7 @@ pub(crate) fn handle_events(
     start: Instant,
     verbosity: InputVerbosity,
     identity: Option<&IdentityService>,
-) -> Result<(), String> {
+) {
     for event in events {
         match event {
             Milestone::Datagram { from, bytes } => {
@@ -39,7 +39,11 @@ pub(crate) fn handle_events(
             }
             Milestone::Connected { peer } => {
                 log::log_peer(peer, format_args!("Connected"));
-                sessions.connect(peer)?;
+                if let Err(error) = sessions.connect(peer) {
+                    log::log_peer(peer, format_args!("session refused: {error}"));
+                    server.close_notify(peer);
+                    continue;
+                }
                 match sessions.peer_actor(peer) {
                     Some(actor) => {
                         log::log_peer(
@@ -80,7 +84,6 @@ pub(crate) fn handle_events(
             }
         }
     }
-    Ok(())
 }
 
 /// Log one line per equip/unequip request this datagram carried.
@@ -384,7 +387,7 @@ mod tests {
         let mut server = Server::bind("127.0.0.1:0".parse().expect("bind addr"), &identity)
             .expect("bind server");
 
-        let result = handle_events(
+        handle_events(
             vec![Milestone::Closed {
                 peer: peer_a,
                 reason: String::from("dtls error: test"),
@@ -396,8 +399,6 @@ mod tests {
             InputVerbosity::Summary,
             None,
         );
-
-        assert!(result.is_ok());
         assert!(!input_logs.contains_key(&peer_a));
         assert!(input_logs.contains_key(&peer_b));
         assert_eq!(input_logs.len(), 1);
@@ -409,6 +410,30 @@ mod tests {
             sessions.on_app_data(peer_b, &[], 0),
             Outgoing::Dropped
         ));
+    }
+
+    #[test]
+    fn generator_failure_refuses_only_that_connection() {
+        let first: SocketAddr = "127.0.0.1:27010".parse().expect("peer first");
+        let failed: SocketAddr = "127.0.0.1:27011".parse().expect("peer failed");
+        let mut sessions = Sessions::new(TrialConfig::default(), Vec::new());
+        sessions.connect(first).expect("connect first");
+        sessions.fail_actor_generation();
+        let identity = RsaIdentity::generate().expect("identity");
+        let mut server = Server::bind("127.0.0.1:0".parse().expect("bind addr"), &identity)
+            .expect("bind server");
+        let mut input_logs = HashMap::new();
+        handle_events(
+            vec![Milestone::Connected { peer: failed }],
+            &mut sessions,
+            &mut server,
+            &mut input_logs,
+            Instant::now(),
+            InputVerbosity::Summary,
+            None,
+        );
+        assert!(sessions.contains_peer(first), "other sessions survive");
+        assert!(!sessions.contains_peer(failed), "failed connection refused");
     }
 
     #[test]
@@ -438,7 +463,7 @@ mod tests {
             IdentityService::start(gateway, "secret".to_owned(), IdentityMode::Observe)
                 .expect("identity worker");
         let started = Instant::now();
-        let result = handle_events(
+        handle_events(
             vec![
                 Milestone::ApplicationData {
                     peer,
@@ -456,7 +481,6 @@ mod tests {
             InputVerbosity::Summary,
             Some(&diagnostic),
         );
-        assert!(result.is_ok());
         assert!(
             started.elapsed() < Duration::from_millis(80),
             "entry waited for the slow diagnostic: {:?}",

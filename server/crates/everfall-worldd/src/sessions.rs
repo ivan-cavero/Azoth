@@ -65,6 +65,8 @@ struct PeerState {
     own_character_skips: u64,
     /// Own-character actors already logged once for this observer.
     own_character_logged: BTreeSet<[u8; 16]>,
+    /// Whether the observer's full-actor log line has been emitted for this crowd.
+    remote_full_logged: bool,
     changes: RemoteChanges,
     /// When a step of this player last went out ahead of the world tick.
     shared_at_ms: Option<u64>,
@@ -149,6 +151,10 @@ pub(crate) struct Sessions {
     next_peer: u64,
     /// Next actor index for connection order (cycles modulo actor count).
     next_actor: usize,
+    /// Maximum live sessions admitted.
+    session_limit: usize,
+    /// Random source for generated actor GUIDs; injectable in tests.
+    actor_random: fn(&mut [u8; 16]) -> Result<(), String>,
     /// Latest successful verified identity per (world, character), for reconnects.
     verified_cache: VerifiedCache,
     /// Peers currently held by the deliberate force lever.
@@ -271,9 +277,8 @@ impl Sessions {
     /// Create an empty session map with one ladder per actor and trial config.
     ///
     /// `ladders` is ordered by actor GUID; a missing entry (or `None` ladder)
-    /// means sessions for that actor get no post-registration ladder. When the
-    /// trial actor list is empty (legacy no-CLI-actor mode), the first available
-    /// ladder is kept as fallback for journal-less sessions.
+    /// means sessions for that actor get no post-registration ladder. The first
+    /// available ladder is kept as the base retargeted for generated actors.
     pub(crate) fn new(trial: TrialConfig, ladders: Vec<([u8; 16], Option<PostV3Ladder>)>) -> Self {
         Self::with_instance(trial, ladders, new_instance_id())
     }
@@ -306,6 +311,8 @@ impl Sessions {
             sequences: SequenceTable::default(),
             next_peer: 0,
             next_actor: 0,
+            session_limit: crate::config::DEFAULT_MAX_SESSIONS,
+            actor_random: crate::config::random_actor_bytes,
             verified_cache: VerifiedCache::new(),
             forced_peers: BTreeSet::new(),
             force_engaged: false,
@@ -455,6 +462,12 @@ impl Sessions {
         CloseOutcome::Closed { peer }
     }
 
+    /// The same sessions, with this live-session limit.
+    pub(crate) fn with_max_sessions(mut self, limit: usize) -> Self {
+        self.session_limit = limit;
+        self
+    }
+
     /// The same sessions, with players who stand on this ground.
     pub(crate) fn on_ground(self, ground: Terrain) -> Self {
         Self { ground, ..self }
@@ -486,6 +499,54 @@ impl Sessions {
         }
     }
 
+    /// Pick a usable actor GUID for a new session.
+    ///
+    /// A free configured actor is preferred; when there is no configured list, or
+    /// every listed actor is live, generate a fresh retail-form GUID (even first
+    /// byte) unique among configured actors, live actors and actors some observer
+    /// still shows. With 127 random bits, reusing a long-gone generated GUID is
+    /// not a realistic collision, so no unbounded issued set is kept.
+    fn assign_actor(&mut self) -> Result<[u8; 16], String> {
+        if !self.trial.actors.is_empty() {
+            let len = self.trial.actors.len();
+            let start = self.next_actor;
+            if let Some(index) = (start..len).chain(0..start).find(|&index| {
+                let actor = self.trial.actors[index];
+                !self
+                    .by_peer
+                    .values()
+                    .any(|state| state.actor == Some(actor))
+            }) {
+                self.next_actor = (index + 1) % len;
+                return Ok(self.trial.actors[index]);
+            }
+        }
+        let live: Vec<[u8; 16]> = self
+            .by_peer
+            .values()
+            .filter_map(|state| state.actor)
+            .collect();
+        let shown: Vec<[u8; 16]> = self
+            .by_peer
+            .values()
+            .flat_map(|state| {
+                state
+                    .remote_views
+                    .keys()
+                    .copied()
+                    .chain(state.session.shown_remote_actors())
+            })
+            .collect();
+        crate::config::generate_actor_guid_with(
+            |candidate| {
+                self.trial.actors.contains(candidate)
+                    || live.contains(candidate)
+                    || shown.contains(candidate)
+            },
+            self.actor_random,
+        )
+    }
+
     /// Create the peer's fresh REP session and movement state and arm the ladder.
     ///
     /// The movement simulator is seeded with the spawn baseline's wire-frame
@@ -493,27 +554,27 @@ impl Sessions {
     /// unseeded and the first movement claim defines the position. Each peer
     /// gets its own independent movement state.
     pub(crate) fn connect(&mut self, peer: SocketAddr) -> Result<(), String> {
-        let actor = if self.trial.actors.is_empty() {
-            None
-        } else {
-            let len = self.trial.actors.len();
-            let start = self.next_actor;
-            let index = (start..len)
-                .chain(0..start)
-                .find(|&index| {
-                    let actor = self.trial.actors[index];
-                    !self
-                        .by_peer
-                        .values()
-                        .any(|state| state.actor == Some(actor))
-                })
-                .unwrap_or(start);
-            self.next_actor = (index + 1) % len;
-            Some(self.trial.actors[index])
-        };
+        if self.by_peer.len() >= self.session_limit {
+            return Err(format!(
+                "session limit reached: {} session(s) (EVERFALL_MAX_SESSIONS)",
+                self.session_limit
+            ));
+        }
+        let actor = Some(self.assign_actor()?);
         let (mut session, _seeded) = self.trial.new_session(actor)?;
         let ladder = match actor {
-            Some(assigned) => self.ladders.get(&assigned).cloned().flatten(),
+            Some(assigned) => {
+                if let Some(cached) = self.ladders.get(&assigned) {
+                    cached.clone()
+                } else if let Some(base) = self.fallback_ladder.as_ref() {
+                    Some(
+                        base.with_actor_guid(assigned)
+                            .map_err(|error| format!("ladder for generated actor: {error}"))?,
+                    )
+                } else {
+                    None
+                }
+            }
             None => self.fallback_ladder.clone(),
         };
         let mut movement = PeerMovement::new();
@@ -564,6 +625,7 @@ impl Sessions {
             seen_actors: BTreeSet::new(),
             own_character_skips: 0,
             own_character_logged: BTreeSet::new(),
+            remote_full_logged: false,
             shared_at_ms: None,
             changes: RemoteChanges::default(),
         };
@@ -571,7 +633,7 @@ impl Sessions {
         Ok(())
     }
 
-    /// The actor GUID assigned to `peer` at connect, if the trial has actors.
+    /// The actor GUID assigned to `peer` at connect.
     #[must_use]
     pub(crate) fn peer_actor(&self, peer: SocketAddr) -> Option<[u8; 16]> {
         self.by_peer.get(&peer).and_then(|state| state.actor)
@@ -773,6 +835,10 @@ impl Sessions {
     pub(crate) fn remote_changes(&self, peer: SocketAddr) -> Option<&RemoteChanges> {
         self.by_peer.get(&peer).map(|state| &state.changes)
     }
+
+    pub(crate) fn fail_actor_generation(&mut self) {
+        self.actor_random = |_| Err("actor GUID random generator failed: test".to_owned());
+    }
 }
 
 fn new_instance_id() -> u64 {
@@ -791,6 +857,50 @@ mod tests {
     };
     use super::*;
     use crate::corpus::post_v3_ladder;
+
+    #[test]
+    fn many_players_get_unique_even_actors_with_no_configured_list() {
+        let mut sessions = Sessions::new(TrialConfig::default(), Vec::new());
+        let mut actors = std::collections::BTreeSet::new();
+        for index in 0..32_u16 {
+            let address = peer(28_000 + index);
+            sessions.connect(address).expect("connect");
+            let actor = sessions.peer_actor(address).expect("generated actor");
+            assert_eq!(actor[0] & 1, 0, "retail form even first byte");
+            assert_ne!(actor, [0_u8; 16]);
+            assert!(actors.insert(actor), "no two sessions share an actor");
+        }
+        assert_eq!(actors.len(), 32);
+    }
+
+    #[test]
+    fn configured_list_beyond_sixteen_players_generates_unique_actors() {
+        let list: Vec<[u8; 16]> = (0..16_u8)
+            .map(|index| {
+                let mut actor = [0_u8; 16];
+                actor[0] = index * 2;
+                actor[15] = index + 1;
+                actor
+            })
+            .collect();
+        let trial = TrialConfig {
+            actors: list.clone(),
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let mut actors = std::collections::BTreeSet::new();
+        for index in 0..24_u16 {
+            let address = peer(29_000 + index);
+            sessions.connect(address).expect("connect");
+            let actor = sessions.peer_actor(address).expect("actor");
+            assert_eq!(actor[0] & 1, 0);
+            assert!(actors.insert(actor));
+        }
+        assert_eq!(actors.len(), 24, "16 configured plus 8 generated");
+        for listed in list {
+            assert!(actors.contains(&listed));
+        }
+    }
 
     #[test]
     fn reconnect_reuses_the_free_actor_when_the_other_player_stays() {
@@ -1428,7 +1538,7 @@ mod tests {
             0xee, 0xff,
         ];
         let actor_b: [u8; 16] = [
-            0xff, 0xee, 0xdd, 0xcc, 0xbb, 0xaa, 0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22,
+            0xfe, 0xee, 0xdd, 0xcc, 0xbb, 0xaa, 0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22,
             0x11, 0x00,
         ];
         let old_actor: [u8; 16] = [
@@ -1453,12 +1563,24 @@ mod tests {
         sessions.connect(peer1).expect("connect 1");
         sessions.connect(peer2).expect("connect 2");
         sessions.connect(peer3).expect("connect 3");
+        let actor_3 = sessions
+            .peer_actor(peer3)
+            .expect("N+1 gets a generated actor");
         assert_eq!(sessions.peer_actor(peer1), Some(actor_a));
         assert_eq!(sessions.peer_actor(peer2), Some(actor_b));
-        assert_eq!(sessions.peer_actor(peer3), Some(actor_a), "cycles modulo");
+        assert_ne!(
+            actor_3, actor_a,
+            "N+1 does not reuse a live configured actor"
+        );
+        assert_ne!(actor_3, actor_b);
+        assert_eq!(
+            actor_3[0] & 1,
+            0,
+            "generated actor has retail first-byte parity"
+        );
         assert_eq!(sessions.peer_actor(peer(27_099)), None);
 
-        for (peer_addr, actor) in [(peer1, actor_a), (peer2, actor_b), (peer3, actor_a)] {
+        for (peer_addr, actor) in [(peer1, actor_a), (peer2, actor_b), (peer3, actor_3)] {
             let session = &sessions.by_peer[&peer_addr].session;
             assert_eq!(session.actor_guid(), Some(actor));
             assert_eq!(session.actor_word(), Some(actor_word(actor)));
@@ -1550,5 +1672,92 @@ mod tests {
         let shown = format!("{registration:?}");
         assert!(shown.contains("<redacted>"));
         assert!(!shown.contains("14141414"));
+    }
+
+    #[test]
+    fn generated_actor_reconnect_before_refresh_avoids_the_shown_actor() {
+        let trial = TrialConfig {
+            actors: vec![[2; 16]],
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let [observer, old, reconnected] = [27001, 27002, 27003].map(peer);
+        sessions.connect(observer).expect("connect observer");
+        sessions.connect(old).expect("connect old");
+        for address in [observer, old] {
+            sessions.observe_inputs(
+                address,
+                &[super::test_support::walking_record(0.0, 0.0)],
+                0,
+                CLOCK_MS,
+            );
+        }
+        sessions.drain_movement(0, CLOCK_MS);
+        for (address, instance) in [(observer, 1_i64), (old, 2)] {
+            answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
+            let character = everfall_identity::character_for_instance(Some(instance));
+            answered_replies(sessions.on_app_data(
+                address,
+                &v3_registration(&character),
+                CLOCK_MS + 100,
+            ));
+        }
+        let old_actor = sessions.peer_actor(old).expect("generated old actor");
+        assert_ne!(old_actor, [2; 16]);
+        assert_eq!(old_actor[0] & 1, 0);
+        sessions.refresh_remote_actors(10.0);
+        assert!(
+            sessions.by_peer[&observer]
+                .remote_views
+                .contains_key(&old_actor),
+            "observer still shows the old actor"
+        );
+        assert!(sessions.remove(old));
+        sessions
+            .connect(reconnected)
+            .expect("reconnect before refresh");
+        let new_actor = sessions
+            .peer_actor(reconnected)
+            .expect("generated reconnect actor");
+        assert_ne!(new_actor, old_actor, "still-shown actor is avoided");
+        assert_ne!(new_actor, [2; 16]);
+        assert_eq!(new_actor[0] & 1, 0);
+    }
+
+    #[test]
+    fn generator_failure_refuses_only_the_new_session() {
+        let mut sessions = Sessions::new(TrialConfig::default(), Vec::new());
+        let first = peer(31_000);
+        sessions.actor_random =
+            |_| Err("actor GUID random generator failed: no entropy".to_owned());
+        let error = sessions.connect(first).expect_err("generator fails");
+        assert!(
+            error.contains("actor GUID random generator failed: no entropy"),
+            "{error}"
+        );
+        assert!(sessions.peer_actor(first).is_none());
+        sessions.actor_random = crate::config::random_actor_bytes;
+        sessions.connect(first).expect("next session works");
+        assert!(sessions.peer_actor(first).is_some());
+    }
+
+    #[test]
+    fn session_limit_refuses_cleanly_and_frees_a_slot_on_remove() {
+        let mut sessions = Sessions::new(TrialConfig::default(), Vec::new()).with_max_sessions(2);
+        let first = peer(31_100);
+        let second = peer(31_101);
+        let third = peer(31_102);
+        sessions.connect(first).expect("first");
+        sessions.connect(second).expect("second");
+        let error = sessions.connect(third).expect_err("limit");
+        assert_eq!(
+            error,
+            "session limit reached: 2 session(s) (EVERFALL_MAX_SESSIONS)"
+        );
+        assert!(sessions.peer_actor(first).is_some());
+        assert!(sessions.peer_actor(second).is_some());
+        assert!(sessions.peer_actor(third).is_none());
+        assert!(sessions.remove(second));
+        sessions.connect(third).expect("freed slot admits third");
     }
 }

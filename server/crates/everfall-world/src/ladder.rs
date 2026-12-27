@@ -409,6 +409,10 @@ pub struct PostV3Ladder {
     /// The session actor GUID `0xa4` names, used as the no-journal fallback
     /// when sealing the spawn.
     actor_guid: [u8; 16],
+    /// The decoded `0xa4` card, kept so a generated actor can update both copies.
+    client_add_entry: MsgClientAddEntry,
+    /// The decoded `0x18a6` card, kept so a generated actor can update its word.
+    grid_tracking: MsgGridTrackingUpdatePhasing,
     /// The world time `TimeSynchMsg` gives this client, which starts its clock.
     world_time_ns: u64,
     /// Optional remote-actor record template; absent in unit ladders that do
@@ -570,6 +574,7 @@ impl PostV3Ladder {
         time_synch.encode(&mut body)?;
         let time_synch = framed(MsgTimeSynch0x14f::WIRE_ID, &body)?;
 
+        let grid_tracking_card = grid_tracking.clone();
         let mut body = Vec::new();
         grid_tracking.encode(&mut body)?;
         let grid_tracking = framed(MsgGridTrackingUpdatePhasing::WIRE_ID, &body)?;
@@ -619,6 +624,8 @@ impl PostV3Ladder {
             spawn_sealed: false,
             wardrobe: Arc::default(),
             actor_guid,
+            client_add_entry: client_add_entry.clone(),
+            grid_tracking: grid_tracking_card,
             world_time_ns,
             remote_actor: None,
         })
@@ -826,6 +833,33 @@ impl PostV3Ladder {
         self.spawn = Some(sealed);
         self.spawn_sealed = true;
         Ok(())
+    }
+
+    /// Re-target an unsealed ladder to another actor GUID, updating the two `0xa4`
+    /// bodies and the `0x18a6` actor word; the spawn baseline re-seals with this
+    /// ladder's actor when V3 arrives. Every other field stays identical.
+    ///
+    /// # Errors
+    /// Returns a card or framing error if either actor rung cannot re-encode.
+    pub fn with_actor_guid(&self, actor_guid: [u8; 16]) -> Result<Self, LadderError> {
+        let mut next = self.clone();
+        next.actor_guid = actor_guid;
+        next.client_add_entry.actor_id = actor_guid;
+        next.grid_tracking.local_actor_id_word0 = actor_word0(actor_guid);
+        let mut body = Vec::new();
+        next.client_add_entry.encode(&mut body)?;
+        let add_payload = framed(MsgClientAddEntry::WIRE_ID, &body)?;
+        let mut body = Vec::new();
+        next.grid_tracking.encode(&mut body)?;
+        let grid_payload = framed(MsgGridTrackingUpdatePhasing::WIRE_ID, &body)?;
+        for record in &mut next.plan {
+            match record.rung {
+                Rung::ClientAddEntry => record.payload.clone_from(&add_payload),
+                Rung::GridTracking => record.payload.clone_from(&grid_payload),
+                _ => {}
+            }
+        }
+        Ok(next)
     }
 
     /// The actor GUID this ladder encoded into `0xa4`, also the no-journal
@@ -1468,6 +1502,8 @@ mod tests {
             spawn_sealed: false,
             wardrobe: Arc::default(),
             actor_guid: [0; 16],
+            client_add_entry: MsgClientAddEntry { actor_id: [0; 16] },
+            grid_tracking: MsgGridTrackingUpdatePhasing::decode(&[0; 36]).expect("zero grid body"),
             world_time_ns: 0,
             remote_actor: None,
         }

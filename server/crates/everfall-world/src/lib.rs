@@ -59,9 +59,9 @@ pub use crate::remote::{
 };
 pub use crate::rep::{
     CONNECT_REPLY_COOLDOWN_MS, ConnectReply, InputObservation, RECORD_HEAD_BYTES,
-    REGISTRATION_REQUEST_WIRE_ID, ReceivedRecord, ReceivedVerdict, RepAnswer, RepError,
-    RepParseError, RepRequest, RepSession, SERVER_VERSION, ack_window_first, handle_app_data,
-    handle_app_data_reported,
+    REGISTRATION_REQUEST_WIRE_ID, REMOTE_ACTOR_LIMIT, ReceivedRecord, ReceivedVerdict, RepAnswer,
+    RepError, RepParseError, RepRequest, RepSession, SERVER_VERSION, ack_window_first,
+    handle_app_data, handle_app_data_reported,
 };
 pub use crate::weapon::WeaponKind;
 pub use everfall_sim::{

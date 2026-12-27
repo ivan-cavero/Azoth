@@ -48,7 +48,7 @@ mod wardrobe;
 
 use crate::config::{
     IdentityMode, MovementForceLever, identity_settings_from_env, input_verbosity_from_env,
-    port_from_args_or_env, public_certificate_path_from_env, trial_args,
+    max_sessions_from_env, port_from_args_or_env, public_certificate_path_from_env, trial_args,
 };
 use crate::corpus::build_actor_ladders;
 use crate::identity::IdentityService;
@@ -88,6 +88,13 @@ fn main() -> ExitCode {
     let start = Instant::now();
     let port = match port_from_args_or_env() {
         Ok(port) => port,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let max_sessions = match max_sessions_from_env() {
+        Ok(limit) => limit,
         Err(message) => {
             eprintln!("{message}");
             return ExitCode::FAILURE;
@@ -174,6 +181,7 @@ fn main() -> ExitCode {
     let outfits = Outfits::from_env();
     log::log(format_args!("{} items to wear", outfits.known_items()));
     let mut sessions = Sessions::new(trial, ladders)
+        .with_max_sessions(max_sessions)
         .on_ground(ground)
         .dressed_from(outfits)
         .animated_with(sequences::from_env());
@@ -214,20 +222,15 @@ fn main() -> ExitCode {
             .map_or(IDLE_STEP_MS, |ms| u64::from(ms).min(IDLE_STEP_MS));
         let timeout = step_timeout(tick.wait(Instant::now()), wait_ms);
         match server.step(timeout) {
-            Ok(events) => {
-                if let Err(error) = handle_events(
-                    events,
-                    &mut sessions,
-                    &mut server,
-                    &mut input_logs,
-                    start,
-                    verbosity,
-                    identity.as_ref(),
-                ) {
-                    log::log(format_args!("fatal Error: {error}"));
-                    return ExitCode::FAILURE;
-                }
-            }
+            Ok(events) => handle_events(
+                events,
+                &mut sessions,
+                &mut server,
+                &mut input_logs,
+                start,
+                verbosity,
+                identity.as_ref(),
+            ),
             Err(error) => {
                 log::log(format_args!("fatal Error: {error}"));
                 return ExitCode::FAILURE;

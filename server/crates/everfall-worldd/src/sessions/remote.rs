@@ -5,7 +5,9 @@ use std::fmt::Write as _;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use everfall_world::{PeerId, PlanarPoint, Pose, RemoteActorChange, RemotePlayer};
+use everfall_world::{
+    PeerId, PlanarPoint, Pose, REMOTE_ACTOR_LIMIT, RemoteActorChange, RemotePlayer,
+};
 
 use super::{PeerState, Sessions, feet_from_wire};
 
@@ -57,6 +59,10 @@ impl PeerState {
                 "remote-actor own-character actor={actor} count={}",
                 self.own_character_skips
             )];
+        }
+        if !self.remote_views.contains_key(&actor) && self.remote_views.len() >= REMOTE_ACTOR_LIMIT
+        {
+            return Vec::new();
         }
         let previous = self.remote_views.insert(actor, view);
         // Each step of the player goes out, also of one who stands still: the client
@@ -210,11 +216,31 @@ impl Sessions {
                 let actor = actor_hex(actor);
                 queued_lines.push((peer, format!("remote-actor leave actor={actor}")));
             }
-            for (actor, view) in views {
+            for (&actor, &view) in &views {
                 if let Some(player) = players.get(&actor) {
                     let lines = state.show(actor, view, player);
                     queued_lines.extend(lines.into_iter().map(|line| (peer, line)));
                 }
+            }
+            let waiting = views
+                .keys()
+                .filter(|actor| {
+                    players.contains_key(*actor) && !state.remote_views.contains_key(*actor)
+                })
+                .count();
+            if waiting > 0 {
+                if !state.remote_full_logged {
+                    state.remote_full_logged = true;
+                    queued_lines.push((
+                        peer,
+                        format!(
+                            "remote-actor full shown={} waiting={waiting}",
+                            state.remote_views.len()
+                        ),
+                    ));
+                }
+            } else {
+                state.remote_full_logged = false;
             }
         }
         queued_lines
@@ -501,8 +527,8 @@ mod tests {
     }
 
     #[test]
-    fn nearby_actors_exclude_self_and_count_reused_guids_once() {
-        let actors = [[1; 16], [2; 16]];
+    fn nearby_actors_exclude_self_and_list_each_other_peer_once() {
+        let actors = [[2; 16], [4; 16]];
         let trial = TrialConfig {
             actors: actors.to_vec(),
             catalog: vec![],
@@ -521,14 +547,24 @@ mod tests {
         for address in [a, b, twin_a, twin_b] {
             sessions.connect(address).expect("connect actor");
         }
+        let actor_a = sessions.peer_actor(a).expect("actor A");
+        let actor_b = sessions.peer_actor(b).expect("actor B");
+        let actor_twin_a = sessions.peer_actor(twin_a).expect("actor twin A");
+        let actor_twin_b = sessions.peer_actor(twin_b).expect("actor twin B");
+        assert_eq!(
+            BTreeSet::from([actor_a, actor_b, actor_twin_a, actor_twin_b]).len(),
+            4,
+            "every session gets its own actor once the configured list is exhausted"
+        );
         assert_eq!(
             sessions.nearby_actors(&sessions.by_peer[&a], 0.0),
-            BTreeSet::from([actors[1]])
+            BTreeSet::from([actor_b, actor_twin_a, actor_twin_b])
         );
         assert_eq!(
             sessions.nearby_actors(&sessions.by_peer[&b], 0.0),
-            BTreeSet::from([actors[0]])
+            BTreeSet::from([actor_a, actor_twin_a, actor_twin_b])
         );
+        sessions.remove(twin_a);
         sessions.remove(twin_b);
         let id = sessions.by_peer[&b].id;
         let mut remote = *sessions.world.peer(id).expect("remote view");
@@ -762,6 +798,184 @@ mod tests {
                 moved: 0,
                 left: 1
             }
+        );
+    }
+
+    fn crowd_of_forty() -> (Sessions, Vec<SocketAddr>, SocketAddr) {
+        let actors: Vec<[u8; 16]> = (0..40_u8)
+            .map(|index| {
+                let mut actor = [0_u8; 16];
+                actor[0] = index * 2;
+                actor[15] = index + 1;
+                actor
+            })
+            .collect();
+        let trial = TrialConfig {
+            actors,
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let peers: Vec<SocketAddr> = (0..40_u16).map(|index| peer(27_100 + index)).collect();
+        for &address in &peers {
+            sessions.connect(address).expect("connect crowd peer");
+            sessions.observe_inputs(address, &[walking_record(0.0, 0.0)], 0, CLOCK_MS);
+        }
+        sessions.drain_movement(0, CLOCK_MS);
+        for (index, &address) in peers.iter().enumerate() {
+            let instance = i64::try_from(index).expect("fits") + 1;
+            register_review_peer(&mut sessions, address, instance);
+        }
+        let observer = peers[0];
+        (sessions, peers, observer)
+    }
+
+    fn waiting_peer_for(
+        sessions: &Sessions,
+        peers: &[SocketAddr],
+        observer: SocketAddr,
+    ) -> SocketAddr {
+        let own = sessions.peer_actor(observer).expect("observer actor");
+        peers
+            .iter()
+            .copied()
+            .find(|address| {
+                let actor = sessions.peer_actor(*address).expect("peer actor");
+                actor != own
+                    && !sessions.by_peer[&observer]
+                        .remote_views
+                        .contains_key(&actor)
+            })
+            .expect("one waiting actor")
+    }
+
+    #[test]
+    fn forty_players_show_thirty_eight_and_log_full_once() {
+        let (mut sessions, peers, observer) = crowd_of_forty();
+        let lines = sessions.refresh_remote_actors(10.0);
+        let state = &sessions.by_peer[&observer];
+        assert_eq!(state.remote_views.len(), REMOTE_ACTOR_LIMIT);
+        assert_eq!(state.changes.entered, REMOTE_ACTOR_LIMIT);
+        let waiting = waiting_peer_for(&sessions, &peers, observer);
+        let waiting_actor = sessions.peer_actor(waiting).expect("waiting actor");
+        let observer_lines: Vec<&str> = lines
+            .iter()
+            .filter(|(peer, _)| *peer == observer)
+            .map(|(_, line)| line.as_str())
+            .collect();
+        assert_eq!(
+            observer_lines
+                .iter()
+                .filter(|line| line.starts_with("remote-actor enter "))
+                .count(),
+            REMOTE_ACTOR_LIMIT
+        );
+        assert_eq!(
+            observer_lines
+                .iter()
+                .filter(|line| line.starts_with("remote-actor full "))
+                .count(),
+            1
+        );
+        assert!(observer_lines.contains(&"remote-actor full shown=38 waiting=1"));
+        assert!(
+            !observer_lines
+                .iter()
+                .any(|line| line.contains(&actor_hex(waiting_actor))),
+            "the waiting actor was not logged as entered: {observer_lines:?}"
+        );
+        let again = sessions.refresh_remote_actors(10.0);
+        let again_lines: Vec<&str> = again
+            .iter()
+            .filter(|(peer, _)| *peer == observer)
+            .map(|(_, line)| line.as_str())
+            .collect();
+        assert_eq!(
+            sessions.by_peer[&observer].changes.entered,
+            REMOTE_ACTOR_LIMIT
+        );
+        assert!(
+            !again_lines
+                .iter()
+                .any(|line| line.starts_with("remote-actor enter ")
+                    || line.starts_with("remote-actor full ")),
+            "a repeated tick repeats neither enter nor full: {again_lines:?}"
+        );
+    }
+
+    #[test]
+    fn freed_slot_goes_at_once_to_the_waiting_actor() {
+        let (mut sessions, peers, observer) = crowd_of_forty();
+        sessions.refresh_remote_actors(10.0);
+        let waiting = waiting_peer_for(&sessions, &peers, observer);
+        let waiting_actor = sessions.peer_actor(waiting).expect("waiting actor");
+        let own = sessions.peer_actor(observer).expect("observer actor");
+        let shown_actor = sessions.by_peer[&observer]
+            .remote_views
+            .keys()
+            .copied()
+            .find(|actor| *actor != own)
+            .expect("a shown actor");
+        let shown_peer = peers
+            .iter()
+            .copied()
+            .find(|address| sessions.peer_actor(*address) == Some(shown_actor))
+            .expect("shown peer");
+        assert!(sessions.remove(shown_peer));
+        let lines = sessions.refresh_remote_actors(10.0);
+        let state = &sessions.by_peer[&observer];
+        assert_eq!(state.remote_views.len(), REMOTE_ACTOR_LIMIT);
+        assert!(state.remote_views.contains_key(&waiting_actor));
+        assert_eq!(state.changes.left, 1);
+        assert_eq!(state.changes.entered, REMOTE_ACTOR_LIMIT + 1);
+        let observer_lines: Vec<&str> = lines
+            .iter()
+            .filter(|(peer, _)| *peer == observer)
+            .map(|(_, line)| line.as_str())
+            .collect();
+        let shown_hex = actor_hex(shown_actor);
+        let waiting_hex = actor_hex(waiting_actor);
+        let leave = observer_lines
+            .iter()
+            .position(|line| line.starts_with("remote-actor leave ") && line.contains(&shown_hex))
+            .expect("shown actor leaves");
+        let enter = observer_lines
+            .iter()
+            .position(|line| line.starts_with("remote-actor enter ") && line.contains(&waiting_hex))
+            .expect("waiting actor enters on the freed slot");
+        assert!(
+            leave < enter,
+            "leave before waiting enter: {observer_lines:?}"
+        );
+    }
+
+    #[test]
+    fn waiting_actor_leaving_unseen_logs_no_leave_and_queues_no_removal() {
+        let (mut sessions, peers, observer) = crowd_of_forty();
+        sessions.refresh_remote_actors(10.0);
+        let waiting = waiting_peer_for(&sessions, &peers, observer);
+        let waiting_actor = sessions.peer_actor(waiting).expect("waiting actor");
+        let pending_before = sessions.by_peer[&observer].session.pending_remote_len();
+        assert_eq!(pending_before, REMOTE_ACTOR_LIMIT);
+        assert!(sessions.remove(waiting));
+        let lines = sessions.refresh_remote_actors(10.0);
+        let state = &sessions.by_peer[&observer];
+        assert_eq!(state.remote_views.len(), REMOTE_ACTOR_LIMIT);
+        assert_eq!(
+            state.changes.left, 0,
+            "unseen actor was never shown to leave"
+        );
+        assert_eq!(state.changes.entered, REMOTE_ACTOR_LIMIT);
+        assert_eq!(
+            state.session.pending_remote_len(),
+            pending_before,
+            "no removal was queued for the unseen actor"
+        );
+        let waiting_hex = actor_hex(waiting_actor);
+        assert!(
+            !lines
+                .iter()
+                .any(|(peer, line)| *peer == observer && line.contains(&waiting_hex)),
+            "unseen actor has no leave line: {lines:?}"
         );
     }
 }

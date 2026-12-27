@@ -502,8 +502,7 @@ mod tests {
             Instant::now(),
             InputVerbosity::Summary,
             None,
-        )
-        .expect("handle closed event");
+        );
         assert!(!sessions.contains_peer(a));
         assert!(sessions.contains_peer(b));
 

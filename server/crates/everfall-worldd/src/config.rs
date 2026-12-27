@@ -10,6 +10,12 @@ use everfall_world::PlanarPoint;
 /// Default port: the client's measured REP address.
 const DEFAULT_PORT: u16 = 9000;
 
+/// Default live-session limit. 50 sessions took 3.2 ms per debug tick and tick
+/// cost grows with the square of the session count, leaving room under the 20 ms
+/// tick; set `EVERFALL_MAX_SESSIONS` to change it.
+pub(crate) const DEFAULT_MAX_SESSIONS: usize = 50;
+const MAX_SESSIONS_ENV: &str = "EVERFALL_MAX_SESSIONS";
+
 /// Environment switch for per-record channel-1 verbose lines.
 const INPUT_VERBOSE_ENV: &str = "EVERFALL_INPUT_VERBOSE";
 
@@ -113,6 +119,25 @@ pub(crate) fn trial_args() -> impl Iterator<Item = String> {
     env::args().skip(2)
 }
 
+/// Maximum live sessions from `EVERFALL_MAX_SESSIONS`, else 50.
+pub(crate) fn max_sessions_from_env() -> Result<usize, String> {
+    max_sessions_from(env::var(MAX_SESSIONS_ENV).ok().as_deref())
+}
+
+/// Parse a positive session limit; blank or malformed fails closed.
+pub(crate) fn max_sessions_from(raw: Option<&str>) -> Result<usize, String> {
+    match raw.map(str::trim) {
+        None | Some("") => Ok(DEFAULT_MAX_SESSIONS),
+        Some(text) => text
+            .parse::<usize>()
+            .ok()
+            .filter(|limit| *limit > 0)
+            .ok_or_else(|| {
+                format!("invalid {MAX_SESSIONS_ENV}: {text:?} (expected a positive integer)")
+            }),
+    }
+}
+
 /// Read the identity mode, gateway address and shared secret from the environment.
 pub(crate) fn identity_settings_from_env() -> Result<IdentitySettings, String> {
     identity_settings_from(
@@ -194,11 +219,14 @@ pub(crate) fn input_verbosity_from_env() -> InputVerbosity {
     }
 }
 
-/// Parse one 32-hex actor GUID (no dashes, no `0x`, upper/lower case).
+/// Whether one actor GUID has the form the 1.460 client loads.
 ///
-/// Every character must be an ASCII hex digit before parsing: `from_str_radix`
-/// alone would accept a leading sign such as `+1` in a two-character pair.
-fn parse_actor_guid(text: &str) -> Result<[u8; 16], String> {
+/// All 13 captured actor GUIDs (the captured local actor and 12 remote retail
+/// actors) and all 6 live-working synthetic GUIDs (0011..., 0a1b..., V1-V4) have
+/// an even first byte (bit 0 clear). Both client-stalling GUIDs (1b2c...f90a and
+/// ffeedd...1100) have an odd first byte. Version/variant bits, last byte and sign
+/// bits vary across the captured set, so only the first byte's low bit is constrained.
+pub(crate) fn parse_actor_guid(text: &str) -> Result<[u8; 16], String> {
     if text.len() != 32 {
         return Err(format!(
             "expected 32 hex characters, got {} byte(s)",
@@ -214,7 +242,58 @@ fn parse_actor_guid(text: &str) -> Result<[u8; 16], String> {
         *slot = u8::from_str_radix(pair, 16)
             .map_err(|_| format!("invalid hex pair {pair:?} at byte {index}"))?;
     }
+    validate_actor_guid(&actor)?;
     Ok(actor)
+}
+
+/// Check one configured actor GUID against the client's measured form.
+///
+/// The 1.460 client stalls at `WaitingForPlayerSpawn` when the first byte is odd
+/// (bit 0 set); retail actor GUIDs in the captures always have it clear. Reject
+/// an unusable configured value with the reason instead of handing it to a client.
+pub(crate) fn validate_actor_guid(actor: &[u8; 16]) -> Result<(), String> {
+    if actor[0] & 1 != 0 {
+        return Err(format!(
+            "first byte 0x{:02x} is odd; the client loads only actor GUIDs with an even first byte (bit 0 clear)",
+            actor[0]
+        ));
+    }
+    if *actor == [0_u8; 16] {
+        return Err("all zeros is not a usable actor GUID".to_owned());
+    }
+    Ok(())
+}
+
+/// Fill 16 random bytes for an actor GUID from OpenSSL.
+pub(crate) fn random_actor_bytes(bytes: &mut [u8; 16]) -> Result<(), String> {
+    everfall_net::random_bytes(bytes)
+        .map_err(|error| format!("actor GUID random generator failed: {error}"))
+}
+
+/// Generate one fresh actor GUID in the form retail uses: random bytes with the
+/// first byte even (bit 0 clear), not all zeros and not in `used`.
+///
+/// # Errors
+/// Returns the OpenSSL random error or a clear error after repeated collisions.
+#[cfg(test)]
+pub(crate) fn generate_actor_guid(used: impl Fn(&[u8; 16]) -> bool) -> Result<[u8; 16], String> {
+    generate_actor_guid_with(used, random_actor_bytes)
+}
+
+/// The same generator with an injectable random source, for failure tests.
+pub(crate) fn generate_actor_guid_with(
+    used: impl Fn(&[u8; 16]) -> bool,
+    mut random: impl FnMut(&mut [u8; 16]) -> Result<(), String>,
+) -> Result<[u8; 16], String> {
+    for _ in 0..1024 {
+        let mut actor = [0_u8; 16];
+        random(&mut actor)?;
+        actor[0] &= 0xFE;
+        if actor != [0_u8; 16] && !used(&actor) {
+            return Ok(actor);
+        }
+    }
+    Err("could not generate a unique actor GUID".to_owned())
 }
 
 /// Parse `EVERFALL_PEER_ACTORS`: comma-separated actor GUIDs, trimmed, 1..=16,
@@ -679,20 +758,20 @@ mod tests {
     #[test]
     fn peer_actor_list_parses_comma_separated_guids_and_falls_back_to_cli() {
         let a = actor_from_hex("00112233445566778899aabbccddeeff");
-        let b = actor_from_hex("ffeeddccbbaa99887766554433221100");
+        let b = actor_from_hex("3c757da5b2549230fdd559012f5bb05e");
         assert_eq!(
             parse_peer_actors("00112233445566778899aabbccddeeff").unwrap(),
             vec![a]
         );
         assert_eq!(
             parse_peer_actors(
-                " 00112233445566778899aabbccddeeff , ffeeddccbbaa99887766554433221100 "
+                " 00112233445566778899aabbccddeeff , 3c757da5b2549230fdd559012f5bb05e "
             )
             .unwrap(),
             vec![a, b]
         );
         assert_eq!(
-            parse_peer_actors("FFEEDDCCBBAA99887766554433221100").unwrap(),
+            parse_peer_actors("3C757DA5B2549230FDD559012F5BB05E").unwrap(),
             vec![b],
             "hex case is accepted"
         );
@@ -705,7 +784,7 @@ mod tests {
             Vec::<[u8; 16]>::new()
         );
         assert_eq!(
-            resolve_peer_actors(Some(a), Some("ffeeddccbbaa99887766554433221100")).unwrap(),
+            resolve_peer_actors(Some(a), Some("3c757da5b2549230fdd559012f5bb05e")).unwrap(),
             vec![b],
             "env list wins completely over CLI actor"
         );
@@ -771,6 +850,238 @@ mod tests {
         );
         assert!(non_unicode.contains("not valid Unicode"), "{non_unicode}");
     }
+    #[test]
+    fn known_good_and_bad_actor_guids_all_have_retail_first_byte_parity() {
+        let good = [
+            "00112233445566778899aabbccddeeff",
+            "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+            "00112233445576778899aabbccddeeff",
+            "00112233445566778899aabbccddee0f",
+            "00112233445576778899aabbccddee0f",
+            "00112233445566778899aabbccddee0a",
+            "1a954abc4b3185bfbe37c3d8592618e0",
+            "3c757da5b2549230fdd559012f5bb05e",
+            "e2917c2cb9fb4ed3f1018cef205f6686",
+            "e440562ddc204f7f8cb013ceb696fff4",
+            "fe77eefa932f9c7c9d784a8f6f4430ef",
+            "5eeaa6572a88a3bee0488cb4dcb9895e",
+            "4c48151bfa86ffbb33c823cd6d9c1479",
+            "c229bb14a86d25cc50f115381df53b7d",
+            "84515ae9909636e95f2d6df3d0440c0e",
+            "dcf7ff88ddb9cbf893ffa94f3f130a9d",
+            "c0f655ce4e0991da5d38262dee3c5290",
+            "9c5c7eb3e469380ea1a41cf482316a35",
+            "8e4972fff4e9b510fb6ebae832f27c59",
+        ];
+        for text in good {
+            let guid = parse_actor_guid(text).expect("known good actor GUID parses");
+            assert_eq!(guid[0] & 1, 0, "{text}: first byte must be even");
+        }
+        for text in [
+            "1b2c3d4e5f60718293a4b5c6d7e8f90a",
+            "ffeeddccbbaa99887766554433221100",
+        ] {
+            let error = parse_actor_guid(text).expect_err("bad actor GUID");
+            assert!(error.contains("first byte"), "{text}: {error}");
+            assert!(error.contains("odd"), "{text}: {error}");
+        }
+    }
+
+    #[test]
+    fn retail_guid_hypotheses_that_do_not_separate_all_known_guids() {
+        let guid = |text: &str| parse_actor_guid(text).expect("known good");
+        let bytes = |text: &str| -> [u8; 16] {
+            let mut out = [0_u8; 16];
+            for (index, slot) in out.iter_mut().enumerate() {
+                *slot = u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).expect("hex pair");
+            }
+            out
+        };
+        let odd_actor = bytes("1b2c3d4e5f60718293a4b5c6d7e8f90a");
+        let black_actor = bytes("ffeeddccbbaa99887766554433221100");
+        let v1 = guid("00112233445576778899aabbccddeeff");
+        let v4 = guid("00112233445566778899aabbccddee0a");
+        let retail = guid("3c757da5b2549230fdd559012f5bb05e");
+        let retail_last = guid("1a954abc4b3185bfbe37c3d8592618e0");
+
+        // Standard UUID version (byte 6 high nibble) and variant (byte 8 high bits)
+        // do not separate: 1b2c has version 7 and variant 10, exactly like good V1.
+        let version = |g: [u8; 16]| g[6] >> 4;
+        let variant = |g: [u8; 16]| g[8] >> 6;
+        assert_eq!(
+            (version(odd_actor), variant(odd_actor)),
+            (version(v1), variant(v1))
+        );
+        assert_eq!((version(v1), variant(v1)), (7, 2));
+
+        // The last byte is not a rule: 1b2c ends in 0x0a like good V4; old bad ends 00.
+        assert_eq!(odd_actor[15], v4[15]);
+        assert_eq!(black_actor[15], 0x00);
+        assert_ne!(retail[15], 0x00);
+        assert_ne!(retail_last[15], 0x00);
+        // The old byte-8 range 0x80..0xbf fits 1b2c (0x93) but misses old bad (0x77);
+        // retail actors cover other variants too.
+        assert!((0x80..=0xbf).contains(&odd_actor[8]));
+        assert_eq!(black_actor[8], 0x77);
+        assert!((0x80..=0xbf).contains(&retail_last[8]));
+        // Sign bits vary on both sides: high bit of first byte clear on good 0a1b
+        // and bad 1b2c, set on good fe77/retail and bad ffeeddcc.
+        let good_low = guid("0a1b2c3d4e5f60718293a4b5c6d7e8f9");
+        let good_high = guid("fe77eefa932f9c7c9d784a8f6f4430ef");
+        assert_eq!(good_low[0] >> 7, odd_actor[0] >> 7);
+        assert_eq!(good_high[0] >> 7, black_actor[0] >> 7);
+        assert_eq!(black_actor[0] >> 7, 1);
+        // Framing marker bytes (00 01 / record type prefix) are raw body data:
+        // good 0a1b contains neither 0x00 nor 0x01, just like bad 1b2c.
+        let has_marker =
+            |g: [u8; 16]| g.windows(2).any(|pair| pair == [0x00, 0x01]) || g.contains(&0x00);
+        assert_eq!(has_marker(good_low), has_marker(odd_actor));
+        assert!(!has_marker(good_low));
+        assert!(has_marker(guid("00112233445566778899aabbccddeeff")));
+
+        // Only the first byte's bit 0 separates all 19 good GUIDs (13 captured +
+        // 6 live synthetic) from both bad GUIDs.
+        let good = [
+            "00112233445566778899aabbccddeeff",
+            "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+            "00112233445576778899aabbccddeeff",
+            "00112233445566778899aabbccddee0f",
+            "00112233445576778899aabbccddee0f",
+            "00112233445566778899aabbccddee0a",
+            "1a954abc4b3185bfbe37c3d8592618e0",
+            "3c757da5b2549230fdd559012f5bb05e",
+            "e2917c2cb9fb4ed3f1018cef205f6686",
+            "e440562ddc204f7f8cb013ceb696fff4",
+            "fe77eefa932f9c7c9d784a8f6f4430ef",
+            "5eeaa6572a88a3bee0488cb4dcb9895e",
+            "4c48151bfa86ffbb33c823cd6d9c1479",
+            "c229bb14a86d25cc50f115381df53b7d",
+            "84515ae9909636e95f2d6df3d0440c0e",
+            "dcf7ff88ddb9cbf893ffa94f3f130a9d",
+            "c0f655ce4e0991da5d38262dee3c5290",
+            "9c5c7eb3e469380ea1a41cf482316a35",
+            "8e4972fff4e9b510fb6ebae832f27c59",
+        ];
+        let good_guids: Vec<[u8; 16]> = good.iter().map(|text| guid(text)).collect();
+        assert_eq!(good_guids.len(), 19);
+        assert!(good_guids.iter().all(|g| g[0] & 1 == 0));
+        assert_eq!(odd_actor[0] & 1, 1);
+        assert_eq!(black_actor[0] & 1, 1);
+        let mut separators = Vec::new();
+        for byte in 0..16 {
+            for bit in 0..8 {
+                let good_bit = (good_guids[0][byte] >> bit) & 1;
+                let all_good_same = good_guids.iter().all(|g| (g[byte] >> bit) & 1 == good_bit);
+                let bad_opposite = [odd_actor, black_actor]
+                    .iter()
+                    .all(|b| (b[byte] >> bit) & 1 != good_bit);
+                if all_good_same && bad_opposite {
+                    separators.push((byte, bit));
+                }
+            }
+        }
+        assert_eq!(
+            separators,
+            vec![(0, 0)],
+            "only bit 0 of byte 0 separates them"
+        );
+        // Truncation to 32 or 64 bits is not a separator: bad GUIDs do not share
+        // their first or last 4/8 bytes with any good GUID (and are unique).
+        for bad in [odd_actor, black_actor] {
+            assert!(
+                !good_guids
+                    .iter()
+                    .any(|g| g[..4] == bad[..4] || g[..8] == bad[..8])
+            );
+            assert!(
+                !good_guids
+                    .iter()
+                    .any(|g| g[12..] == bad[12..] || g[8..] == bad[8..])
+            );
+            assert!(!good_guids.contains(&bad));
+        }
+    }
+
+    #[test]
+    fn configured_actor_guid_errors_name_the_odd_first_byte() {
+        let error = parse_peer_actors("1b2c3d4e5f60718293a4b5c6d7e8f90a").expect_err("odd actor");
+        assert_eq!(
+            error,
+            "EVERFALL_PEER_ACTORS entry 1: first byte 0x1b is odd; the client loads only actor GUIDs with an even first byte (bit 0 clear)"
+        );
+        let error = parse_peer_actors("ffeeddccbbaa99887766554433221100").expect_err("odd actor");
+        assert_eq!(
+            error,
+            "EVERFALL_PEER_ACTORS entry 1: first byte 0xff is odd; the client loads only actor GUIDs with an even first byte (bit 0 clear)"
+        );
+        let error = parse_peer_actors("00000000000000000000000000000000").expect_err("zero actor");
+        assert_eq!(
+            error,
+            "EVERFALL_PEER_ACTORS entry 1: all zeros is not a usable actor GUID"
+        );
+        let error =
+            parse_peer_actors("00112233445566778899aabbccddeeff,1b2c3d4e5f60718293a4b5c6d7e8f90a")
+                .expect_err("bad second actor");
+        assert!(
+            error.starts_with("EVERFALL_PEER_ACTORS entry 2:"),
+            "{error}"
+        );
+        assert!(error.contains("first byte 0x1b is odd"), "{error}");
+    }
+
+    #[test]
+    fn generated_actor_guids_are_unique_even_and_nonzero() {
+        let mut used = std::collections::HashSet::new();
+        for _ in 0..256 {
+            let actor =
+                generate_actor_guid(|candidate| used.contains(candidate)).expect("generate");
+            assert_eq!(actor[0] & 1, 0, "retail form: even first byte");
+            assert_ne!(actor, [0_u8; 16], "never all zeros");
+            assert!(used.insert(actor), "unique against previous actors");
+        }
+    }
+
+    #[test]
+    fn generated_actor_guid_reports_collision_exhaustion() {
+        let error = generate_actor_guid(|_| true).expect_err("all candidates collide");
+        assert_eq!(error, "could not generate a unique actor GUID");
+    }
+
+    #[test]
+    fn max_sessions_defaults_to_fifty_and_parses_positive_limits() {
+        assert_eq!(DEFAULT_MAX_SESSIONS, 50);
+        assert_eq!(max_sessions_from(None).expect("default"), 50);
+        assert_eq!(max_sessions_from(Some("  ")).expect("blank"), 50);
+        assert_eq!(max_sessions_from(Some("2")).expect("limit"), 2);
+        for (raw, expected) in [
+            (
+                "0",
+                "invalid EVERFALL_MAX_SESSIONS: \"0\" (expected a positive integer)",
+            ),
+            (
+                "-1",
+                "invalid EVERFALL_MAX_SESSIONS: \"-1\" (expected a positive integer)",
+            ),
+            (
+                "abc",
+                "invalid EVERFALL_MAX_SESSIONS: \"abc\" (expected a positive integer)",
+            ),
+        ] {
+            let error = max_sessions_from(Some(raw)).expect_err("invalid limit");
+            assert_eq!(error, expected);
+        }
+    }
+
+    #[test]
+    fn generator_random_source_failure_is_reported() {
+        let error = generate_actor_guid_with(
+            |_| false,
+            |_| Err("actor GUID random generator failed: test".to_owned()),
+        )
+        .expect_err("random fails");
+        assert_eq!(error, "actor GUID random generator failed: test");
+    }
+
     #[test]
     fn identity_settings_are_off_by_default_and_require_loopback_and_secret() {
         let off = identity_settings_from(None, None, None).expect("off");

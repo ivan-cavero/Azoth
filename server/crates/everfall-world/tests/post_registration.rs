@@ -19,7 +19,7 @@
 //! Nothing here opens a socket: it checks the session's datagrams at the DTLS
 //! boundary.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -4447,4 +4447,359 @@ fn remote_paperdoll(body: &[u8]) -> Option<everfall_wire::generated::CodecRemote
         reader.take("fragment", extent.payload_len).ok()?;
     }
     None
+}
+
+#[test]
+fn changing_actor_re_targets_only_actor_fields_and_matches_a_fresh_ladder() {
+    let old = captured_actor_guid();
+    let bad = [
+        0x1b, 0x2c, 0x3d, 0x4e, 0x5f, 0x60, 0x71, 0x82, 0x93, 0xa4, 0xb5, 0xc6, 0xd7, 0xe8, 0xf9,
+        0x0a,
+    ];
+    let mut changed = ladder_with_actor(old)
+        .with_actor_guid(bad)
+        .expect("re-target unsealed ladder");
+    let mut fresh = ladder_with_actor(bad);
+    let character = [
+        0x0a, 0x3b, 0x74, 0x22, 0x70, 0xd3, 0x43, 0x9f, 0x83, 0x8b, 0x90, 0xf1, 0xe1, 0x97, 0x1e,
+        0x2a,
+    ];
+    changed
+        .seal_spawn_identity(character, bad)
+        .expect("seal changed ladder");
+    fresh
+        .seal_spawn_identity(character, bad)
+        .expect("seal fresh ladder");
+    assert_eq!(changed.records(), fresh.records());
+    assert_eq!(changed.actor_guid(), bad);
+
+    let adds: Vec<[u8; 16]> = changed
+        .records()
+        .iter()
+        .filter(|record| record.rung() == Rung::ClientAddEntry)
+        .map(|record| {
+            let (wire_id, body) = split_payload(record.payload());
+            assert_eq!(wire_id, 0xa4);
+            MsgClientAddEntry::decode(&body)
+                .expect("0xa4 body")
+                .actor_id
+        })
+        .collect();
+    assert_eq!(adds, vec![bad, bad], "both 0xa4 rungs carry the new actor");
+
+    let grid_record = changed
+        .records()
+        .iter()
+        .find(|record| record.rung() == Rung::GridTracking)
+        .expect("grid tracking rung");
+    let (wire_id, body) = split_payload(grid_record.payload());
+    assert_eq!(wire_id, 0x18a6);
+    let grid = MsgGridTrackingUpdatePhasing::decode(&body).expect("0x18a6 body");
+    let mut first = [0_u8; 8];
+    first.copy_from_slice(&bad[..8]);
+    assert_eq!(grid.local_actor_id_word0, u64::from_le_bytes(first));
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test decodes every entry rung for a good and a bad actor and compares fields"
+)]
+fn good_and_bad_actor_streams_decode_to_the_same_fields_except_actor_identity() {
+    use everfall_wire::generated::{
+        FlowWorldEntryRungCalendarConnected, FlowWorldEntryRungCoatlicueTiming,
+    };
+    use everfall_wire::{Bundle, FragmentExtent, LocalPlayerState};
+
+    let good = [
+        0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee,
+        0xff,
+    ];
+    let bad = [
+        0x1b, 0x2c, 0x3d, 0x4e, 0x5f, 0x60, 0x71, 0x82, 0x93, 0xa4, 0xb5, 0xc6, 0xd7, 0xe8, 0xf9,
+        0x0a,
+    ];
+    let character = [
+        0x0a, 0x3b, 0x74, 0x22, 0x70, 0xd3, 0x43, 0x9f, 0x83, 0x8b, 0x90, 0xf1, 0xe1, 0x97, 0x1e,
+        0x2a,
+    ];
+    let built = |actor: [u8; 16]| {
+        let mut ladder = ladder_with_actor(actor);
+        ladder
+            .seal_spawn_identity(character, actor)
+            .expect("seal spawn");
+        ladder
+    };
+    let good_plan = built(good);
+    let bad_plan = built(bad);
+
+    // Same plan geometry, pacing and chunk limits for both GUIDs.
+    assert_eq!(good_plan.records().len(), bad_plan.records().len());
+    for (good_record, bad_record) in good_plan.records().iter().zip(bad_plan.records()) {
+        assert_eq!(good_record.rung(), bad_record.rung());
+        assert_eq!(good_record.offset_ms(), bad_record.offset_ms());
+        assert_eq!(good_record.chunk(), bad_record.chunk());
+        assert_eq!(good_record.payload().len(), bad_record.payload().len());
+        if good_record.chunk().is_some() {
+            assert!(
+                good_record.payload().len() <= 1_100,
+                "chunk stays under the measured 1,100-byte cut"
+            );
+        }
+    }
+    let spawn_chunks: Vec<_> = good_plan
+        .records()
+        .iter()
+        .filter(|record| record.rung() == Rung::Spawn)
+        .collect();
+    assert_eq!(
+        spawn_chunks.len(),
+        43,
+        "43-chunk spawn is unchanged by actor"
+    );
+    for (index, record) in spawn_chunks.iter().enumerate() {
+        let chunk = record.chunk().expect("spawn chunk");
+        assert_eq!(chunk.index(), index);
+        assert_eq!(chunk.count(), 43);
+        let expected_len = if index == 42 { 210 } else { 1_100 };
+        assert_eq!(record.payload().len(), expected_len);
+    }
+
+    // 0xa4: decode both bodies and compare only actor_id.
+    let good_adds = record_bodies(&good_plan, Rung::ClientAddEntry);
+    let bad_adds = record_bodies(&bad_plan, Rung::ClientAddEntry);
+    assert_eq!(good_adds.len(), 2);
+    assert_eq!(bad_adds.len(), 2);
+    for ((good_wire, good_body), (bad_wire, bad_body)) in good_adds.iter().zip(&bad_adds) {
+        assert_eq!(*good_wire, CLIENT_ADD_ENTRY_WIRE_ID);
+        assert_eq!(*bad_wire, CLIENT_ADD_ENTRY_WIRE_ID);
+        assert_eq!(good_body.len(), 16, "fixed 16-byte actor body");
+        assert_eq!(bad_body.len(), 16, "fixed 16-byte actor body");
+        let good_card = MsgClientAddEntry::decode(good_body).expect("0xa4 decodes");
+        let bad_card = MsgClientAddEntry::decode(bad_body).expect("0xa4 decodes");
+        assert_eq!(good_card.actor_id, good);
+        assert_eq!(bad_card.actor_id, bad);
+    }
+
+    // 0x18a6: one decoded field names the actor; every other field is equal.
+    let good_grid = record_bodies(&good_plan, Rung::GridTracking);
+    let bad_grid = record_bodies(&bad_plan, Rung::GridTracking);
+    assert_eq!(good_grid.len(), 1);
+    assert_eq!(bad_grid.len(), 1);
+    let good_grid_card =
+        MsgGridTrackingUpdatePhasing::decode(&good_grid[0].1).expect("0x18a6 decodes");
+    let bad_grid_card =
+        MsgGridTrackingUpdatePhasing::decode(&bad_grid[0].1).expect("0x18a6 decodes");
+    let mut expected_grid = good_grid_card.clone();
+    expected_grid.local_actor_id_word0 = bad_grid_card.local_actor_id_word0;
+    assert_eq!(expected_grid, bad_grid_card);
+    let mut word0 = [0_u8; 8];
+    word0.copy_from_slice(&bad[..8]);
+    assert_eq!(
+        bad_grid_card.local_actor_id_word0,
+        u64::from_le_bytes(word0)
+    );
+
+    // Every actor-independent card decodes to equal fields.
+    assert_eq!(
+        FlowWorldEntryRungCalendarConnected::decode(
+            &split_payload(&rung_records(&good_plan, Rung::CalendarConnected)).1
+        )
+        .expect("0x40a decodes"),
+        FlowWorldEntryRungCalendarConnected::decode(
+            &split_payload(&rung_records(&bad_plan, Rung::CalendarConnected)).1
+        )
+        .expect("0x40a decodes"),
+    );
+    assert_eq!(
+        FlowWorldEntryRungCoatlicueTiming::decode(
+            &split_payload(&rung_records(&good_plan, Rung::CoatlicueTiming)).1
+        )
+        .expect("0x1be decodes"),
+        FlowWorldEntryRungCoatlicueTiming::decode(
+            &split_payload(&rung_records(&bad_plan, Rung::CoatlicueTiming)).1
+        )
+        .expect("0x1be decodes"),
+    );
+    assert_eq!(
+        FlowWorldEntryRungSelfIdentification::decode(
+            &split_payload(&rung_records(&good_plan, Rung::SelfIdentification)).1
+        )
+        .expect("0x65c decodes"),
+        FlowWorldEntryRungSelfIdentification::decode(
+            &split_payload(&rung_records(&bad_plan, Rung::SelfIdentification)).1
+        )
+        .expect("0x65c decodes"),
+    );
+    assert_eq!(
+        MsgTimeSynch0x14f::decode(&split_payload(&rung_records(&good_plan, Rung::TimeSynch)).1)
+            .expect("0x14f decodes"),
+        MsgTimeSynch0x14f::decode(&split_payload(&rung_records(&bad_plan, Rung::TimeSynch)).1)
+            .expect("0x14f decodes"),
+    );
+    assert_eq!(
+        FlowWorldEntryRungLevelInfo::decode(
+            &split_payload(&rung_records(&good_plan, Rung::LevelInfo)).1
+        )
+        .expect("0x663 decodes"),
+        FlowWorldEntryRungLevelInfo::decode(
+            &split_payload(&rung_records(&bad_plan, Rung::LevelInfo)).1
+        )
+        .expect("0x663 decodes"),
+    );
+
+    // First state rung decodes equal.
+    let state_inner = |plan: &PostV3Ladder| {
+        let framed = plan.rung_payload(Rung::State);
+        let vlq_len = 1 + framed[0].leading_ones() as usize;
+        assert_eq!(&framed[vlq_len..vlq_len + 3], &[0x00, 0x01, 0x08]);
+        framed[vlq_len..].to_vec()
+    };
+    let extents: Vec<FragmentExtent> = state_extents()
+        .iter()
+        .map(|&(key, type_index, payload_len)| FragmentExtent {
+            key,
+            type_index,
+            payload_len,
+        })
+        .collect();
+    let good_state = Bundle::<LocalPlayerState>::decode(&state_inner(&good_plan), &extents)
+        .expect("good state decodes");
+    let bad_state = Bundle::<LocalPlayerState>::decode(&state_inner(&bad_plan), &extents)
+        .expect("bad state decodes");
+    assert_eq!(good_state, bad_state);
+
+    // Spawn baseline: same 46,407-byte body and 43 chunks; every decoded fragment
+    // equals except GDE metadata's actor_id.
+    let spawn_inner = |plan: &PostV3Ladder| {
+        let payload = plan.rung_payload(Rung::Spawn);
+        let vlq_len = 1 + payload[0].leading_ones() as usize;
+        assert_eq!(vlq_len, 3, "VLQ32(46407) is three bytes");
+        assert_eq!(payload.len(), 3 + 46_407);
+        payload[vlq_len..].to_vec()
+    };
+    let good_spawn_inner = spawn_inner(&good_plan);
+    let bad_spawn_inner = spawn_inner(&bad_plan);
+    assert_eq!(good_spawn_inner.len(), bad_spawn_inner.len());
+    let spawn_diffs: Vec<usize> = (0..good_spawn_inner.len())
+        .filter(|&at| good_spawn_inner[at] != bad_spawn_inner[at])
+        .collect();
+    assert_eq!(spawn_diffs.len(), 16, "only the actor GUID span differs");
+    let at = spawn_diffs[0];
+    assert_eq!(spawn_diffs, (at..at + 16).collect::<Vec<_>>());
+    assert_eq!(&good_spawn_inner[at..at + 16], &good);
+    assert_eq!(&bad_spawn_inner[at..at + 16], &bad);
+    let good_spawn =
+        Bundle::<SpawnBaselineState>::decode(&good_spawn_inner, &SPAWN_BASELINE_EXTENTS)
+            .expect("good spawn decodes");
+    let bad_spawn = Bundle::<SpawnBaselineState>::decode(&bad_spawn_inner, &SPAWN_BASELINE_EXTENTS)
+        .expect("bad spawn decodes");
+    let good_components: Vec<_> = good_spawn.components().collect();
+    let bad_components: Vec<_> = bad_spawn.components().collect();
+    assert_eq!(good_components.len(), bad_components.len());
+    for (good_component, bad_component) in good_components.iter().zip(&bad_components) {
+        if good_component.gde_metadata().is_some() {
+            let mut expected = (*good_component).clone();
+            expected
+                .gde_metadata_mut()
+                .expect("gde metadata")
+                .set_actor_id(bad);
+            assert_eq!(&expected, *bad_component);
+        } else {
+            assert_eq!(*good_component, *bad_component);
+        }
+    }
+    assert_eq!(
+        good_spawn
+            .components()
+            .find_map(SpawnBaselineState::gde_metadata)
+            .expect("good actor")
+            .actor_id(),
+        good
+    );
+    assert_eq!(
+        bad_spawn
+            .components()
+            .find_map(SpawnBaselineState::gde_metadata)
+            .expect("bad actor")
+            .actor_id(),
+        bad
+    );
+}
+
+#[test]
+fn remote_presence_waits_for_a_slot_and_removes_only_shown_actors() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let last_offset = ladder()
+        .records()
+        .last()
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("the plan has records");
+    for elapsed in 0..=last_offset {
+        tick_with_talking_peer(&mut session, clock + elapsed).expect("drain plan");
+    }
+    let now = clock + last_offset + 10;
+    let unseen = [0x44_u8; 16];
+    session.queue_remote_change(RemoteActorChange::Absent { actor: unseen });
+    assert_eq!(session.pending_remote_len(), 1);
+    let absent = tick_with_talking_peer(&mut session, now).expect("unseen absent tick");
+    assert!(
+        absent.is_empty(),
+        "a never-shown actor needs no 0xa8 datagram: {absent:?}"
+    );
+    assert_eq!(session.pending_remote_len(), 0);
+
+    let actors: Vec<[u8; 16]> = (0_u8..39)
+        .map(|index| {
+            let mut actor = [0_u8; 16];
+            actor[0] = index * 2;
+            actor[15] = index + 1;
+            actor
+        })
+        .collect();
+    for actor in &actors {
+        session.queue_remote_change(RemoteActorChange::Present {
+            actor: *actor,
+            player: player(),
+            position: PlanarPoint::new(9342.75, 2787.5),
+            height: 87.5,
+            pose: standing(clock),
+            at_ms: now,
+        });
+    }
+    let mut at = now;
+    for _ in 0..8_000 {
+        at += everfall_world::ladder::CHUNK_GAP_MS;
+        tick_with_talking_peer(&mut session, at).expect("remote pump");
+        if session.shown_remote_actors().count() == 38 {
+            break;
+        }
+    }
+    let shown: BTreeSet<[u8; 16]> = session.shown_remote_actors().collect();
+    assert_eq!(shown.len(), 38, "record ids 90..=127 hold 38 actors");
+    assert!(
+        session.pending_remote_len() >= 1,
+        "the 39th actor waits (plus periodic refreshes of shown actors)"
+    );
+    let waiting = actors[38];
+    assert!(!shown.contains(&waiting));
+
+    let freed = *shown.iter().next().expect("a shown actor");
+    session.queue_remote_change(RemoteActorChange::Absent { actor: freed });
+    for _ in 0..1_000 {
+        at += everfall_world::ladder::CHUNK_GAP_MS;
+        tick_with_talking_peer(&mut session, at).expect("freed slot pump");
+        let shown: BTreeSet<[u8; 16]> = session.shown_remote_actors().collect();
+        if shown.contains(&waiting) && !shown.contains(&freed) {
+            break;
+        }
+    }
+    let shown: BTreeSet<[u8; 16]> = session.shown_remote_actors().collect();
+    assert_eq!(shown.len(), 38);
+    assert!(
+        shown.contains(&waiting),
+        "freed slot goes to the waiting actor"
+    );
+    assert!(!shown.contains(&freed));
 }

@@ -2,14 +2,13 @@
 
 use everfall_world::{Decision, RepSession};
 
-use crate::config::peer_actors_from_env;
-use crate::corpus::hex_bytes;
+use crate::config::{parse_actor_guid, peer_actors_from_env};
 
 /// Process-wide trial configuration copied into each peer's new session.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct TrialConfig {
-    /// Actor GUIDs rotate, preferring free actors. An empty list means no
-    /// journal actor (the legacy no-CLI-actor behavior).
+    /// Actor GUIDs rotate, preferring free actors. An empty list gives every
+    /// session a generated actor and its own journal.
     pub(crate) actors: Vec<[u8; 16]>,
     /// Trial objective catalog from the remaining arguments.
     pub(crate) catalog: Vec<u64>,
@@ -53,7 +52,7 @@ pub(crate) fn trial_config(mut args: impl Iterator<Item = String>) -> Result<Tri
             if actor.len() != 32 || !actor.is_ascii() {
                 return Err(invalid.into());
             }
-            let guid: [u8; 16] = hex_bytes(&actor)?.try_into().map_err(|_| invalid)?;
+            let guid = parse_actor_guid(&actor).map_err(|why| format!("{invalid}: {why}"))?;
             Some(guid)
         }
         None => None,
@@ -127,5 +126,12 @@ mod tests {
         );
         assert_eq!(parsed.catalog, vec![0xaa, 0xbb]);
         assert!(trial_config(["abc"].into_iter().map(String::from)).is_err());
+        let error = trial_config(
+            ["1b2c3d4e5f60718293a4b5c6d7e8f90a"]
+                .into_iter()
+                .map(String::from),
+        )
+        .expect_err("odd CLI actor");
+        assert!(error.contains("first byte 0x1b is odd"), "{error}");
     }
 }
