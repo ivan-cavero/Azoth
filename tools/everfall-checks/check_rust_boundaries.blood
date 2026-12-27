@@ -212,8 +212,8 @@ priv fn check_rust_boundaries_inner(root: str) -> Outcome needs { std.sys.Fs } f
         if crate_name != "everfall-net" && crate_name != "everfall-sim-client" && has_str(manifest.dependencies, "openssl") {
             problems.push("${crate_name}: depends on openssl; OpenSSL stays in everfall-net")
         }
-        if crate_name != "everfall-worldd" && has_str(manifest.dependencies, "everfall-net") {
-            problems.push("${crate_name}: depends on everfall-net; only everfall-worldd may")
+        if crate_name != "everfall-worldd" && crate_name != "everfall-gateway" && has_str(manifest.dependencies, "everfall-net") {
+            problems.push("${crate_name}: depends on everfall-net; only everfall-worldd and everfall-gateway may")
         }
 
         let src_abs: str = path_of(root, "server/crates/${crate_name}/src")

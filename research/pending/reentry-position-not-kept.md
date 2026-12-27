@@ -18,6 +18,8 @@ captured spawn point.
   9343.642, 2786.733 (the spawn point), world `remote-actor enter ... x=9343.642 y=2786.733`.
   Same on the idle re-entry (19:03:15Z) and on the 30 s cut return (19:26:08Z).
 
+- 2026-12-27: Verified character identity design and observe-only implementation: research/docs/character-identity.md; tracked by research/pending/character-identity.md.
+
 ## Not tested
 
 - Whether the client or server should hold the saved position; no implementation yet.

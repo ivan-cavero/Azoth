@@ -358,7 +358,7 @@ fn queue_v2_initial_and_refresh() {
     assert_eq!(ticket["RefreshInterval"], Value::from(1));
     let refresh = get(
         port,
-        "/prod/game/login/queue/v2/86ae8332-ed32-420e-985c-61011022847a/jwt/omni?tokenVersion=10",
+        &format!("/prod/game/login/queue/v2/{ticket_id}/jwt/omni?tokenVersion=10"),
     );
     let q = &refresh.json()["LoginQueueResponse"];
     assert_eq!(q["Position"], Value::from(0));
@@ -372,6 +372,12 @@ fn queue_v2_initial_and_refresh() {
             .as_str()
             .is_some_and(|v| !v.is_empty())
     );
+    let refreshed_id = q["TicketId"].as_str().expect("refreshed TicketId");
+    assert_ne!(refreshed_id, ticket_id, "refresh issues a new id");
+    assert_eq!(
+        q["Token"]["TicketId"],
+        Value::String(refreshed_id.to_owned())
+    );
 }
 
 #[test]
@@ -379,7 +385,22 @@ fn queue_uses_the_requested_new_character_and_world() {
     let tmp = TempDir::new("queue-new-character");
     let server = start_gateway(gateway_config(&tmp));
     let port = server.addr().port();
-    let new_id = "33333333-3333-4333-8333-333333333333";
+    let create_body = json!({
+        "CreateCharacterRequest": {"Name": "QueueChar", "SkipFtue": false}
+    })
+    .to_string();
+    let created = http_request(
+        port,
+        "POST",
+        "/prod/game/worlds/00000000-0000-4000-8000-000000000002/characters/jwt/omni",
+        &[("Content-Type", "application/json")],
+        Some(create_body.as_bytes()),
+    );
+    assert_eq!(created.status, 200);
+    let new_id = created.json()["Character"]["CharacterId"]
+        .as_str()
+        .expect("CharacterId")
+        .to_owned();
     let old_id = everfall_identity::FIRST_CHARACTER_ID;
     let body = json!({
         "LoginQueueRequest": {
@@ -404,7 +425,7 @@ fn queue_uses_the_requested_new_character_and_world() {
     );
     assert_eq!(initial.status, 200);
     let ticket = &initial.json()["LoginQueueResponse"];
-    assert_eq!(ticket["CharacterId"], Value::String(new_id.to_owned()));
+    assert_eq!(ticket["CharacterId"], Value::String(new_id.clone()));
     assert_ne!(ticket["CharacterId"], Value::String(old_id.to_owned()));
     assert_eq!(
         ticket["WorldId"],
@@ -420,7 +441,7 @@ fn queue_uses_the_requested_new_character_and_world() {
         Some(br#"{"ClientCapabilities":[]}"#),
     );
     let token = &refresh.json()["LoginQueueResponse"]["Token"];
-    assert_eq!(token["CharacterId"], Value::String(new_id.to_owned()));
+    assert_eq!(token["CharacterId"], Value::String(new_id.clone()));
     assert_ne!(token["CharacterId"], Value::String(old_id.to_owned()));
     assert_eq!(
         token["WorldId"],
@@ -434,7 +455,22 @@ fn queue_without_a_requested_world_uses_the_gateways_region_world() {
     let tmp = TempDir::new("queue-region-world");
     let server = start_gateway(gateway_config(&tmp));
     let port = server.addr().port();
-    let new_id = "33333333-3333-4333-8333-333333333333";
+    let create_body = json!({
+        "CreateCharacterRequest": {"Name": "RegionChar", "SkipFtue": false}
+    })
+    .to_string();
+    let created = http_request(
+        port,
+        "POST",
+        "/prod/game/worlds/00000000-0000-4000-8000-000000000004/characters/jwt/omni",
+        &[("Content-Type", "application/json")],
+        Some(create_body.as_bytes()),
+    );
+    assert_eq!(created.status, 200);
+    let new_id = created.json()["Character"]["CharacterId"]
+        .as_str()
+        .expect("CharacterId")
+        .to_owned();
     let body = json!({
         "LoginQueueRequest": {
             "CharacterId": new_id,
@@ -457,7 +493,7 @@ fn queue_without_a_requested_world_uses_the_gateways_region_world() {
         Some(&bytes),
     );
     let ticket = &initial.json()["LoginQueueResponse"];
-    assert_eq!(ticket["CharacterId"], Value::String(new_id.to_owned()));
+    assert_eq!(ticket["CharacterId"], Value::String(new_id.clone()));
     assert_eq!(
         ticket["WorldId"],
         Value::String("00000000-0000-4000-8000-000000000004".to_owned())
@@ -851,4 +887,473 @@ fn platform_user_code_and_privacy_and_entitlements() {
         worlds.header("Content-Type"),
         Some("application/x-amz-json-1.1")
     );
+}
+
+fn queue_body(character_id: &str, world_id: &str) -> Vec<u8> {
+    json!({
+        "LoginQueueRequest": {
+            "CharacterId": character_id,
+            "ClientCapabilities": [],
+            "IsTrialOwner": false,
+            "SteamAppId": 1_063_730,
+            "SteamAuthTicket": "ticket",
+            "WorldId": world_id
+        }
+    })
+    .to_string()
+    .into_bytes()
+}
+
+fn post_queue(
+    port: u16,
+    body: &[u8],
+    headers: &[(&str, &str)],
+) -> crate::test_support::TestResponse {
+    let mut all = vec![("Content-Type", "application/json")];
+    all.extend_from_slice(headers);
+    http_request(
+        port,
+        "POST",
+        "/prod/game/login/queue/v2/jwt/omni?channelId=STEAM_APP_ID.1063730&tokenVersion=10",
+        &all,
+        Some(body),
+    )
+}
+
+#[derive(Clone, Copy)]
+enum CharacterFtue {
+    Completed,
+    Prologue,
+}
+
+fn create_character(port: u16, name: &str, ftue: CharacterFtue) -> Value {
+    let skip_ftue = matches!(ftue, CharacterFtue::Completed);
+    let body = json!({
+        "CreateCharacterRequest": {"Name": name, "SkipFtue": skip_ftue}
+    });
+    let created = http_request(
+        port,
+        "POST",
+        "/prod/game/worlds/00000000-0000-4000-8000-000000000004/characters/jwt/omni",
+        &[("Content-Type", "application/json")],
+        Some(json::dumps(&body).as_bytes()),
+    );
+    assert_eq!(created.status, 200);
+    created.json()["Character"].clone()
+}
+
+fn hex_id(id: &str) -> String {
+    id.replace('-', "")
+}
+
+fn ticket_body(ticket: &str, worldd: Option<u64>) -> Vec<u8> {
+    let mut body = format!("ticket={}\n", hex_id(ticket));
+    if let Some(worldd) = worldd {
+        body = format!("{body}worldd={worldd:016x}\n");
+    }
+    body.into_bytes()
+}
+
+#[test]
+fn queue_resolves_seed_and_empty_character_id() {
+    let tmp = TempDir::new("queue-seed");
+    let server = start_gateway(gateway_config(&tmp));
+    let port = server.addr().port();
+    let seed = everfall_identity::FIRST_CHARACTER_ID;
+    let empty = post_queue(port, &queue_body("", ""), &[]);
+    assert_eq!(empty.status, 200);
+    assert_eq!(
+        empty.json()["LoginQueueResponse"]["CharacterId"],
+        Value::String(seed.to_owned())
+    );
+    let explicit = post_queue(port, &queue_body(seed, ""), &[]);
+    assert_eq!(explicit.status, 200);
+    assert_eq!(
+        explicit.json()["LoginQueueResponse"]["CharacterId"],
+        Value::String(seed.to_owned())
+    );
+}
+
+#[test]
+fn queue_resolves_second_instance_seed() {
+    let tmp = TempDir::new("queue-seed-2");
+    let server = start_gateway(gateway_config(&tmp));
+    let port = server.addr().port();
+    let seed2 = everfall_identity::character_for_instance(Some(2));
+    let response = post_queue(port, &queue_body(&seed2, ""), &[("X-Azoth-Instance", "2")]);
+    assert_eq!(response.status, 200);
+    let ticket = &response.json()["LoginQueueResponse"];
+    assert_eq!(ticket["CharacterId"], Value::String(seed2));
+    assert_eq!(
+        ticket["PersonaId"],
+        Value::String(crate::identity::persona_for_instance(Some(2)))
+    );
+}
+
+#[test]
+fn queue_resolves_stored_character() {
+    let tmp = TempDir::new("queue-stored");
+    let server = start_gateway(gateway_config(&tmp));
+    let port = server.addr().port();
+    let stored = create_character(port, "StoredChar", CharacterFtue::Completed);
+    assert_eq!(stored["FtueCompleted"], Value::Bool(true));
+    assert_eq!(stored["IsFreshStart"], Value::Bool(false));
+    let stored_id = stored["CharacterId"]
+        .as_str()
+        .expect("stored id")
+        .to_owned();
+    let stored_queue = post_queue(port, &queue_body(&stored_id, ""), &[]);
+    assert_eq!(stored_queue.status, 200);
+    assert_eq!(
+        stored_queue.json()["LoginQueueResponse"]["CharacterId"],
+        Value::String(stored_id)
+    );
+}
+
+#[test]
+fn queue_resolves_prologue_fresh_character() {
+    let tmp = TempDir::new("queue-prologue");
+    let server = start_gateway(gateway_config(&tmp));
+    let port = server.addr().port();
+    let prologue = create_character(port, "PrologueChar", CharacterFtue::Prologue);
+    assert_eq!(prologue["FtueCompleted"], Value::Bool(false));
+    assert_eq!(prologue["IsFreshStart"], Value::Bool(true));
+    let prologue_id = prologue["CharacterId"]
+        .as_str()
+        .expect("prologue id")
+        .to_owned();
+    let prologue_queue = post_queue(port, &queue_body(&prologue_id, ""), &[]);
+    assert_eq!(prologue_queue.status, 200);
+    let ticket = &prologue_queue.json()["LoginQueueResponse"];
+    assert_eq!(ticket["CharacterId"], Value::String(prologue_id));
+    assert_eq!(
+        ticket["WorldId"],
+        Value::String("00000000-0000-4000-8000-000000000004".to_owned())
+    );
+}
+
+#[test]
+fn queue_resolves_characters_override_from_the_live_shape() {
+    let tmp = TempDir::new("queue-override");
+    let server = start_gateway(gateway_config(&tmp));
+    let port = server.addr().port();
+    let override_id = "44444444-4444-4444-8444-444444444444";
+    let override_doc = json!({
+        "Character": {
+            "CharacterId": override_id,
+            "Name": "NuevaCheck",
+            "PersonaId": AZOTH_PERSONA,
+            "WorldId": "00000000-0000-4000-8000-000000000004",
+            "FtueCompleted": false,
+            "IsFreshStart": true
+        }
+    });
+    write_file(
+        &tmp.path.join("discovery").join("characters.json"),
+        &json::dumps(&override_doc).into_bytes(),
+    );
+    let response = post_queue(port, &queue_body(override_id, ""), &[]);
+    assert_eq!(response.status, 200);
+    let ticket = &response.json()["LoginQueueResponse"];
+    assert_eq!(ticket["CharacterId"], Value::String(override_id.to_owned()));
+    assert_eq!(
+        ticket["WorldId"],
+        Value::String("00000000-0000-4000-8000-000000000004".to_owned())
+    );
+    assert_eq!(ticket["PersonaId"], Value::String(AZOTH_PERSONA.to_owned()));
+}
+
+#[test]
+fn queue_rejects_deleted_character_and_still_checks_persona_and_world() {
+    let tmp = TempDir::new("queue-deleted");
+    let server = start_gateway(gateway_config(&tmp));
+    let port = server.addr().port();
+    let created = create_character(port, "Owned", CharacterFtue::Prologue);
+    let new_id = created["CharacterId"]
+        .as_str()
+        .expect("CharacterId")
+        .to_owned();
+    let wrong_persona = post_queue(port, &queue_body(&new_id, ""), &[("X-Azoth-Instance", "2")]);
+    assert_eq!(wrong_persona.status, 400);
+    assert_eq!(wrong_persona.json()["error"], "persona-mismatch");
+    let wrong_world = post_queue(
+        port,
+        &queue_body(&new_id, "00000000-0000-4000-8000-000000000001"),
+        &[],
+    );
+    assert_eq!(wrong_world.status, 400);
+    assert_eq!(wrong_world.json()["error"], "world-mismatch");
+    let deleted = http_request(
+        port,
+        "DELETE",
+        &format!("/prod/game/characters/{new_id}/jwt/omni"),
+        &[],
+        None,
+    );
+    assert_eq!(deleted.status, 200);
+    let after_delete = post_queue(port, &queue_body(&new_id, ""), &[]);
+    assert_eq!(after_delete.status, 400);
+    assert_eq!(after_delete.json()["error"], "deleted-character");
+    let unknown = post_queue(
+        port,
+        &queue_body("33333333-3333-4333-8333-333333333333", ""),
+        &[],
+    );
+    assert_eq!(unknown.status, 400);
+    assert_eq!(unknown.json()["error"], "unknown-character");
+}
+
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "the option present in the request is explicit at each call"
+)]
+fn identity_request(
+    port: u16,
+    path: &str,
+    host: Option<&str>,
+    secret: Option<&str>,
+    compare_header: bool,
+    ticket: &str,
+    worldd: Option<u64>,
+) -> crate::test_support::TestResponse {
+    let host = host.map_or_else(|| format!("127.0.0.1:{port}"), str::to_owned);
+    let mut headers = vec![("Content-Type", "text/plain"), ("Host", host.as_str())];
+    if compare_header {
+        headers.push(("X-Everfall-Identity-Compare", "1"));
+    }
+    if let Some(secret) = secret {
+        headers.push(("X-Everfall-Identity-Secret", secret));
+    }
+    http_request(
+        port,
+        "POST",
+        path,
+        &headers,
+        Some(&ticket_body(ticket, worldd)),
+    )
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario walks compare, redeem, replay, rebind and off-by-default"
+)]
+fn local_compare_and_redeem_are_bound_authenticated_and_separate() {
+    let tmp = TempDir::new("queue-identity-local");
+    let mut config = gateway_config(&tmp);
+    config.identity_compare = Some("127.0.0.1:0".parse().expect("loopback"));
+    config.identity_secret = Some("shared-secret".to_owned());
+    let server = start_gateway(config);
+    let port = server.addr().port();
+    let compare_addr = server.compare_addr().expect("compare listener");
+    let compare_port = compare_addr.port();
+    assert_ne!(port, compare_port);
+    let host = format!("127.0.0.1:{compare_port}");
+
+    let initial = post_queue(port, &queue_body("", ""), &[]);
+    assert_eq!(initial.status, 200);
+    let ticket = &initial.json()["LoginQueueResponse"];
+    let initial_id = ticket["TicketId"].as_str().expect("TicketId").to_owned();
+    let character = ticket["CharacterId"]
+        .as_str()
+        .expect("CharacterId")
+        .to_owned();
+    let world = ticket["WorldId"].as_str().expect("WorldId").to_owned();
+    let refresh = http_request(
+        port,
+        "POST",
+        &format!("/prod/game/login/queue/v2/{initial_id}/jwt/omni?tokenVersion=10"),
+        &[("Content-Type", "application/json")],
+        Some(br#"{"ClientCapabilities":[]}"#),
+    );
+    let refreshed_id = refresh.json()["LoginQueueResponse"]["TicketId"]
+        .as_str()
+        .expect("refreshed id")
+        .to_owned();
+
+    let expected_refreshed = format!(
+        "status=ok\nticket-match=refreshed\ncharacter={}\nworld={}\n",
+        hex_id(&character),
+        hex_id(&world)
+    );
+    let expected_initial = format!(
+        "status=ok\nticket-match=initial\ncharacter={}\nworld={}\n",
+        hex_id(&character),
+        hex_id(&world)
+    );
+
+    // The main listener (what Caddy forwards) does not answer these routes.
+    let through_main = identity_request(
+        port,
+        "/prod/game/local/entry/compare",
+        None,
+        Some("shared-secret"),
+        true,
+        &refreshed_id,
+        None,
+    );
+    assert_eq!(through_main.status, 404);
+
+    let compare = |id: &str, worldd: Option<u64>| {
+        identity_request(
+            compare_port,
+            "/prod/game/local/entry/compare",
+            Some(&host),
+            Some("shared-secret"),
+            true,
+            id,
+            worldd,
+        )
+    };
+    assert_eq!(
+        String::from_utf8(compare(&refreshed_id, None).body).expect("text"),
+        expected_refreshed
+    );
+    assert_eq!(
+        String::from_utf8(compare(&refreshed_id, None).body).expect("text"),
+        expected_refreshed,
+        "compare never consumes"
+    );
+    assert_eq!(
+        String::from_utf8(compare(&initial_id, None).body).expect("text"),
+        expected_initial
+    );
+
+    let redeem = |id: &str, worldd: u64| {
+        identity_request(
+            compare_port,
+            "/prod/game/local/entry/redeem",
+            Some(&host),
+            Some("shared-secret"),
+            true,
+            id,
+            Some(worldd),
+        )
+    };
+    let first = redeem(&refreshed_id, 7);
+    assert_eq!(first.status, 200);
+    assert_eq!(
+        String::from_utf8(first.body).expect("text"),
+        expected_refreshed
+    );
+    assert_eq!(
+        String::from_utf8(redeem(&refreshed_id, 7).body).expect("text"),
+        "status=reused\n"
+    );
+    assert_eq!(
+        String::from_utf8(redeem(&initial_id, 7).body).expect("text"),
+        "status=reused\n"
+    );
+    assert_eq!(
+        String::from_utf8(redeem(&initial_id, 8).body).expect("text"),
+        expected_initial,
+        "another worldd process may rebind an unexpired chain"
+    );
+
+    // Off by default: no listener and the main path is still a 404.
+    let tmp_off = TempDir::new("queue-identity-off");
+    let off = start_gateway(gateway_config(&tmp_off));
+    assert_eq!(off.compare_addr(), None);
+    let main = get(off.addr().port(), "/prod/game/local/entry/compare");
+    assert_eq!(main.status, 404);
+}
+
+#[test]
+fn identity_route_rejects_forged_host_missing_secret_and_guessed_ticket() {
+    let tmp = TempDir::new("queue-identity-attacks");
+    let mut config = gateway_config(&tmp);
+    config.identity_compare = Some("127.0.0.1:0".parse().expect("loopback"));
+    config.identity_secret = Some("shared-secret".to_owned());
+    let server = start_gateway(config);
+    let compare_port = server.compare_addr().expect("compare listener").port();
+    let host = format!("127.0.0.1:{compare_port}");
+
+    let forged_host = identity_request(
+        compare_port,
+        "/prod/game/local/entry/compare",
+        Some("evil.example"),
+        Some("shared-secret"),
+        true,
+        "99999999-9999-4999-8999-999999999999",
+        None,
+    );
+    assert_eq!(forged_host.status, 403);
+
+    let missing_secret = identity_request(
+        compare_port,
+        "/prod/game/local/entry/compare",
+        Some(&host),
+        None,
+        true,
+        "99999999-9999-4999-8999-999999999999",
+        None,
+    );
+    assert_eq!(missing_secret.status, 403);
+    let wrong_secret = identity_request(
+        compare_port,
+        "/prod/game/local/entry/compare",
+        Some(&host),
+        Some("wrong"),
+        true,
+        "99999999-9999-4999-8999-999999999999",
+        None,
+    );
+    assert_eq!(wrong_secret.status, 403);
+    let no_header = identity_request(
+        compare_port,
+        "/prod/game/local/entry/compare",
+        Some(&host),
+        Some("shared-secret"),
+        false,
+        "99999999-9999-4999-8999-999999999999",
+        None,
+    );
+    assert_eq!(no_header.status, 400);
+    let wrong_method = http_request(
+        compare_port,
+        "GET",
+        "/prod/game/local/entry/compare",
+        &[
+            ("Host", host.as_str()),
+            ("X-Everfall-Identity-Compare", "1"),
+            ("X-Everfall-Identity-Secret", "shared-secret"),
+        ],
+        None,
+    );
+    assert_eq!(wrong_method.status, 404);
+
+    let guessed = identity_request(
+        compare_port,
+        "/prod/game/local/entry/compare",
+        Some(&host),
+        Some("shared-secret"),
+        true,
+        "99999999-9999-4999-8999-999999999999",
+        None,
+    );
+    assert_eq!(guessed.status, 200);
+    assert_eq!(
+        String::from_utf8(guessed.body).expect("text"),
+        "status=unknown\n"
+    );
+}
+
+#[test]
+fn occupied_identity_port_warns_and_gateway_keeps_running() {
+    let tmp = TempDir::new("queue-identity-occupied");
+    let occupied = std::net::TcpListener::bind("127.0.0.1:0").expect("occupied listener");
+    let occupied_addr = occupied.local_addr().expect("occupied addr");
+    let mut config = gateway_config(&tmp);
+    config.identity_compare = Some(occupied_addr);
+    config.identity_secret = Some("shared-secret".to_owned());
+    let server = start_gateway(config);
+    let port = server.addr().port();
+    assert_eq!(server.compare_addr(), None);
+    assert_eq!(get(port, "/healthz").status, 200);
+    let queued = post_queue(port, &queue_body("", ""), &[]);
+    assert_eq!(
+        queued.status, 200,
+        "gateway queue runs with check unavailable"
+    );
+    drop(occupied);
 }

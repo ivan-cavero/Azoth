@@ -500,6 +500,7 @@ mod tests {
             &mut input_logs,
             Instant::now(),
             InputVerbosity::Summary,
+            None,
         )
         .expect("handle closed event");
         assert!(!sessions.contains_peer(a));

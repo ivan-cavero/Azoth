@@ -396,22 +396,35 @@ fn try_game_mocks(state: &State, req: &ParsedRequest, body: &[u8]) -> Option<Res
         )
     } else if queue::is_queue_path(path) {
         let region = getlogininfo::region_from_headers(headers);
-        (
-            "queue",
-            queue::queue_response(
-                discovery_dir,
-                path,
-                body,
-                region.as_deref(),
-                request_instance(headers, path),
-                state.cfg.rep_address.as_deref(),
-                &state.registry_cache,
-                &state.characters,
-                &state.queue_tickets,
+        let response = match queue::queue_response(
+            discovery_dir,
+            path,
+            body,
+            region.as_deref(),
+            request_instance(headers, path),
+            state.cfg.rep_address.as_deref(),
+            &state.registry_cache,
+            &state.characters,
+            &state.queue_tickets,
+        ) {
+            Ok(payload) => send_and_record(
+                state,
+                req,
+                "queue",
+                payload,
+                "application/json",
+                AwsHeaders::None,
             ),
-            "application/json",
-            AwsHeaders::None,
-        )
+            Err(message) => {
+                let doc = json!({"ok": false, "error": message});
+                simple_response(
+                    400,
+                    "application/json",
+                    format!("{}\n", json::dumps(&doc)).into_bytes(),
+                )
+            }
+        };
+        return Some(response);
     } else if entitlements::is_entitlements_sync_path(path) {
         (
             "entitlements:sync",

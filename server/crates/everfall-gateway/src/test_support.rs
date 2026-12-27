@@ -91,7 +91,13 @@ pub(crate) fn http_request(
     body: Option<&[u8]>,
 ) -> TestResponse {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect gateway");
-    let mut request = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n");
+    let mut request = format!("{method} {path} HTTP/1.1\r\n");
+    if !headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("host"))
+    {
+        let _ = write!(request, "Host: 127.0.0.1:{port}\r\n");
+    }
     let mut has_connection = false;
     for (name, value) in headers {
         if name.eq_ignore_ascii_case("connection") {

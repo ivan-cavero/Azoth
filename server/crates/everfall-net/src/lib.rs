@@ -44,3 +44,26 @@ pub mod server;
 
 pub use crate::cert::{CertError, RsaIdentity};
 pub use crate::server::{Milestone, NetError, Server};
+
+/// Fill `out` from OpenSSL's cryptographic random generator.
+///
+/// # Errors
+/// Returns the OpenSSL error stack when the generator cannot produce bytes.
+pub fn random_bytes(out: &mut [u8]) -> Result<(), NetError> {
+    openssl::rand::rand_bytes(out).map_err(NetError::Random)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::random_bytes;
+
+    #[test]
+    fn random_bytes_fills_and_changes() {
+        let mut first = [0_u8; 16];
+        let mut second = [0_u8; 16];
+        random_bytes(&mut first).expect("first random fill");
+        random_bytes(&mut second).expect("second random fill");
+        assert_ne!(first, [0_u8; 16]);
+        assert_ne!(first, second);
+    }
+}

@@ -8,6 +8,7 @@ pub(crate) mod characters;
 pub(crate) mod cms;
 pub(crate) mod credentials;
 pub(crate) mod entitlements;
+pub(crate) mod entry;
 pub(crate) mod getlogininfo;
 pub(crate) mod health;
 pub(crate) mod images;

@@ -105,6 +105,21 @@ pub(crate) fn config_from(cli: Cli) -> Config {
     {
         config.rep_address = Some(value);
     }
+    if let Ok(value) = env::var("EVERFALL_IDENTITY_COMPARE") {
+        let trimmed = value.trim();
+        if !trimmed.is_empty()
+            && let Ok(address) = trimmed.parse::<std::net::SocketAddr>()
+            && address.ip().is_loopback()
+        {
+            config.identity_compare = Some(address);
+        }
+    }
+    if let Ok(value) = env::var("EVERFALL_IDENTITY_SECRET") {
+        let trimmed = value.trim();
+        if !trimmed.is_empty() && !trimmed.contains(['\r', '\n']) {
+            config.identity_secret = Some(trimmed.to_owned());
+        }
+    }
     config
 }
 

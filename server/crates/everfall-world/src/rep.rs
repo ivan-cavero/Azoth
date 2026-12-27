@@ -50,6 +50,7 @@ mod test_support;
 mod time;
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use everfall_wire::Envelope;
 
@@ -102,13 +103,16 @@ impl QueuedChunk {
 /// registration response have gone out), the sliding ACK window, and -- when a
 /// caller arms one -- the post-registration [`PostV3Ladder`], which [`Self::tick`]
 /// releases on the connection's own clock together with its repeating heartbeat.
-#[derive(Debug)]
 pub struct RepSession {
     journal: Option<Journal>,
     handshake_done: bool,
     v3_responded: bool,
     /// The character the client registered with, once the registration was answered.
     character_id: Option<[u8; 16]>,
+    /// The session UUID from the V3 `client_signature`, once answered.
+    session_uuid: Option<[u8; 16]>,
+    /// The world UUID from the V3 `world_id`, when it is a UUID.
+    world_id: Option<[u8; 16]>,
     inbound_count: u32,
     ack_window: u16,
     ack_coalesce_ms: u32,
@@ -166,6 +170,20 @@ pub struct RepSession {
     pending_inventory_resends: u8,
 }
 
+impl fmt::Debug for RepSession {
+    /// Summary; the session UUID is redacted so debug output never carries it.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RepSession")
+            .field("handshake_done", &self.handshake_done)
+            .field("v3_responded", &self.v3_responded)
+            .field("character_id", &self.character_id)
+            .field("session_uuid", &self.session_uuid.map(|_| "<redacted>"))
+            .field("world_id", &self.world_id)
+            .field("inbound_count", &self.inbound_count)
+            .finish_non_exhaustive()
+    }
+}
+
 impl RepSession {
     /// The reference's continuous-ACK window (`AZOTH_ACK_WINDOW`).
     pub const DEFAULT_ACK_WINDOW: u16 = 16_384;
@@ -188,6 +206,8 @@ impl RepSession {
             handshake_done: false,
             v3_responded: false,
             character_id: None,
+            session_uuid: None,
+            world_id: None,
             inbound_count: 0,
             ack_window: Self::DEFAULT_ACK_WINDOW,
             ack_coalesce_ms: Self::DEFAULT_ACK_COALESCE_MS,
@@ -242,6 +262,18 @@ impl RepSession {
         self.character_id
     }
 
+    /// The session UUID from the V3 `client_signature`, in RFC byte order.
+    #[must_use]
+    pub const fn session_uuid(&self) -> Option<[u8; 16]> {
+        self.session_uuid
+    }
+
+    /// The world UUID from the V3 `world_id`, when it is a UUID.
+    #[must_use]
+    pub const fn world_id(&self) -> Option<[u8; 16]> {
+        self.world_id
+    }
+
     /// The `level_context_key` this session's `0x663` ladder carries, once armed.
     #[must_use]
     pub fn level_context_key(&self) -> Option<u64> {
@@ -284,6 +316,10 @@ impl RepSession {
     /// # Errors
     /// Returns a [`RepError`] only when one of the server's own replies cannot be
     /// framed; bad client input yields a report with the parse reason.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one place keeps the V3 identity fields and the registration answer together"
+    )]
     pub fn on_app_data_reported(
         &mut self,
         datagram: &[u8],
@@ -336,6 +372,8 @@ impl RepSession {
                 field: "character_id",
             })?;
             self.character_id = Some(character_id);
+            self.session_uuid = outcome.session_uuid;
+            self.world_id = outcome.world_id;
             if let Some(ladder) = self.ladder.as_mut() {
                 let journal_actor = self.journal.as_ref().map(|journal| journal.guid);
                 let actor_guid = journal_actor.unwrap_or_else(|| ladder.actor_guid());
@@ -419,5 +457,20 @@ impl RepSession {
 impl Default for RepSession {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod debug_tests {
+    use super::RepSession;
+
+    #[test]
+    fn session_debug_redacts_session_uuid() {
+        let mut session = RepSession::new();
+        session.session_uuid = Some([0x14; 16]);
+        let shown = format!("{session:?}");
+        assert!(shown.contains("RepSession"));
+        assert!(shown.contains("<redacted>"));
+        assert!(!shown.contains("14141414"));
     }
 }

@@ -89,13 +89,6 @@ impl CharacterStore {
         self.read_unlocked()
     }
 
-    /// One stored character by its `CharacterId`.
-    pub(crate) fn find(&self, character_id: &str) -> Option<Value> {
-        self.records().characters.into_iter().find(|character| {
-            character.get("CharacterId").and_then(Value::as_str) == Some(character_id)
-        })
-    }
-
     /// Persist a new character, replacing an entry with the same id.
     pub(crate) fn insert(&self, metadata: Value) -> Result<(), String> {
         let id = metadata

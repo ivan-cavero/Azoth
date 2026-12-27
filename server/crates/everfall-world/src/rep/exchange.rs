@@ -182,6 +182,10 @@ pub(super) struct Outcome {
     pub(super) time_facet: Option<u64>,
     /// The V3 request's character UUID, captured when the registration is answered.
     pub(super) character_id: Option<[u8; 16]>,
+    /// The V3 request's session UUID (the `sig:<uuid>` field), kept for identity checks.
+    pub(super) session_uuid: Option<[u8; 16]>,
+    /// The V3 request's world UUID, when its `world_id` string is a UUID.
+    pub(super) world_id: Option<[u8; 16]>,
 }
 
 impl Outcome {
@@ -200,6 +204,8 @@ impl Outcome {
             acked: Vec::new(),
             time_facet: None,
             character_id: None,
+            session_uuid: None,
+            world_id: None,
         }
     }
 

@@ -22,6 +22,7 @@ use everfall_world::{
 pub(crate) use self::remote::RemoteChanges;
 use self::remote::RemoteView;
 pub(crate) use self::trial::{TrialConfig, trial_config};
+use crate::identity::{IdentityResult, VerifiedCharacter};
 use crate::terrain::Terrain;
 use crate::wardrobe::Outfits;
 
@@ -37,6 +38,8 @@ struct PeerState {
     generation: u64,
     actor: Option<[u8; 16]>,
     session: RepSession,
+    /// Identity bound to the ticket and matched with the V3 declarations, in enforce mode.
+    verified: Option<VerifiedCharacter>,
     /// Who other players see, once the client registered.
     player: Option<Arc<RemotePlayer>>,
     /// What each character wears, as it was when this peer connected.
@@ -132,11 +135,32 @@ pub(crate) struct Sessions {
     next_peer: u64,
     /// Next actor index for connection order (cycles modulo actor count).
     next_actor: usize,
+    /// Successful verified identities by session UUID, for reconnects in this worldd process.
+    verified_cache: HashMap<[u8; 16], VerifiedCharacter>,
     /// Peers currently held by the deliberate force lever.
     forced_peers: BTreeSet<SocketAddr>,
     /// Whether the force lever was engaged on any peer; lets the off path skip
     /// sorting and allocating peer work every tick.
     force_engaged: bool,
+}
+
+/// The V3 identity fields kept for one peer, once its registration answered.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PeerRegistration {
+    pub(crate) session_uuid: [u8; 16],
+    pub(crate) character_id: [u8; 16],
+    pub(crate) world_id: Option<[u8; 16]>,
+}
+
+impl std::fmt::Debug for PeerRegistration {
+    /// Redacts the session UUID; character and world UUIDs are not secrets here.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PeerRegistration")
+            .field("session_uuid", &"<redacted>")
+            .field("character_id", &self.character_id)
+            .field("world_id", &self.world_id)
+            .finish()
+    }
 }
 
 /// Lookup of the single live session that owns a local loopback game port.
@@ -263,6 +287,7 @@ impl Sessions {
             sequences: SequenceTable::default(),
             next_peer: 0,
             next_actor: 0,
+            verified_cache: HashMap::new(),
             forced_peers: BTreeSet::new(),
             force_engaged: false,
         }
@@ -276,6 +301,80 @@ impl Sessions {
     /// Session generation assigned to `peer`, for the connection log.
     pub(crate) fn peer_generation(&self, peer: SocketAddr) -> Option<u64> {
         self.by_peer.get(&peer).map(|state| state.generation)
+    }
+
+    /// The V3 identity fields kept for `peer`, once its registration answered.
+    pub(crate) fn peer_registration(&self, peer: SocketAddr) -> Option<PeerRegistration> {
+        let session = &self.by_peer.get(&peer)?.session;
+        Some(PeerRegistration {
+            session_uuid: session.session_uuid()?,
+            character_id: session.character_id()?,
+            world_id: session.world_id(),
+        })
+    }
+
+    /// The verified character stored for `peer`, if its check succeeded.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "later position and inventory code reads this value"
+        )
+    )]
+    pub(crate) fn verified_character(&self, peer: SocketAddr) -> Option<VerifiedCharacter> {
+        self.by_peer.get(&peer)?.verified
+    }
+
+    /// Whether another live peer presents the same session UUID.
+    pub(crate) fn has_other_live_session_uuid(&self, peer: SocketAddr, uuid: [u8; 16]) -> bool {
+        self.by_peer
+            .iter()
+            .any(|(address, state)| *address != peer && state.session.session_uuid() == Some(uuid))
+    }
+
+    /// Reuse a cached `VerifiedCharacter` on reconnect when no other live peer holds the UUID.
+    pub(crate) fn apply_cached_identity(
+        &mut self,
+        peer: SocketAddr,
+        uuid: [u8; 16],
+        character_id: [u8; 16],
+        world_id: Option<[u8; 16]>,
+    ) -> bool {
+        let Some(cached) = self.verified_cache.get(&uuid).copied() else {
+            return false;
+        };
+        if cached.character_id() != character_id || Some(cached.world_id()) != world_id {
+            return false;
+        }
+        let Some(state) = self.by_peer.get_mut(&peer) else {
+            return false;
+        };
+        if state.session.session_uuid() != Some(uuid)
+            || state.session.character_id() != Some(character_id)
+            || state.session.world_id() != world_id
+        {
+            return false;
+        }
+        state.verified = Some(cached);
+        true
+    }
+
+    /// Attach a successful enforce result to the same live peer/generation and cache it.
+    pub(crate) fn apply_identity_result(&mut self, result: IdentityResult) -> bool {
+        let Some(state) = self.by_peer.get_mut(&result.peer) else {
+            return false;
+        };
+        if state.generation != result.generation
+            || state.session.session_uuid() != Some(result.session_uuid)
+            || state.session.character_id() != Some(result.declared_character)
+            || state.session.world_id() != result.declared_world
+        {
+            return false;
+        }
+        state.verified = Some(result.verified);
+        self.verified_cache
+            .insert(result.session_uuid, result.verified);
+        true
     }
 
     /// Find the single live loopback session bound to `port`.
@@ -412,6 +511,7 @@ impl Sessions {
             generation,
             actor,
             session,
+            verified: None,
             player: None,
             wardrobe,
             movement,
@@ -938,5 +1038,16 @@ mod tests {
                 "old captured GUID rejected on {peer_addr}: {journal:?}"
             );
         }
+    }
+    #[test]
+    fn peer_registration_debug_redacts_session_uuid() {
+        let registration = PeerRegistration {
+            session_uuid: [0x14; 16],
+            character_id: [0x11; 16],
+            world_id: Some([0x22; 16]),
+        };
+        let shown = format!("{registration:?}");
+        assert!(shown.contains("<redacted>"));
+        assert!(!shown.contains("14141414"));
     }
 }

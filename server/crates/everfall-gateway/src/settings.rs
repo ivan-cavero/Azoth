@@ -1,5 +1,6 @@
 //! Gateway settings. Paths default to the checkout the crate was built in.
 
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 /// Size at which the traffic JSONL rotates to `.1` (one previous generation kept).
@@ -65,6 +66,10 @@ pub struct Config {
     pub discovery_dir: PathBuf,
     /// `AZOTH_REP_ADDRESS` override for queue tickets.
     pub rep_address: Option<String>,
+    /// Loopback listener for the identity compare/redeem routes; off when None.
+    pub identity_compare: Option<SocketAddr>,
+    /// Shared secret for worldd's check, from `EVERFALL_IDENTITY_SECRET`.
+    pub identity_secret: Option<String>,
     /// Traffic capture and rotation settings.
     pub traffic: TrafficConfig,
 }
@@ -78,6 +83,8 @@ impl Default for Config {
             schemas: root.join("research").join("schemas").join("live"),
             discovery_dir: root.join(".azoth").join("gateway").join("mock_discovery"),
             rep_address: None,
+            identity_compare: None,
+            identity_secret: None,
             traffic: TrafficConfig::default(),
         }
     }

@@ -17,10 +17,11 @@ test "check-rust-boundaries passes allowed dependencies, config env and six opaq
         crate_with(root, "everfall-sim", valid_manifest("everfall-sim", "[dependencies]\n"), "fn f() {\n    let a = Opaque::new(0);\n    let b = Opaque::new(1);\n    let c = Opaque::new(2);\n    let d = Opaque::new(3);\n    let e = Opaque::new(4);\n    let g = Opaque::new(5);\n}\n")?
         crate_with(root, "everfall-net", valid_manifest("everfall-net", "[dependencies]\nopenssl = \"0.10\"\n"), "use openssl::ssl;\n")?
         crate_with(root, "everfall-worldd", valid_manifest("everfall-worldd", "[dependencies]\neverfall-net = { path = \"../everfall-net\" }\n"), "fn main() {}\n")?
+        crate_with(root, "everfall-gateway", valid_manifest("everfall-gateway", "[dependencies]\neverfall-net = { path = \"../everfall-net\" }\n"), "fn main() {}\n")?
         put(root, "server/crates/everfall-worldd/src/config.rs", "fn f() { std::env::var(\"X\"); }\n")?
         let outcome: Outcome = check_rust_boundaries(root)
         assert outcome.passed
-        assert outcome.stdout.len() == 1 && outcome.stdout[0] == "check-rust-boundaries: ok (3 crates, 6/6 opaque sites)"
+        assert outcome.stdout.len() == 1 && outcome.stdout[0] == "check-rust-boundaries: ok (4 crates, 6/6 opaque sites)"
     }
 }
 
@@ -84,7 +85,7 @@ test "check-rust-boundaries keeps openssl in everfall-net and everfall-net in ev
         assert !outcome.passed
         assert outcome.stderr.len() == 2
         assert outcome.stderr[0] == "check-rust-boundaries: FAIL: everfall-world: depends on openssl; OpenSSL stays in everfall-net"
-        assert outcome.stderr[1] == "check-rust-boundaries: FAIL: everfall-world: depends on everfall-net; only everfall-worldd may"
+        assert outcome.stderr[1] == "check-rust-boundaries: FAIL: everfall-world: depends on everfall-net; only everfall-worldd and everfall-gateway may"
     }
 }
 

@@ -13,7 +13,7 @@
         "server/crates/everfall-world/tests/rep_carrier.rs",
         "run:run-20261219-worldd-gate"
       ],
-      "missing": "Several response fields remain unnamed; the login ticket is not shown to be validated."
+      "missing": "Several response fields remain unnamed; the login ticket is verified in off/observe/enforce modes (default off, pending-character-identity) but is not yet used to restore state and enforce has not had a live run."
     },
     {
       "id": "entry-ladder",

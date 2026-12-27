@@ -34,6 +34,45 @@ const PUBLIC_CERT_FILE_ENV: &str = "EVERFALL_PUBLIC_CERT_FILE";
 /// Enable the inherited local session-close control channel on stdin.
 const WORLD_CONTROL_ENV: &str = "EVERFALL_WORLD_CONTROL";
 
+/// Identity check mode: off (default), observe or enforce.
+const IDENTITY_MODE_ENV: &str = "EVERFALL_IDENTITY_MODE";
+
+/// Gateway loopback address for the identity check.
+const IDENTITY_DIAGNOSTIC_ENV: &str = "EVERFALL_IDENTITY_DIAGNOSTIC";
+
+/// Shared secret authenticating worldd to the gateway identity check.
+const IDENTITY_SECRET_ENV: &str = "EVERFALL_IDENTITY_SECRET";
+
+/// Identity check mode for the world process.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum IdentityMode {
+    /// No check and no worker.
+    #[default]
+    Off,
+    /// Check and log only; entry and state are unchanged.
+    Observe,
+    /// Check, store a `VerifiedCharacter` on success, and continue unverified on failure.
+    Enforce,
+}
+
+/// Parsed identity check settings. The secret is never logged.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct IdentitySettings {
+    pub(crate) mode: IdentityMode,
+    pub(crate) gateway: Option<SocketAddr>,
+    pub(crate) secret: Option<String>,
+}
+
+impl std::fmt::Debug for IdentitySettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IdentitySettings")
+            .field("mode", &self.mode)
+            .field("gateway", &self.gateway)
+            .field("secret", &self.secret.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
+}
+
 /// Lab-compatible strict coordinate bound: `-100000 < value < 100000`.
 const MOVEMENT_FORCE_LIMIT: f32 = 100_000.0;
 
@@ -72,6 +111,71 @@ pub(crate) fn port_from_args_or_env() -> Result<u16, String> {
 /// The trial arguments after `argv[1]`: optional actor GUID and objective IDs.
 pub(crate) fn trial_args() -> impl Iterator<Item = String> {
     env::args().skip(2)
+}
+
+/// Read the identity mode, gateway address and shared secret from the environment.
+pub(crate) fn identity_settings_from_env() -> Result<IdentitySettings, String> {
+    identity_settings_from(
+        env::var(IDENTITY_MODE_ENV).ok().as_deref(),
+        env::var(IDENTITY_DIAGNOSTIC_ENV).ok().as_deref(),
+        env::var(IDENTITY_SECRET_ENV).ok().as_deref(),
+    )
+}
+
+/// Parse the identity mode and its required loopback address and secret.
+pub(crate) fn identity_settings_from(
+    mode: Option<&str>,
+    gateway: Option<&str>,
+    secret: Option<&str>,
+) -> Result<IdentitySettings, String> {
+    let mode = match mode.map(str::trim).filter(|value| !value.is_empty()) {
+        None => {
+            return Ok(IdentitySettings {
+                mode: IdentityMode::Off,
+                gateway: None,
+                secret: None,
+            });
+        }
+        Some(raw) => match raw.to_ascii_lowercase().as_str() {
+            "off" => {
+                return Ok(IdentitySettings {
+                    mode: IdentityMode::Off,
+                    gateway: None,
+                    secret: None,
+                });
+            }
+            "observe" => IdentityMode::Observe,
+            "enforce" => IdentityMode::Enforce,
+            _ => return Err(format!("invalid EVERFALL_IDENTITY_MODE: {raw:?}")),
+        },
+    };
+    let gateway = gateway
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            "EVERFALL_IDENTITY_DIAGNOSTIC is required when mode is observe or enforce".to_owned()
+        })?
+        .parse::<SocketAddr>()
+        .map_err(|_| format!("invalid EVERFALL_IDENTITY_DIAGNOSTIC: {gateway:?}"))?;
+    if !gateway.ip().is_loopback() {
+        return Err(format!(
+            "EVERFALL_IDENTITY_DIAGNOSTIC must be loopback: {gateway}"
+        ));
+    }
+    let secret = secret
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            "EVERFALL_IDENTITY_SECRET is required when mode is observe or enforce".to_owned()
+        })?;
+    if secret.contains(['\r', '\n']) {
+        return Err("EVERFALL_IDENTITY_SECRET must be one line".to_owned());
+    }
+    Ok(IdentitySettings {
+        mode,
+        gateway: Some(gateway),
+        secret: Some(secret.to_owned()),
+    })
 }
 
 /// Read `EVERFALL_WORLD_CONTROL=1` (or `true`); absent or anything else stays standalone.
@@ -666,5 +770,43 @@ mod tests {
             "non-Unicode error prefix: {non_unicode}"
         );
         assert!(non_unicode.contains("not valid Unicode"), "{non_unicode}");
+    }
+    #[test]
+    fn identity_settings_are_off_by_default_and_require_loopback_and_secret() {
+        let off = identity_settings_from(None, None, None).expect("off");
+        assert_eq!(off.mode, IdentityMode::Off);
+        assert_eq!(
+            identity_settings_from(Some("  "), None, None)
+                .expect("blank")
+                .mode,
+            IdentityMode::Off
+        );
+        let observe = identity_settings_from(
+            Some("observe"),
+            Some("127.0.0.1:8081"),
+            Some("shared-secret"),
+        )
+        .expect("observe");
+        assert_eq!(observe.mode, IdentityMode::Observe);
+        assert_eq!(
+            observe.gateway,
+            Some("127.0.0.1:8081".parse().expect("addr"))
+        );
+        assert_eq!(observe.secret.as_deref(), Some("shared-secret"));
+        assert_eq!(
+            identity_settings_from(Some("enforce"), Some("127.0.0.1:8081"), Some("s"))
+                .expect("enforce")
+                .mode,
+            IdentityMode::Enforce
+        );
+        assert!(
+            identity_settings_from(Some("observe"), Some("192.0.2.1:8081"), Some("s")).is_err()
+        );
+        assert!(identity_settings_from(Some("observe"), Some("127.0.0.1:8081"), None).is_err());
+        assert!(identity_settings_from(Some("observe"), None, Some("s")).is_err());
+        assert!(identity_settings_from(Some("other"), Some("127.0.0.1:8081"), Some("s")).is_err());
+        assert!(
+            identity_settings_from(Some("observe"), Some("127.0.0.1:8081"), Some("a\nb")).is_err()
+        );
     }
 }

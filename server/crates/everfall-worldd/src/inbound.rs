@@ -8,7 +8,8 @@ use std::time::Instant;
 use everfall_net::{Milestone, Server};
 use everfall_world::RepAnswer;
 
-use crate::config::InputVerbosity;
+use crate::config::{IdentityMode, InputVerbosity};
+use crate::identity::IdentityService;
 use crate::input_log::InputLog;
 use crate::log::{self, actor_guid_hex};
 use crate::outbound::answer_time;
@@ -23,6 +24,7 @@ pub(crate) fn handle_events(
     input_logs: &mut HashMap<SocketAddr, InputLog>,
     start: Instant,
     verbosity: InputVerbosity,
+    identity: Option<&IdentityService>,
 ) -> Result<(), String> {
     for event in events {
         match event {
@@ -59,7 +61,7 @@ pub(crate) fn handle_events(
                     let input_log = input_logs
                         .entry(peer)
                         .or_insert_with(|| InputLog::new(verbosity));
-                    answer(sessions, server, peer, outgoing, start, input_log);
+                    answer(sessions, server, peer, outgoing, start, input_log, identity);
                 }
             }
             Milestone::CloseNotify { peer } => {
@@ -131,6 +133,10 @@ fn character_uuid_string(character_id: [u8; 16]) -> String {
 /// The world's answer also carries what the datagram CONTAINED, which is printed
 /// before the replies leave: the inbound side is the measurement, and this
 /// function reports it without touching a reply byte.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one reply-and-report pass keeps the existing logging order"
+)]
 fn answer(
     sessions: &mut Sessions,
     server: &mut Server,
@@ -138,6 +144,7 @@ fn answer(
     outgoing: Outgoing,
     start: Instant,
     input_log: &mut InputLog,
+    identity: Option<&IdentityService>,
 ) {
     match outgoing {
         Outgoing::Dropped => {}
@@ -220,6 +227,51 @@ fn answer(
                         "===== ACTOR CONNECTION WINDOW OPEN: every record the client sends from here is logged below, answered or not, until its actor game connection times out ====="
                     ),
                 );
+                if let Some(service) = identity
+                    && let Some(registration) = sessions.peer_registration(peer)
+                    && let Some(generation) = sessions.peer_generation(peer)
+                {
+                    match service.mode() {
+                        IdentityMode::Off => {}
+                        IdentityMode::Observe => {
+                            let _ = service.submit(
+                                peer,
+                                generation,
+                                registration.session_uuid,
+                                registration.character_id,
+                                registration.world_id,
+                                sessions.instance(),
+                            );
+                        }
+                        IdentityMode::Enforce => {
+                            let cached = !sessions
+                                .has_other_live_session_uuid(peer, registration.session_uuid)
+                                && sessions.apply_cached_identity(
+                                    peer,
+                                    registration.session_uuid,
+                                    registration.character_id,
+                                    registration.world_id,
+                                );
+                            if cached {
+                                log::log_peer(
+                                    peer,
+                                    format_args!(
+                                        "identity: mode=enforce status=cache-hit verified=yes elapsed_ms=0"
+                                    ),
+                                );
+                            } else {
+                                let _ = service.submit(
+                                    peer,
+                                    generation,
+                                    registration.session_uuid,
+                                    registration.character_id,
+                                    registration.world_id,
+                                    sessions.instance(),
+                                );
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -311,6 +363,7 @@ mod tests {
             &mut input_logs,
             Instant::now(),
             InputVerbosity::Summary,
+            None,
         );
 
         assert!(result.is_ok());
@@ -325,6 +378,60 @@ mod tests {
             sessions.on_app_data(peer_b, &[], 0),
             Outgoing::Dropped
         ));
+    }
+
+    #[test]
+    fn identity_diagnostic_does_not_block_the_v3_answer() {
+        use crate::sessions::test_support::{CONNECT_REQUEST, V3_REGISTRATION, hex_bytes};
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener;
+        use std::time::Duration;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("slow gateway listener");
+        let gateway = listener.local_addr().expect("gateway addr");
+        let holder = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept diagnostic");
+            let mut buf = [0_u8; 512];
+            let _ = stream.read(&mut buf);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+            std::thread::sleep(Duration::from_millis(120));
+        });
+        let peer: SocketAddr = "127.0.0.1:27020".parse().expect("peer");
+        let mut sessions = Sessions::new(TrialConfig::default(), Vec::new());
+        sessions.connect(peer).expect("connect");
+        let identity = RsaIdentity::generate().expect("identity");
+        let mut server =
+            Server::bind("127.0.0.1:0".parse().expect("bind"), &identity).expect("bind server");
+        let mut input_logs = HashMap::from([(peer, InputLog::default())]);
+        let diagnostic =
+            IdentityService::start(gateway, "secret".to_owned(), IdentityMode::Observe)
+                .expect("identity worker");
+        let started = Instant::now();
+        let result = handle_events(
+            vec![
+                Milestone::ApplicationData {
+                    peer,
+                    data: hex_bytes(CONNECT_REQUEST),
+                },
+                Milestone::ApplicationData {
+                    peer,
+                    data: hex_bytes(V3_REGISTRATION),
+                },
+            ],
+            &mut sessions,
+            &mut server,
+            &mut input_logs,
+            Instant::now(),
+            InputVerbosity::Summary,
+            Some(&diagnostic),
+        );
+        assert!(result.is_ok());
+        assert!(
+            started.elapsed() < Duration::from_millis(80),
+            "entry waited for the slow diagnostic: {:?}",
+            started.elapsed()
+        );
+        holder.join().expect("holder");
     }
 
     #[test]

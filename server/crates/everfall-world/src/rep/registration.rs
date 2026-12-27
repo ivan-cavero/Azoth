@@ -50,6 +50,8 @@ pub(super) fn answer_registration(
             )?);
             outcome.registration_record = Some(payload);
             outcome.character_id = Some(identity.character_id);
+            outcome.session_uuid = Some(identity.session_uuid);
+            outcome.world_id = identity.world_id;
             outcome.answered_v3 = true;
         }
         Err(error) => outcome.parse_error = Some(RepParseError::Registration(error)),
@@ -91,7 +93,9 @@ pub(super) fn is_registration_request(record: &MessageRecord) -> bool {
 /// session uuid is reported, not answered with an invented token.
 struct RegistrationIdentity {
     session_token: [u8; 32],
+    session_uuid: [u8; 16],
     character_id: [u8; 16],
+    world_id: Option<[u8; 16]>,
 }
 
 /// Decode the registration request once for both identities it carries: the
@@ -101,12 +105,17 @@ fn registration_identity(record: &MessageRecord) -> Result<RegistrationIdentity,
     let session_token = request.session_token().ok_or(WireError::Unexpected {
         field: "client_signature",
     })?;
+    let session_uuid = request.session_uuid_bytes().ok_or(WireError::Unexpected {
+        field: "client_signature",
+    })?;
     let character_id = request.character_uuid().ok_or(WireError::Unexpected {
         field: "character_id",
     })?;
     Ok(RegistrationIdentity {
         session_token,
+        session_uuid,
         character_id,
+        world_id: request.world_uuid(),
     })
 }
 

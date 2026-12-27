@@ -96,6 +96,8 @@ pub enum NetError {
     Ssl(SslError),
     /// An OpenSSL configuration step failed before any datagram was exchanged.
     Stack(ErrorStack),
+    /// OpenSSL's random generator failed.
+    Random(ErrorStack),
 }
 
 impl std::fmt::Display for NetError {
@@ -104,6 +106,7 @@ impl std::fmt::Display for NetError {
             Self::Io(error) => write!(f, "socket error: {error}"),
             Self::Ssl(error) => write!(f, "dtls error: {error}"),
             Self::Stack(error) => write!(f, "openssl error: {error}"),
+            Self::Random(error) => write!(f, "openssl random error: {error}"),
         }
     }
 }
@@ -113,7 +116,7 @@ impl std::error::Error for NetError {
         match self {
             Self::Io(error) => Some(error),
             Self::Ssl(error) => Some(error),
-            Self::Stack(error) => Some(error),
+            Self::Stack(error) | Self::Random(error) => Some(error),
         }
     }
 }

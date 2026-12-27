@@ -23,6 +23,8 @@
 //! (`services/world/src/azoth_world/javelin/v3.py::parse_v3_request_retry`)
 //! records that all 883 captured 1.400 retry bodies carry it there.
 
+use std::fmt;
+
 use crate::framing::{RECORD_TYPE_MARKER, Reader, WireError};
 use crate::opaque::Opaque;
 
@@ -51,7 +53,7 @@ pub struct BuildTag {
 }
 
 /// The identity part of the client's registration request.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RegistrationRequest {
     /// The 32 bytes before the build tags. Unnamed apart from the typed marker.
     pub prelude: Opaque,
@@ -65,6 +67,20 @@ pub struct RegistrationRequest {
     pub world_id: String,
     /// The character the client plays.
     pub character_id: String,
+}
+
+impl fmt::Debug for RegistrationRequest {
+    /// The signature (session UUID) is redacted so debug output never carries it.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RegistrationRequest")
+            .field("prelude", &self.prelude)
+            .field("build_tags", &self.build_tags)
+            .field("client_signature", &"<redacted>")
+            .field("client_endpoint", &self.client_endpoint)
+            .field("world_id", &self.world_id)
+            .field("character_id", &self.character_id)
+            .finish()
+    }
 }
 
 impl RegistrationRequest {
@@ -142,29 +158,24 @@ impl RegistrationRequest {
         Some(token)
     }
 
+    /// The session UUID as 16 RFC/network-order bytes.
+    #[must_use]
+    pub fn session_uuid_bytes(&self) -> Option<[u8; 16]> {
+        uuid_bytes(self.session_uuid()?)
+    }
+
     /// The character UUID as 16 RFC/network-order bytes, when the field is a
     /// canonical dashed lower-case UUID.
     #[must_use]
     pub fn character_uuid(&self) -> Option<[u8; 16]> {
-        if !is_uuid(&self.character_id) {
-            return None;
-        }
-        let mut bytes = [0_u8; 16];
-        let mut slot = 0;
-        let mut high: Option<u8> = None;
-        for byte in self.character_id.bytes() {
-            if byte == b'-' {
-                continue;
-            }
-            let nibble = hex_nibble(byte)?;
-            if let Some(high_nibble) = high.take() {
-                bytes[slot] = (high_nibble << 4) | nibble;
-                slot += 1;
-            } else {
-                high = Some(nibble);
-            }
-        }
-        (slot == bytes.len()).then_some(bytes)
+        uuid_bytes(&self.character_id)
+    }
+
+    /// The world UUID as 16 RFC/network-order bytes, when the field is a
+    /// canonical dashed lower-case UUID.
+    #[must_use]
+    pub fn world_uuid(&self) -> Option<[u8; 16]> {
+        uuid_bytes(&self.world_id)
     }
 }
 
@@ -194,6 +205,28 @@ fn is_uuid(text: &str) -> bool {
             8 | 13 | 18 | 23 => *byte == b'-',
             _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(byte),
         })
+}
+
+fn uuid_bytes(text: &str) -> Option<[u8; 16]> {
+    if !is_uuid(text) {
+        return None;
+    }
+    let mut bytes = [0_u8; 16];
+    let mut slot = 0;
+    let mut high: Option<u8> = None;
+    for byte in text.bytes() {
+        if byte == b'-' {
+            continue;
+        }
+        let nibble = hex_nibble(byte)?;
+        if let Some(high_nibble) = high.take() {
+            bytes[slot] = (high_nibble << 4) | nibble;
+            slot += 1;
+        } else {
+            high = Some(nibble);
+        }
+    }
+    (slot == bytes.len()).then_some(bytes)
 }
 
 #[cfg(test)]
@@ -230,6 +263,34 @@ mod tests {
     }
 
     #[test]
+    fn session_character_and_world_uuids_are_kept_as_bytes() {
+        let request =
+            RegistrationRequest::decode(&payload("sig:14ebb013-eba6-473e-88e4-85f6d45a63d0"))
+                .expect("the measured layout decodes");
+        assert_eq!(
+            request.session_uuid_bytes(),
+            Some([
+                0x14, 0xeb, 0xb0, 0x13, 0xeb, 0xa6, 0x47, 0x3e, 0x88, 0xe4, 0x85, 0xf6, 0xd4, 0x5a,
+                0x63, 0xd0,
+            ])
+        );
+        assert_eq!(
+            request.character_uuid(),
+            Some([
+                0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+                0x11, 0x11,
+            ])
+        );
+        assert_eq!(
+            request.world_uuid(),
+            Some([
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x04,
+            ])
+        );
+    }
+
+    #[test]
     fn the_session_token_is_the_signed_uuid_without_dashes() {
         let request =
             RegistrationRequest::decode(&payload("sig:14ebb013-eba6-473e-88e4-85f6d45a63d0"))
@@ -250,6 +311,17 @@ mod tests {
     fn a_signature_that_is_not_a_uuid_gives_no_token() {
         let request = RegistrationRequest::decode(&payload("sig:not-a-uuid")).expect("decodes");
         assert_eq!(request.session_token(), None);
+    }
+
+    #[test]
+    fn debug_redacts_the_signature() {
+        let request =
+            RegistrationRequest::decode(&payload("sig:14ebb013-eba6-473e-88e4-85f6d45a63d0"))
+                .expect("decodes");
+        let shown = format!("{request:?}");
+        assert!(shown.contains("<redacted>"));
+        assert!(!shown.contains("14ebb013"));
+        assert!(!shown.contains("sig:"));
     }
 
     #[test]

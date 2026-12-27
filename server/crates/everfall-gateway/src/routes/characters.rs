@@ -87,6 +87,47 @@ pub(crate) fn characters_response(
     format!("{}\n", json::dumps(&Value::Array(characters))).into_bytes()
 }
 
+/// Metadata records from the recorded live `characters.json` override.
+///
+/// The harness wrote either one `{"Character": CharacterMetadata}` object
+/// (both 2026-12-25 live runs), one bare CharacterMetadata, or an array/list of
+/// them. The queue resolves the same records the list route serves.
+pub(crate) fn override_character_records(discovery_dir: &Path) -> Vec<Value> {
+    let Some(bytes) = override_bytes(discovery_dir, LIST_OVERRIDE_NAME) else {
+        return Vec::new();
+    };
+    let Some(doc) = json::parse_bytes(&bytes) else {
+        return Vec::new();
+    };
+    match doc {
+        Value::Array(items) => items,
+        Value::Object(map) => {
+            if map.contains_key("CharacterId") || map.contains_key("characterId") {
+                vec![Value::Object(map)]
+            } else if let Some(character) = map.get("Character")
+                && character.is_object()
+            {
+                vec![character.clone()]
+            } else {
+                ["characters", "Characters"]
+                    .iter()
+                    .find_map(|key| map.get(*key).and_then(Value::as_array).cloned())
+                    .unwrap_or_default()
+            }
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Read a character field in either the PascalCase metadata or lowercase list shape.
+pub(crate) fn character_field<'a>(character: &'a Value, name: &str) -> Option<&'a str> {
+    let lower = name.to_ascii_lowercase();
+    character
+        .get(name)
+        .and_then(Value::as_str)
+        .or_else(|| character.get(lower.as_str()).and_then(Value::as_str))
+}
+
 pub(crate) fn characters_validator_response(discovery_dir: &Path) -> Vec<u8> {
     if let Some(bytes) = override_bytes(discovery_dir, VALIDATOR_OVERRIDE_NAME) {
         return bytes;

@@ -11,6 +11,7 @@ use std::thread::JoinHandle;
 use crate::app::{State, dispatch};
 use crate::http::{ReadOutcome, Response, read_request_head, write_response};
 use crate::redact::redact_path;
+use crate::routes::entry;
 use crate::settings::Config;
 
 /// Failures that stop the gateway before or while it serves.
@@ -44,6 +45,7 @@ impl std::error::Error for GatewayError {
 #[derive(Debug)]
 pub struct Gateway {
     listener: TcpListener,
+    compare_listener: Option<TcpListener>,
     state: Arc<State>,
 }
 
@@ -53,8 +55,21 @@ impl Gateway {
         let state = State::new(config).map_err(GatewayError::Data)?;
         let listener = TcpListener::bind((state.cfg.host.as_str(), state.cfg.port))
             .map_err(GatewayError::Io)?;
+        let compare_listener = match state.cfg.identity_compare {
+            Some(address) => match TcpListener::bind(address) {
+                Ok(listener) => Some(listener),
+                Err(error) => {
+                    println!(
+                        "[gw] warning: identity compare listener unavailable at {address}: {error}"
+                    );
+                    None
+                }
+            },
+            None => None,
+        };
         Ok(Self {
             listener,
+            compare_listener,
             state: Arc::new(state),
         })
     }
@@ -64,9 +79,21 @@ impl Gateway {
         self.listener.local_addr()
     }
 
+    /// The separate compare listener address, when the diagnostic is enabled.
+    pub fn compare_local_addr(&self) -> io::Result<Option<SocketAddr>> {
+        self.compare_listener
+            .as_ref()
+            .map(TcpListener::local_addr)
+            .transpose()
+    }
+
     /// Serve forever on the calling thread.
     pub fn run(self) -> Result<(), GatewayError> {
-        let Gateway { listener, state } = self;
+        let Gateway {
+            listener,
+            compare_listener,
+            state,
+        } = self;
         let addr = listener.local_addr().map_err(GatewayError::Io)?;
         println!(
             "[gw] listening {}:{} schemas={}",
@@ -74,7 +101,20 @@ impl Gateway {
             addr.port(),
             state.cfg.schemas.display()
         );
-        accept_loop(&listener, &state, &Arc::new(AtomicBool::new(false))).map_err(GatewayError::Io)
+        let stop = Arc::new(AtomicBool::new(false));
+        if let Some(compare) = compare_listener {
+            let compare_state = Arc::clone(&state);
+            let compare_stop = Arc::clone(&stop);
+            let compare_addr = compare.local_addr().map_err(GatewayError::Io)?;
+            println!("[gw] identity compare listening {compare_addr}");
+            std::thread::Builder::new()
+                .name("gw-compare".to_owned())
+                .spawn(move || {
+                    let _ = entry::accept_compare(&compare, &compare_state, &compare_stop);
+                })
+                .map_err(GatewayError::Io)?;
+        }
+        accept_loop(&listener, &state, &stop).map_err(GatewayError::Io)
     }
 
     /// Start the accept loop on a background thread.
@@ -87,18 +127,48 @@ impl Gateway {
             self.state.cfg.schemas.display()
         );
         let stop = Arc::new(AtomicBool::new(false));
-        let Gateway { listener, state } = self;
+        let Gateway {
+            listener,
+            compare_listener,
+            state,
+        } = self;
         let thread_stop = Arc::clone(&stop);
+        let main_state = Arc::clone(&state);
         let thread = std::thread::Builder::new()
             .name("everfall-gateway".to_owned())
             .spawn(move || {
-                let _ = accept_loop(&listener, &state, &thread_stop);
+                let _ = accept_loop(&listener, &main_state, &thread_stop);
             })
             .map_err(GatewayError::Io)?;
+        let compare_addr = match &compare_listener {
+            Some(listener) => Some(listener.local_addr().map_err(GatewayError::Io)?),
+            None => None,
+        };
+        let compare_thread = match compare_listener {
+            Some(listener) => {
+                let compare_state = Arc::clone(&state);
+                let compare_stop = Arc::clone(&stop);
+                println!(
+                    "[gw] identity compare listening {}",
+                    compare_addr.unwrap_or(addr)
+                );
+                Some(
+                    std::thread::Builder::new()
+                        .name("gw-compare".to_owned())
+                        .spawn(move || {
+                            let _ = entry::accept_compare(&listener, &compare_state, &compare_stop);
+                        })
+                        .map_err(GatewayError::Io)?,
+                )
+            }
+            None => None,
+        };
         Ok(GatewayHandle {
             addr,
+            compare_addr,
             stop,
             thread: Some(thread),
+            compare_thread,
         })
     }
 }
@@ -107,14 +177,21 @@ impl Gateway {
 #[derive(Debug)]
 pub struct GatewayHandle {
     addr: SocketAddr,
+    compare_addr: Option<SocketAddr>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    compare_thread: Option<JoinHandle<()>>,
 }
 
 impl GatewayHandle {
     /// The bound socket address.
     pub fn addr(&self) -> SocketAddr {
         self.addr
+    }
+
+    /// The separate compare listener address, when the diagnostic is enabled.
+    pub fn compare_addr(&self) -> Option<SocketAddr> {
+        self.compare_addr
     }
 
     /// Stop accepting and join the server thread.
@@ -124,9 +201,15 @@ impl GatewayHandle {
 
     fn stop_and_join(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        // Wake the blocking accept with one loopback connection.
+        // Wake the blocking accepts with one loopback connection each.
         let _ = TcpStream::connect(self.addr);
+        if let Some(addr) = self.compare_addr {
+            let _ = TcpStream::connect(addr);
+        }
         if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        if let Some(thread) = self.compare_thread.take() {
             let _ = thread.join();
         }
     }

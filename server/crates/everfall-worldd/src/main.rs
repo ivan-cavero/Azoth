@@ -33,6 +33,7 @@ use everfall_net::{RsaIdentity, Server};
 mod config;
 mod control;
 mod corpus;
+mod identity;
 mod inbound;
 mod input_log;
 mod items;
@@ -46,10 +47,11 @@ mod tick;
 mod wardrobe;
 
 use crate::config::{
-    MovementForceLever, input_verbosity_from_env, port_from_args_or_env,
-    public_certificate_path_from_env, trial_args,
+    IdentityMode, MovementForceLever, identity_settings_from_env, input_verbosity_from_env,
+    port_from_args_or_env, public_certificate_path_from_env, trial_args,
 };
 use crate::corpus::build_actor_ladders;
+use crate::identity::IdentityService;
 use crate::inbound::handle_events;
 use crate::input_log::InputLog;
 use crate::outbound::pump_ladder;
@@ -109,6 +111,32 @@ fn main() -> ExitCode {
         }
     }
     let verbosity = input_verbosity_from_env();
+    let identity_settings = match identity_settings_from_env() {
+        Ok(settings) => settings,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let identity = match identity_settings.mode {
+        IdentityMode::Off => None,
+        mode => {
+            let gateway = identity_settings
+                .gateway
+                .expect("validated gateway address");
+            let secret = identity_settings.secret.expect("validated identity secret");
+            match IdentityService::start(gateway, secret, mode) {
+                Ok(service) => {
+                    log::log(format_args!("identity mode={mode:?} gateway={gateway}"));
+                    Some(service)
+                }
+                Err(error) => {
+                    eprintln!("identity worker failed: {error}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+    };
     let bind = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
 
     let certificate = match RsaIdentity::generate() {
@@ -156,6 +184,11 @@ fn main() -> ExitCode {
     let control = control::Control::from_env();
 
     loop {
+        if let Some(service) = identity.as_ref() {
+            for result in service.drain_results() {
+                let _ = sessions.apply_identity_result(result);
+            }
+        }
         control::serve(
             control.as_ref(),
             &mut sessions,
@@ -187,6 +220,7 @@ fn main() -> ExitCode {
                     &mut input_logs,
                     start,
                     verbosity,
+                    identity.as_ref(),
                 ) {
                     log::log(format_args!("fatal Error: {error}"));
                     return ExitCode::FAILURE;
