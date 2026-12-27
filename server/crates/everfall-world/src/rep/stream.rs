@@ -382,6 +382,13 @@ impl RepSession {
             return Ok(Vec::new());
         }
         if self.state_burst.is_empty() && self.remote_burst.is_empty() {
+            if self.peer_silent(clock_ms) {
+                // worldd closes a peer after 10 s without inbound datagrams
+                // (everfall-net::server::SILENCE_LIMIT, proved by worldd test
+                // a_silent_udp_peer_is_closed_by_worldd_after_ten_seconds), so
+                // this pause cannot approach the client's 30 s activity timer.
+                return Ok(Vec::new());
+            }
             self.queue_remote_refreshes(clock_ms);
             let local_due = !self.player_state_paused
                 && self

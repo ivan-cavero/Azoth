@@ -71,7 +71,8 @@ pub use self::exchange::{
 };
 pub use self::registration::SERVER_VERSION;
 pub use self::reliable::{
-    RESEND_AFTER_MS, RESEND_CEILING_MS, RESENDS_PER_CALL, ReliableStall, STALL_RESEND_THRESHOLD,
+    RESEND_AFTER_MS, RESEND_CEILING_MS, RESENDS_PER_CALL, ReliableStall, SILENCE_AFTER_MS,
+    STALL_RESEND_THRESHOLD,
 };
 pub use self::report::{
     InputObservation, RECORD_HEAD_BYTES, ReceivedRecord, ReceivedVerdict, RepAnswer, RepParseError,
@@ -126,6 +127,12 @@ pub struct RepSession {
     next_connect_reply_ms: Option<u32>,
     connect_replies: u32,
     in_flight: Vec<InFlight>,
+    /// Time of the last inbound decrypted datagram from this peer.
+    last_inbound_at_ms: Option<u32>,
+    /// The next silent probe is due at this instant, once a probe has run.
+    silent_probe_at_ms: Option<u32>,
+    /// The silent probe's backoff step, so probes slow down while silent.
+    silent_probe_step: u32,
     /// One-shot reports of reliable records that crossed the stall threshold.
     stall_reports: Vec<ReliableStall>,
     /// Time-reply payloads held until the current chunked burst ends.
@@ -199,6 +206,9 @@ impl RepSession {
             next_connect_reply_ms: None,
             connect_replies: 0,
             in_flight: Vec::new(),
+            last_inbound_at_ms: None,
+            silent_probe_at_ms: None,
+            silent_probe_step: 0,
             stall_reports: Vec::new(),
             pending_time_replies: Vec::new(),
             time_facet: None,
@@ -279,6 +289,7 @@ impl RepSession {
         datagram: &[u8],
         clock_ms: u32,
     ) -> Result<RepAnswer, RepError> {
+        self.last_inbound_at_ms = Some(clock_ms);
         let sequence = match Envelope::decode(datagram) {
             Ok((envelope, _)) => envelope.sequence(),
             Err(error) => return Ok(RepAnswer::unparsed(RepParseError::Envelope(error))),

@@ -86,3 +86,15 @@ Finished when the cause is known and a client enters the world in many starts in
 - Not tested: no live run after the fix; no stuck-loading capture with the current diagnostic.
 - Next question: on the next stuck loading entry, save `world.log`, `Game.log`, `efm status` and a screenshot before restarting, and read the first `reliable stalled:` lines to see whether the client stopped ACKing or a subset remains unacknowledged.
 - Minor from independent review: set_post_v3_envelope sets an emptied history back to count 1 (reliable.rs:308-312), so a pre-V3 flight sharing the exact envelope would retain it; normal first V3 has no prior flight, so it was left unchanged.
+
+### Progress round 6 (2026-12-27, silence probe; high-water bundle risk)
+
+- Done: A silence probe added ([finding](../findings/2026-12-27-silence-probe-and-state-bundle-order.md), [run](../runs/run-20261227-resend-policy-model.md)): after 500 ms without inbound, one probe per 300/600/1200 ms step and no new periodic state burst; wake resumes at once; 10 s close unchanged; no-silence bytes unchanged. Model 2.5 s silence: resends 355->89 (after 500 ms 269->3), state starts 10->2, in-flight growth 73->17; real freeze context was 132-264 resends in 2.46-2.99 s. Justification is load only, not crash/loading-screen fix.
+- Ruled out for heap block: heap without dedupe is only for 0x08 head flag 0; our 0x08 head 1 uses high-water port+0x78.
+- B open question measured in model (no behaviour change): spawn (seq1, 43 chunks, then plan state seq36) overtaken 33.5/82.1/86.7% at 1/5/20% loss; remote create (1 chunk) 0.97/3.35/7.08%; stop list (18 chunks) 14.93/42.46/60.27%. If client high-water discards lower on arrival, hold later 0x08 until important acknowledged (or repeat under fresh seq); carrier ordering still checked by another agent.
+- Not tested: live client, crash/loading screen. Workspace 545 tests, fmt/clippy/records check/checks all green. Incident stays open.
+
+### Review fixes (2026-12-27, silence probe)
+
+- Worldd-level test proves a silent peer is closed at 10 s (10.32 s); a registered sim-client entry that went silent was closed 10.016 s after its last inbound; state pause starts at 500 ms and cannot outlast it or the ~30 s InGame activity timer; no liveness code; dependency comment at stream pause.
+- Silent wait now returns next probe time (not Some(0)); oldest probe selection is wrap-aware; wake tests cover leave, leave+return and gear change during silence (order kept, final state right, all reliable records releasable); talking-peer helper renamed and the 15 changed stream tests listed in the run; high-water model cut to 200 seeds/4 phases (~1.04 s) with updated percentages (spawn 33.50/79.00/87.00, create 1.12/3.12/6.62, stop 13.87/43.00/60.87 at 1/5/20%); incident open.

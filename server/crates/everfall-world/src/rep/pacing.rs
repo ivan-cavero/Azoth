@@ -163,9 +163,12 @@ impl RepSession {
                 .and_then(|ladder| ladder.records().get(self.next_post_v3))
                 .is_some()
         });
+        let silent = self.peer_silent(clock_ms);
         let heartbeat_due = self.next_heartbeat_at_ms.filter(|_| !chunked);
         let resend_due = if chunked {
             None
+        } else if silent {
+            self.next_silent_probe_due_ms()
         } else {
             self.next_resend_at_ms()
         };
@@ -173,15 +176,18 @@ impl RepSession {
         // plan records are still pending. A paused stream contributes no
         // deadline (otherwise a stale due instant would return Some(0) in a
         // loop); an in-flight burst still contributes `state_burst_at_ms`.
-        let stream_due = if self.player_state_paused || self.ladder.is_none() {
+        // While silent no new stream or remote burst starts, so their stale
+        // due instants are not deadlines either.
+        let stream_due = if self.player_state_paused || self.ladder.is_none() || silent {
             None
         } else {
             self.next_state_at_ms
                 .filter(|_| self.next_release_at_ms.is_none())
         };
-        let remote_due = (!chunked && self.next_release_at_ms.is_none() && self.ladder.is_some())
-            .then(|| self.next_remote_at_ms(clock_ms))
-            .flatten();
+        let remote_due =
+            (!chunked && !silent && self.next_release_at_ms.is_none() && self.ladder.is_some())
+                .then(|| self.next_remote_at_ms(clock_ms))
+                .flatten();
         [
             heartbeat_due,
             plan_due,

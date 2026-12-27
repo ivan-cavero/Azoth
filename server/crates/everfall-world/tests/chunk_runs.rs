@@ -5,7 +5,9 @@
 use std::fs;
 use std::path::PathBuf;
 
-use everfall_wire::{Datagram, MF_CHUNKS, SM_CLOCK_SYNC, SYSTEM_CHANNEL};
+use everfall_wire::{
+    Compression, Datagram, Envelope, MF_CHUNKS, MessageRecord, SM_CLOCK_SYNC, SYSTEM_CHANNEL,
+};
 use everfall_world::Decision;
 use everfall_world::ladder::{
     CapturedRungs, HEARTBEAT_PERIOD_MS, MESSAGE_INTERVAL_MS, PostV3Ladder, STATE_STREAM_PERIOD_MS,
@@ -237,11 +239,22 @@ fn first_record_flags(datagram: &[u8]) -> Option<u8> {
 /// still observed whole instead of being reported as half sent.
 ///
 /// Every completed run is returned, so a caller can assert the window held some.
+/// Empty `SM_CT_ACKS` so the silent-probe test driver has an active peer.
+fn talking_peer_ack() -> Vec<u8> {
+    let record = MessageRecord::new(3, vec![0x20, 0x06]);
+    Datagram::new(Envelope::new(0, Compression::Plaintext), vec![record])
+        .encode()
+        .expect("quiet peer")
+}
+
 fn walk(session: &mut RepSession, clock: u32, window: u32) -> Vec<Run> {
     let mut open: Option<Run> = None;
     let mut runs: Vec<Run> = Vec::new();
     let mut elapsed = 0;
     loop {
+        let _ = session
+            .on_app_data(&talking_peer_ack(), clock + elapsed)
+            .expect("quiet peer");
         for datagram in session.tick(clock + elapsed).expect("tick") {
             let wire = classify(&datagram);
             if let Some(run) = open.as_mut() {

@@ -580,13 +580,17 @@ fn freeze_drain_after_leave_and_return_recovers_and_prints_counts() {
             .any(|event| { event.actor == b_actor && event.kind == PresenceKind::Enter }),
         "B enter seen in drain: {freeze:?}"
     );
-    assert_eq!(
-        freeze
-            .presence_order
-            .last()
-            .map(|event| (event.kind, event.actor)),
-        Some((PresenceKind::Leave, b_actor)),
-        "presence order ends with B leave: {freeze:?}"
+    // A silent peer pauses new remote state bursts; the leave can arrive after
+    // the freeze drain once A speaks again, but must still arrive in order and
+    // before A's session ends.
+    let freeze_ends_with_leave = freeze
+        .presence_order
+        .last()
+        .map(|event| (event.kind, event.actor))
+        == Some((PresenceKind::Leave, b_actor));
+    assert!(
+        freeze_ends_with_leave || a_report.remote_left_actors.last() == Some(&b_actor),
+        "presence ends with B leave, during the drain or after wake: freeze={freeze:?} report={a_report:?}"
     );
     assert!(
         a_report.remote_present_actors.is_empty(),

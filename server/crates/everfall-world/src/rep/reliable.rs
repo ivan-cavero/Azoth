@@ -186,6 +186,14 @@ pub const RESEND_CEILING_MS: u32 = 1200;
 /// backlog cannot starve the stream it is repairing.
 pub const RESENDS_PER_CALL: usize = 4;
 
+/// How long without any inbound peer datagram before resends slow to one probe.
+///
+/// The measured frozen clients were silent for 2.46-2.99 s and received 132-264
+/// resends with the normal 4-per-call burst. After 500 ms of silence only one
+/// reliable record is probed per backoff step; an inbound datagram ends silence
+/// at once.
+pub const SILENCE_AFTER_MS: u32 = 500;
+
 /// The wait before one in-flight record's next resend: 300 ms doubling to 1200 ms.
 fn resend_interval_ms(resends: u32) -> u32 {
     RESEND_AFTER_MS
@@ -334,6 +342,16 @@ impl RepSession {
         if self.chunked_message_in_progress() {
             return Ok(Vec::new());
         }
+        if self.peer_silent(clock_ms) {
+            return self.resend_due_silent(clock_ms);
+        }
+        if self.silent_probe_at_ms.take().is_some() {
+            self.silent_probe_step = 0;
+            for flight in &mut self.in_flight {
+                // The peer spoke again: every waiting record is due at once.
+                flight.sent_at_ms = clock_ms.wrapping_sub(resend_interval_ms(flight.resends));
+            }
+        }
         let mut due: Vec<usize> = (0..self.in_flight.len())
             .filter(|&index| {
                 let flight = &self.in_flight[index];
@@ -343,46 +361,118 @@ impl RepSession {
         due.sort_by_key(|&index| self.in_flight[index].sent_at_ms);
         due.truncate(RESENDS_PER_CALL);
         let mut out = Vec::with_capacity(due.len());
-        let in_flight = self.in_flight.len();
         for index in due {
-            let envelope = self.allocate_envelope(Some(index));
-            let current = self.post_v3_envelope_seq;
-            let (datagram, stall) = {
-                let flight = &mut self.in_flight[index];
-                flight.record_envelope(envelope);
-                flight.prune_to(current);
-                flight.sent_at_ms = clock_ms;
-                flight.resends = flight.resends.saturating_add(1);
-                let crossed = flight.resends >= STALL_RESEND_THRESHOLD && !flight.stall_reported;
-                if crossed {
-                    flight.stall_reported = true;
-                }
-                let datagram = build_datagram(
-                    &flight.payload,
-                    flight.chunk,
-                    envelope,
-                    flight.message_seq,
-                    flight.reliable_seq,
-                )?;
-                let stall = crossed.then(|| ReliableStall {
-                    wire_id: flight.tag.wire_id,
-                    rung: flight.tag.rung,
-                    envelope,
-                    message_seq: flight.message_seq,
-                    reliable_seq: flight.reliable_seq,
-                    chunk: flight.chunk.map(|chunk| (chunk.index(), chunk.count())),
-                    payload_len: flight.payload.len(),
-                    resends: flight.resends,
-                    in_flight,
-                });
-                (datagram, stall)
-            };
-            out.push(datagram);
-            if let Some(stall) = stall {
-                self.stall_reports.push(stall);
-            }
+            out.push(self.resend_flight(index, clock_ms)?);
         }
         Ok(out)
+    }
+
+    /// True when no inbound datagram has arrived from the peer for the silence limit.
+    pub(super) fn peer_silent(&self, clock_ms: u32) -> bool {
+        self.last_inbound_at_ms.is_some_and(|at| {
+            clock_ms.wrapping_sub(at).cast_signed() >= SILENCE_AFTER_MS.cast_signed()
+        })
+    }
+
+    /// One probe per backoff step while the peer is silent; nothing is dropped.
+    fn resend_due_silent(&mut self, clock_ms: u32) -> Result<Vec<Vec<u8>>, RepError> {
+        if self.in_flight.is_empty() {
+            return Ok(Vec::new());
+        }
+        if let Some(at) = self.silent_probe_at_ms
+            && clock_ms.wrapping_sub(at).cast_signed() < 0
+        {
+            return Ok(Vec::new());
+        }
+        let mut chosen: Option<(usize, u32)> = None;
+        for (index, flight) in self.in_flight.iter().enumerate() {
+            let age = clock_ms.wrapping_sub(flight.sent_at_ms);
+            if age < resend_interval_ms(flight.resends) {
+                continue;
+            }
+            if chosen.is_none_or(|(best_index, best_age)| {
+                age > best_age || (age == best_age && index < best_index)
+            }) {
+                chosen = Some((index, age));
+            }
+        }
+        let Some((index, _)) = chosen else {
+            return Ok(Vec::new());
+        };
+        let datagram = self.resend_flight(index, clock_ms)?;
+        let interval = resend_interval_ms(self.silent_probe_step);
+        self.silent_probe_step = self.silent_probe_step.saturating_add(1);
+        self.silent_probe_at_ms = Some(clock_ms.wrapping_add(interval));
+        Ok(vec![datagram])
+    }
+
+    /// When the next silent probe can actually leave, or `None` with no flights.
+    pub(super) fn next_silent_probe_due_ms(&self) -> Option<u32> {
+        if self.in_flight.is_empty() {
+            return None;
+        }
+        let mut next: Option<u32> = None;
+        for flight in &self.in_flight {
+            let due = flight
+                .sent_at_ms
+                .wrapping_add(resend_interval_ms(flight.resends));
+            let due = match self.silent_probe_at_ms {
+                Some(gate) if gate.wrapping_sub(due).cast_signed() > 0 => gate,
+                _ => due,
+            };
+            next = Some(match next {
+                None => due,
+                Some(current) => {
+                    if due.wrapping_sub(current).cast_signed() < 0 {
+                        due
+                    } else {
+                        current
+                    }
+                }
+            });
+        }
+        next
+    }
+
+    /// Resend one in-flight record in a new envelope and update its backoff.
+    fn resend_flight(&mut self, index: usize, clock_ms: u32) -> Result<Vec<u8>, RepError> {
+        let envelope = self.allocate_envelope(Some(index));
+        let current = self.post_v3_envelope_seq;
+        let in_flight = self.in_flight.len();
+        let (datagram, stall) = {
+            let flight = &mut self.in_flight[index];
+            flight.record_envelope(envelope);
+            flight.prune_to(current);
+            flight.sent_at_ms = clock_ms;
+            flight.resends = flight.resends.saturating_add(1);
+            let crossed = flight.resends >= STALL_RESEND_THRESHOLD && !flight.stall_reported;
+            if crossed {
+                flight.stall_reported = true;
+            }
+            let datagram = build_datagram(
+                &flight.payload,
+                flight.chunk,
+                envelope,
+                flight.message_seq,
+                flight.reliable_seq,
+            )?;
+            let stall = crossed.then(|| ReliableStall {
+                wire_id: flight.tag.wire_id,
+                rung: flight.tag.rung,
+                envelope,
+                message_seq: flight.message_seq,
+                reliable_seq: flight.reliable_seq,
+                chunk: flight.chunk.map(|chunk| (chunk.index(), chunk.count())),
+                payload_len: flight.payload.len(),
+                resends: flight.resends,
+                in_flight,
+            });
+            (datagram, stall)
+        };
+        if let Some(stall) = stall {
+            self.stall_reports.push(stall);
+        }
+        Ok(datagram)
     }
 
     /// Take the one-shot stall reports produced by resends since the last call.
@@ -582,6 +672,17 @@ mod tests {
         session
             .on_app_data_reported(&client_acks(1, first, last), clock_ms)
             .expect("the client ACK is read");
+    }
+
+    /// A client datagram that only says the peer is alive (empty `SM_CT_ACKS`).
+    fn touch_peer(session: &mut RepSession, clock_ms: u32) {
+        let record = MessageRecord::new(3, vec![0x20, 0x06]);
+        let datagram = Datagram::new(Envelope::new(0, Compression::Plaintext), vec![record])
+            .encode()
+            .expect("quiet peer encodes");
+        session
+            .on_app_data_reported(&datagram, clock_ms)
+            .expect("quiet peer is read");
     }
 
     fn send(session: &mut RepSession, payload: u8, clock_ms: u32) -> u16 {
@@ -879,6 +980,133 @@ mod tests {
             session.in_flight(),
             0,
             "the resent chunk releases the whole message"
+        );
+    }
+
+    #[test]
+    fn active_peer_resends_are_byte_identical_to_the_normal_policy() {
+        let mut session = RepSession::new();
+        for value in 0..4_u8 {
+            send(&mut session, 0x10 + value, 0);
+        }
+        touch_peer(&mut session, 0);
+        let resent = session.resend_due(300).expect("first resend");
+        assert_eq!(resent.len(), 4);
+        for (index, datagram) in resent.iter().enumerate() {
+            let expected = build_datagram(
+                &[0x10 + index as u8],
+                None,
+                4 + index as u16,
+                1 + index as u16,
+                1 + index as u16,
+            )
+            .expect("expected frames");
+            assert_eq!(datagram, &expected, "resend {index} bytes unchanged");
+        }
+        touch_peer(&mut session, 700);
+        let second = session.resend_due(900).expect("second resend");
+        assert_eq!(second.len(), 4);
+        for (index, datagram) in second.iter().enumerate() {
+            let expected = build_datagram(
+                &[0x10 + index as u8],
+                None,
+                8 + index as u16,
+                1 + index as u16,
+                1 + index as u16,
+            )
+            .expect("expected frames");
+            assert_eq!(datagram, &expected, "second resend {index} bytes unchanged");
+        }
+    }
+
+    #[test]
+    fn silence_resends_one_probe_per_backoff_step_and_resumes_at_once() {
+        let mut session = RepSession::new();
+        for value in 0..10_u8 {
+            send(&mut session, value, 0);
+        }
+        touch_peer(&mut session, 0);
+        assert_eq!(session.resend_due(300).expect("normal burst").len(), 4);
+        assert_eq!(session.resend_due(300).expect("normal burst").len(), 4);
+        // 500 ms without an inbound datagram: one probe per 300/600/1200 ms step.
+        assert_eq!(session.resend_due(500).expect("probe 1").len(), 1);
+        assert!(session.resend_due(799).expect("gate").is_empty());
+        assert_eq!(session.resend_due(800).expect("probe 2").len(), 1);
+        assert!(session.resend_due(1_399).expect("gate").is_empty());
+        assert_eq!(session.resend_due(1_400).expect("probe 3").len(), 1);
+        assert!(session.resend_due(2_599).expect("gate").is_empty());
+        assert_eq!(session.in_flight(), 10, "no reliable record dropped");
+        touch_peer(&mut session, 2_600);
+        assert_eq!(
+            session.resend_due(2_600).expect("wake").len(),
+            4,
+            "the wake resumes normal 4-per-call delivery at once"
+        );
+        assert_eq!(session.resend_due(2_600).expect("wake").len(), 4);
+        assert_eq!(session.resend_due(2_600).expect("wake").len(), 2);
+    }
+
+    #[test]
+    fn silent_probes_use_new_envelopes_and_keep_every_record() {
+        let mut session = RepSession::new();
+        let first: Vec<u16> = (0..3_u8)
+            .map(|value| send(&mut session, value, 0))
+            .collect();
+        touch_peer(&mut session, 0);
+        let mut probes = 0_usize;
+        let mut seen = std::collections::HashSet::new();
+        for now in 500..12_000_u32 {
+            for datagram in session.resend_due(now).expect("probe") {
+                probes += 1;
+                assert!(
+                    seen.insert(envelope_of(&datagram)),
+                    "a probe uses a fresh envelope"
+                );
+            }
+        }
+        assert!(probes >= 2, "a silent peer gets probes");
+        assert_eq!(session.in_flight(), 3, "all records stay in flight");
+        deliver_ack(&mut session, 12_000, first[0], first[2]);
+        assert_eq!(
+            session.in_flight(),
+            0,
+            "the original ACK still releases all"
+        );
+    }
+
+    #[test]
+    fn silent_probe_picks_oldest_by_wrapping_age() {
+        let mut session = RepSession::new();
+        touch_peer(&mut session, u32::MAX - 200);
+        send(&mut session, 0x0A, u32::MAX - 100);
+        send(&mut session, 0x0B, 0);
+        let probe = session.resend_due(400).expect("probe");
+        assert_eq!(probe.len(), 1, "one silent probe");
+        let decoded = Datagram::decode(&probe[0]).expect("plaintext datagram");
+        assert_eq!(
+            decoded.records()[0].reliable_sequence(),
+            1,
+            "the record sent before the u32 wrap is the oldest"
+        );
+    }
+
+    #[test]
+    fn silent_wait_is_the_next_probe_not_zero() {
+        let mut session = RepSession::new();
+        send(&mut session, 0x0A, 0);
+        send(&mut session, 0x0B, 0);
+        touch_peer(&mut session, 0);
+        assert_eq!(session.resend_due(500).expect("probe").len(), 1);
+        assert_eq!(
+            session.ladder_wait_ms(500),
+            Some(300),
+            "the loop sleeps to the 800 ms probe gate"
+        );
+        assert_eq!(session.resend_due(800).expect("probe").len(), 1);
+        assert_eq!(
+            session.ladder_wait_ms(800),
+            Some(600),
+            "the next wait is the doubled 600 ms probe gate"
         );
     }
 }

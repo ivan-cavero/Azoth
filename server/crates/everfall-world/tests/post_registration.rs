@@ -745,6 +745,36 @@ fn reliable_sequence(datagram: &[u8]) -> u16 {
         .reliable_sequence()
 }
 
+fn is_state_datagram(datagram: &[u8]) -> bool {
+    let Ok(decoded) = Datagram::decode(datagram) else {
+        return false;
+    };
+    decoded
+        .records()
+        .iter()
+        .any(|record| record.channel() == 0 && state_record_id(record.payload()).is_some())
+}
+
+/// A client datagram that only says the peer is alive (empty `SM_CT_ACKS`).
+fn talking_peer_ack() -> Vec<u8> {
+    let record = MessageRecord::new(3, vec![0x20, 0x06]);
+    Datagram::new(Envelope::new(0, Compression::Plaintext), vec![record])
+        .encode()
+        .expect("quiet peer encodes")
+}
+
+/// Tick with a talking peer: the 500 ms silence probe counts any inbound datagram,
+/// so these no-silence stream tests must keep the peer speaking on every tick.
+fn tick_with_talking_peer(
+    session: &mut RepSession,
+    clock_ms: u32,
+) -> Result<Vec<Vec<u8>>, everfall_world::rep::RepError> {
+    let _ = session
+        .on_app_data(&talking_peer_ack(), clock_ms)
+        .expect("quiet peer");
+    session.tick(clock_ms)
+}
+
 /// A client datagram whose `SM_CT_ACKS` acknowledges `first..=last`.
 fn client_acks(envelope: u16, first: u16, last: u16) -> Vec<u8> {
     let mut payload = vec![0x40];
@@ -763,8 +793,10 @@ fn client_acks(envelope: u16, first: u16, last: u16) -> Vec<u8> {
 fn an_unacknowledged_record_is_resent_in_a_new_envelope_with_its_own_sequence() {
     let clock = 0x9947_9CB9;
     let mut session = armed_session(clock);
-    let keepalive = session.tick(clock).expect("tick");
-    let ping = session.tick(clock + 1).expect("tick").remove(0);
+    let keepalive = tick_with_talking_peer(&mut session, clock).expect("tick");
+    let ping = tick_with_talking_peer(&mut session, clock + 1)
+        .expect("tick")
+        .remove(0);
     assert!(is_keepalive(&keepalive[0]));
     assert_eq!(
         reliable_sequence(&ping),
@@ -789,6 +821,9 @@ fn an_unacknowledged_record_is_resent_in_a_new_envelope_with_its_own_sequence() 
     );
 
     // The wait doubles: 600 ms after the first resend, not 300.
+    let _ = session
+        .on_app_data(&talking_peer_ack(), clock + 700)
+        .expect("quiet peer");
     assert!(session.resend_due(clock + 700).expect("resend").is_empty());
     assert_eq!(session.resend_due(clock + 902).expect("resend").len(), 2);
 }
@@ -943,7 +978,7 @@ fn queued_remote_actor_sends_record_90_and_client_remove_entry() {
         .map(everfall_world::PlannedRecord::offset_ms)
         .expect("the plan has records");
     for elapsed in 0..=last_offset {
-        session.tick(clock + elapsed).expect("drain plan");
+        tick_with_talking_peer(&mut session, clock + elapsed).expect("drain plan");
     }
 
     let actor = [0x5a; 16];
@@ -958,7 +993,7 @@ fn queued_remote_actor_sends_record_90_and_client_remove_entry() {
         at_ms: now,
     });
     assert_eq!(session.pending_remote_len(), 1);
-    let added = session.tick(now).expect("remote add-entry tick");
+    let added = tick_with_talking_peer(&mut session, now).expect("remote add-entry tick");
     assert_eq!(added.len(), 1, "one add-entry datagram");
     let (add_wire, add_body) = record_payload(&added[0]);
     assert_eq!(
@@ -1122,7 +1157,7 @@ fn a_still_remote_actor_keeps_sending_states_on_the_clients_clock() {
         .map(everfall_world::PlannedRecord::offset_ms)
         .expect("the plan sends the world time");
     for elapsed in 0..=last_offset {
-        session.tick(clock + elapsed).expect("drain plan");
+        tick_with_talking_peer(&mut session, clock + elapsed).expect("drain plan");
     }
     session.set_player_state_flowing(false, clock + last_offset);
     let actor = [0x5a; 16];
@@ -1138,7 +1173,7 @@ fn a_still_remote_actor_keeps_sending_states_on_the_clients_clock() {
     let mut states = Vec::new();
     let mut poses = Vec::new();
     for elapsed in last_offset + 1..last_offset + 800 {
-        for datagram in session.tick(clock + elapsed).expect("tick") {
+        for datagram in tick_with_talking_peer(&mut session, clock + elapsed).expect("tick") {
             let Ok(decoded) = Datagram::decode(&datagram) else {
                 continue;
             };
@@ -1197,7 +1232,7 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
         .map(everfall_world::PlannedRecord::offset_ms)
         .expect("the plan has records");
     for elapsed in 0..=last_offset {
-        session.tick(clock + elapsed).expect("drain plan");
+        tick_with_talking_peer(&mut session, clock + elapsed).expect("drain plan");
     }
 
     let actor = [0x5a; 16];
@@ -1227,7 +1262,7 @@ fn remote_queue_coalesces_before_sending_and_keeps_a_shared_replication_counter(
         1,
         "two moves of one actor coalesce"
     );
-    let added = session.tick(now).expect("remote add-entry tick");
+    let added = tick_with_talking_peer(&mut session, now).expect("remote add-entry tick");
     assert_eq!(added.len(), 1);
     let (add_wire, add_body) = record_payload(&added[0]);
     assert_eq!(
@@ -1326,7 +1361,7 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
         .map(everfall_world::PlannedRecord::offset_ms)
         .expect("the plan has records");
     for elapsed in 0..=last_offset {
-        session.tick(clock + elapsed).expect("drain plan");
+        tick_with_talking_peer(&mut session, clock + elapsed).expect("drain plan");
     }
 
     let actor = [0x5c; 16];
@@ -1342,9 +1377,9 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
         pose: standing(clock),
         at_ms: now,
     });
-    let added = session.tick(now).expect("entry add tick");
+    let added = tick_with_talking_peer(&mut session, now).expect("entry add tick");
     assert_eq!(record_payload(&added[0]).0, 0xa4);
-    let entry = session.tick(now + CHUNK_GAP_MS).expect("entry state tick");
+    let entry = tick_with_talking_peer(&mut session, now + CHUNK_GAP_MS).expect("entry state tick");
     assert_eq!(record_payload(&entry[0]).0, 0x08);
 
     // A move of a registered actor is only a record-90 state update.
@@ -1366,7 +1401,8 @@ fn remote_moves_do_not_resend_client_add_entry_and_reentry_registers_again() {
     );
 
     session.queue_remote_change(RemoteActorChange::Absent { actor });
-    let removed = session.tick(now + 3 * CHUNK_GAP_MS).expect("remove tick");
+    let removed =
+        tick_with_talking_peer(&mut session, now + 3 * CHUNK_GAP_MS).expect("remove tick");
     assert_eq!(record_payload(&removed[0]).0, 0xa8);
 
     // After a removal the next presence registers the actor again before record 90.
@@ -1402,7 +1438,7 @@ fn local_state_stream_goes_first_and_remote_state_shares_the_counter() {
         .map(everfall_world::PlannedRecord::offset_ms)
         .expect("the plan has records");
     for elapsed in 0..=last_offset {
-        session.tick(clock + elapsed).expect("drain plan");
+        tick_with_talking_peer(&mut session, clock + elapsed).expect("drain plan");
     }
 
     let actor = [0x6b; 16];
@@ -1428,7 +1464,9 @@ fn local_state_stream_goes_first_and_remote_state_shares_the_counter() {
     let mut remote_add_at = None;
     let mut remote_add_datagram = None;
     for elapsed in 0..=80_u32 {
-        for datagram in session.tick(stream_due + elapsed).expect("stream tick") {
+        for datagram in
+            tick_with_talking_peer(&mut session, stream_due + elapsed).expect("stream tick")
+        {
             if is_keepalive(&datagram) || is_heartbeat(&datagram) {
                 continue;
             }
@@ -1554,7 +1592,7 @@ fn the_local_player_state_stream_repeats_record_one_past_the_plan() {
     // 1 ms steps: the plan spaces chunks 4 ms apart, so a coarser poll drops
     // records that were due between two ticks.
     for elapsed in 0..=last_offset + 1400 {
-        for datagram in session.tick(clock + elapsed).expect("tick") {
+        for datagram in tick_with_talking_peer(&mut session, clock + elapsed).expect("tick") {
             if is_keepalive(&datagram) || is_heartbeat(&datagram) {
                 continue;
             }
@@ -1643,7 +1681,7 @@ fn the_heartbeat_never_lands_between_the_chunks_of_a_state_burst() {
     // Drain the plan at its own offsets. The keepalive opens tick 0 and the
     // heartbeat takes tick 1, so its next deadline is 1001 ms after the clock.
     for elapsed in 0..=last_offset {
-        session.tick(clock + elapsed).expect("tick");
+        tick_with_talking_peer(&mut session, clock + elapsed).expect("tick");
     }
 
     // A late driver wake starts the periodic state burst at 994 ms, so the
@@ -1651,7 +1689,7 @@ fn the_heartbeat_never_lands_between_the_chunks_of_a_state_burst() {
     let mut emitted: Vec<(u32, Vec<u8>)> = Vec::new();
     let mut waits: Vec<(u32, Option<u32>)> = Vec::new();
     for elapsed in 994..=1_050 {
-        for datagram in session.tick(clock + elapsed).expect("tick") {
+        for datagram in tick_with_talking_peer(&mut session, clock + elapsed).expect("tick") {
             emitted.push((elapsed, datagram));
         }
         waits.push((elapsed, session.ladder_wait_ms(clock + elapsed)));
@@ -1843,7 +1881,7 @@ fn periodic_selection(known: u64) -> Vec<u8> {
         .on_app_data(&hex_bytes(V3_REGISTRATION), 0)
         .expect("register");
     for now in 0..=end {
-        session.tick(now).expect("entry");
+        tick_with_talking_peer(&mut session, now).expect("entry");
     }
     let mut frame = guid.to_vec();
     frame.extend(everfall_wire::RECORD_TYPE_MARKER);
@@ -1890,7 +1928,7 @@ fn streamed_bundles_after(session: &mut RepSession, end: u32, count: usize) -> V
     let mut joined = Vec::new();
     let mut remaining = 0usize;
     for now in end + 1..=end + 4_000 {
-        for data in session.tick(now).expect("stream") {
+        for data in tick_with_talking_peer(session, now).expect("stream") {
             if is_keepalive(&data) || is_heartbeat(&data) {
                 continue;
             }
@@ -1920,7 +1958,7 @@ fn first_streamed_bundle(session: &mut RepSession, end: u32) -> Vec<u8> {
     let mut joined = Vec::new();
     let mut remaining = 0;
     for now in end + 1..=end + 1000 {
-        for data in session.tick(now).expect("stream") {
+        for data in tick_with_talking_peer(session, now).expect("stream") {
             if is_keepalive(&data) || is_heartbeat(&data) {
                 continue;
             }
@@ -2123,7 +2161,7 @@ fn the_periodic_state_stream_carries_the_seeded_selection_without_a_client_reque
         .on_app_data(&hex_bytes(V3_REGISTRATION), 0)
         .expect("register");
     for now in 0..=end {
-        session.tick(now).expect("entry");
+        tick_with_talking_peer(&mut session, now).expect("entry");
     }
     let bytes = first_streamed_bundle(&mut session, end);
     let mut frame = Reader::new(&bytes);
@@ -2187,7 +2225,7 @@ fn bursts_after_entry(session: &mut RepSession, plan: PostV3Ladder, count: usize
         .on_app_data(&hex_bytes(V3_REGISTRATION), 0)
         .expect("register");
     for now in 0..=end {
-        session.tick(now).expect("entry");
+        tick_with_talking_peer(&mut *session, now).expect("entry");
     }
     streamed_bundles_after(session, end, count)
 }
@@ -2269,7 +2307,7 @@ fn drawn(session: &mut RepSession, clock: core::ops::Range<u32>) -> Vec<Drawn> {
     let mut seen: Vec<Vec<u8>> = Vec::new();
     let mut out = Vec::new();
     for now in clock {
-        for datagram in session.tick(now).expect("tick") {
+        for datagram in tick_with_talking_peer(&mut *session, now).expect("tick") {
             let decoded = Datagram::decode(&datagram).expect("plaintext");
             for record in decoded.records() {
                 let payload = record.payload();
@@ -2981,7 +3019,7 @@ fn drain_plan_recording_payloads(
 ) -> std::collections::HashMap<u16, Vec<u8>> {
     let mut sent_payloads = std::collections::HashMap::new();
     for elapsed in 0..=last_offset {
-        for datagram in session.tick(clock + elapsed).expect("tick") {
+        for datagram in tick_with_talking_peer(&mut *session, clock + elapsed).expect("tick") {
             let decoded = Datagram::decode(&datagram).expect("plaintext datagram");
             let record = &decoded.records()[0];
             if record.channel() == 0 && record.is_reliable() {
@@ -3057,7 +3095,7 @@ fn drive_state_burst_with_live_time_sync(clock: u32, resends: BurstResends) -> B
 
     for elapsed in (last_offset + 1)..=(last_offset + 1400) {
         let now = clock + elapsed;
-        let ticked = session.tick(now).expect("tick");
+        let ticked = tick_with_talking_peer(&mut session, now).expect("tick");
         let mut last_chunk_tick = false;
         for datagram in ticked {
             if is_chunk(&datagram) {
@@ -3208,7 +3246,7 @@ fn time_replies_wait_for_the_state_burst_to_end() {
     );
 
     let in_flight_before = run.session.in_flight();
-    let replies = run.session.tick(run.after).expect("tick after burst");
+    let replies = tick_with_talking_peer(&mut run.session, run.after).expect("tick after burst");
     assert_eq!(
         replies.len(),
         2,
@@ -3314,7 +3352,7 @@ fn resends_wait_for_the_state_burst_to_end() {
         }
     }
 
-    run.session.tick(run.after).expect("tick after burst");
+    tick_with_talking_peer(&mut run.session, run.after).expect("tick after burst");
     assert!(
         run.session
             .ladder_wait_ms(run.after)
@@ -3425,7 +3463,7 @@ fn pausing_the_player_state_stream_finishes_the_burst_and_resumes_next_variant()
 
     let mut all_emitted: Vec<(u32, Vec<u8>)> = Vec::new();
     for elapsed in 0..=last_offset {
-        for datagram in session.tick(clock + elapsed).expect("plan tick") {
+        for datagram in tick_with_talking_peer(&mut session, clock + elapsed).expect("plan tick") {
             all_emitted.push((elapsed, datagram));
         }
     }
@@ -3442,7 +3480,8 @@ fn pausing_the_player_state_stream_finishes_the_burst_and_resumes_next_variant()
     all_emitted.push((burst_start, first_datagrams[0].clone()));
 
     let second_at = burst_start + CHUNK_GAP_MS;
-    let second_datagrams = session.tick(clock + second_at).expect("second burst chunk");
+    let second_datagrams =
+        tick_with_talking_peer(&mut session, clock + second_at).expect("second burst chunk");
     assert_eq!(second_datagrams.len(), 1);
     assert!(is_chunk(&second_datagrams[0]));
     let second_decoded = Datagram::decode(&second_datagrams[0]).expect("plaintext datagram");
@@ -3460,7 +3499,8 @@ fn pausing_the_player_state_stream_finishes_the_burst_and_resumes_next_variant()
     for step in 1..=100_u32 {
         let elapsed = pause_at + step * 20;
         last_paused_elapsed = elapsed;
-        for datagram in session.tick(clock + elapsed).expect("paused tick") {
+        for datagram in tick_with_talking_peer(&mut session, clock + elapsed).expect("paused tick")
+        {
             if is_chunk(&datagram) {
                 let decoded = Datagram::decode(&datagram).expect("plaintext datagram");
                 burst_chunks.push(decoded.records()[0].payload().to_vec());
@@ -3507,7 +3547,7 @@ fn pausing_the_player_state_stream_finishes_the_burst_and_resumes_next_variant()
 
     let last_now = clock + last_paused_elapsed;
     loop {
-        let datagrams = session.tick(last_now).expect("flush due");
+        let datagrams = tick_with_talking_peer(&mut session, last_now).expect("flush due");
         if datagrams.is_empty() {
             break;
         }
@@ -3554,7 +3594,8 @@ fn pausing_the_player_state_stream_finishes_the_burst_and_resumes_next_variant()
 
     let resume_at = last_now + quiet_wait.expect("a positive wait");
     loop {
-        let datagrams = session.tick(resume_at).expect("flush before resume");
+        let datagrams =
+            tick_with_talking_peer(&mut session, resume_at).expect("flush before resume");
         if datagrams.is_empty() {
             break;
         }
@@ -3564,7 +3605,7 @@ fn pausing_the_player_state_stream_finishes_the_burst_and_resumes_next_variant()
     let mut resumed_payloads = Vec::new();
     for step in 0..7_u32 {
         let now = resume_at + step * CHUNK_GAP_MS;
-        let datagrams = session.tick(now).expect("resumed tick");
+        let datagrams = tick_with_talking_peer(&mut session, now).expect("resumed tick");
         assert_eq!(
             datagrams.len(),
             1,
@@ -3791,4 +3832,605 @@ fn per_actor_ladders_encode_actor_in_a4_grid_and_sealed_spawn() {
         plan_b.spawn_position_wire(),
         "actor choice does not move the spawn position"
     );
+}
+
+#[test]
+fn silence_pauses_new_state_and_sends_one_probe_until_the_peer_speaks() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let last_offset = ladder()
+        .records()
+        .last()
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("the plan has records");
+    for elapsed in 0..=last_offset {
+        let _ = tick_with_talking_peer(&mut session, clock + elapsed).expect("plan tick");
+    }
+    let stream_due = clock + last_offset + MESSAGE_INTERVAL_MS;
+    let active_end = stream_due + 100;
+    for at in stream_due..=active_end {
+        let _ = tick_with_talking_peer(&mut session, at).expect("active stream");
+    }
+    let in_flight_before = session.in_flight();
+    let silent_from = active_end + 500;
+    let mut state_after_silence = 0_usize;
+    let mut probes_after_silence = 0_usize;
+    let mut zero_waits = 0_usize;
+    for now in (active_end + 1)..=(active_end + 2_500) {
+        for datagram in session.tick(now).expect("tick") {
+            if now >= silent_from && is_state_datagram(&datagram) {
+                state_after_silence += 1;
+            }
+        }
+        let resent = session.resend_due(now).expect("resend");
+        if now >= silent_from {
+            probes_after_silence += resent.len();
+            if session.ladder_wait_ms(now) == Some(0) {
+                zero_waits += 1;
+            }
+        }
+    }
+    assert!(
+        zero_waits <= 10,
+        "the paused stream does not keep the loop at wait 0: {zero_waits} zero waits"
+    );
+    assert_eq!(
+        state_after_silence, 0,
+        "no new periodic state during the silent stretch"
+    );
+    assert!(
+        probes_after_silence <= 4,
+        "only one probe per backoff step: {probes_after_silence}"
+    );
+    assert!(
+        session.in_flight() <= in_flight_before + 20,
+        "state and heartbeat do not pile up without limit: {} -> {}",
+        in_flight_before,
+        session.in_flight()
+    );
+    let wake = active_end + 2_501;
+    let _ = session
+        .on_app_data(&talking_peer_ack(), wake)
+        .expect("quiet peer");
+    assert_eq!(
+        session.resend_due(wake).expect("wake resends").len(),
+        4,
+        "normal 4-per-call resends resume at once"
+    );
+    let mut resumed = false;
+    for now in wake..=wake + 10 {
+        let _ = session
+            .on_app_data(&talking_peer_ack(), now)
+            .expect("quiet peer");
+        for datagram in session.tick(now).expect("wake tick") {
+            if is_state_datagram(&datagram) {
+                resumed = true;
+            }
+        }
+        if resumed {
+            break;
+        }
+    }
+    assert!(
+        resumed,
+        "periodic state resumes at once when the peer speaks"
+    );
+}
+
+#[test]
+fn model_measures_silence_and_wake_burst() {
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let last_offset = ladder()
+        .records()
+        .last()
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("the plan has records");
+    for elapsed in 0..=last_offset {
+        let _ = tick_with_talking_peer(&mut session, clock + elapsed).expect("plan tick");
+    }
+    let stream_due = clock + last_offset + MESSAGE_INTERVAL_MS;
+    let active_end = stream_due + 100;
+    for at in stream_due..=active_end {
+        let _ = tick_with_talking_peer(&mut session, at).expect("active stream");
+    }
+    let in_flight_before = session.in_flight();
+    let mut resends_total = 0_usize;
+    let mut resends_after_500 = 0_usize;
+    let mut state_total = 0_usize;
+    let mut state_after_500 = 0_usize;
+    for now in (active_end + 1)..=(active_end + 2_500) {
+        for datagram in session.tick(now).expect("tick") {
+            if is_state_datagram(&datagram) {
+                state_total += 1;
+                if now >= active_end + 500 {
+                    state_after_500 += 1;
+                }
+            }
+        }
+        let resent = session.resend_due(now).expect("resend").len();
+        resends_total += resent;
+        if now >= active_end + 500 {
+            resends_after_500 += resent;
+        }
+    }
+    let growth = session.in_flight().saturating_sub(in_flight_before);
+    let wake = active_end + 2_501;
+    let _ = session
+        .on_app_data(&talking_peer_ack(), wake)
+        .expect("quiet peer");
+    let wake_first = session.resend_due(wake).expect("wake").len();
+    println!(
+        "SILENCE_METRICS total_resends={resends_total} resends_after_500={resends_after_500} state_total={state_total} state_after_500={state_after_500} in_flight_growth={growth} wake_first={wake_first}"
+    );
+    assert!(resends_total > 0, "the model must run");
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ModelChunk {
+    seq: u64,
+    initial_at: u32,
+    due: u32,
+    last_sent: u32,
+    resends: u32,
+    initial_sent: bool,
+    delivered: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ModelBundle {
+    total: u16,
+    delivered: u16,
+    applied: bool,
+}
+
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self) -> u32 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (self.0 >> 32) as u32
+    }
+}
+
+fn resend_wait(resends: u32) -> u32 {
+    300_u32.checked_shl(resends).unwrap_or(1_200).min(1_200)
+}
+
+/// Run one deterministic overtaking trial; returns Some(overtaken) or None if unresolved.
+fn model_trial(
+    initial: &[(u64, u32)],
+    important: u64,
+    loss_percent: u32,
+    seed: u64,
+) -> Option<bool> {
+    let mut rng = Lcg(seed ^ 0x9e37_79b9);
+    let mut chunks: Vec<ModelChunk> = initial
+        .iter()
+        .map(|&(seq, at)| ModelChunk {
+            seq,
+            initial_at: at,
+            due: at,
+            last_sent: at,
+            resends: 0,
+            initial_sent: false,
+            delivered: false,
+        })
+        .collect();
+    let mut bundles: BTreeMap<u64, ModelBundle> = BTreeMap::new();
+    for &(seq, _) in initial {
+        bundles
+            .entry(seq)
+            .and_modify(|bundle| bundle.total += 1)
+            .or_insert(ModelBundle {
+                total: 1,
+                delivered: 0,
+                applied: false,
+            });
+    }
+    let mut high_water: Option<u64> = None;
+    let horizon = 3_000_u32;
+    for now in 0..=horizon {
+        let mut delivered_bundles: Vec<u64> = Vec::new();
+        // Initial sends due now (not limited by the resend burst cap).
+        for chunk in &mut chunks {
+            if !chunk.initial_sent && chunk.due == now {
+                chunk.initial_sent = true;
+                chunk.last_sent = now;
+                if rng.next() % 100 >= loss_percent {
+                    chunk.delivered = true;
+                    if let Some(bundle) = bundles.get_mut(&chunk.seq) {
+                        bundle.delivered += 1;
+                        if bundle.delivered == bundle.total && !bundle.applied {
+                            delivered_bundles.push(chunk.seq);
+                        }
+                    }
+                } else {
+                    chunk.due = now + resend_wait(0);
+                }
+            }
+        }
+        // Resends: oldest sent first, at most four per millisecond.
+        let mut due: Vec<usize> = (0..chunks.len())
+            .filter(|&i| {
+                let chunk = chunks[i];
+                chunk.initial_sent && !chunk.delivered && chunk.due <= now
+            })
+            .collect();
+        due.sort_by_key(|&i| (chunks[i].last_sent, chunks[i].initial_at, i));
+        due.truncate(4);
+        for index in due {
+            let chunk = &mut chunks[index];
+            chunk.last_sent = now;
+            if rng.next() % 100 >= loss_percent {
+                chunk.delivered = true;
+                if let Some(bundle) = bundles.get_mut(&chunk.seq) {
+                    bundle.delivered += 1;
+                    if bundle.delivered == bundle.total && !bundle.applied {
+                        delivered_bundles.push(chunk.seq);
+                    }
+                }
+            } else {
+                chunk.resends = chunk.resends.saturating_add(1);
+                chunk.due = now + resend_wait(chunk.resends);
+            }
+        }
+        for seq in delivered_bundles {
+            if let Some(bundle) = bundles.get_mut(&seq) {
+                if bundle.applied {
+                    continue;
+                }
+                bundle.applied = true;
+            }
+            let accepted = high_water.is_none_or(|high| seq >= high);
+            if accepted {
+                high_water = Some(seq);
+            }
+            if seq == important && accepted {
+                return Some(false);
+            }
+            if seq > important {
+                return Some(true);
+            }
+        }
+    }
+    None
+}
+
+fn model_schedule(kind: &str, phase: u32) -> (Vec<(u64, u32)>, u64) {
+    let mut initial = Vec::new();
+    match kind {
+        "spawn" => {
+            for index in 0..43_u32 {
+                initial.push((1, 344 + 4 * index));
+            }
+            for index in 0..7_u32 {
+                initial.push((36, 542 + 4 * index));
+            }
+            for bundle in 0..4_u32 {
+                let seq = 128 + u64::from(bundle);
+                for index in 0..7_u32 {
+                    initial.push((seq, 596 + 250 * bundle + 4 * index));
+                }
+            }
+            (initial, 1)
+        }
+        "create" => {
+            initial.push((100, 0));
+            let gap = 40 + 20 * phase;
+            for bundle in 0..4_u32 {
+                let seq = 101 + u64::from(bundle);
+                for index in 0..7_u32 {
+                    initial.push((seq, gap + 250 * bundle + 4 * index));
+                }
+            }
+            (initial, 100)
+        }
+        _ => {
+            let gap = 80 + 20 * phase;
+            for index in 0..18_u32 {
+                initial.push((100, 4 * index));
+            }
+            for bundle in 0..4_u32 {
+                let seq = 101 + u64::from(bundle);
+                for index in 0..7_u32 {
+                    initial.push((seq, gap + 250 * bundle + 4 * index));
+                }
+            }
+            (initial, 100)
+        }
+    }
+}
+
+#[test]
+fn high_water_bundles_can_be_overtaken_by_a_later_bundle_under_loss() {
+    let plan = ladder();
+    let spawn_first = plan
+        .records()
+        .iter()
+        .find(|record| record.rung() == Rung::Spawn)
+        .expect("spawn");
+    assert_eq!(
+        spawn_first
+            .chunk()
+            .map(everfall_world::ladder::Chunk::count),
+        Some(43)
+    );
+    let spawn_seq = state_replication_seq(spawn_first.payload()).expect("spawn seq");
+    assert_eq!(spawn_seq, 1);
+    let state_first = plan
+        .records()
+        .iter()
+        .find(|record| record.rung() == Rung::State)
+        .expect("state");
+    assert_eq!(
+        state_first
+            .chunk()
+            .map(everfall_world::ladder::Chunk::count),
+        Some(7)
+    );
+    let state_seq = state_replication_seq(state_first.payload()).expect("plan state seq");
+    assert_eq!(state_seq, 36);
+    assert!(
+        spawn_seq < state_seq && state_seq < everfall_world::ladder::STATE_STREAM_SEQ_FLOOR,
+        "captured spawn and plan state precede the periodic floor"
+    );
+
+    let seeds = 200_u64;
+    for loss in [1_u32, 5, 20] {
+        for kind in ["spawn", "create", "stop"] {
+            let phases = if kind == "spawn" { 1 } else { 4 };
+            let trials = seeds * phases;
+            let mut overtaken = 0_u64;
+            let mut unresolved = 0_u64;
+            for seed in 0..seeds {
+                for phase in 0..phases {
+                    let (schedule, important) = model_schedule(kind, phase as u32);
+                    let key = seed.wrapping_mul(31).wrapping_add(phase);
+                    match model_trial(&schedule, important, loss, key) {
+                        Some(true) => overtaken += 1,
+                        Some(false) => {}
+                        None => unresolved += 1,
+                    }
+                }
+            }
+            let basis_points = overtaken * 10_000 / trials;
+            println!(
+                "OVERTAKE loss={loss}% kind={kind} overtaken={overtaken}/{trials} ({}.{:02}%) unresolved={unresolved}",
+                basis_points / 100,
+                basis_points % 100
+            );
+            if loss == 20 {
+                assert!(overtaken > 0, "{kind} can be overtaken at 20% loss");
+            }
+        }
+    }
+}
+
+fn journal_talking_session(talk_until: u32) -> RepSession {
+    let guid = 42u128.to_le_bytes();
+    let mut session = RepSession::with_journal(guid, [11, 12]);
+    let plan = ladder();
+    session.set_ladder(plan);
+    session
+        .on_app_data(&hex_bytes(CONNECT_REQUEST), 0)
+        .expect("connect");
+    session
+        .on_app_data(&hex_bytes(V3_REGISTRATION), 0)
+        .expect("register");
+    for now in 0..=talk_until {
+        let _ = tick_with_talking_peer(&mut session, now).expect("talking tick");
+    }
+    session
+}
+
+fn tick_silently(session: &mut RepSession, from: u32, to: u32) {
+    for now in from..=to {
+        let _ = session.tick(now).expect("silent tick");
+    }
+}
+
+fn assert_all_reliable_records_releasable(session: &mut RepSession) {
+    assert!(session.in_flight() > 0, "records were sent");
+    let _ = session
+        .on_app_data(&client_acks(1, 0, 4_095), 5_000)
+        .expect("ACK range");
+    assert_eq!(
+        session.in_flight(),
+        0,
+        "nothing lost: every record is releasable"
+    );
+}
+
+#[test]
+fn waking_after_a_leave_sends_stop_then_remove_in_order() {
+    let mut session = journal_talking_session(800);
+    let actor = [0x6b; 16];
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        player: player(),
+        position: PlanarPoint::new(9342.75, 2787.5),
+        height: 87.5,
+        pose: standing(801),
+        at_ms: 801,
+    });
+    for now in 801..=1_000 {
+        let _ = tick_with_talking_peer(&mut session, now).expect("present");
+    }
+    tick_silently(&mut session, 1_001, 1_600);
+    session.queue_remote_change(RemoteActorChange::Absent { actor });
+    tick_silently(&mut session, 1_601, 1_700);
+    let events = drawn(&mut session, 1_701..1_801);
+    let stop = events
+        .iter()
+        .position(|event| *event == Drawn::State(vec![90], 1))
+        .expect("stop-list bundle on wake");
+    let remove = events
+        .iter()
+        .position(|event| *event == Drawn::Remove(actor))
+        .expect("remove entry on wake");
+    assert!(stop < remove, "stop precedes removal: {events:?}");
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| **event == Drawn::Remove(actor))
+            .count(),
+        1,
+        "actor removed once"
+    );
+    assert_eq!(session.pending_remote_len(), 0, "nothing left queued");
+    assert_all_reliable_records_releasable(&mut session);
+}
+
+#[test]
+fn waking_after_a_leave_and_return_keeps_the_returned_state() {
+    let mut session = journal_talking_session(800);
+    let actor = [0x6b; 16];
+    let present = |at_ms| RemoteActorChange::Present {
+        actor,
+        player: player(),
+        position: PlanarPoint::new(9342.75, 2787.5),
+        height: 87.5,
+        pose: standing(at_ms),
+        at_ms,
+    };
+    session.queue_remote_change(present(801));
+    for now in 801..=1_000 {
+        let _ = tick_with_talking_peer(&mut session, now).expect("present");
+    }
+    tick_silently(&mut session, 1_001, 1_600);
+    session.queue_remote_change(RemoteActorChange::Absent { actor });
+    session.queue_remote_change(present(1_600));
+    tick_silently(&mut session, 1_601, 1_700);
+    let events = drawn(&mut session, 1_701..1_901);
+    assert_eq!(
+        events,
+        vec![
+            Drawn::State(vec![], 1),
+            Drawn::State(vec![90], 1),
+            Drawn::Remove(actor),
+            Drawn::Add(actor),
+            Drawn::State(vec![], 90),
+        ],
+        "stop, remove, add and the returned state are kept in order"
+    );
+    assert_eq!(session.pending_remote_len(), 0, "nothing left queued");
+    assert_all_reliable_records_releasable(&mut session);
+}
+
+#[test]
+fn waking_after_a_gear_change_during_silence_sends_the_new_gear() {
+    let mut session = journal_talking_session(800);
+    let actor = [0x6b; 16];
+    let position = PlanarPoint::new(9342.75, 2787.5);
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        player: player(),
+        position,
+        height: 87.5,
+        pose: standing(801),
+        at_ms: 801,
+    });
+    for now in 801..=1_000 {
+        let _ = tick_with_talking_peer(&mut session, now).expect("present");
+    }
+    tick_silently(&mut session, 1_001, 1_600);
+    let spawn = Bundle::<SpawnBaselineState>::decode(&spawn_baseline(), &SPAWN_BASELINE_EXTENTS)
+        .expect("spawn baseline");
+    let mut outfit = spawn.worn().expect("paperdoll");
+    outfit.retain(ItemStack::is_visible);
+    let old_number = outfit[0].item.number;
+    let new_number = if old_number < 127 {
+        old_number + 1
+    } else {
+        old_number - 1
+    };
+    outfit[0].item.number = new_number;
+    let changed = Arc::new(RemotePlayer {
+        character_id: player().character_id,
+        name: player().name.clone(),
+        outfit: Some(Outfit {
+            items: outfit,
+            change: 8,
+            takes_shield: [false; 2],
+            weapon_kinds: [WeaponKind::Unarmed; 2],
+            equip_load: everfall_world::EquipLoad::Normal,
+        }),
+    });
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        player: changed,
+        position,
+        height: 87.5,
+        pose: standing(1_600),
+        at_ms: 1_600,
+    });
+    tick_silently(&mut session, 1_601, 1_700);
+    let mut saw_change = false;
+    for now in 1_701..=1_801 {
+        for datagram in tick_with_talking_peer(&mut session, now).expect("wake tick") {
+            let Ok(decoded) = Datagram::decode(&datagram) else {
+                continue;
+            };
+            let Some(record) = decoded.records().first() else {
+                continue;
+            };
+            let payload = record.payload();
+            let vlq_len = 1 + payload[0].leading_ones() as usize;
+            let Ok(bundle) =
+                Bundle::<RemoteActorState>::decode(&payload[vlq_len..], &sent_remote_extents())
+            else {
+                continue;
+            };
+            if bundle.records()[0].record_id() != 90 {
+                continue;
+            }
+            let Some(paperdoll) = remote_paperdoll(&payload[vlq_len..]) else {
+                continue;
+            };
+            if paperdoll.visible_paperdoll_slots.delta == Some(8) {
+                assert_eq!(
+                    paperdoll
+                        .visible_item_visual_data
+                        .elements
+                        .first()
+                        .map(|v| v.number),
+                    Some(u64::from(new_number)),
+                    "new gear item is in the wake state"
+                );
+                saw_change = true;
+            }
+        }
+    }
+    assert!(saw_change, "gear change during silence is sent on wake");
+    assert_all_reliable_records_releasable(&mut session);
+}
+
+fn remote_paperdoll(body: &[u8]) -> Option<everfall_wire::generated::CodecRemotePlayerPaperdoll> {
+    let mut reader = everfall_wire::Reader::new(body);
+    reader.take("marker", 3).ok()?;
+    reader.u8("head").ok()?;
+    reader.prefix_varint("seq").ok()?;
+    reader.take("tail", 4).ok()?;
+    reader.u8("stopped").ok()?;
+    let listed = reader.u8("listed").ok()?;
+    for _ in 0..listed {
+        reader.take("interest", 2).ok()?;
+    }
+    reader.prefix_varint("payload_len").ok()?;
+    reader.u8("record_id").ok()?;
+    let _fragments = reader.u8("fragment_count").ok()?;
+    for extent in sent_remote_extents() {
+        let key = reader.prefix_varint("key").ok()?;
+        let type_index = reader.prefix_varint("type").ok()?;
+        if key == 62 && type_index == 3183 {
+            let bytes = reader.take("paperdoll", extent.payload_len).ok()?;
+            return everfall_wire::generated::CodecRemotePlayerPaperdoll::decode(bytes).ok();
+        }
+        reader.take("fragment", extent.payload_len).ok()?;
+    }
+    None
 }
