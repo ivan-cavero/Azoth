@@ -6,7 +6,7 @@ priority: normal
 state: open
 blocked_by:
 system:
-sources: [research/docs/character-identity.md, server/crates/everfall-gateway/src/identity.rs, server/crates/everfall-gateway/src/registry.rs, server/crates/everfall-gateway/src/routes/queue.rs]
+sources: [research/docs/character-identity.md, server/crates/everfall-gateway/src/identity.rs, server/crates/everfall-gateway/src/registry.rs, server/crates/everfall-gateway/src/routes/queue.rs, run-20261227-login-order-live]
 ---
 
 One pending item for the gateway fallbacks left unchanged when `efm enter` started
@@ -54,3 +54,6 @@ has no per-request caller identity, so the ranked fallbacks above remain open. A
 returning to the title screen later with no turn still goes through `reserve` with its
 saved fallback token (its own instance if it carries one) or the lowest free lease slot
 (normally instance 1); the shared profile can therefore still swap/duplicate it.
+
+
+Live 2026-12-27 ([run login-order-live](../runs/run-20261227-login-order-live.md)): 6/6 fresh pairs got Azoth_Dev and Azoth_Dev_2, B after restart kept its own character 6/6, same-process character screen re-entry kept its character, gateway-down gave a clear error and kill-efm left no turn leak. The fallback conditions above remain open; the shared-token + expired-lease title fallback was not live-run.

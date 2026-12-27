@@ -3,10 +3,10 @@ id: pending-third-actor-entry-stuck
 title: A client assigned the third actor 1b2c3d4e... stalls at WaitingForPlayerSpawn
 area: world-entry
 priority: normal
-state: open
+state: done
 blocked_by:
 system: world-entry
-sources: [run-20261226-idle-reentry]
+sources: [run-20261226-idle-reentry, run-20261227-actor-guid, run-20261227-actor-guid-parity]
 ---
 
 Finished when a fresh client process assigned actor 1b2c3d4e5f60718293a4b5c6d7e8f90a completes
@@ -45,3 +45,17 @@ spawning to InGame with A in the world.
 - 2026-12-27 closure note: the observer crashes after sim leave in that run were the shared-character crash
   (sim defaulted to A's character UUID), fixed by 08d88527; third actor V1 itself entered. This pending item
   stays open for 1b2c character/property.
+
+- 2026-12-27 server fix ([run](../runs/run-20261227-actor-guid.md), worktree `actor-guid`,
+  uncommitted): actor GUID parity measured as the separator (all known good even first byte; bad
+  1b2c and ffeed odd); worldd validates configured GUIDs (rejects odd/zero with clear message) and
+  generates unique retail-form even GUIDs per session with no list (N+1 and beyond 16 too), retargeting
+  the ladder actor fields only. Workspace tests 656 passed, fmt/clippy clean. Live test pending:
+  start worldd without EVERFALL_PEER_ACTORS, two real clients with own characters + four simulated
+  own-character clients (6 generated entries) all enter; configured 1b2c on fixed server is rejected
+  at start (clear control uses old build for client stall). Pending stays open until live result.
+
+
+## Closed
+
+- 2026-12-27 ([live parity run](../runs/run-20261227-actor-guid-parity.md), [actor-guid run](../runs/run-20261227-actor-guid.md)): the 1b2c stall is the odd low bit of the actor GUID first byte; its even twin 1a2c... entered live, and six generated even actors (A, B + 4 sims) all entered with no actor list. Server commit 3cad62f5 rejects odd configured GUIDs and emits/generates only even ones; a client still stalls if handed odd 1b2c by an old server.

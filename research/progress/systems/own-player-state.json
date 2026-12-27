@@ -23,9 +23,11 @@
       "server": "verified",
       "evidence": [
         "server/crates/everfall-wire/tests/spawn_baseline.rs",
-        "run:run-20261220-actor-guid"
+        "run:run-20261220-actor-guid",
+        "run:run-20261227-actor-guid",
+        "run:run-20261227-actor-guid-parity"
       ],
-      "missing": "Find why one tested ID stalled the client while loading."
+      "missing": "Server emits only even-first-byte actor GUIDs; live one-bit test 4/4 (run-20261227-actor-guid-parity); exact client check of the odd bit is not decompiled."
     },
     {
       "id": "health-mana-stamina",

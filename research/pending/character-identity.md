@@ -6,7 +6,7 @@ priority: normal
 state: open
 blocked_by:
 system: world-entry
-sources: [research/docs/character-identity.md, run-20261225-new-character-id-live, run-20261225-new-character-prologue, run-20261226-gateway-character-store, run-20261227-identity-ticket-match]
+sources: [research/docs/character-identity.md, run-20261225-new-character-id-live, run-20261225-new-character-prologue, run-20261226-gateway-character-store, run-20261227-identity-ticket-match, run-20261227-login-order-live, run-20261227-one-session-per-character, run-20261227-identity-observe-live]
 ---
 
 Finished when worldd knows the character's server-verified identity before sealing the
@@ -30,16 +30,29 @@ spawn, and position, inventory and progress can be keyed by (world_id, character
   [isolation](../runs/run-20261227-leave-crash-isolation.md)): duplicate-character rule and own-character
   skip hold; 6 fresh pairs + 10 min two real + sim no crash. Temporary untracked worlds.json put all on
   world 001 for validation; no code switch added.
-- Open: fresh pairs swapped A/B characters 4/6. Kick loop seen on ba7a91cf; 6d3296fe changed the
-  rule to character-only key with living session (<=1500 ms) staying and newcomer refused, but it
-  is unit/integration tested only and needs a live test. Swapped login is still open. Finish the
-  verified-ticket one-session/enforce yield rule, then live test verified identity (observe/enforce).
+- Login order live ([run](../runs/run-20261227-login-order-live.md), origin/main 8a261293):
+  6/6 fresh pairs got the right characters A Azoth_Dev / B Azoth_Dev_2 and world registrations
+  matched; B after restart kept Azoth_Dev_2 6/6 with no duplicate loop; B same-process character
+  screen re-entry kept its character; gateway down gave a clear fast error; killing efm during a
+  B start left no turn leak. Swapped login closed. The title-screen fallback with shared saved
+  token and expired lease was not live-tested.
+- One session per character 6d3296fe live ([run](../runs/run-20261227-one-session-per-character.md)):
+  living A + 30 sim retries on A's character gave 30/30 duplicate-refused with A unaffected; a
+  refused real client showed Popup_OnConnectionFail_MainMenu, retried every ~2.1 s (18 refusals per
+  trial) and entered by itself 0.94/1.76 s after the holder left; A minimised 2 min had longest
+  inbound gap 53 ms. A 5 s cut resumed; a 15 s cut exposed open defect
+  [reconnect-without-v3](../pending/reconnect-without-v3.md).
+- Observe live ([run](../runs/run-20261227-identity-observe-live.md)): 5/5 entries reported
+  ticket-match=refreshed, character-match=yes, world-match=yes, verified=no, elapsed_ms=0: A, B,
+  A same-process menu re-entry, A after 15 s cut via menu, and A after 5 min menu idle.
+- Open: live enforce run (observe only so far) and the verified-ticket one-session/enforce yield
+  rule; position/inventory restore keyed VerifiedCharacter.
 ## What is implemented (2026-12-27)
 
 - **Measured fact:** in three real entries (A, B, A fresh process after menu), V3
   `client_signature` carried the refreshed queue ticket id; character and world matched
   (`run-20261227-identity-ticket-match`, ticket-match=refreshed, character-match=yes,
-  world-match=yes, elapsed_ms=0). Same-process menu re-entry was not measured.
+  world-match=yes, elapsed_ms=0). Same-process menu re-entry measured in run-20261227-identity-observe-live.
 - **Ticket ids:** dashed UUID-v4-shaped ids from `everfall_net::random_bytes`
   (OpenSSL `rand_bytes`); gateway depends on everfall-net only; `check_rust_boundaries`
   allows everfall-gateway as the second documented dependent and keeps openssl out of
@@ -105,7 +118,7 @@ spawn, and position, inventory and progress can be keyed by (world_id, character
   tickets, replay, and accidental cross-character use; a malicious friend who edits
   client headers can still claim another instance's persona.
 - **Not done:** restore of position/inventory keyed by VerifiedCharacter; one active
-  session per verified character; same-process menu re-entry measurement.
+  session per verified character; live enforce run.
 - **Duplicate live sessions (2026-12-27):** inside one worldd the key is the character alone. A
   living session (last inbound datagram <=1500 ms ago) stays and a newcomer is refused; a session
   silent >1500 ms is dead and is replaced at once. There is no enforce yield exception: any living
@@ -151,5 +164,5 @@ Never print the secret, ticket or UUIDs.
 
 - VerifiedCharacter used by position/inventory restore keyed (world_id, character_id),
   with one-active-session policy for verified characters.
-- Same-process menu re-entry measured; live observe/enforce run recorded.
+- Same-process menu re-entry live measured and observe run recorded; enforce live run pending.
 - Real account ownership design if the trusted-friends limitation is insufficient.

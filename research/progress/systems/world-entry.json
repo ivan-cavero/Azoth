@@ -11,9 +11,10 @@
       "evidence": [
         "card:flow.world-entry.rung.registration",
         "server/crates/everfall-world/tests/rep_carrier.rs",
-        "run:run-20261219-worldd-gate"
+        "run:run-20261219-worldd-gate",
+        "run:run-20261227-identity-observe-live"
       ],
-      "missing": "Several response fields remain unnamed; the login ticket is verified in off/observe/enforce modes (default off, pending-character-identity) but is not yet used to restore state and enforce has not had a live run."
+      "missing": "Several response fields remain unnamed; login ticket verified in observe live 5/5 refreshed (run-20261227-identity-observe-live, default off pending-character-identity), not yet used to restore state; enforce has not had a live run."
     },
     {
       "id": "entry-ladder",
@@ -24,9 +25,10 @@
         "server/crates/everfall-world/src/ladder.rs",
         "server/crates/everfall-world/tests/ladder_order.rs",
         "run:run-20261203-envelope-ahead",
-        "run:run-20261226-idle-reentry"
+        "run:run-20261226-idle-reentry",
+        "run:run-20261227-actor-guid-parity"
       ],
-      "missing": "Unnamed runs in calendar, timing, self-identification and level-info records. A third actor 1b2c3d4e... stalls in WaitingForPlayerSpawn even in a fresh process (pending-third-actor-entry-stuck)."
+      "missing": "Unnamed runs in calendar, timing, self-identification and level-info records. Third actor 1b2c odd stall fixed by even actor GUID policy (pending-third-actor-entry-stuck closed); live parity 4/4 and six generated actors entered (run-20261227-actor-guid-parity)."
     },
     {
       "id": "spawn-player",

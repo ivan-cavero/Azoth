@@ -43,7 +43,6 @@ Keep server-only load apart from networked player counts. Scaling is in [server-
   is now its own third character (not A's), with `--character UUID`; 08d88527 added the duplicate-character
   rule. Sim forced to A's character + real A exercised duplicate close/reconnect (2.07-2.14 s auto retry)
   and ~2.2 s kick loop, no crash; own-character sim 5 rounds; two real + sim 10 min all saw all, no crash.
-  Validation required temporary worlds.json all world 001. 6d3296fe later changed duplicate rule to character-only/living-session (sim defaults world 002, --world UUID); unit/integration tested only, live test pending. Still open: traffic/timing/range exit/clean
-  close comparison for the full checklist; swapped-pair kick loop belongs to character-identity.
+  Validation required temporary worlds.json all world 001. 6d3296fe later changed duplicate rule to character-only/living-session (sim defaults world 002, --world UUID), live-validated in run-20261227-one-session-per-character; login order fixed 6/6 in run-20261227-login-order-live. Still open: traffic/timing/range exit/clean close comparison for the full checklist.
 - 2026-12-27 [three players](../runs/run-20261227-three-players.md) earlier crashed A 4/4 because the sim
   default character equaled A's own; fixed by sim's own default above.

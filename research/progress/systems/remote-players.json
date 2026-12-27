@@ -31,9 +31,12 @@
         "run:run-20261226-live-stop-removal",
         "finding:finding-2026-12-27-real-client-crashes-shared-character",
         "run:run-20261227-leave-crash-fix-validation",
-        "finding:finding-2026-12-27-reconnect-displacement-and-world-key"
+        "finding:finding-2026-12-27-reconnect-displacement-and-world-key",
+        "run:run-20261227-one-session-per-character",
+        "run:run-20261227-login-order-live",
+        "run:run-20261227-actor-guid-parity"
       ],
-      "missing": "Three actors at once live with two real + sim (10 min validated); three real clients untested. An observer sees at most 38 others. Duplicate-character rule live-validated on 08d88527+ba7a91cf; 6d3296fe living-session rule unit-tested only, live test pending; swapped login (4/6) open."
+      "missing": "Three actors at once live with two real + sim (10 min validated); six generated actors live (run-20261227-actor-guid-parity); three real clients untested. Observer shows at most 38 others in actor-GUID order without distance priority (pending-session-and-crowd-limits). Duplicate-character and 1500 ms living-session rules live-validated (run-20261227-one-session-per-character); login order fixed live 6/6 (run-20261227-login-order-live)."
     },
     {
       "id": "remote-position",
