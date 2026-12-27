@@ -118,12 +118,22 @@ pub(crate) fn persona_from_headers(headers: &Headers) -> Option<String> {
 /// How long an announced login waits for its client to reach the login.
 const ANNOUNCED_LOGIN_LIFE: Duration = Duration::from_secs(300);
 
+/// Serializes claiming announcement files.
+///
+/// On Windows two concurrent `remove_file` calls on the same path can both
+/// succeed (measured 1764 of 2000 races), so without this the two clients
+/// would both consume the oldest announcement and both become instance 1.
+static ANNOUNCED_LOCK: Mutex<()> = Mutex::new(());
+
 /// The instance of the client that is logging in now, when `efm` announced it.
 ///
 /// Every client on this PC sends the same saved token, so nothing in the request
 /// tells them apart. `efm` leaves an empty file named after the instance just
 /// before it launches one. The oldest file is the client that logs in first.
 pub(crate) fn take_announced_login(discovery_dir: &Path) -> Option<i64> {
+    let _claim = ANNOUNCED_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut waiting: Vec<(SystemTime, i64, PathBuf)> =
         fs::read_dir(discovery_dir.join("next-logins"))
             .ok()?

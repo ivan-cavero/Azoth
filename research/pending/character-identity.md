@@ -13,6 +13,16 @@ Finished when worldd knows the character's server-verified identity before seali
 spawn baseline, rejects forged, expired, reused and another player's tickets before
 spawn, and position, inventory and progress can be keyed by (world_id, character_id).
 
+## Announced-login race fixed (2026-12-27)
+
+- The shared-character real-client crashes came from two concurrent title-screen
+  `/tokens` claims both removing `next-logins/1` on Windows; both got instance 1 /
+  `Azoth_Dev`. Fixed in `identity.rs` by serializing `take_announced_login` with a
+  static mutex; concurrent regression test and evidence are in
+  `run-20261227-instance-character` and
+  `finding-2026-12-27-announced-login-race-shared-character`. Gateway unknown/missing
+  persona fallbacks (persona/character/world) remain documented there.
+
 ## What is implemented (2026-12-27)
 
 - **Measured fact:** in three real entries (A, B, A fresh process after menu), V3

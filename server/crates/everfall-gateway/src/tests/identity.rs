@@ -152,3 +152,50 @@ fn two_fresh_logins_get_distinct_identities_then_persona_carries_it() {
     let again = post_tokens(json!({"fallbackToken": fallback}));
     assert_eq!(again["account"]["personaId"], Value::String(second_persona));
 }
+
+#[test]
+fn concurrent_announced_logins_get_distinct_instances_and_characters() {
+    use std::sync::{Arc, Barrier};
+    use std::thread;
+
+    let tmp = TempDir::new("identity-announced-race");
+    let dir = tmp.path.join("next-logins");
+    for round in 0..100 {
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("announcement folder");
+        // A launches before B, so efm writes 1 then 2; both clients then
+        // exchange tokens at the same moment from title screens.
+        std::fs::write(dir.join("1"), b"").expect("A announcement");
+        std::fs::write(dir.join("2"), b"").expect("B announcement");
+        let barrier = Arc::new(Barrier::new(2));
+        let workers: Vec<_> = (0..2)
+            .map(|_| {
+                let barrier = Arc::clone(&barrier);
+                let discovery = tmp.path.clone();
+                thread::spawn(move || {
+                    barrier.wait();
+                    take_announced_login(&discovery)
+                })
+            })
+            .collect();
+        let mut got: Vec<i64> = workers
+            .into_iter()
+            .map(|worker| worker.join().expect("login thread").expect("announcement"))
+            .collect();
+        got.sort_unstable();
+        let characters: Vec<String> = got
+            .iter()
+            .map(|instance| character_for_instance(Some(*instance)))
+            .collect();
+        assert_ne!(
+            characters[0], characters[1],
+            "round {round}: two clients got the same announced instance {got:?} and character {}",
+            characters[0]
+        );
+        assert_eq!(
+            got,
+            vec![1, 2],
+            "round {round}: expected both announced instances"
+        );
+    }
+}

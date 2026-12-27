@@ -252,6 +252,9 @@ fn handle_compare_connection(stream: TcpStream, state: &State, expected_host: &s
         .path
         .split_once('?')
         .map_or(request.path.as_str(), |(before, _)| before);
+    // Consume a small request body before any response (including auth failures),
+    // so close does not reset the connection with unread bytes and hide the reply.
+    let body = read_body(&mut reader, &request.headers);
     let response = if request.method != "POST" || (path != COMPARE_PATH && path != REDEEM_PATH) {
         text_response(404, "text/plain", b"identity route not found\n".to_vec())
     } else if request.headers.get("Host") != Some(expected_host) {
@@ -264,7 +267,7 @@ fn handle_compare_connection(stream: TcpStream, state: &State, expected_host: &s
     ) {
         text_response(403, "text/plain", b"missing secret\n".to_vec())
     } else {
-        match read_body(&mut reader, &request.headers) {
+        match body {
             Some(body) => {
                 let payload = if path == COMPARE_PATH {
                     compare_response(&state.queue_tickets, &body)
