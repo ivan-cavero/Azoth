@@ -14,6 +14,7 @@ members = [
     "crates/everfall-identity",
     "crates/everfall-net",
     "crates/everfall-sim",
+    "crates/everfall-sim-client",
     "crates/everfall-wire",
     "crates/everfall-world",
     "crates/everfall-worldd",

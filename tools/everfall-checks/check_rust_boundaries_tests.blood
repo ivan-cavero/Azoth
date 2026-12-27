@@ -88,6 +88,19 @@ test "check-rust-boundaries keeps openssl in everfall-net and everfall-net in ev
     }
 }
 
+test "check-rust-boundaries allows the simulated client openssl dep and config env" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-rust")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        crate_with(root, "everfall-sim-client", valid_manifest("everfall-sim-client", "[dependencies]\nopenssl = \"0.10\"\n"), "use openssl::ssl;\n")?
+        put(root, "server/crates/everfall-sim-client/src/config.rs", "fn f() { std::env::var(\"X\"); }\n")?
+        let outcome: Outcome = check_rust_boundaries(root)
+        assert outcome.passed
+        assert outcome.stdout.len() == 1 && outcome.stdout[0] == "check-rust-boundaries: ok (1 crates, 0/6 opaque sites)"
+    }
+}
+
 test "check-rust-boundaries rejects every forbidden simulation import" {
     provide { std.sys.Host } {
         let t = std.test.TempDir.with_prefix("checks-rust")?

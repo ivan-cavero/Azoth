@@ -1,0 +1,15 @@
+[package]
+name = "everfall-sim-client"
+description = "One simulated player over the real Everfall DTLS and REP path."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+everfall-wire = { path = "../everfall-wire" }
+openssl = "0.10"

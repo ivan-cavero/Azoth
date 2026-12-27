@@ -209,7 +209,7 @@ priv fn check_rust_boundaries_inner(root: str) -> Outcome needs { std.sys.Fs } f
         if crate_name == "everfall-sim" && manifest.dependencies.len() > 0 {
             problems.push("everfall-sim: depends on ${py_repr_list(manifest.dependencies)}; the simulation depends on nothing")
         }
-        if crate_name != "everfall-net" && has_str(manifest.dependencies, "openssl") {
+        if crate_name != "everfall-net" && crate_name != "everfall-sim-client" && has_str(manifest.dependencies, "openssl") {
             problems.push("${crate_name}: depends on openssl; OpenSSL stays in everfall-net")
         }
         if crate_name != "everfall-worldd" && has_str(manifest.dependencies, "everfall-net") {
@@ -228,10 +228,10 @@ priv fn check_rust_boundaries_inner(root: str) -> Outcome needs { std.sys.Fs } f
                     .None => {},
                 }
             }
-            if crate_name != "everfall-net" && find_token(text, "openssl::", 0, false) is .Some(_) {
+            if crate_name != "everfall-net" && crate_name != "everfall-sim-client" && find_token(text, "openssl::", 0, false) is .Some(_) {
                 problems.push("${rel}: `openssl::` outside everfall-net")
             }
-            let in_binary_config: bool = (crate_name == "everfall-worldd" || crate_name == "everfall-gateway") && source_rel == "config.rs"
+            let in_binary_config: bool = (crate_name == "everfall-worldd" || crate_name == "everfall-gateway" || crate_name == "everfall-sim-client") && source_rel == "config.rs"
             if !in_binary_config && find_token(text, "std::env", 0, true) is .Some(_) {
                 problems.push("${rel}: `std::env` outside a binary's config")
             }

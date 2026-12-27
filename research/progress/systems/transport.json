@@ -11,7 +11,8 @@
       "evidence": [
         "server/crates/everfall-net/tests/handshake.rs",
         "run:run-20261219-worldd-gate",
-        "docs/adr/0004-dtls-crypto-stack.md"
+        "docs/adr/0004-dtls-crypto-stack.md",
+        "run:run-20261226-simulated-client"
       ],
       "missing": "Proven only with the private patched client, not the stock one."
     },
@@ -35,7 +36,8 @@
       "evidence": [
         "server/crates/everfall-world/tests/post_registration.rs",
         "finding:finding-2026-10-25-carrier-flags-move-three-rungs",
-        "finding:finding-2026-10-25-complete-rung-map"
+        "finding:finding-2026-10-25-complete-rung-map",
+        "server/crates/everfall-sim-client/src/ack.rs"
       ],
       "missing": "A live run with deliberate packet loss."
     },
@@ -72,7 +74,8 @@
         "server/crates/everfall-net/tests/handshake.rs",
         "run:run-20261226-peer-close-ghost",
         "run:run-20261226-live-close-rejoin",
-        "run:run-20261226-live-stop-removal"
+        "run:run-20261226-live-stop-removal",
+        "run:run-20261226-simulated-client"
       ],
       "missing": "A closed or silent client is removed and disappears from the other screen. A killed process and a network cut were not tested live."
     }

@@ -28,6 +28,17 @@
       "missing": "They do not see each other's bodies; test more than two."
     },
     {
+      "id": "simulated-player",
+      "title": "One simulated player uses the real network path",
+      "knowledge": "understood",
+      "server": "verified",
+      "evidence": [
+        "server/crates/everfall-sim-client/tests/player.rs",
+        "run:run-20261226-simulated-client"
+      ],
+      "missing": "A real client must see it and traffic, timing, range exit and close must be compared with a real client; freeze/wake measured on base and origin/main; no load test yet."
+    },
+    {
       "id": "many-clients",
       "title": "The server holds a target number of players",
       "knowledge": "none",
