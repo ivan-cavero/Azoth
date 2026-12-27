@@ -23,6 +23,7 @@ mod server;
 mod services;
 mod snapshot;
 mod trust;
+mod turn;
 mod view;
 mod world_control;
 use client::{SLOTS, Slot};
@@ -90,7 +91,8 @@ const USAGE: &str = "Usage: efm COMMAND
 Set EFM_AGENT to the name other agents and people should see.
 Errors start with `busy:` (another agent has it) or `human_control:` (a person has it) or
 `needs_you:` (`enter` met something unexpected: look at its picture, answer it, run `enter` again) or
-`disconnected:` (run `restart`) or
+`disconnected:` (run `restart`), `login_timeout:` (start waited for the client's turn),
+`gateway_down:` (the gateway is not on port 8080; run `services start`) or
 `probe_running:` (a probe is attached: no unlock, close or restart until it ends).";
 
 fn status(slot: Slot) -> client::Result<serde_json::Value> {

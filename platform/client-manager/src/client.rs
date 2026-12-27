@@ -373,15 +373,6 @@ fn remove_old_captures(run: &Path, now: u64) -> Result<()> {
     }
     Ok(())
 }
-/// Tells the gateway which client logs in next, so A is always character 1, B is
-/// character 2 and so on. The clients share one saved login and cannot say it.
-fn announce_login(slot: Slot) -> Result<()> {
-    let instance = 1 + SLOTS.iter().position(|s| *s == slot).unwrap_or_default();
-    let dir = repo().join(".azoth/gateway/mock_discovery/next-logins");
-    fs::create_dir_all(&dir)?;
-    Ok(fs::write(dir.join(instance.to_string()), "")?)
-}
-
 /// Held while a client is launched and while the services change, so neither happens under the
 /// other.
 pub(crate) fn exclusive() -> Result<fs::File> {
@@ -396,6 +387,16 @@ pub(crate) fn start(slot: Slot, owner: Owner) -> Result<String> {
     let _lock = exclusive()?;
     if pid(slot).is_ok() {
         return Err(format!("Client {slot} is already running").into());
+    }
+    let gateway = crate::services::report()?
+        .services
+        .into_iter()
+        .find(|status| status.service == crate::services::Service::Gateway);
+    if !gateway.is_some_and(|status| status.answers) {
+        return Err(
+            "gateway_down: the gateway is not running on port 8080; run `efm services start` first"
+                .into(),
+        );
     }
     let path = exe()?;
     let _verified = check(&path)?;
@@ -430,13 +431,31 @@ pub(crate) fn start(slot: Slot, owner: Owner) -> Result<String> {
         fs::write(run.join("profile-before.json"), before)?;
         control::set(slot, owner)
     };
-    announce_login(slot)?;
-    let id = if owner == Owner::Manual {
-        desktop::launch_manual(&path, &temp, record)?
+    let turns = crate::turn::Turns::new(repo().join(".azoth/gateway/mock_discovery/next-logins"));
+    let turn = turns.announce(slot)?;
+    let id = match if owner == Owner::Manual {
+        desktop::launch_manual(&path, &temp, record)
     } else {
-        desktop::launch(slot, &path, &temp, record)?
+        desktop::launch(slot, &path, &temp, record)
+    } {
+        Ok(id) => id,
+        Err(error) => {
+            crate::turn::Turns::withdraw(&turn);
+            return Err(error);
+        }
     };
-    control::log(slot, &format!("Launched, PID {}", id.pid))?;
+    if let Err(error) = control::log(slot, &format!("Launched, PID {}", id.pid)) {
+        crate::turn::Turns::withdraw(&turn);
+        let _ = close(slot);
+        return Err(error);
+    }
+    if let Err(error) = turns.wait_claimed(slot, &turn) {
+        let closing = match close(slot) {
+            Ok(_) => "the launched client was closed".to_owned(),
+            Err(close_error) => format!("closing the launched client failed: {close_error}"),
+        };
+        return Err(format!("{error}; {closing}").into());
+    }
     Ok(format!("Client {slot} launched, PID {}", id.pid))
 }
 

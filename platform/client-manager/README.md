@@ -81,6 +81,8 @@ Set `EFM_AGENT` to your name. Commands reserve the client for two minutes.
 | --- | --- |
 | `needs_you:` | `enter` met something unexpected, such as a welcome message or first-time setup. Look at the picture it names, answer it, run `enter` again. |
 | `disconnected:` | The game lost the server and cannot enter again. Run `efm restart A`: it closes, launches and enters. |
+| `login_timeout:` | The launched client did not reach login within 45 s; its turn was cleared and the client closed. Run `efm start X` again. |
+| `gateway_down:` | The gateway is not answering on port 8080. Run `efm services start`. |
 | `busy:` | Another agent has the client. |
 | `human_control:` | A person has the client. Wait until `status` says otherwise. |
 | `probe_running:` | A probe is attached. `unlock`, `close` and `restart` wait until it ends. |

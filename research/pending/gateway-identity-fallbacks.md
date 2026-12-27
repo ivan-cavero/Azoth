@@ -46,3 +46,11 @@ checking the registered character. Ranked by how much harm each silent choice ca
 No fallback behavior is changed here; `efm` now reports the server-registered
 character, warns when it differs from the slot's seed character, and fails on a
 duplicate, untied port or missing registration.
+
+Login turn ownership is now deterministic in efm: one start at a time clears leftover turns,
+announces only its own slot, launches, and waits until the gateway claims that turn
+(45 s limit, clear login_timeout error that closes the launched client). The gateway still
+has no per-request caller identity, so the ranked fallbacks above remain open. A client
+returning to the title screen later with no turn still goes through `reserve` with its
+saved fallback token (its own instance if it carries one) or the lowest free lease slot
+(normally instance 1); the shared profile can therefore still swap/duplicate it.
