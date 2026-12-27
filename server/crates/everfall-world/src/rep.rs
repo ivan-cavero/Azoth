@@ -274,6 +274,13 @@ impl RepSession {
         self.world_id
     }
 
+    /// Time of the last inbound decrypted datagram from this peer, on the
+    /// session clock (`clock_ms`).
+    #[must_use]
+    pub const fn last_inbound_at_ms(&self) -> Option<u32> {
+        self.last_inbound_at_ms
+    }
+
     /// The `level_context_key` this session's `0x663` ladder carries, once armed.
     #[must_use]
     pub fn level_context_key(&self) -> Option<u64> {

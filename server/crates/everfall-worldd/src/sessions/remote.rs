@@ -49,6 +49,9 @@ impl PeerState {
     ) -> Vec<String> {
         if self.session.character_id() == Some(player.character_id) {
             self.own_character_skips = self.own_character_skips.saturating_add(1);
+            if !self.own_character_logged.insert(actor) {
+                return Vec::new();
+            }
             let actor = actor_hex(actor);
             return vec![format!(
                 "remote-actor own-character actor={actor} count={}",
@@ -324,7 +327,8 @@ mod tests {
         );
         // New peer registers the same character as old; old is removed at that V3.
         let character = everfall_identity::character_for_instance(Some(2));
-        answered_replies(sessions.on_app_data(new, &v3_registration(&character), CLOCK_MS + 500));
+        // Old sent its V3 at +100 ms; at +2000 ms it has been silent longer than 1.5 s.
+        answered_replies(sessions.on_app_data(new, &v3_registration(&character), CLOCK_MS + 2_000));
         let lines = sessions.refresh_remote_actors(10.0);
         let observer_lines: Vec<&str> = lines
             .iter()
@@ -396,14 +400,14 @@ mod tests {
             .get_mut(&observer)
             .unwrap()
             .show(actor, view, &player);
-        assert_eq!(
-            second,
-            vec![
-                "remote-actor own-character actor=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa count=2"
-                    .to_owned()
-            ]
-        );
+        assert_eq!(second, Vec::<String>::new());
         assert_eq!(sessions.by_peer[&observer].own_character_skips, 2);
+        assert_eq!(
+            sessions.by_peer[&observer].own_character_logged.len(),
+            1,
+            "one log line per observer/actor pair"
+        );
+        assert!(sessions.remove(observer));
     }
 
     fn test_look() -> everfall_world::Look {

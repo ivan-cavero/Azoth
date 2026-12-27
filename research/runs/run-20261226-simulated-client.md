@@ -198,6 +198,9 @@ client from 81 to 36.
 
 - No gateway HTTP, queue or ticket; direct game port; generated session UUID, default
   character, world `00000000-0000-4000-8000-000000000001`.
+  - 2026-12-27 note: the simulator's default V3 world is now world 002 (the captured real 1.460
+    client's value); `--world UUID` selects another world, and the world 001 above records the
+    first version and was not rewritten.
 - DTLS uses explicit public-certificate trust (`SslVerifyMode::PEER`), not real client
   pinning; connect request is one record; V3 registration is one plaintext record with
   the opaque 32-byte prelude, not the 3-chunk LZ4 request.

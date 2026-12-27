@@ -164,6 +164,7 @@ impl WorldServer {
     fn config(&self, path: PathMode, run_for: Duration, ending: Ending) -> RunConfig {
         RunConfig {
             character_id: RunConfig::default().character_id,
+            world_id: RunConfig::default().world_id,
             path,
             run_for,
             ending,
@@ -409,12 +410,41 @@ fn two_players_see_each_other_enter_and_leave() {
 }
 
 #[test]
-fn duplicate_character_replaces_old_session_and_closes_it() {
+fn duplicate_character_replaces_silent_old_session_and_closes_it() {
+    let server = WorldServer::start(&[ACTOR_A, ACTOR_B]);
+    let address = server.address();
+    let a_config = server.config(PathMode::Stand, Duration::from_millis(300), Ending::Silence);
+    let b_config = server.config(
+        PathMode::Stand,
+        Duration::from_millis(300),
+        Ending::CleanLeave,
+    );
+    let a = thread::spawn(move || run_session(address, &a_config));
+    server.wait_for("input: ", 1);
+    // A sent for 300 ms, then remains in its silence wait; >1500 ms without a
+    // datagram makes it dead while its connection is still in worldd.
+    thread::sleep(Duration::from_millis(2_100));
+    let b = run_session(address, &b_config).expect("new session enters");
+    assert!(b.entered, "{b:?}");
+    let lines = server.wait_for("Closed: duplicate-character", 1);
+    let a_report = a.join().expect("A thread").expect("A session");
+    assert!(a_report.entered, "{a_report:?}");
+    let log = lines.join("\n");
+    assert_eq!(
+        count_line(&lines, "Closed: duplicate-character"),
+        1,
+        "{log}"
+    );
+    assert_eq!(count_line(&lines, "NOT PARSED"), 0, "{log}");
+}
+
+#[test]
+fn living_duplicate_is_refused_with_one_short_line() {
     let server = WorldServer::start(&[ACTOR_A, ACTOR_B]);
     let address = server.address();
     let a_config = server.config(
         PathMode::Stand,
-        Duration::from_millis(3000),
+        Duration::from_millis(1_800),
         Ending::CleanLeave,
     );
     let b_config = server.config(
@@ -424,14 +454,19 @@ fn duplicate_character_replaces_old_session_and_closes_it() {
     );
     let a = thread::spawn(move || run_session(address, &a_config));
     server.wait_for("input: ", 1);
-    let b = run_session(address, &b_config).expect("new session enters");
+    let _ = run_session(address, &b_config);
+    let lines = server.wait_for("Closed: duplicate-refused", 1);
     let a_report = a.join().expect("A thread").expect("A session");
     assert!(a_report.entered, "{a_report:?}");
-    assert!(b.entered, "{b:?}");
-    assert_eq!(count_line(&server.lines(), "registration answered"), 2);
-    let lines = server.wait_for("Closed: duplicate-character", 1);
-    assert_eq!(count_line(&lines, "Closed: duplicate-character"), 1);
-    assert_eq!(count_line(&lines, "NOT PARSED"), 0);
+    let log = lines.join("\n");
+    assert_eq!(count_line(&lines, "Closed: duplicate-refused"), 1, "{log}");
+    assert_eq!(count_line(&lines, "registration answered"), 1, "{log}");
+    assert_eq!(
+        count_line(&lines, "ACTOR CONNECTION WINDOW OPEN"),
+        1,
+        "{log}"
+    );
+    assert_eq!(count_line(&lines, "NOT PARSED"), 0, "{log}");
 }
 
 #[test]

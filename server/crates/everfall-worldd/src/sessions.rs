@@ -63,6 +63,8 @@ struct PeerState {
     seen_actors: BTreeSet<[u8; 16]>,
     /// Remote views skipped because their character id is the observer's own.
     own_character_skips: u64,
+    /// Own-character actors already logged once for this observer.
+    own_character_logged: BTreeSet<[u8; 16]>,
     changes: RemoteChanges,
     /// When a step of this player last went out ahead of the world tick.
     shared_at_ms: Option<u64>,
@@ -114,6 +116,12 @@ fn level_context_key_seed() -> u64 {
     let seed = nanos.rotate_left(17) ^ 0x9e37_79b9_7f4a_7c15;
     if seed == 0 { 1 } else { seed }
 }
+
+/// A registered session that sent a datagram within this window is alive.
+///
+/// Measured healthy clients were silent at most 275 ms (122 ms while loading);
+/// a cut client's automatic return takes at least 2.07 s.
+const LIVE_SILENCE_MS: u32 = 1_500;
 
 /// One REP session and movement policy per connected peer, plus the shared ladder.
 #[derive(Debug)]
@@ -227,6 +235,9 @@ pub(crate) enum Outgoing {
         v3_answered_now: bool,
         /// Prior live session of the same character removed by this registration.
         replaced: Option<SocketAddr>,
+        /// The new peer arrived while the existing session was alive and was
+        /// removed; the existing session stays and the transport is closed.
+        refused: bool,
     },
 }
 
@@ -552,6 +563,7 @@ impl Sessions {
             remote_views: BTreeMap::new(),
             seen_actors: BTreeSet::new(),
             own_character_skips: 0,
+            own_character_logged: BTreeSet::new(),
             shared_at_ms: None,
             changes: RemoteChanges::default(),
         };
@@ -570,6 +582,15 @@ impl Sessions {
         let Some(state) = self.by_peer.remove(&peer) else {
             return false;
         };
+        if state.own_character_skips > 0 {
+            crate::log::log_peer(
+                peer,
+                format_args!(
+                    "remote-actor own-character closed count={}",
+                    state.own_character_skips
+                ),
+            );
+        }
         self.world.remove(state.id);
         self.forced_peers.remove(&peer);
         self.force_engaged = !self.forced_peers.is_empty();
@@ -593,7 +614,7 @@ impl Sessions {
         let was_answered = session.v3_responded();
         let connect_replies_before = session.connect_replies();
         let time_facet_before = session.time_facet();
-        let (mut outgoing, new_identity) = match session.on_app_data_reported(data, now) {
+        let (mut outgoing, new_character) = match session.on_app_data_reported(data, now) {
             Ok(answer) => {
                 let retained_objectives = if answer.journal.is_empty() {
                     None
@@ -607,9 +628,7 @@ impl Sessions {
                 let connect_answered =
                     (connect_replies != connect_replies_before).then_some(connect_replies);
                 let v3_answered_now = !was_answered && session.v3_responded();
-                let new_identity = v3_answered_now
-                    .then(|| (session.world_id(), session.character_id()))
-                    .and_then(|(world, character)| character.map(|character| (world, character)));
+                let new_character = v3_answered_now.then(|| session.character_id()).flatten();
                 if v3_answered_now {
                     state.player = session
                         .character_id()
@@ -638,31 +657,41 @@ impl Sessions {
                         connect_answered,
                         v3_answered_now,
                         replaced: None,
+                        refused: false,
                     },
-                    new_identity,
+                    new_character,
                 )
             }
             Err(error) => (Outgoing::Error(error), None),
         };
-        if let Some((world_id, character_id)) = new_identity {
-            // Latest V3 registration wins for the same (world, character), so a
-            // reconnect replaces a session still waiting for the 10 s silence close.
-            // With ticket identity in enforce mode an unverified newcomer must not
-            // displace a verified session; its verification result arrives later.
-            let duplicate = self
+        if let Some(character_id) = new_character {
+            // One worldd serves one simulation, so the key is the character alone;
+            // verified_cache keeps its own (world, character) key. A living session
+            // stays: a datagram within LIVE_SILENCE_MS makes it alive, and the
+            // newcomer is refused. A silent one is dead and is replaced at once.
+            let existing = self
                 .by_peer
                 .iter()
                 .find(|(address, state)| {
-                    **address != peer
-                        && state.session.character_id() == Some(character_id)
-                        && state.session.world_id() == world_id
-                        && state.verified.is_none()
+                    **address != peer && state.session.character_id() == Some(character_id)
                 })
-                .map(|(address, _)| *address);
-            if let Some(loser) = duplicate {
-                self.remove(loser);
-                if let Outgoing::Answered { replaced, .. } = &mut outgoing {
-                    *replaced = Some(loser);
+                .map(|(address, state)| {
+                    let alive = state.session.last_inbound_at_ms().is_some_and(|at| {
+                        now.wrapping_sub(at).cast_signed() <= LIVE_SILENCE_MS.cast_signed()
+                    });
+                    (*address, alive)
+                });
+            if let Some((owner, alive)) = existing {
+                if alive {
+                    self.remove(peer);
+                    if let Outgoing::Answered { refused, .. } = &mut outgoing {
+                        *refused = true;
+                    }
+                } else {
+                    self.remove(owner);
+                    if let Outgoing::Answered { replaced, .. } = &mut outgoing {
+                        *replaced = Some(owner);
+                    }
                 }
             }
         }
@@ -826,155 +855,405 @@ mod tests {
         );
     }
 
-    fn register_one(sessions: &mut Sessions, address: SocketAddr, character: &str) {
-        answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
-        let _ = answered_replies(sessions.on_app_data(
-            address,
-            &v3_registration(character),
-            CLOCK_MS + 100,
-        ));
+    fn outcome(outgoing: &Outgoing) -> (Option<SocketAddr>, bool) {
+        match outgoing {
+            Outgoing::Answered {
+                replaced, refused, ..
+            } => (*replaced, *refused),
+            Outgoing::Dropped | Outgoing::Error(_) => (None, false),
+        }
+    }
+
+    fn touch(sessions: &mut Sessions, address: SocketAddr, now: u32) {
+        let _ = sessions.on_app_data(address, &[], now);
+    }
+
+    fn register_at(
+        sessions: &mut Sessions,
+        address: SocketAddr,
+        character: &str,
+        now: u32,
+    ) -> (Option<SocketAddr>, bool) {
+        sessions.connect(address).expect("connect");
+        answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), now));
+        outcome(&sessions.on_app_data(address, &v3_registration(character), now))
     }
 
     #[test]
-    fn duplicate_character_replacement_handles_reconnect_inside_silence_and_both_orders() {
+    fn two_living_clients_retrying_every_2_s_keep_the_first_for_60_s() {
         let trial = TrialConfig {
             actors: vec![[1; 16], [2; 16]],
             catalog: vec![],
         };
-        let [a, b] = [27001, 27002].map(peer);
+        let mut sessions = Sessions::new(trial, Vec::new());
         let character = everfall_identity::character_for_instance(Some(1));
-
-        // Reconnect inside the 10 s silence window: no close event for A; B wins at once.
-        let mut sessions = Sessions::new(trial.clone(), Vec::new());
-        sessions.connect(a).expect("connect A");
-        sessions.connect(b).expect("connect B");
-        register_one(&mut sessions, a, &character);
-        answered_replies(sessions.on_app_data(b, &hex_bytes(CONNECT_REQUEST), CLOCK_MS + 1_000));
-        let mut replaced = None;
-        if let Outgoing::Answered {
-            replaced: removed, ..
-        } = sessions.on_app_data(b, &v3_registration(&character), CLOCK_MS + 1_100)
-        {
-            replaced = removed;
+        let a = peer(27041);
+        assert_eq!(
+            register_at(&mut sessions, a, &character, CLOCK_MS),
+            (None, false)
+        );
+        for step in 1..=30_u32 {
+            let now = CLOCK_MS + step * 2_000;
+            touch(&mut sessions, a, now);
+            let retry = peer(27042 + step as u16);
+            let (replaced, refused) = register_at(&mut sessions, retry, &character, now + 10);
+            assert_eq!(replaced, None, "step {step}");
+            assert!(refused, "living first client refuses retry at {step}");
+            assert!(!sessions.contains_peer(retry));
+            assert!(sessions.contains_peer(a), "first client stays at {step}");
         }
+    }
+
+    #[test]
+    fn reconnect_2_07_s_after_cut_replaces_the_silent_session() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16]],
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let character = everfall_identity::character_for_instance(Some(1));
+        let old = peer(27031);
+        assert_eq!(
+            register_at(&mut sessions, old, &character, CLOCK_MS),
+            (None, false)
+        );
+        let fresh = peer(27032);
+        let (replaced, refused) = register_at(&mut sessions, fresh, &character, CLOCK_MS + 2_070);
+        assert_eq!(replaced, Some(old), "2.07 s silence is longer than 1.5 s");
+        assert!(!refused);
+        assert!(!sessions.contains_peer(old));
+        assert!(sessions.contains_peer(fresh));
+    }
+
+    #[test]
+    fn reconnect_before_1500_ms_is_refused_once_then_enters_on_next_retry() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16]],
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let character = everfall_identity::character_for_instance(Some(1));
+        let old = peer(27051);
+        assert_eq!(
+            register_at(&mut sessions, old, &character, CLOCK_MS),
+            (None, false)
+        );
+        let first_retry = peer(27052);
+        let (replaced, refused) =
+            register_at(&mut sessions, first_retry, &character, CLOCK_MS + 1_000);
+        assert_eq!(replaced, None);
+        assert!(refused, "silence 1000 ms is not longer than 1500 ms");
+        assert!(sessions.contains_peer(old));
+        assert!(!sessions.contains_peer(first_retry));
+        let second_retry = peer(27053);
+        let (replaced, refused) =
+            register_at(&mut sessions, second_retry, &character, CLOCK_MS + 3_000);
         assert_eq!(
             replaced,
-            Some(a),
-            "the new reconnect replaces the silent old session"
+            Some(old),
+            "at 3.0 s total (2.0 s after the refused try) silence exceeds 1.5 s"
         );
-        assert!(!sessions.contains_peer(a));
-        assert!(sessions.contains_peer(b));
-        assert_eq!(
-            sessions.by_peer[&b].session.character_id(),
-            Some([0x11; 16]),
-            "new registration stays live"
-        );
-        assert!(!sessions.remove(a), "old close later is harmless");
+        assert!(!refused);
+        assert!(sessions.contains_peer(second_retry));
+        assert!(!sessions.contains_peer(old));
+    }
 
-        // Both registration orders: whichever registers second wins.
-        let mut sessions = Sessions::new(trial.clone(), Vec::new());
-        sessions.connect(a).expect("connect A");
-        sessions.connect(b).expect("connect B");
-        register_one(&mut sessions, b, &character);
-        answered_replies(sessions.on_app_data(a, &hex_bytes(CONNECT_REQUEST), CLOCK_MS + 200));
-        let mut replaced = None;
-        if let Outgoing::Answered {
-            replaced: removed, ..
-        } = sessions.on_app_data(a, &v3_registration(&character), CLOCK_MS + 300)
-        {
-            replaced = removed;
+    #[test]
+    fn clean_close_then_immediate_entry_wins() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16]],
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let character = everfall_identity::character_for_instance(Some(1));
+        let a = peer(27061);
+        assert_eq!(
+            register_at(&mut sessions, a, &character, CLOCK_MS),
+            (None, false)
+        );
+        assert!(sessions.remove(a));
+        let b = peer(27062);
+        let (replaced, refused) = register_at(&mut sessions, b, &character, CLOCK_MS + 1);
+        assert_eq!(replaced, None);
+        assert!(!refused);
+        assert!(sessions.contains_peer(b));
+    }
+
+    #[test]
+    fn two_registrations_in_the_same_tick_keep_the_first() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16]],
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let character = everfall_identity::character_for_instance(Some(1));
+        let a = peer(27071);
+        let b = peer(27072);
+        assert_eq!(
+            register_at(&mut sessions, a, &character, CLOCK_MS),
+            (None, false)
+        );
+        let (replaced, refused) = register_at(&mut sessions, b, &character, CLOCK_MS);
+        assert_eq!(replaced, None);
+        assert!(refused, "same tick is 0 ms silence");
+        assert!(sessions.contains_peer(a));
+        assert!(!sessions.contains_peer(b));
+    }
+
+    #[test]
+    fn old_session_still_loading_is_alive_and_stays() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16]],
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let character = everfall_identity::character_for_instance(Some(1));
+        let a = peer(27081);
+        assert_eq!(
+            register_at(&mut sessions, a, &character, CLOCK_MS),
+            (None, false)
+        );
+        // No input yet: A is still loading after its V3 answer, as in the 122 ms
+        // loading gap, inside the 1500 ms live window.
+        let b = peer(27082);
+        let (replaced, refused) = register_at(&mut sessions, b, &character, CLOCK_MS + 500);
+        assert_eq!(replaced, None);
+        assert!(refused);
+        assert!(sessions.contains_peer(a));
+        assert!(!sessions.contains_peer(b));
+    }
+
+    #[test]
+    fn frozen_client_silent_2_to_6_s_wakes_refused_without_a_loop() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16], [3; 16]],
+            catalog: vec![],
+        };
+        let character = everfall_identity::character_for_instance(Some(1));
+        for (index, silent_ms) in [2_000_u32, 4_000, 6_000].into_iter().enumerate() {
+            let mut sessions = Sessions::new(trial.clone(), Vec::new());
+            let base = 27150 + (index as u16) * 10;
+            let frozen = peer(base);
+            assert_eq!(
+                register_at(&mut sessions, frozen, &character, CLOCK_MS),
+                (None, false)
+            );
+            let replacement = peer(base + 1);
+            let (replaced, refused) =
+                register_at(&mut sessions, replacement, &character, CLOCK_MS + silent_ms);
+            assert_eq!(
+                replaced,
+                Some(frozen),
+                "silent {silent_ms} ms is treated as dead"
+            );
+            assert!(!refused);
+            for step in 1..=3_u32 {
+                let now = CLOCK_MS + silent_ms + 2_000 * step;
+                touch(&mut sessions, replacement, now);
+                let wake = peer(base + 2 + step as u16);
+                let (replaced, refused) = register_at(&mut sessions, wake, &character, now + 10);
+                assert_eq!(replaced, None, "wake retry never displaces the replacement");
+                assert!(refused);
+                assert!(!sessions.contains_peer(wake));
+                assert!(sessions.contains_peer(replacement));
+            }
         }
-        assert_eq!(replaced, Some(b));
+    }
+
+    #[test]
+    fn different_declared_worlds_are_one_character_in_one_worldd() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16]],
+            catalog: vec![],
+        };
+        let character = everfall_identity::character_for_instance(Some(1));
+        let world2 = "00000000-0000-4000-8000-000000000002";
+
+        // Living A stays even when B declares another world; with world in the
+        // duplicate key B would not be refused at all.
+        let mut sessions = Sessions::new(trial.clone(), Vec::new());
+        let [a, b] = [27101, 27102].map(peer);
+        assert_eq!(
+            register_at(&mut sessions, a, &character, CLOCK_MS),
+            (None, false)
+        );
+        sessions.connect(b).expect("connect B");
+        answered_replies(sessions.on_app_data(b, &hex_bytes(CONNECT_REQUEST), CLOCK_MS + 300));
+        let (replaced, refused) = outcome(&sessions.on_app_data(
+            b,
+            &v3_registration_in_world(&character, world2),
+            CLOCK_MS + 300,
+        ));
+        assert_eq!((replaced, refused), (None, true));
         assert!(sessions.contains_peer(a));
         assert!(!sessions.contains_peer(b));
 
-        // Old close before the new registration: no replacement needed.
+        // Silent A is replaced across declared worlds once silence exceeds 1.5 s.
         let mut sessions = Sessions::new(trial, Vec::new());
-        sessions.connect(a).expect("connect A");
+        let [a, b] = [27103, 27104].map(peer);
+        assert_eq!(
+            register_at(&mut sessions, a, &character, CLOCK_MS),
+            (None, false)
+        );
         sessions.connect(b).expect("connect B");
-        register_one(&mut sessions, a, &character);
-        assert!(sessions.remove(a));
-        answered_replies(sessions.on_app_data(b, &hex_bytes(CONNECT_REQUEST), CLOCK_MS + 400));
-        let mut replaced = None;
-        if let Outgoing::Answered {
-            replaced: removed, ..
-        } = sessions.on_app_data(b, &v3_registration(&character), CLOCK_MS + 500)
-        {
-            replaced = removed;
-        }
-        assert_eq!(replaced, None);
+        answered_replies(sessions.on_app_data(b, &hex_bytes(CONNECT_REQUEST), CLOCK_MS + 1_600));
+        let (replaced, refused) = outcome(&sessions.on_app_data(
+            b,
+            &v3_registration_in_world(&character, world2),
+            CLOCK_MS + 1_600,
+        ));
+        assert_eq!(replaced, Some(a));
+        assert!(!refused);
         assert!(sessions.contains_peer(b));
     }
 
     #[test]
-    fn duplicate_key_uses_world_and_character() {
+    fn live_threshold_is_wrap_safe() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16]],
+            catalog: vec![],
+        };
+        let character = everfall_identity::character_for_instance(Some(1));
+        let last = u32::MAX - 500;
+
+        let mut sessions = Sessions::new(trial.clone(), Vec::new());
+        let a = peer(27111);
+        assert_eq!(
+            register_at(&mut sessions, a, &character, last),
+            (None, false)
+        );
+        let b = peer(27112);
+        let (replaced, refused) = register_at(&mut sessions, b, &character, 999);
+        assert_eq!(999_u32.wrapping_sub(last), 1_500);
+        assert_eq!(
+            (replaced, refused),
+            (None, true),
+            "1500 ms across wrap is alive"
+        );
+
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let a = peer(27113);
+        assert_eq!(
+            register_at(&mut sessions, a, &character, last),
+            (None, false)
+        );
+        let b = peer(27114);
+        let (replaced, refused) = register_at(&mut sessions, b, &character, 1_000);
+        assert_eq!(1_000_u32.wrapping_sub(last), 1_501);
+        assert_eq!(replaced, Some(a), "1501 ms across wrap is dead");
+        assert!(!refused);
+        assert!(sessions.contains_peer(b));
+    }
+
+    #[test]
+    fn verification_off_stranger_occupies_only_while_owner_is_away() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16], [3; 16]],
+            catalog: vec![],
+        };
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let character = everfall_identity::character_for_instance(Some(1));
+        let owner = peer(27121);
+        assert_eq!(
+            register_at(&mut sessions, owner, &character, CLOCK_MS),
+            (None, false)
+        );
+        let stranger = peer(27122);
+        let (replaced, refused) = register_at(&mut sessions, stranger, &character, CLOCK_MS + 100);
+        assert_eq!((replaced, refused), (None, true), "owner is alive");
+        touch(&mut sessions, owner, CLOCK_MS + 1_500);
+        let (replaced, refused) =
+            register_at(&mut sessions, stranger, &character, CLOCK_MS + 1_600);
+        assert_eq!((replaced, refused), (None, true), "owner spoke at 1.5 s");
+        let (replaced, refused) =
+            register_at(&mut sessions, stranger, &character, CLOCK_MS + 3_200);
+        assert_eq!(replaced, Some(owner), "owner away for 1.7 s");
+        assert!(!refused);
+        assert!(sessions.contains_peer(stranger));
+        let returning = peer(27123);
+        touch(&mut sessions, stranger, CLOCK_MS + 4_000);
+        let (replaced, refused) =
+            register_at(&mut sessions, returning, &character, CLOCK_MS + 4_010);
+        assert_eq!((replaced, refused), (None, true), "stranger is live");
+        assert!(sessions.contains_peer(stranger));
+    }
+
+    #[test]
+    fn distinct_characters_keep_the_same_registration_bytes() {
+        let trial = TrialConfig {
+            actors: vec![[1; 16], [2; 16]],
+            catalog: vec![],
+        };
+        let first = everfall_identity::character_for_instance(Some(1));
+        let second = everfall_identity::character_for_instance(Some(2));
+        let solo = |character: &str, address: SocketAddr| {
+            let mut sessions = Sessions::new(trial.clone(), Vec::new());
+            sessions.connect(address).unwrap();
+            answered_replies(sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
+            answered_replies(sessions.on_app_data(
+                address,
+                &v3_registration(character),
+                CLOCK_MS + 100,
+            ))
+        };
+        let solo_first = solo(&first, peer(27061));
+        let solo_second = solo(&second, peer(27061));
+        let mut sessions = Sessions::new(trial, Vec::new());
+        let [a, b] = [27062, 27063].map(peer);
+        sessions.connect(a).unwrap();
+        sessions.connect(b).unwrap();
+        answered_replies(sessions.on_app_data(a, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
+        answered_replies(sessions.on_app_data(b, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
+        let got_first =
+            answered_replies(sessions.on_app_data(a, &v3_registration(&first), CLOCK_MS + 100));
+        let got_second =
+            answered_replies(sessions.on_app_data(b, &v3_registration(&second), CLOCK_MS + 100));
+        assert_eq!(got_first, solo_first);
+        assert_eq!(got_second, solo_second);
+        assert!(sessions.contains_peer(a) && sessions.contains_peer(b));
+    }
+
+    fn identity_result(
+        sessions: &Sessions,
+        peer: SocketAddr,
+        verified: VerifiedCharacter,
+    ) -> IdentityResult {
+        let registration = sessions.peer_registration(peer).expect("registration");
+        IdentityResult {
+            peer,
+            generation: sessions.peer_generation(peer).expect("generation"),
+            session_uuid: registration.session_uuid,
+            declared_character: registration.character_id,
+            declared_world: registration.world_id,
+            verified,
+        }
+    }
+
+    #[test]
+    fn verified_living_session_refuses_an_unverified_newcomer() {
         let trial = TrialConfig {
             actors: vec![[1; 16], [2; 16]],
             catalog: vec![],
         };
         let mut sessions = Sessions::new(trial, Vec::new());
-        let [a, b] = [27011, 27012].map(peer);
-        sessions.connect(a).expect("connect A");
-        sessions.connect(b).expect("connect B");
+        let [a, b] = [27131, 27132].map(peer);
         let character = everfall_identity::character_for_instance(Some(1));
-        register_one(&mut sessions, a, &character);
-        answered_replies(sessions.on_app_data(b, &hex_bytes(CONNECT_REQUEST), CLOCK_MS + 200));
-        let v3 = v3_registration_in_world(&character, "00000000-0000-4000-8000-000000000002");
-        let mut replaced = None;
-        if let Outgoing::Answered {
-            replaced: removed, ..
-        } = sessions.on_app_data(b, &v3, CLOCK_MS + 300)
-        {
-            replaced = removed;
-        }
-        assert_eq!(replaced, None, "another world is a different identity key");
-        assert!(sessions.contains_peer(a));
-        assert!(sessions.contains_peer(b));
-    }
-
-    #[test]
-    fn unverified_newcomer_does_not_displace_verified_session() {
-        let trial = TrialConfig {
-            actors: vec![[1; 16], [2; 16]],
-            catalog: vec![],
-        };
-        let mut sessions = Sessions::new(trial, Vec::new());
-        let [a, b] = [27021, 27022].map(peer);
-        sessions.connect(a).expect("connect A");
-        sessions.connect(b).expect("connect B");
-        let character = everfall_identity::character_for_instance(Some(1));
-        register_one(&mut sessions, a, &character);
+        assert_eq!(
+            register_at(&mut sessions, a, &character, CLOCK_MS),
+            (None, false)
+        );
         let registration = sessions.peer_registration(a).expect("registration");
         let bound = VerifiedCharacter::for_test(
             registration.character_id,
             registration.world_id.expect("V3 world"),
         );
-        let generation = sessions.peer_generation(a).expect("generation");
-        assert!(sessions.apply_identity_result(
-            IdentityResult {
-                peer: a,
-                generation,
-                session_uuid: registration.session_uuid,
-                declared_character: registration.character_id,
-                declared_world: registration.world_id,
-                verified: bound,
-            },
-            0,
-        ));
-        answered_replies(sessions.on_app_data(b, &hex_bytes(CONNECT_REQUEST), CLOCK_MS + 200));
-        let mut replaced = None;
-        if let Outgoing::Answered {
-            replaced: removed, ..
-        } = sessions.on_app_data(b, &v3_registration(&character), CLOCK_MS + 300)
-        {
-            replaced = removed;
-        }
-        assert_eq!(
-            replaced, None,
-            "verified A is not displaced by unverified B"
-        );
+        let result = identity_result(&sessions, a, bound);
+        assert!(sessions.apply_identity_result(result, 0));
+        let (replaced, refused) = register_at(&mut sessions, b, &character, CLOCK_MS + 300);
+        assert_eq!(replaced, None);
+        assert!(refused, "living verified A stays");
         assert!(sessions.contains_peer(a));
-        assert!(sessions.contains_peer(b));
+        assert!(!sessions.contains_peer(b));
         assert_eq!(sessions.verified_character(a), Some(bound));
         assert_eq!(sessions.verified_character(b), None);
     }

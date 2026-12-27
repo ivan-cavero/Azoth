@@ -53,9 +53,6 @@ const INITIAL_PITCH: f32 = 0.0;
 /// Measured 1.460 build tag texts, indexed by their tag 0..=5.
 const BUILD_TAGS: [&str; 6] = ["[RETAIL]", "Javelin", "1", "460", "6033", "6024067"];
 
-/// World UUID the client asks to enter.
-const WORLD_ID: &str = "00000000-0000-4000-8000-000000000001";
-
 /// Why a simulated session could not complete.
 #[derive(Debug)]
 #[non_exhaustive]
@@ -752,7 +749,7 @@ impl Session {
             &tags,
             &signature,
             &endpoint,
-            WORLD_ID,
+            &self.config.world_id,
             &self.config.character_id,
         )?;
         let record = MessageRecord::new(0, payload)

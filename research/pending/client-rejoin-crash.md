@@ -161,7 +161,8 @@ foreach($p in 'D:\Games\New World\Bin64\NewWorld.exe','D:\Games\New World Privat
   reproduced A's crash at +0.57 s with a simulated duplicate character. See
   [shared-character finding](../findings/2026-12-27-real-client-crashes-shared-character.md) and
   [remote-enter differences](../findings/2026-12-27-remote-enter-differences.md). The server now enforces
-  one live session per character (latest V3 wins; loser closed with `Closed: duplicate-character`), the
-  replication layer logs and skips a remote whose character id is the observer's own, and the sim client
-  defaults to its own character with `--character UUID`. Unit/integration tests pass; whether this fixes
-  the real-client crash still needs a live enter-only test (do not claim it yet).
+  one live session per character: a living session (<=1500 ms since its last datagram) stays and the
+  newcomer gets `Closed: duplicate-refused`; a silent session is replaced with `Closed: duplicate-character`.
+  The replication layer logs and skips a remote whose character id is the observer's own, and the sim
+  client defaults to its own character with `--character UUID`. Unit/integration tests pass; whether
+  this fixes the real-client crash still needs a live enter-only test (do not claim it yet).

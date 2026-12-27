@@ -164,7 +164,21 @@ fn answer(
             connect_answered,
             v3_answered_now,
             replaced,
+            refused,
         } => {
+            if refused {
+                for reply in &answer.replies {
+                    let _ = server.send_application_data(peer, reply);
+                }
+                let closed = server.close_notify(peer);
+                log::log_peer(
+                    peer,
+                    format_args!(
+                        "Closed: duplicate-refused new_peer={peer} transport_closed={closed}"
+                    ),
+                );
+                return Some(peer);
+            }
             if let Some(loser) = replaced {
                 let closed = server.close_notify(loser);
                 log::log_peer(

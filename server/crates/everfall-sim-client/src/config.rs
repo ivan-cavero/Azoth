@@ -36,6 +36,8 @@ pub struct FreezeOptions {
 pub struct RunConfig {
     /// Character UUID the client declares in its V3 registration.
     pub character_id: String,
+    /// World UUID the client declares in its V3 registration.
+    pub world_id: String,
     /// Standing or walking.
     pub path: PathMode,
     /// How long to stay in the world after entry before leaving.
@@ -53,6 +55,8 @@ impl Default for RunConfig {
         Self {
             // Third local character: distinct from the two real clients (instances 1 and 2).
             character_id: everfall_identity::character_for_instance(Some(3)),
+            // The captured real 1.460 client's V3 world id.
+            world_id: "00000000-0000-4000-8000-000000000002".to_owned(),
             path: PathMode::Stand,
             run_for: Duration::from_secs(3),
             ending: Ending::CleanLeave,
@@ -91,8 +95,10 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Cli, String>
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--character" => {
-                let value = iter.next().ok_or("--character needs a UUID")?;
-                config.character_id = parse_character(&value)?;
+                config.character_id = parse_uuid("--character", iter.next())?;
+            }
+            "--world" => {
+                config.world_id = parse_uuid("--world", iter.next())?;
             }
             "--path" => {
                 let value = iter.next().ok_or("--path needs stand or walk")?;
@@ -191,15 +197,16 @@ pub fn parse_process_args() -> Result<Cli, String> {
 /// One-line usage for the CLI.
 #[must_use]
 pub const fn usage() -> &'static str {
-    "usage: everfall-sim-client <127.0.0.1:PORT> --cert PEM [--character UUID] [--path stand|walk] [--seconds N] [--leave clean|silence] [--reconnect] [--freeze-ms N --freeze-delay-ms M]"
+    "usage: everfall-sim-client <127.0.0.1:PORT> --cert PEM [--character UUID] [--world UUID] [--path stand|walk] [--seconds N] [--leave clean|silence] [--reconnect] [--freeze-ms N --freeze-delay-ms M]"
 }
 
-fn parse_character(value: &str) -> Result<String, String> {
-    if is_uuid(value) {
-        Ok(value.to_owned())
+fn parse_uuid(flag: &str, value: Option<String>) -> Result<String, String> {
+    let value = value.ok_or_else(|| format!("{flag} needs a UUID"))?;
+    if is_uuid(&value) {
+        Ok(value)
     } else {
         Err(format!(
-            "--character must be a lower-case dashed UUID, got {value:?}"
+            "{flag} must be a lower-case dashed UUID, got {value:?}"
         ))
     }
 }
@@ -289,6 +296,35 @@ mod tests {
         ])
         .expect_err("bad character");
         assert!(bad.contains("--character"), "{bad}");
+    }
+
+    #[test]
+    fn default_world_is_real_clients_and_world_is_selectable() {
+        assert_eq!(
+            RunConfig::default().world_id,
+            "00000000-0000-4000-8000-000000000002"
+        );
+        let chosen = parse_args([
+            "127.0.0.1:9000".to_owned(),
+            "--cert".to_owned(),
+            "server.pem".to_owned(),
+            "--world".to_owned(),
+            "00000000-0000-4000-8000-000000000005".to_owned(),
+        ])
+        .expect("world option");
+        assert_eq!(
+            chosen.config.world_id,
+            "00000000-0000-4000-8000-000000000005"
+        );
+        let bad = parse_args([
+            "127.0.0.1:9000".to_owned(),
+            "--cert".to_owned(),
+            "server.pem".to_owned(),
+            "--world".to_owned(),
+            "not-a-uuid".to_owned(),
+        ])
+        .expect_err("bad world");
+        assert!(bad.contains("--world"), "{bad}");
     }
 
     #[test]

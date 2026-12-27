@@ -95,11 +95,16 @@ spawn, and position, inventory and progress can be keyed by (world_id, character
   client headers can still claim another instance's persona.
 - **Not done:** restore of position/inventory keyed by VerifiedCharacter; one active
   session per verified character; same-process menu re-entry measurement.
-- **Duplicate live sessions (2026-12-27):** latest V3 wins per `(world_id, character_id)` closes the
-  old session immediately; a verified session is not displaced by an unverified newcomer while it is
-  live. Before enforce is switched on, define how a verified newcomer replaces a verified owner and
-  the ticket replay one-active-session policy (the old verified session currently stays until
-  close/silence). With identity off a declared character UUID can displace its owner.
+- **Duplicate live sessions (2026-12-27):** inside one worldd the key is the character alone. A
+  living session (last inbound datagram <=1500 ms ago) stays and a newcomer is refused; a session
+  silent >1500 ms is dead and is replaced at once. There is no enforce yield exception: any living
+  session, verified or unverified, stays at V3. With verification off (or an unverified timed-out
+  session) a stranger can occupy a character only while its owner is away (silent >1500 ms), and
+  while the stranger stays alive the returning owner is refused. **Condition blocking enforce:**
+  because the ticket check arrives after the V3 answer, enforce still needs a rule that lets a
+  verified newcomer replace an unverified living session only after its check succeeds; without it
+  a stranger without a ticket can hold a character and refuse its verified owner. Ticket replay
+  one-active-session policy is the separate pending item above.
 
 ## Live procedure
 

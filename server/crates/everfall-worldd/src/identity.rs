@@ -869,9 +869,18 @@ mod tests {
         port: u16,
         uuid: &str,
     ) -> (SocketAddr, PeerRegistration) {
+        register_with_uuid_at(sessions, port, uuid, CLOCK_MS + 100)
+    }
+
+    fn register_with_uuid_at(
+        sessions: &mut Sessions,
+        port: u16,
+        uuid: &str,
+        now: u32,
+    ) -> (SocketAddr, PeerRegistration) {
         let address = peer(port);
         sessions.connect(address).expect("connect");
-        let _ = sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS);
+        let _ = sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), now);
         let mut v3 = hex_bytes(V3_REGISTRATION);
         let fixture = b"17148200-ab8f-4020-9942-6fcc87cbf9f4";
         let at = v3
@@ -879,7 +888,7 @@ mod tests {
             .position(|window| window == fixture)
             .expect("fixture UUID in V3");
         v3[at..at + fixture.len()].copy_from_slice(uuid.as_bytes());
-        let outgoing = sessions.on_app_data(address, &v3, CLOCK_MS + 100);
+        let outgoing = sessions.on_app_data(address, &v3, now);
         assert!(matches!(
             outgoing,
             Outgoing::Answered {
@@ -1023,7 +1032,12 @@ mod tests {
         assert_eq!(new_reg.world_id, old_reg.world_id);
         assert!(apply_result(&mut sessions, new_peer, new_reg, bound, 2_500));
 
-        let (old_live, old_live_reg) = register_with_uuid(&mut sessions, 27_035, old_uuid);
+        // The newer owner has been silent since +100 ms; at +2000 ms the old UUID
+        // connection replaces it and its cache lookup still misses the newer entry.
+        let (old_live, old_live_reg) =
+            register_with_uuid_at(&mut sessions, 27_035, old_uuid, CLOCK_MS + 2_000);
+        assert!(sessions.peer_registration(old_live).is_some());
+        assert!(!sessions.contains_peer(new_peer));
         assert!(!sessions.apply_cached_identity(
             old_live,
             old_live_reg.session_uuid,
@@ -1032,9 +1046,7 @@ mod tests {
             3_000,
         ));
         assert!(sessions.verified_character(old_live).is_none());
-        assert_eq!(sessions.verified_character(new_peer), Some(bound));
 
-        assert!(sessions.remove(new_peer));
         assert!(sessions.remove(old_live));
         sessions.expire_verified_cache(4_000);
         let (old_after, old_after_reg) = register_with_uuid(&mut sessions, 27_036, old_uuid);
@@ -1049,7 +1061,7 @@ mod tests {
     }
 
     #[test]
-    fn retransmitted_v3_keeps_identity_and_second_live_connection_is_a_replay() {
+    fn retransmitted_v3_keeps_identity_and_living_session_refuses_second_connection() {
         let (mut sessions, first) = registered();
         let registration = sessions.peer_registration(first).expect("registration");
         let generation = sessions.peer_generation(first).expect("generation");
@@ -1075,13 +1087,14 @@ mod tests {
         ));
         assert_eq!(sessions.verified_character(first), Some(bound));
 
-        // A second live connection with the same ticket skips the cache and a replay redeem is not verified.
+        // The living first session keeps the character; the second same-ticket
+        // connection is refused and a replay redeem is not verified.
         let second = peer(27_022);
         sessions.connect(second).expect("connect second");
         let _ = sessions.on_app_data(second, &hex_bytes(CONNECT_REQUEST), CLOCK_MS);
-        let _ = sessions.on_app_data(second, &hex_bytes(V3_REGISTRATION), CLOCK_MS + 100);
-        assert!(sessions.has_other_live_session_uuid(second, registration.session_uuid));
-        assert!(sessions.verified_character(second).is_none());
+        let _ = sessions.on_app_data(second, &hex_bytes(V3_REGISTRATION), CLOCK_MS + 300);
+        assert!(!sessions.contains_peer(second));
+        assert_eq!(sessions.verified_character(first), Some(bound));
 
         // A different worldd process may rebind an unexpired chain; this worldd's reused result has no identity.
         let (addr, handle) = reply_once("status=reused\n".to_owned());

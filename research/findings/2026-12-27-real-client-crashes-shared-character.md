@@ -44,6 +44,9 @@ Identity map: `11111111-1111-1111-1111-111111111111` -> `Azoth_Dev`;
 
 ## B. Duplicate-character rule implemented in this worktree
 
+> Later duplicate rule (same day): `finding-2026-12-27-reconnect-displacement-and-world-key`.
+> The latest-V3-wins choice below records 08d88527 before the kick-loop fix; the crash history above stands.
+
 - **Choice:** latest V3 registration wins for the same `(world_id, character_id)` key. A second session
   registering that key removes the existing session from `Sessions::by_peer` at once, so a reconnect inside
   the 10 s silence window wins immediately and old session close later is harmless. The world id comes from
