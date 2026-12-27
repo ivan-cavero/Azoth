@@ -119,14 +119,19 @@ pub(crate) fn http_request(
     let mut response = Vec::new();
     let mut chunk = [0_u8; 4096];
     loop {
-        match stream.read(&mut chunk) {
-            Ok(0) => break,
-            Ok(count) => response.extend_from_slice(&chunk[..count]),
-            // An auth failure closes before reading the body; Windows may reset
-            // after sending the response, which is still a complete response.
-            Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => break,
-            Err(_) => break,
+        let read = stream.read(&mut chunk);
+        // An auth failure closes before reading the body; Windows may reset
+        // after sending the response, which is still a complete response.
+        if let Err(error) = &read
+            && error.kind() == std::io::ErrorKind::ConnectionReset
+        {
+            break;
         }
+        let count = read.expect("read response");
+        if count == 0 {
+            break;
+        }
+        response.extend_from_slice(&chunk[..count]);
     }
     parse_response(&response)
 }
