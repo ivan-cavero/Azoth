@@ -88,3 +88,8 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
   layers (aim hold on bit 126 only for bow/musket/blunderbuss, shoot state 32, aim substate 35,
   reload substate 38, AimPose layer 2 state 45) and stop treating bit 126 as Guard for ranged
   weapons; then compare two live clients at full-size pictures.
+
+- 2026-12-26 pictures ([run](../runs/run-20261226-musket-pictures.md)): both clients facing each other ~4 m with musket equipped.
+  Idle and aim visible both ways; A's shot shows as a white smoke cloud that hides remote A and covers reload;
+  B's shot/reload shows a matching bend in both views without visible smoke; reload rows not judged. Inconclusive,
+  not called a match from the ids; still open.

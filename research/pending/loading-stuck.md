@@ -98,3 +98,20 @@ Finished when the cause is known and a client enters the world in many starts in
 
 - Worldd-level test proves a silent peer is closed at 10 s (10.32 s); a registered sim-client entry that went silent was closed 10.016 s after its last inbound; state pause starts at 500 ms and cannot outlast it or the ~30 s InGame activity timer; no liveness code; dependency comment at stream pause.
 - Silent wait now returns next probe time (not Some(0)); oldest probe selection is wrap-aware; wake tests cover leave, leave+return and gear change during silence (order kept, final state right, all reliable records releasable); talking-peer helper renamed and the 15 changed stream tests listed in the run; high-water model cut to 200 seeds/4 phases (~1.04 s) with updated percentages (spawn 33.50/79.00/87.00, create 1.12/3.12/6.62, stop 13.87/43.00/60.87 at 1/5/20%); incident open.
+
+### Static note 2026-12-27 (build 30fe6461)
+
+- **Current traffic is NOT on this heap:** every current server 0x08 bundle has head 1 and uses the high-water mark at port+0x78. The heap at port+0x88 is only for head-0 bundles. Keep it in mind for a flag-0 state bundle, not as the explanation of our current loading stuck.
+- GameMessagePort `0x146457150` drains ordered at port+0x88 only while the front sequence equals expected at port+0x70. Equal duplicates are inserted without dedupe by `0x1463f2f60`; the extra old entry stops the front loop after the first is applied. `0x146425520` logs the 10 s timeout. This is a static candidate for a stuck entry, not a reproduced cause; see findings/2026-12-27-remote-return-crashes-dumps.md.
+
+### Static queue-blocking check 2026-12-27 (build 30fe6461)
+
+- Confirmed static: 0x146457150 exits the loop when front seq is below expected (equality only); 0x146425520 timeout logs and pops from back, Reset 0x146464800 clears the queue and resets expected/high-water. Direct message equal to expected still applies. The heap is used by state bundle flag0 only; current server 0x08 head=1 uses high-water and does not use heap. ACK is on Carrier arrival, so a blocked app heap can leave a clean server queue and live answering client. Old stuck run had repeated unacked records, so this mechanism is a candidate for a different flag0 case, not proven for that run.
+
+### Reliable ordering check 2026-12-27 (stock 30fe6461)
+
+- The in-order hold at GameMessagePort (0x14644c540, expected port+0x70, heap port+0x88) is used only by 0x08 with message+0x08==0. Our current 0x08 bundles (head 1) bypass it and use high-water port+0x78. Lower Carrier reliable-sequence buffering was not located (unknown; medium confidence). If lower Carrier does not reorder, a missing N and early N+1 can lose resent N by high-water. No recorded resend-0x08-with-missing-effect case; 0xa8 ack-not-applied had zero resends. ACK is on arrival.
+
+### Withheld reliable 0x08 live test 2026-12-27 ([run](../runs/run-20261227-withheld-record.md))
+
+- Throwaway server build withheld one middle reliable 0x08 chunk (spawn 14/28, stop list 1/3, record90 0/1; live counts) and held its resend until a later state 7-chunk 0x08 bundle was completely sent + 200 ms (200-259 ms measured; 27/8/13 later 0x08 datagrams logged between). B entered 3/3, B disappeared from A 3/3, remote B appeared in A 3/3; controls same. The late old chunk was applied; client reorders or tolerates head-1 0x08; the static queue-blocking candidate is not the cause for these cases. Still open what made the 2026-12-25 loading stuck.

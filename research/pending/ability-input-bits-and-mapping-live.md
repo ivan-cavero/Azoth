@@ -34,3 +34,9 @@ client on any of them.
 ## Not tested
 
 - No live client or Frida was run on 2026-12-26 (the sub-agent was read-only and did not touch EAC).
+
+## Progress (2026-12-26, live file read later)
+
+- Bits 402, 115 and 139 are each set by a separate key press, as the static files predicted; 450 is probably the
+  rune ability ([run](../runs/run-20261226-ability-bits.md)). The file does not name the keys, so repeat it with a
+  written key order, the weapon and the server SHA-256. `0xafe` and `0xa9f` are still open.

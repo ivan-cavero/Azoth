@@ -12,3 +12,11 @@ sources: [user request 2026-12-26]
 Finished when two clients agree on one server-owned creature, first standing still and then moving; leaving and
 re-entering its area keeps one identity per observer, and it can be reset without damage.
 This comes before hits. Death and respawn stay in [mobs](mobs.md).
+
+- 2026-12-26: type-10 `GdeMetadataReplicatedState` (38 B) is the same shape for all 13
+  actor-declaring records in the 79 official bundles: `00 0A 01 03`,
+  `A660EEEB-EBC7-5CB7-BE6B-AB11EB831731`, `00 00 00 02`, actor id. No second slice
+  GUID differs there; extra type-10-shaped GUID hits are unvalidated candidates (not
+  proven fragments/slices). Meaning of `01 03`/`00 00 00 02`, slice selection and a
+  creature candidate remain unknown; see
+  findings/2026-12-26-gde-metadata-replicated-state.md. Item stays open.

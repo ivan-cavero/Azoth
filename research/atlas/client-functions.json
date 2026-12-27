@@ -2223,5 +2223,41 @@
         "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
         "what": "Name inferred. Initializes a SlayerScriptInstance from its data object: builds instance+0xe0 u32 array (length data_obj+0x108, 5059 live) from the pointer at record[i]+0xe0 (value or 0xffffffff; player records +0xe0=0 so identity), allocates and constructs layers from data_obj+0x20 (0x28-byte defs) with 0x14607f100, stores layer indexes, and resolves hash-map keys 0x9e87ce1d, 0x453db555, 0x8c4813bd.",
         "found_by": "2026-12-25: Zword decompile of stock 30fe6461; live read in run-20261225-slayer-sequence-id; finding-2026-12-25-slayer-sequence-id-is-a-table-index."
+    },
+    "c3dengine_register_entity_wrapper_146bfa5a0": {
+        "va": "0x146bfa5a0",
+        "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+        "what": "Measured static. C3DEngine wrapper vtable_148593dd8 slot 38 (offset 0x130), i.e. C3DEngine::RegisterEntity wrapper. Calls GetCurrentThreadId (thunk 0x1472073c0), compares eax with dword [0x14a7bb460+0x128] (gEnv main thread id); on mismatch calls 0x1406a8df0 with 'C3DEngine::RegisterEntity should only be called on main thread.' (0x1485977a0), then calls a subsystem via [g_14a591448] vtable+0x7b0 and tail-calls 0x146ba39e0(this, entity, r8d, r9d, ..., 0). Same 130 bytes in private copy 97f17df3. Related finding-2026-12-26-rejoin-crash-fault-offset.",
+        "found_by": "2026-12-26: Zword decompile/search_string of stock 30fe6461; bytes compared in private copy 97f17df3."
+    },
+    "getcurrentthreadid_thunk_1472073c0": {
+        "va": "0x1472073c0",
+        "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+        "what": "Measured static. Import thunk jmp qword ptr [0x147eca410], import name GetCurrentThreadId; used by 0x146bfa5a0 thread check.",
+        "found_by": "2026-12-26: Zword decompile, stock 30fe6461."
+    },
+    "error_logger_formatter_1406a8df0": {
+        "va": "0x1406a8df0",
+        "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+        "what": "Measured static: formats the format string with __stdio_common_vsnprintf_s and calls slot 0x100 of object [*(g_14a7bb460+0x88)] with ('%s', buffer); 234 callers. Inferred: this is the fatal Error logger used by the RegisterEntity main-thread assertion, because fatal handler 0x14712eca0 is vtable_1485e40d0 slot 32 (offset 0x100); the object's class at gEnv+0x88 was not confirmed. Wrapper 0x146bfa5a0 calls it with only the message string.",
+        "found_by": "2026-12-26: Zword decompile and callers, stock 30fe6461; finding-2026-12-26-rejoin-crash-fault-offset."
+    },
+    "i3dengine_register_entity_impl_146ba39e0": {
+        "va": "0x146ba39e0",
+        "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+        "what": "Measured static partial: RegisterEntity implementation called by wrapper 0x146bfa5a0. References the diagnostics 'I3DEngine::RegisterEntity: Object has invalid bbox...' (0x148597ec0) and 'invalid entity position...' (0x148597f30) and mutates engine entity lists; large function, not fully decoded.",
+        "found_by": "2026-12-26: Zword decompile of stock 30fe6461."
+    },
+    "fatal_error_null_write_1470b1730": {
+        "va": "0x1470b1730",
+        "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+        "what": "Measured static. 0x1470b1730..0x1470b174d: rcx[8]=1; calls 0x147101c70(rdx) (formats and writes @Log@\\error.log); xor eax,eax; mov dword ptr [rax],1 at RVA 0x70b1742 (VA 0x1470b1742); ret. The write to address 0 is the deliberate c0000005; only caller is 0x14712ee9c in fatal handler 0x14712eca0. Same bytes in private copy 97f17df3.",
+        "found_by": "2026-12-26: Zword instructions_at/decompile and callers, stock 30fe6461; bytes compared in private copy; WER Report.wer 0x70b1742."
+    },
+    "fatal_error_handler_14712eca0": {
+        "va": "0x14712eca0",
+        "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+        "what": "Measured static. vtable_1485e40d0 slot 32 (offset 0x100): prints ERROR banner, 'Lumberyard Error' MessageBox when fullscreen/interactive, calls 0x1470b1730(logger 0x147108f0(), message), flushes and TerminateProcess(1). Caller of the deliberate null write at 0x1470b1742; the exact class name of vtable_1485e40d0 was not resolved.",
+        "found_by": "2026-12-26: Zword decompile and callers, stock 30fe6461; finding-2026-12-26-rejoin-crash-fault-offset."
     }
 }

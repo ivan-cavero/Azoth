@@ -32,3 +32,12 @@ spawning to InGame with A in the world.
   the gateway).
 - Cause unknown; not investigated in the ladder bytes. The default two actors re-entry works
   (run-20261226-idle-reentry). Not fixed.
+- 2026-12-27, [actor-guid live](../runs/run-20261226-third-actor-guid.md): with
+  EVERFALL_PEER_ACTORS=1b2c...,0011... fresh A got 1b2c and stalled at WaitingForPlayerSpawn
+  120 s (PID 12044), fresh B got 0011 and entered; reversed order, fresh B got 1b2c and
+  stalled (PID 15976), fresh A got 0011 and entered. So the GUID itself stops either client,
+  not B. Four single-property variants of working 0011 all entered: odd version nibble only,
+  last byte high nibble 0 only, both together, and last byte 0a. Which byte/property of 1b2c
+  matters is still open; pending not closed.
+
+- 2026-12-27 live ([run](../runs/run-20261227-three-players.md)): V1 variant 00112233445576778899aabbccddeeff entered live as third actor in four sim sessions with A/B in world (session actor=00112233445576778899aabbccddeeff each time); 1b2c not used. A real observer crashed after each simulated leave; B healthy; not closed.

@@ -31,8 +31,8 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
   [remote-motion-actions-gaps](research/pending/remote-motion-actions-gaps.md).
 - With the camera held close by a wall the place is about 1 u off until the player stops
   ([camera-distance](research/pending/camera-distance.md)). Buildings have no height data.
-- A client crashed once, 122 ms after another player rejoined. It has not happened again in 20 returns, but the cause
-  is not known ([client-rejoin-crash](research/pending/client-rejoin-crash.md)).
+- A client crashed once 122 ms after a rejoin (2026-12-24); on 2026-12-26 three observers crashed 3.6-4.0 s after a
+  remote leave/enter/rejoin (A 2, B 1; 4 returns survived >60 s). Cause not known ([client-rejoin-crash](research/pending/client-rejoin-crash.md)).
 - A third player cannot enter ([third-actor](research/pending/third-actor-entry-stuck.md)), and a player who returns
   starts at the spawn point ([position](research/pending/reentry-position-not-kept.md)).
 - Items are not kept: they start again at each entry. All players have the same face and level.
@@ -43,7 +43,7 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 One complete server, system by system. Every goal, in order and with checks: [ROADMAP](research/ROADMAP.md).
 
 ## Next step, in this order (agreed 2026-12-26)
-1. At least 2 more returns, one with a killed client ([client-rejoin-crash](research/pending/client-rejoin-crash.md)).
+1. Isolate the reproducible crash when a player leaves ([client-rejoin-crash](research/pending/client-rejoin-crash.md)).
 2. Beside it, faster research and tests: tooling, scenarios, inspector, one simulated client checked against a real one.
 3. Entering and coming back without getting stuck ([loading-stuck](research/pending/loading-stuck.md)), then movement
    and equipment ([movement-set](research/pending/movement-set.md), [gaps](research/pending/remote-motion-actions-gaps.md)).

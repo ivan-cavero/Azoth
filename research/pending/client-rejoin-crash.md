@@ -6,7 +6,7 @@ priority: next
 state: open
 blocked_by:
 system:
-sources: [finding-2026-12-24-rejoin-crash, run-20261224-a-rejoin-crash, finding-2026-12-26-rejoin-crash-fault-offset]
+sources: [finding-2026-12-24-rejoin-crash, run-20261224-a-rejoin-crash, finding-2026-12-26-rejoin-crash-fault-offset, finding-2026-12-27-remote-return-crashes-dumps]
 ---
 
 Finished when a client that stays in the world survives another player leaving and re-entering,
@@ -139,4 +139,20 @@ foreach($p in 'D:\Games\New World\Bin64\NewWorld.exe','D:\Games\New World Privat
   shows the error and comes back alone; 30 s fails its one retry and the player enters again from the menu.
 - **Still to test: at least 2 more returns with A in the world**, on the server with the stop list, one of them with B
   killed by force. If A crashes, save its Game.log and the dump before restarting. The cause is still not known.
+- 2026-12-26, [forced kill and close returns](../runs/run-20261226-forced-kill-returns.md): on worldd 9c0699b1... normal close and forced kills of B and A returned with the observer alive >60 s, spawn place, one copy, no crash (plus one idle-menu re-entry). Earlier in the same session 3 observer crashes happened 3.6-4.0 s after a remote-actor leave/enter/rejoin (A twice: 0xc0000005 at 0x49255b1 and 0x69df6c0; B once: 0xc0000374 ntdll+0x118095), each Game.log ending with OnLocalNetworkConnectionWarning 0.13-0.17 s before; dumps/WER preserved. Not the 122 ms entry crash site; cause unknown, still open.
 - Another crash, not this one: a client died during its first load at 17:05:36Z (`NewWorld.exe+0x5e7105f`), with nobody returning.
+
+- 2026-12-27: **Reproducible again: 3 observer crashes in about 11 minutes** (21:10:57, 21:16:56, 21:21:57 UTC on 2026-12-26), all 3.6-4.0 s after a remote-actor event on private client 97f17df3... Each has a LocalDump; cdb unwinds give three distinct sites: null table entry at index 3 of [rcx+0xAE8] in 0x144925580 (RVA 0x49255b1); bad area-tree read at 0x39cf91d2dc70 in 0x1469df050 (RVA 0x69df6c0); heap corruption noticed at free from 0x1467d4f30 (RVA 0x67d5081). Common cause not proved. See [dumps finding](../findings/2026-12-27-remote-return-crashes-dumps.md). Item stays open.
+- 2026-12-27: no datagram left the observer for 2.458-2.988 s after each remote event; the client then ACKed and crashed 126-172 ms later. Resends during silence: 132, 264, 203. The late-ACK fix 3cb2b981 would not have avoided them. First two clean cycles (M f1af21ac) had no gap and no resends. See [finding](../findings/2026-12-27-remote-return-crashes-dumps.md).
+- 2026-12-27 final static pass: 0x08 high-water gate at port+0x78 accepts equal; current server 0xa4/0xa8 and 0x08 all reliable; stop replay idempotent; stale record90 lower seq dropped. Pending reliable heap at port+0x88 can block on an old duplicate because 0x146457150 checks equality only. Ranked causes and server rules are in the finding. Open; cause unproven.
+- 2026-12-27 static queue check: confirmed equality-only front loop (0x146457150), direct equal still applies, timeout does not pop front, reset clears; current 0x08 head=1 uses high-water not heap; ACK on arrival. Rule: resend only oldest unacked per port avoids future duplicates. Static only; crash cause still open.
+- 2026-12-27 follow-up ordering: application reliable queue 0x14644c540 holds above-expected only for flag-0 0x08; ours head1 use high-water. Lower carrier ordering unknown (medium confidence); no log case of resent 0x08 with missing effect. See finding.
+
+## PC/tool freeze check 2026-12-27
+
+- Inbound gaps from world logs: crash1 A 2.517 s (then 7.819 s after crash); crash2 A 2.989 s (then 5.977 s); crash3 B 2.458 s (then 5.743 s). Other client had no gap in crash2/crash3. Setup M2 had both clients silent 30.253-36.356 (A 6.103 s, B 6.062 s; earlier 2.0-2.3 s gap too), then final datagrams and stop; both had crashed at 30.317-30.330.
+- worldd periodic lines continued through every freeze. No System events in +-40 s; only app crash events. Free memory unknown.
+- No common efm command: crash1 none in 5 s; crash2/3/setup had efm enter complete 1.75-4.68 s before freeze. Clean cycles used same entry command (20 cycles) without freeze.
+- Conclusion: follows remote-actor event/client crash, not whole-PC stall; confidence high. See [finding](../findings/2026-12-27-remote-return-crashes-dumps.md).
+
+- 2026-12-27: three-player live run ([run](../runs/run-20261227-three-players.md)) crashed observer A 4/4 after a simulated player left on origin/main ef7fbf07 (no local musket commit; worldd bbe75d21...); so the musket commit is not REQUIRED for the crash. Cause still open.

@@ -36,3 +36,5 @@ Keep server-only load apart from networked player counts. Scaling is in [server-
   commands in `research/runs/run-20261226-simulated-client.md`. Still open: a real client
   must see it; traffic/timing/range exit/clean close must be compared with a real client;
   no load test built.
+
+- 2026-12-27 live ([run](../runs/run-20261227-three-players.md)): real A/B plus everfall-sim-client (origin/main ef7fbf07 without the local musket commit, third actor variant 00112233445576778899aabbccddeeff) entered, stood, walked, left clean, returned and went silent; sim entered 0.48-0.49 s, ~25-40 datagrams/s and 7.0-7.6 kB/s inbound similar to real A; B stayed healthy; A crashed 4/4 after sim leave (offsets 0x1439c7a, 0x7e9578, 0x69df5b0; dumps preserved). Still open.
