@@ -182,7 +182,7 @@ client from 81 to 36.
 - `cargo clippy -j 4 --workspace --all-targets -- -D warnings`: exit 0.
 - Fresh target: `Remove-Item <fresh>; $env:CARGO_TARGET_DIR='<fresh>';
   cargo test -j 4 --workspace` where `<fresh>` =
-  `C:\Users\ivang\AppData\Local\Temp\opencode\sim-client-fresh-target-final`:
+  `%LOCALAPPDATA%\Temp\opencode\sim-client-fresh-target-final`:
   **552 passed, 0 failed** across 39 test binaries; full log saved in
   `.azoth/logs/runs/run-20261226-simulated-client/fresh-workspace-test.log`.
   This includes 16 sim-client unit tests and 6 sim-client worldd integration tests

@@ -683,6 +683,29 @@ mod tests {
     }
 
     #[test]
+    fn an_earlier_timestamp_is_dropped_before_the_simulator() {
+        let mut peer = PeerMovement::new();
+        peer.observe_input(&movement(0.0, 0.0), 1000);
+        peer.drain(1000);
+        assert_eq!(peer.position(), Some(PlanarPoint::new(0.0, 0.0)));
+
+        // Earlier than the queued timestamp, with a sub-teleport jump: dropped.
+        assert!(peer.observe_input(&movement(0.0, 39.0), 900).is_empty());
+        assert_eq!(peer.pending_len(), 0);
+        assert_eq!(peer.dropped_nonmonotonic(), 1);
+        assert!(peer.drain(1000).is_empty());
+        assert_eq!(peer.position(), Some(PlanarPoint::new(0.0, 0.0)));
+        assert_eq!(peer.samples(), 1);
+        assert_eq!(peer.violations(), 0);
+
+        // A newer timestamp is queued and validated normally.
+        peer.observe_input(&movement(0.0, 10.0), 2000);
+        peer.drain(2000);
+        assert_eq!(peer.position(), Some(PlanarPoint::new(0.0, 10.0)));
+        assert_eq!(peer.samples(), 2);
+    }
+
+    #[test]
     fn non_monotonic_timestamps_are_dropped_before_the_simulator() {
         let mut peer = PeerMovement::new();
         peer.observe_input(&movement(0.0, 0.0), 0);

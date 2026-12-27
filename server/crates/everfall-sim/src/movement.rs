@@ -114,6 +114,25 @@ pub(crate) fn planar_distance(a: PlanarPoint, b: PlanarPoint) -> f64 {
     dx.hypot(dy)
 }
 
+/// Spacing between adjacent f32 values at `value`'s magnitude.
+fn f32_spacing(value: f32) -> f64 {
+    let magnitude = value.abs();
+    let bits = magnitude.to_bits();
+    if bits == 0 {
+        return f64::from(f32::from_bits(1));
+    }
+    let next = f32::from_bits(bits.saturating_add(1));
+    f64::from(next) - f64::from(magnitude)
+}
+
+/// Most a distance between two f32 points can differ from the true move because
+/// each coordinate was rounded to f32 (half a spacing at each endpoint per axis).
+fn f32_distance_uncertainty(a: PlanarPoint, b: PlanarPoint) -> f64 {
+    let ex = f64::midpoint(f32_spacing(a.x), f32_spacing(b.x));
+    let ey = f64::midpoint(f32_spacing(a.y), f32_spacing(b.y));
+    ex.hypot(ey)
+}
+
 /// What the server should do about one observation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -214,6 +233,13 @@ impl MovementValidator {
         self.window.clear();
     }
 
+    /// Make `point` the reference at `at_ms` and drop older samples.
+    fn anchor(&mut self, point: PlanarPoint, at_ms: u64) {
+        self.last = Some(Sample { point, at_ms });
+        self.window.clear();
+        self.window.push_back(Sample { point, at_ms });
+    }
+
     /// Check one sample at `at_ms` on a monotonic clock.
     pub fn observe(&mut self, point: PlanarPoint, at_ms: u64) -> Validation {
         let Some(last) = self.last else {
@@ -239,9 +265,7 @@ impl MovementValidator {
         let dt_ms = at_ms - last.at_ms;
         let step = planar_distance(point, last.point);
         if step > self.limits.teleport_distance {
-            self.last = Some(Sample { point, at_ms });
-            self.window.clear();
-            self.window.push_back(Sample { point, at_ms });
+            self.anchor(point, at_ms);
             return Validation {
                 verdict: Verdict::Reject,
                 reason: format!("teleport: {step:.3} u in {:.3} s", millis_to_seconds(dt_ms)),
@@ -275,8 +299,15 @@ impl MovementValidator {
         }
 
         let span = millis_to_seconds(span_ms);
-        let speed = planar_distance(point, first.point) / span;
-        if speed > self.limits.max_speed {
+        let distance = planar_distance(point, first.point);
+        let speed = distance / span;
+        // Endpoints are rounded to f32. Near (9343, 2786), x has spacing 2^-10 u
+        // and y 2^-12 u, so a 0.6 u step at 20 Hz can measure up to
+        // hypot(2^-10, 2^-12) = 0.001007 u long (0.02013 u/s, 0.168% of 12 u/s).
+        // Allow only the rounding uncertainty of these two endpoints over the span.
+        let allowed_speed =
+            self.limits.max_speed + f32_distance_uncertainty(first.point, point) / span;
+        if speed > allowed_speed {
             return Validation {
                 verdict: Verdict::Reject,
                 reason: format!(
@@ -525,6 +556,9 @@ impl MovementSimulator {
             } else {
                 validation.reason
             };
+            // The validator measured against the refused point; the next claim is
+            // judged from the position the server still holds, at this same time.
+            self.validator.anchor(before, at_ms);
             return SimulationResult {
                 authority: Authority::Held,
                 position: before,
@@ -1231,6 +1265,264 @@ mod tests {
         assert!(!result.rejected);
         assert_eq!(result.authority, Authority::Client);
         assert_close(result.moved, 0.1, 1e-4);
+    }
+
+    fn runner_point(start: (f64, f64), dir: (f64, f64), speed: f64, step: u32) -> PlanarPoint {
+        let distance = speed * 0.05 * f64::from(step);
+        PlanarPoint::new(
+            (start.0 + dir.0 * distance) as f32,
+            (start.1 + dir.1 * distance) as f32,
+        )
+    }
+
+    #[test]
+    fn a_runner_at_twelve_units_per_second_is_accepted_for_ten_seconds() {
+        let starts = [(0.0, 0.0), (9343.0, 2786.0)];
+        let angles = [
+            0.0_f64,
+            0.1,
+            std::f64::consts::FRAC_PI_4,
+            std::f64::consts::FRAC_PI_2,
+            2.0,
+            std::f64::consts::PI,
+            4.0,
+            5.5,
+        ];
+        for start in starts {
+            for angle in angles {
+                let dir = (angle.cos(), angle.sin());
+                for with_refusal in [false, true] {
+                    let first = runner_point(start, dir, 12.0, 0);
+                    let mut sim = MovementSimulator::with_start(first);
+                    assert!(!sim.consume(first, 0).rejected);
+                    for step in 1..=200_u32 {
+                        if with_refusal && step == 100 {
+                            let held = sim.position().expect("held position");
+                            let far = PlanarPoint::new(
+                                (f64::from(held.x) + dir.0 * 60.0) as f32,
+                                (f64::from(held.y) + dir.1 * 60.0) as f32,
+                            );
+                            assert!(sim.consume(far, 5000).rejected);
+                        }
+                        let at_ms = if with_refusal && step >= 100 {
+                            u64::from(step) * 50 + 50
+                        } else {
+                            u64::from(step) * 50
+                        };
+                        let point = runner_point(start, dir, 12.0, step);
+                        let result = sim.consume(point, at_ms);
+                        assert!(
+                            !result.rejected,
+                            "start={start:?} angle={angle} step={step} refusal={with_refusal} point={point:?} speed={:?}",
+                            result.moved
+                        );
+                        assert_eq!(sim.position(), Some(point));
+                    }
+                    assert_eq!(sim.violations(), u32::from(with_refusal));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_runner_at_twelve_and_a_half_is_refused() {
+        let starts = [(0.0, 0.0), (9343.0, 2786.0)];
+        let angles = [0.0_f64, 0.1, 1.0, 2.4, 4.5];
+        for start in starts {
+            for angle in angles {
+                let dir = (angle.cos(), angle.sin());
+                for with_refusal in [false, true] {
+                    let first = runner_point(start, dir, 12.5, 0);
+                    let mut sim = MovementSimulator::with_start(first);
+                    assert!(!sim.consume(first, 0).rejected);
+                    let at_ms = if with_refusal {
+                        let far = PlanarPoint::new(
+                            (f64::from(first.x) + dir.0 * 60.0) as f32,
+                            (f64::from(first.y) + dir.1 * 60.0) as f32,
+                        );
+                        assert!(sim.consume(far, 50).rejected);
+                        100
+                    } else {
+                        50
+                    };
+                    let next = runner_point(start, dir, 12.5, 1);
+                    assert!(
+                        sim.consume(next, at_ms).rejected,
+                        "start={start:?} angle={angle} refusal={with_refusal}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn alternating_refusals_and_steps_cannot_beat_the_speed_limit() {
+        let origin = PlanarPoint::new(0.0, 0.0);
+        let mut sim = MovementSimulator::with_start(origin);
+        sim.consume(origin, 0);
+        let mut at_ms = 0_u64;
+        for cycle in 1..=10_u32 {
+            let held = sim.position().expect("held position");
+            at_ms += 50;
+            let far = PlanarPoint::new(held.x + 60.0, held.y);
+            assert!(sim.consume(far, at_ms).rejected, "cycle {cycle} refusal");
+            at_ms += 50;
+            let next = PlanarPoint::new((f64::from(held.x) + 0.6) as f32, held.y);
+            let result = sim.consume(next, at_ms);
+            assert!(!result.rejected, "cycle {cycle} step");
+            assert!(
+                result.moved <= 0.6 + 0.0011,
+                "cycle {cycle} moved={}",
+                result.moved
+            );
+        }
+        let final_position = sim.position().expect("final position");
+        let speed = planar_distance(origin, final_position) / (millis_to_seconds(at_ms));
+        assert!(
+            speed < 12.0,
+            "alternating speed {speed} must stay below the limit"
+        );
+        assert_eq!(sim.violations(), 10, "only the ten refusals are violations");
+    }
+
+    #[test]
+    fn honest_claim_at_held_position_accepts_immediately_after_a_refused_teleport() {
+        let held = PlanarPoint::new(100.0, 100.0);
+        let refused = PlanarPoint::new(100.0, 160.0);
+        let mut sim = MovementSimulator::with_start(held);
+        sim.consume(held, 0);
+        let far = sim.consume(refused, 100);
+        assert!(far.rejected);
+        assert_eq!(sim.position(), Some(held));
+
+        let back = sim.consume(held, 150);
+        assert!(
+            !back.rejected,
+            "an honest claim at the held position must not be refused by the refused point"
+        );
+        assert_eq!(sim.violations(), 1, "only the bad claim is a violation");
+        assert_eq!(sim.position(), Some(held));
+        assert_close(planar_distance(held, refused), 60.0, 1e-4);
+    }
+
+    #[test]
+    fn honest_walk_from_held_position_accepts_immediately_after_a_refused_teleport() {
+        let held = PlanarPoint::new(100.0, 100.0);
+        let refused = PlanarPoint::new(100.0, 160.0);
+        let next = PlanarPoint::new(100.1, 100.0);
+        let mut sim = MovementSimulator::with_start(held);
+        sim.consume(held, 0);
+        assert!(sim.consume(refused, 100).rejected);
+
+        let step = sim.consume(next, 150);
+        assert!(
+            !step.rejected,
+            "walking on from the held position must recover on the next claim"
+        );
+        assert_eq!(sim.violations(), 1);
+        assert_eq!(sim.position(), Some(next));
+        assert_close(step.moved, 0.1, 1e-4);
+    }
+
+    #[test]
+    fn refused_claim_does_not_skip_small_steps_towards_the_refused_point() {
+        let held = PlanarPoint::new(100.0, 100.0);
+        let refused = PlanarPoint::new(100.0, 160.0);
+        let mut sim = MovementSimulator::with_start(held);
+        sim.consume(held, 0);
+        assert!(sim.consume(refused, 100).rejected);
+        for step in 1..=5_u32 {
+            let next = PlanarPoint::new(held.x, held.y + f64::from(step) as f32 * 0.1);
+            let result = sim.consume(next, 100 + u64::from(step) * 50);
+            assert!(
+                !result.rejected,
+                "small honest step {step} must be accepted"
+            );
+            assert_close(result.moved, 0.1, 1e-3);
+            assert_eq!(sim.position(), Some(next));
+        }
+        assert_eq!(sim.violations(), 1, "only the refused claim is a violation");
+    }
+
+    #[test]
+    fn a_client_walking_at_the_refused_point_is_refused_until_disconnect() {
+        let held = PlanarPoint::new(100.0, 100.0);
+        let refused = PlanarPoint::new(100.0, 160.0);
+        let mut sim = MovementSimulator::with_start(held);
+        let mut policy = CorrectionPolicy::default();
+        sim.consume(held, 0);
+        let first = sim.consume(refused, 100);
+        let first_decision = policy.observe(&first, Some(refused));
+        assert_eq!(first_decision.action, CorrectionAction::Hold);
+        assert_eq!(first_decision.violations, 1);
+
+        let mut further_refused = 0_u32;
+        let mut frozen_at = None;
+        let mut disconnect_at = None;
+        for step in 1..=25_u32 {
+            let at_ms = 100 + u64::from(step) * 50;
+            let claim = PlanarPoint::new(
+                (f64::from(refused.x) + f64::from(step) * 0.1) as f32,
+                refused.y,
+            );
+            let result = sim.consume(claim, at_ms);
+            let decision = policy.observe(&result, Some(claim));
+            if result.rejected {
+                further_refused = further_refused.saturating_add(1);
+            }
+            if decision.action == CorrectionAction::Freeze && frozen_at.is_none() {
+                frozen_at = Some((decision.violations, at_ms, further_refused));
+            }
+            if decision.action == CorrectionAction::Disconnect {
+                disconnect_at = Some((decision.violations, at_ms, further_refused));
+                break;
+            }
+        }
+        assert_eq!(frozen_at, Some((5, 300, 4)));
+        assert_eq!(disconnect_at, Some((20, 1050, 19)));
+        assert_eq!(sim.position(), Some(held));
+    }
+
+    #[test]
+    fn refused_claim_does_not_let_the_next_claim_beat_the_speed_limit() {
+        let held = PlanarPoint::new(0.0, 0.0);
+        let refused = PlanarPoint::new(20.0, 0.0);
+        let mut sim = MovementSimulator::with_start(held);
+        sim.consume(held, 0);
+        let bad = sim.consume(refused, 400);
+        assert!(bad.rejected, "20 u in 0.4 s is 50 u/s");
+        let next = PlanarPoint::new(1.0, 0.0);
+        let result = sim.consume(next, 450);
+        assert!(
+            result.rejected || result.moved <= 12.0 * 0.05 + 1e-4,
+            "1 u in 50 ms from the held position is 20 u/s: rejected={} moved={}",
+            result.rejected,
+            result.moved
+        );
+        assert_eq!(
+            sim.position(),
+            if result.rejected {
+                Some(held)
+            } else {
+                Some(next)
+            }
+        );
+    }
+
+    #[test]
+    fn speed_clock_after_refusal_starts_at_the_refusal_not_earlier() {
+        let held = PlanarPoint::new(0.0, 0.0);
+        let refused = PlanarPoint::new(20.0, 0.0);
+        let mut sim = MovementSimulator::with_start(held);
+        sim.consume(held, 0);
+        assert!(sim.consume(refused, 400).rejected);
+        let next = PlanarPoint::new(0.7, 0.0);
+        let result = sim.consume(next, 450);
+        assert!(
+            result.rejected,
+            "0.7 u in 50 ms from held is 14 u/s, over 12; got rejected={} moved={}",
+            result.rejected, result.moved
+        );
     }
 
     // --- DesyncTracker ---
