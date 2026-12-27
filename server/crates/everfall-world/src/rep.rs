@@ -335,19 +335,20 @@ impl RepSession {
             }
         }
         self.in_flight
-            .retain(|flight| !outcome.acked.contains(&flight.envelope));
+            .retain(|flight| !flight.acknowledged_by(&outcome.acked));
+        if outcome.answered_v3 {
+            self.set_post_v3_envelope(sequence.wrapping_add(1));
+        }
         if let Some(payload) = outcome.registration_record.clone() {
-            self.in_flight.push(InFlight {
-                envelope: sequence.wrapping_add(1),
+            self.in_flight.push(InFlight::new(
+                sequence.wrapping_add(1),
                 payload,
-                chunk: None,
-                message_seq: 0,
-                reliable_seq: 0,
-                sent_at_ms: clock_ms,
-                resends: 0,
-                tag: RecordTag::wire(FlowWorldEntryRungRegistration::WIRE_ID),
-                stall_reported: false,
-            });
+                None,
+                0,
+                0,
+                clock_ms,
+                RecordTag::wire(FlowWorldEntryRungRegistration::WIRE_ID),
+            ));
         }
         if let Some(facet) = outcome.time_facet {
             self.time_facet = Some(facet);
@@ -368,7 +369,6 @@ impl RepSession {
             // `inbound + 1` and the ladder's first record takes `inbound + 2`,
             // exactly as `PeerSession.on_app_data` -> `maybe_keepalive` ->
             // `maybe_pump_replay` order them.
-            self.post_v3_envelope_seq = sequence.wrapping_add(1);
             self.post_v3_message_seq = 1;
             self.post_v3_reliable_seq = 1;
             self.next_keepalive_at_ms = Some(clock_ms);

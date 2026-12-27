@@ -51,8 +51,8 @@ impl RepSession {
             && clock_ms.wrapping_sub(due).cast_signed() >= 0
         {
             self.next_keepalive_at_ms = Some(clock_ms.wrapping_add(self.keepalive_ms));
-            let datagram = clock_sync(self.post_v3_envelope_seq, clock_ms)?;
-            self.post_v3_envelope_seq = self.post_v3_envelope_seq.wrapping_add(1);
+            let envelope = self.take_unreliable_envelope();
+            let datagram = clock_sync(envelope, clock_ms)?;
             return Ok(vec![datagram]);
         }
         if let Some(due) = self.next_heartbeat_at_ms
