@@ -520,7 +520,9 @@ fn perform(action: Action) -> client::Result<String> {
     match action {
         Action::Start(slot, owner) => client::start(slot, owner),
         Action::Enter(slot) => {
-            let result = as_agent(slot, "Enter the world", 600, || input::enter_world(slot));
+            let result = as_agent(slot, "Enter the world", 600, || {
+                input::enter_world(slot).map(|entered| entered.message)
+            });
             let _ = control::unlock(slot);
             result
         }

@@ -2,6 +2,7 @@
 mod app;
 mod bar;
 mod capture;
+mod character;
 mod chart;
 mod client;
 mod compare;
@@ -55,7 +56,7 @@ fn as_agent<T>(
 fn restart(slot: Slot) -> client::Result<String> {
     as_agent(slot, "Relaunch and enter the world", 600, || {
         client::restart(slot)?;
-        input::enter_world(slot)
+        input::enter_world(slot).map(|entered| entered.message)
     })
 }
 
@@ -94,10 +95,18 @@ Errors start with `busy:` (another agent has it) or `human_control:` (a person h
 
 fn status(slot: Slot) -> client::Result<serde_json::Value> {
     let mut status = match client::pid(slot) {
-        Ok(pid) => serde_json::json!({
-            "client": slot, "running": true, "pid": pid, "holder": control::holder(slot),
-            "progress": progress::read(slot)?,
-        }),
+        Ok(pid) => {
+            let progress = progress::read(slot)?;
+            let in_world = progress.stage == progress::Stage::InWorld;
+            let mut status = serde_json::json!({
+                "client": slot, "running": true, "pid": pid, "holder": control::holder(slot),
+                "progress": progress,
+            });
+            if in_world {
+                status["character"] = serde_json::json!(server::character_of(slot));
+            }
+            status
+        }
         Err(_) => serde_json::json!({"client": slot, "running": false}),
     };
     // A probe can outlive its game, and it keeps the client reserved.
@@ -354,9 +363,14 @@ fn cli(args: &[String]) -> client::Result<()> {
                     print(json!({"holder": control::holder(slot)}));
                 }
                 ("enter", []) => {
-                    print(
-                        json!({"result": as_agent(slot, "Enter the world", 600, || input::enter_world(slot))?}),
-                    );
+                    let entered =
+                        as_agent(slot, "Enter the world", 600, || input::enter_world(slot))?;
+                    let mut value =
+                        json!({"result": entered.message, "character": entered.character});
+                    if let Some(warning) = entered.warning {
+                        value["warning"] = json!(warning);
+                    }
+                    print(value);
                 }
                 ("close", []) => {
                     print(

@@ -1,6 +1,7 @@
 //! What the world server's log tells: its lines without the packet chatter, and where each
 //! connected player stands.
 use crate::{
+    character::{self, Character},
     client::{self, Result, SLOTS, Slot},
     control::tail,
     ports,
@@ -261,6 +262,88 @@ pub(crate) fn path() -> PathBuf {
     )
 }
 
+/// Local game ports owned exclusively by each running client: where the world log names it.
+fn exclusive_ports() -> HashMap<u16, Slot> {
+    SLOTS
+        .into_iter()
+        .filter_map(|slot| {
+            let pid = client::pid(slot).ok()?;
+            let port = ports::game_exclusive(pid).ok().flatten()?;
+            Some((port, slot))
+        })
+        .collect()
+}
+
+/// The characters in a world log, tied to clients by the port each client owns.
+///
+/// Every server run starts with its own listening line; players from an older run
+/// left in the same text are forgotten there. The newest registration for a port
+/// after its last Connected is the one the server answered.
+fn characters(text: &str, ports: &HashMap<u16, Slot>) -> Vec<(Slot, Character)> {
+    let mut log = Follower {
+        ports: ports.clone(),
+        ..Follower::default()
+    };
+    log.accept(text);
+    log.players
+        .values()
+        .filter_map(|player| {
+            let slot = *ports.get(&player.port)?;
+            let id = player.character_id.as_deref()?;
+            Some((slot, Character::from_registered(id, player.name.as_deref())))
+        })
+        .collect()
+}
+
+/// Check `slot` against the world log and the other live clients.
+fn resolve_entered(
+    slot: Slot,
+    ports: &HashMap<u16, Slot>,
+    text: &str,
+) -> std::result::Result<character::Verified, String> {
+    let Some(port) = ports
+        .iter()
+        .find_map(|(port, owner)| (*owner == slot).then_some(*port))
+    else {
+        return Err(format!(
+            "character: cannot tell which game port client {slot} uses (missing, multiple, or shared)"
+        ));
+    };
+    let live = characters(text, ports);
+    let Some(actual) = live
+        .iter()
+        .find_map(|(owner, character)| (*owner == slot).then(|| character.clone()))
+    else {
+        return Err(format!(
+            "character: cannot tell what character client {slot} entered as: no registration answered line for peer port {port}"
+        ));
+    };
+    character::verify(slot, actual, &live)
+}
+
+/// What the server registered for `slot`; a duplicate is an error, a different
+/// character is a warning.
+pub(crate) fn entered_character(slot: Slot) -> Result<character::Verified> {
+    let ports = exclusive_ports();
+    let log_path = path();
+    let text = fs::read_to_string(&log_path).map_err(|error| {
+        format!(
+            "character: cannot read world log {}: {error}",
+            log_path.display()
+        )
+    })?;
+    resolve_entered(slot, &ports, &text).map_err(Into::into)
+}
+
+/// The character of `slot` in the world now, for `efm status`; unknown is None.
+pub(crate) fn character_of(slot: Slot) -> Option<Character> {
+    let ports = exclusive_ports();
+    let text = fs::read_to_string(path()).ok()?;
+    characters(&text, &ports)
+        .into_iter()
+        .find_map(|(owner, character)| (owner == slot).then_some(character))
+}
+
 /// Local game ports of the running clients: how the server names them.
 fn client_ports() -> HashMap<u16, Slot> {
     SLOTS
@@ -374,6 +457,11 @@ impl Follower {
                 Some((body, port)) => (body, port.trim_end_matches(')').parse().ok()),
                 None => (rest, None),
             };
+            if port.is_none() && body.starts_with("everfall-worldd listening on ") {
+                // A new server run in the same log: nobody from the old run is connected.
+                self.players.clear();
+                self.radius = None;
+            }
             let news = port.and_then(|port| self.hear(port, at_ms, body));
             if let Some(port) = port
                 && let Some(player) = self.players.get_mut(&port)
@@ -843,5 +931,238 @@ mod tests {
             Some("recovered after 3 plausible claims; stream resumed")
         );
         assert_eq!(movement.at_ms, parse_time("2026-12-22T20:58:05.719Z"));
+    }
+    fn listening() -> String {
+        "[2026-12-22T20:57:00.000Z] everfall-worldd listening on 127.0.0.1:9000 (DTLS 1.2)\n".into()
+    }
+
+    fn registration(port: u16, second: u32, id: &str) -> String {
+        said(
+            port,
+            second,
+            &format!(
+                "registration answered: character_id={id} - the client should now pass WaitingForREPConnection"
+            ),
+        )
+    }
+
+    fn character(id: &str) -> Character {
+        Character::from_registered(id, None)
+    }
+
+    #[test]
+    fn two_entries_close_together_are_tied_by_each_clients_port() {
+        let char1 = "11111111-1111-1111-1111-111111111111";
+        let char2 = "0a3b7422-70d3-439f-838b-90f1e1971e2a";
+        let ports = HashMap::from([(27000, SLOTS[0]), (27001, SLOTS[1])]);
+        // B and A connect and register in the same second, B's lines first.
+        let text = [
+            listening(),
+            said(27001, 1, "Connected"),
+            said(27001, 1, "session actor=bb"),
+            said(27000, 1, "Connected"),
+            said(27000, 1, "session actor=aa"),
+            registration(27001, 2, char2),
+            registration(27000, 2, char1),
+            said(
+                27000,
+                2,
+                "remote-actor enter actor=bb x=1.0 y=2.0 z=87.5 name=Azoth_Dev_2",
+            ),
+        ]
+        .concat();
+        assert_eq!(
+            resolve_entered(SLOTS[0], &ports, &text).map(|verified| verified.character),
+            Ok(character(char1))
+        );
+        assert_eq!(
+            resolve_entered(SLOTS[1], &ports, &text).map(|verified| verified.character),
+            Ok(character(char2))
+        );
+    }
+
+    #[test]
+    fn an_old_log_from_a_previous_run_does_not_hold_the_character() {
+        let char1 = "11111111-1111-1111-1111-111111111111";
+        let char2 = "0a3b7422-70d3-439f-838b-90f1e1971e2a";
+        let ports = HashMap::from([(27000, SLOTS[0]), (27001, SLOTS[1])]);
+        // Old run had both clients; new run so far has only A registered.
+        let text = [
+            listening(),
+            said(27000, 1, "Connected"),
+            said(27000, 1, "session actor=aa"),
+            registration(27000, 2, char2),
+            said(27001, 1, "Connected"),
+            said(27001, 1, "session actor=bb"),
+            registration(27001, 2, char1),
+            "[2026-12-22T20:58:00.000Z] everfall-worldd listening on 127.0.0.1:9000\n".into(),
+            said(27000, 1, "Connected"),
+            said(27000, 1, "session actor=aa"),
+            registration(27000, 2, char1),
+        ]
+        .concat();
+        assert_eq!(
+            resolve_entered(SLOTS[0], &ports, &text).map(|verified| verified.character),
+            Ok(character(char1))
+        );
+        let error = resolve_entered(SLOTS[1], &ports, &text).expect_err("B has not registered");
+        assert!(error.contains("client B"), "{error}");
+        assert!(
+            error.contains("no registration answered line for peer port 27001"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn both_clients_on_the_same_character_is_reported_with_both_names() {
+        let char1 = "11111111-1111-1111-1111-111111111111";
+        let ports = HashMap::from([(27000, SLOTS[0]), (27001, SLOTS[1])]);
+        let text = [
+            listening(),
+            said(27000, 1, "Connected"),
+            said(27001, 1, "Connected"),
+            registration(27000, 2, char1),
+            registration(27001, 2, char1),
+        ]
+        .concat();
+        let error_a = resolve_entered(SLOTS[0], &ports, &text).expect_err("A also sees B");
+        assert!(
+            error_a.contains("duplicate character: client A entered as Azoth_Dev"),
+            "{error_a}"
+        );
+        assert!(
+            error_a.contains("client B is already in the world"),
+            "{error_a}"
+        );
+        let error = resolve_entered(SLOTS[1], &ports, &text).expect_err("B got A's character");
+        assert!(error.contains("client B entered as Azoth_Dev"), "{error}");
+        assert!(error.contains("expected to be Azoth_Dev_2"), "{error}");
+        assert!(
+            error.contains("client A is already in the world"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn an_untied_port_or_missing_registration_says_so() {
+        let char1 = "11111111-1111-1111-1111-111111111111";
+        let ports = HashMap::from([(27000, SLOTS[0])]);
+        let error = resolve_entered(SLOTS[1], &ports, &listening()).expect_err("no port");
+        assert!(
+            error.contains("cannot tell which game port client B uses"),
+            "{error}"
+        );
+        let ports = HashMap::from([(27000, SLOTS[0]), (27001, SLOTS[1])]);
+        let text = [
+            listening(),
+            said(27000, 1, "Connected"),
+            registration(27000, 2, char1),
+        ]
+        .concat();
+        let error = resolve_entered(SLOTS[1], &ports, &text).expect_err("no line");
+        assert!(
+            error.contains("cannot tell what character client B entered as"),
+            "{error}"
+        );
+    }
+    #[test]
+    fn duplicate_rule_closing_old_client_still_reports_new_clients_mismatch() {
+        let char1 = "11111111-1111-1111-1111-111111111111";
+        let ports = HashMap::from([(27000, SLOTS[0]), (27001, SLOTS[1])]);
+        // New server rule: B takes A's character and A is closed before B's registration line.
+        let text = [
+            listening(),
+            said(27000, 1, "Connected"),
+            said(27000, 1, "session actor=aa"),
+            registration(27000, 2, char1),
+            said(27001, 1, "Connected"),
+            said(27001, 1, "session actor=bb"),
+            said(
+                27000,
+                3,
+                "Closed: duplicate-character new_peer=127.0.0.1:27001 transport_closed=true",
+            ),
+            registration(27001, 3, char1),
+        ]
+        .concat();
+        let verified = resolve_entered(SLOTS[1], &ports, &text).expect("mismatch warns");
+        assert_eq!(verified.character.id, char1);
+        let warning = verified.warning.expect("mismatch warning");
+        assert!(
+            warning.contains("client B entered as Azoth_Dev"),
+            "{warning}"
+        );
+        assert!(warning.contains("expected to be Azoth_Dev_2"), "{warning}");
+        assert!(
+            warning.contains("that is client A's character"),
+            "{warning}"
+        );
+    }
+
+    #[test]
+    fn reconnect_same_or_new_port_and_menu_reentry_use_only_current_registration() {
+        let char1 = "11111111-1111-1111-1111-111111111111";
+        let char2 = "0a3b7422-70d3-439f-838b-90f1e1971e2a";
+
+        // Same port reconnect and menu return: Closed/close_notify then Connected resets B.
+        for close in [
+            "Closed: control close generation=1 transport_removed=true",
+            "close_notify",
+        ] {
+            let ports = HashMap::from([(27001, SLOTS[1])]);
+            let text = [
+                listening(),
+                said(27001, 1, "Connected"),
+                said(27001, 1, "session actor=bb"),
+                registration(27001, 2, char1),
+                said(27001, 3, close),
+                said(27001, 4, "Connected"),
+                said(27001, 4, "session actor=bb"),
+                registration(27001, 5, char2),
+            ]
+            .concat();
+            let verified = resolve_entered(SLOTS[1], &ports, &text).expect("current character");
+            assert_eq!(verified.character.id, char2, "{close}");
+            assert_eq!(verified.warning, None, "{close}");
+        }
+
+        // Another port: old port lines are ignored because only the current port maps to B.
+        let ports = HashMap::from([(27001, SLOTS[1])]);
+        let text = [
+            listening(),
+            said(27000, 1, "Connected"),
+            said(27000, 1, "session actor=bb"),
+            registration(27000, 2, char1),
+            said(27001, 3, "Connected"),
+            said(27001, 3, "session actor=bb"),
+            registration(27001, 4, char2),
+        ]
+        .concat();
+        let verified = resolve_entered(SLOTS[1], &ports, &text).expect("new port character");
+        assert_eq!(verified.character.id, char2);
+        assert_eq!(verified.warning, None);
+    }
+
+    #[test]
+    fn a_created_or_chosen_character_warns_but_does_not_fail() {
+        let char1 = "11111111-1111-1111-1111-111111111111";
+        let created = "44444444-4444-4444-8444-444444444444";
+        let ports = HashMap::from([(27000, SLOTS[0]), (27001, SLOTS[1])]);
+        let text = [
+            listening(),
+            said(27000, 1, "Connected"),
+            said(27000, 1, "session actor=aa"),
+            registration(27000, 2, char1),
+            said(27001, 1, "Connected"),
+            said(27001, 1, "session actor=bb"),
+            registration(27001, 2, created),
+        ]
+        .concat();
+        let verified = resolve_entered(SLOTS[1], &ports, &text).expect("chosen character warns");
+        assert_eq!(verified.character.id, created);
+        assert_eq!(verified.character.name, "Unknown");
+        let warning = verified.warning.expect("warning text");
+        assert!(warning.contains("client B entered as Unknown"), "{warning}");
+        assert!(warning.contains("expected to be Azoth_Dev_2"), "{warning}");
     }
 }

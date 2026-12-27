@@ -1,10 +1,13 @@
 use crate::{
+    character::Character,
     client::{Result, Slot, window},
     control::require_ai,
     progress::Stage,
     raw::{Channel, Event},
+    server,
 };
 use std::{
+    fmt::Write as _,
     thread,
     time::{Duration, Instant},
 };
@@ -301,11 +304,20 @@ const WORLD_FRAMES: u32 = 60;
 /// Without frames to count, only the clock can tell that the game hangs.
 const NO_FRAMES: Duration = Duration::from_secs(300);
 
+/// What `enter` did: the message, the character the server registered for the
+/// client, and a warning when it is not the slot's seed character.
+#[derive(Debug)]
+pub(crate) struct Entered {
+    pub(crate) message: String,
+    pub(crate) character: Character,
+    pub(crate) warning: Option<String>,
+}
+
 /// Goes from any point after launch into the world, one confirmed step at a time.
 /// Play is pressed only at the menu: pressing it again in the queue asks to leave it.
 /// When the game does not follow (a welcome message, first-time setup, an error), it stops
 /// pressing and hands over with a picture. Calling it again continues from wherever it is.
-pub(crate) fn enter_world(slot: Slot) -> Result<String> {
+pub(crate) fn enter_world(slot: Slot) -> Result<Entered> {
     let mut stage = None;
     let mut changed = Instant::now();
     let mut first: Option<u32> = None;
@@ -328,12 +340,23 @@ pub(crate) fn enter_world(slot: Slot) -> Result<String> {
                 }
                 last = Some(frame);
                 if first.is_some_and(|at| frame.wrapping_sub(at) >= WORLD_FRAMES) {
+                    let entered = server::entered_character(slot)?;
                     fit(slot)?;
                     let seconds = now.seconds_to_world.unwrap_or_default();
                     let picture = crate::capture::capture(slot)?;
-                    return Ok(format!(
-                        "In the world {seconds:.1} s after launch. A message may still be open, look at {picture}"
-                    ));
+                    let mut message = format!(
+                        "In the world {seconds:.1} s after launch as {}.",
+                        entered.character.label()
+                    );
+                    if let Some(warning) = &entered.warning {
+                        let _ = write!(message, " Warning: {warning}.");
+                    }
+                    let _ = write!(message, " A message may still be open, look at {picture}");
+                    return Ok(Entered {
+                        message,
+                        character: entered.character,
+                        warning: entered.warning,
+                    });
                 }
             }
             Stage::Disconnected => {
@@ -377,7 +400,7 @@ pub(crate) fn enter_world(slot: Slot) -> Result<String> {
     }
 }
 
-fn hand_over(slot: Slot, stage: Stage) -> Result<String> {
+fn hand_over(slot: Slot, stage: Stage) -> Result<Entered> {
     let picture = crate::capture::capture(slot).unwrap_or_else(|e| format!("no picture: {e}"));
     let place = stage.text();
     crate::progress::set_attention(slot, &format!("{place}, but the game does not continue"))?;
