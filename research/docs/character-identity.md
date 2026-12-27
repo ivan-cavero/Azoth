@@ -1,6 +1,6 @@
 # Server-verified character identity before spawn
 
-Date: 2026-12-27. Status: **design, not implemented**. This document answers what the
+Date: 2026-12-27. Status: **verified identity implemented, off by default (section 7); restore not yet implemented**. This document answers what the
 gateway gives the client, what comes back to worldd, what worldd can verify, and the
 smallest design that lets worldd know **whose** character is entering before it builds
 the spawn record. That verified identity unblocks restoring position, and later inventory
@@ -212,7 +212,7 @@ PostgreSQL proposal.
   Store the ticket record in gateway memory with `character_id`, `persona_id`,
   `world_id`, issue/expiry (30 s measured TTL), chain and redeemed worldd id.
 - **Who stores / expiry:** gateway memory now (behind the existing mutex map); expiry is
-  gateway wall clock, 60 s proposed and configurable constant, checked on redeem. A
+  gateway wall clock, 30 s measured and configurable constant, checked on redeem. A
   consumed ticket stays as a tombstone until expiry so a replay gets "already used"
   rather than "unknown". After expiry it is removed/ignored. Later PostgreSQL: one
   `entry_tickets` table keyed by `ticket_id`, columns `character_id, world_id, persona_id,
@@ -239,7 +239,7 @@ PostgreSQL proposal.
   is gone (single-use per worldd process instance; one active session per character is
   still enforced). A stolen ticket presented while the owner is active is a second entry
   for the same verified character: policy below. After the owner leaves, the bearer can
-  re-enter as that character until expiry (ticket is a bearer value; 60 s limits it).
+  re-enter as that character until expiry (ticket is a bearer value; 30 s limits it).
 - **Two sessions of the same character at once:** **refuse** the second while the first
   is active (mark the new peer rejected before spawn, log; do not disturb the old
   session). Reason: a replay/stolen ticket cannot kick the real player; matches the
@@ -268,7 +268,7 @@ PostgreSQL proposal.
   gateway. Gateway redeems again only when `consumed_by` names a previous worldd
   instance and the ticket is unexpired, rebinding to the new instance; after expiry the
   client must go through queue again. A fresh queue ticket also works. This keeps
-  single-use per worldd process, and bounds replay to the 60 s ticket.
+  single-use per worldd process, and bounds replay to the 30 s ticket.
 
 ## 4. Development and test modes without a gateway
 
@@ -387,8 +387,11 @@ menu re-entry was not measured. The gate is now off/observe/enforce, default off
   initial/refreshed share a chain and either works (earlier Superseded). Redeem writes the
   worldd process id on the chain: same worldd -> `reused`; another worldd may rebind an
   unexpired chain. Retransmitted V3 is processed once (no second check). Reconnect after
-  >30 s in the same worldd uses the in-memory cache keyed by session UUID after comparing
-  declared char/world to cached values. Second connection with the same ticket while the
+  >30 s in the same worldd uses the in-memory cache of the latest verified UUID per
+  (world, character) after comparing declared char/world to cached values; it is dropped
+  90 s after the session ends (measured close-to-reconnect: 2.1 s network cut, 62.8 s idle
+  menu re-entry; 90 s covers 62.8 s with ~27 s margin) and holds at most 256 entries,
+  evicting ended entries and refusing a new entry when all 256 are connected. Second connection with the same ticket while the
   first lives skips cache (another live peer has UUID) and same worldd gets `reused`, so
   the second gets no VerifiedCharacter. Gateway restart loses tickets: verified worldd
   sessions/cache keep reconnecting, new entries need fresh queue. Worldd restart loses

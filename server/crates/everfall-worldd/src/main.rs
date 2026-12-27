@@ -184,9 +184,11 @@ fn main() -> ExitCode {
     let control = control::Control::from_env();
 
     loop {
+        let now_ms = elapsed_ms(start);
+        sessions.expire_verified_cache(now_ms);
         if let Some(service) = identity.as_ref() {
             for result in service.drain_results() {
-                let _ = sessions.apply_identity_result(result);
+                let _ = sessions.apply_identity_result(result, now_ms);
             }
         }
         control::serve(

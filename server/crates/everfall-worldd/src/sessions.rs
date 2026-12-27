@@ -5,6 +5,7 @@ mod remote;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod trial;
+mod verified_cache;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::SocketAddr;
@@ -22,6 +23,9 @@ use everfall_world::{
 pub(crate) use self::remote::RemoteChanges;
 use self::remote::RemoteView;
 pub(crate) use self::trial::{TrialConfig, trial_config};
+#[cfg(test)]
+pub(crate) use self::verified_cache::VERIFIED_CACHE_TTL_MS;
+use self::verified_cache::VerifiedCache;
 use crate::identity::{IdentityResult, VerifiedCharacter};
 use crate::terrain::Terrain;
 use crate::wardrobe::Outfits;
@@ -135,8 +139,8 @@ pub(crate) struct Sessions {
     next_peer: u64,
     /// Next actor index for connection order (cycles modulo actor count).
     next_actor: usize,
-    /// Successful verified identities by session UUID, for reconnects in this worldd process.
-    verified_cache: HashMap<[u8; 16], VerifiedCharacter>,
+    /// Latest successful verified identity per (world, character), for reconnects.
+    verified_cache: VerifiedCache,
     /// Peers currently held by the deliberate force lever.
     forced_peers: BTreeSet<SocketAddr>,
     /// Whether the force lever was engaged on any peer; lets the off path skip
@@ -287,7 +291,7 @@ impl Sessions {
             sequences: SequenceTable::default(),
             next_peer: 0,
             next_actor: 0,
-            verified_cache: HashMap::new(),
+            verified_cache: VerifiedCache::new(),
             forced_peers: BTreeSet::new(),
             force_engaged: false,
         }
@@ -332,21 +336,25 @@ impl Sessions {
             .any(|(address, state)| *address != peer && state.session.session_uuid() == Some(uuid))
     }
 
-    /// Reuse a cached `VerifiedCharacter` on reconnect when no other live peer holds the UUID.
+    /// Drop verified cache entries after their session ends, keeping reconnects
+    /// inside the retention limit.
+    pub(crate) fn expire_verified_cache(&mut self, now_ms: u64) {
+        let by_peer = &self.by_peer;
+        self.verified_cache
+            .sweep(now_ms, |uuid| live_session_uuid(by_peer, uuid));
+    }
+
+    /// Reuse a cached `VerifiedCharacter` on reconnect when no other live peer
+    /// holds the UUID and its entry is still the latest within the limit.
     pub(crate) fn apply_cached_identity(
         &mut self,
         peer: SocketAddr,
         uuid: [u8; 16],
         character_id: [u8; 16],
         world_id: Option<[u8; 16]>,
+        now_ms: u64,
     ) -> bool {
-        let Some(cached) = self.verified_cache.get(&uuid).copied() else {
-            return false;
-        };
-        if cached.character_id() != character_id || Some(cached.world_id()) != world_id {
-            return false;
-        }
-        let Some(state) = self.by_peer.get_mut(&peer) else {
+        let Some(state) = self.by_peer.get(&peer) else {
             return false;
         };
         if state.session.session_uuid() != Some(uuid)
@@ -355,12 +363,24 @@ impl Sessions {
         {
             return false;
         }
+        let by_peer = &self.by_peer;
+        let cached = self
+            .verified_cache
+            .lookup(uuid, character_id, world_id, now_ms, |value| {
+                live_session_uuid(by_peer, value)
+            });
+        let Some(cached) = cached else {
+            return false;
+        };
+        let Some(state) = self.by_peer.get_mut(&peer) else {
+            return false;
+        };
         state.verified = Some(cached);
         true
     }
 
     /// Attach a successful enforce result to the same live peer/generation and cache it.
-    pub(crate) fn apply_identity_result(&mut self, result: IdentityResult) -> bool {
+    pub(crate) fn apply_identity_result(&mut self, result: IdentityResult, now_ms: u64) -> bool {
         let Some(state) = self.by_peer.get_mut(&result.peer) else {
             return false;
         };
@@ -372,8 +392,14 @@ impl Sessions {
             return false;
         }
         state.verified = Some(result.verified);
-        self.verified_cache
-            .insert(result.session_uuid, result.verified);
+        let by_peer = &self.by_peer;
+        self.verified_cache.remember(
+            result.session_uuid,
+            result.verified,
+            result.generation,
+            now_ms,
+            |value| live_session_uuid(by_peer, value),
+        );
         true
     }
 
@@ -660,6 +686,12 @@ impl Sessions {
         }
         actions
     }
+}
+
+fn live_session_uuid(by_peer: &HashMap<SocketAddr, PeerState>, uuid: [u8; 16]) -> bool {
+    by_peer
+        .values()
+        .any(|state| state.session.session_uuid() == Some(uuid))
 }
 
 #[cfg(test)]

@@ -54,7 +54,7 @@ impl Default for TrafficConfig {
 }
 
 /// Runtime configuration for one gateway process.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Config {
     /// Bind address, normally loopback.
     pub host: String,
@@ -74,6 +74,24 @@ pub struct Config {
     pub traffic: TrafficConfig,
 }
 
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("schemas", &self.schemas)
+            .field("discovery_dir", &self.discovery_dir)
+            .field("rep_address", &self.rep_address)
+            .field("identity_compare", &self.identity_compare)
+            .field(
+                "identity_secret",
+                &self.identity_secret.as_ref().map(|_| "<redacted>"),
+            )
+            .field("traffic", &self.traffic)
+            .finish()
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         let root = repo_root();
@@ -87,5 +105,26 @@ impl Default for Config {
             identity_secret: None,
             traffic: TrafficConfig::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_debug_redacts_the_identity_secret() {
+        let secret = "recognisable-identity-secret-8f3a";
+        let config = Config {
+            identity_secret: Some(secret.to_owned()),
+            ..Config::default()
+        };
+        let debug = format!("{config:?}");
+        assert!(
+            debug.contains("identity_secret: Some(\"<redacted>\")"),
+            "{debug}"
+        );
+        assert!(debug.contains("<redacted>"), "{debug}");
+        assert!(!debug.contains(secret), "{debug}");
     }
 }

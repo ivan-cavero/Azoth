@@ -50,6 +50,11 @@ impl VerifiedCharacter {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn for_test(character_id: [u8; 16], world_id: [u8; 16]) -> Self {
+        Self::from_check(character_id, world_id)
+    }
+
     pub(crate) const fn character_id(self) -> [u8; 16] {
         self.character_id
     }
@@ -838,7 +843,9 @@ mod tests {
     use crate::sessions::test_support::{
         CLOCK_MS, CONNECT_REQUEST, V3_REGISTRATION, hex_bytes, peer, sessions_with_single_ladder,
     };
-    use crate::sessions::{Outgoing, Sessions, TrialConfig};
+    use crate::sessions::{
+        Outgoing, PeerRegistration, Sessions, TrialConfig, VERIFIED_CACHE_TTL_MS,
+    };
 
     fn registered() -> (Sessions, SocketAddr) {
         let ladder = post_v3_ladder(None).expect("ladder");
@@ -857,28 +864,85 @@ mod tests {
         (sessions, address)
     }
 
+    fn register_with_uuid(
+        sessions: &mut Sessions,
+        port: u16,
+        uuid: &str,
+    ) -> (SocketAddr, PeerRegistration) {
+        let address = peer(port);
+        sessions.connect(address).expect("connect");
+        let _ = sessions.on_app_data(address, &hex_bytes(CONNECT_REQUEST), CLOCK_MS);
+        let mut v3 = hex_bytes(V3_REGISTRATION);
+        let fixture = b"17148200-ab8f-4020-9942-6fcc87cbf9f4";
+        let at = v3
+            .windows(fixture.len())
+            .position(|window| window == fixture)
+            .expect("fixture UUID in V3");
+        v3[at..at + fixture.len()].copy_from_slice(uuid.as_bytes());
+        let outgoing = sessions.on_app_data(address, &v3, CLOCK_MS + 100);
+        assert!(matches!(
+            outgoing,
+            Outgoing::Answered {
+                v3_answered_now: true,
+                ..
+            }
+        ));
+        let registration = sessions.peer_registration(address).expect("registration");
+        assert_eq!(registration.session_uuid, uuid_bytes(uuid));
+        (address, registration)
+    }
+
+    fn uuid_bytes(text: &str) -> [u8; 16] {
+        let hex: Vec<u8> = text.bytes().filter(|byte| *byte != b'-').collect();
+        let mut bytes = [0_u8; 16];
+        for (index, byte) in bytes.iter_mut().enumerate() {
+            let pair = std::str::from_utf8(&hex[index * 2..index * 2 + 2]).expect("hex pair");
+            *byte = u8::from_str_radix(pair, 16).expect("hex byte");
+        }
+        bytes
+    }
+
+    fn apply_result(
+        sessions: &mut Sessions,
+        peer: SocketAddr,
+        registration: PeerRegistration,
+        verified: VerifiedCharacter,
+        now_ms: u64,
+    ) -> bool {
+        let generation = sessions.peer_generation(peer).expect("generation");
+        sessions.apply_identity_result(
+            IdentityResult {
+                peer,
+                generation,
+                session_uuid: registration.session_uuid,
+                declared_character: registration.character_id,
+                declared_world: registration.world_id,
+                verified,
+            },
+            now_ms,
+        )
+    }
+
     #[test]
-    fn enforce_result_stores_verified_character_and_cache_supports_reconnect_after_expiry() {
+    fn enforce_result_stores_verified_character_and_cache_supports_reconnect_inside_limit() {
         let (mut sessions, first) = registered();
         let registration = sessions.peer_registration(first).expect("registration");
-        let generation = sessions.peer_generation(first).expect("generation");
         let bound = VerifiedCharacter::from_check(
             registration.character_id,
             registration.world_id.expect("V3 world"),
         );
-        let result = IdentityResult {
-            peer: first,
-            generation,
-            session_uuid: registration.session_uuid,
-            declared_character: registration.character_id,
-            declared_world: registration.world_id,
-            verified: bound,
-        };
-        assert!(sessions.apply_identity_result(result));
+        assert!(apply_result(
+            &mut sessions,
+            first,
+            registration,
+            bound,
+            1_000
+        ));
         assert_eq!(sessions.verified_character(first), Some(bound));
 
-        // Reconnect after the first peer is gone reuses the cache, even after the 30 s ticket TTL.
         assert!(sessions.remove(first));
+        sessions.expire_verified_cache(2_000);
+        let inside = 2_000 + VERIFIED_CACHE_TTL_MS - 1;
         let second = peer(27_021);
         sessions.connect(second).expect("connect second");
         let _ = sessions.on_app_data(second, &hex_bytes(CONNECT_REQUEST), CLOCK_MS);
@@ -891,8 +955,97 @@ mod tests {
             reg2.session_uuid,
             reg2.character_id,
             reg2.world_id,
+            inside,
         ));
         assert_eq!(sessions.verified_character(second), Some(bound));
+    }
+
+    #[test]
+    fn cache_reconnect_after_limit_drops_the_uuid() {
+        let ladder = post_v3_ladder(None).expect("ladder");
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), Some(ladder));
+        let uuid = "33333333-3333-4333-8333-333333333333";
+        let (first, registration) = register_with_uuid(&mut sessions, 27_030, uuid);
+        let bound = VerifiedCharacter::from_check(
+            registration.character_id,
+            registration.world_id.expect("V3 world"),
+        );
+        assert!(apply_result(
+            &mut sessions,
+            first,
+            registration,
+            bound,
+            1_000
+        ));
+        assert!(sessions.remove(first));
+        sessions.expire_verified_cache(2_000);
+        let inside = 2_000 + VERIFIED_CACHE_TTL_MS - 1;
+
+        let (second, reg2) = register_with_uuid(&mut sessions, 27_031, uuid);
+        assert!(sessions.apply_cached_identity(
+            second,
+            reg2.session_uuid,
+            reg2.character_id,
+            reg2.world_id,
+            inside,
+        ));
+        assert!(sessions.remove(second));
+        sessions.expire_verified_cache(inside);
+        let after = inside + VERIFIED_CACHE_TTL_MS;
+        let (third, reg3) = register_with_uuid(&mut sessions, 27_032, uuid);
+        assert!(!sessions.apply_cached_identity(
+            third,
+            reg3.session_uuid,
+            reg3.character_id,
+            reg3.world_id,
+            after,
+        ));
+        assert!(sessions.verified_character(third).is_none());
+    }
+
+    #[test]
+    fn old_uuid_fails_while_newer_owner_is_connected_and_after_disconnect() {
+        let ladder = post_v3_ladder(None).expect("ladder");
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), Some(ladder));
+        let old_uuid = "11111111-1111-4111-8111-111111111111";
+        let new_uuid = "22222222-2222-4222-8222-222222222222";
+        let (old_peer, old_reg) = register_with_uuid(&mut sessions, 27_033, old_uuid);
+        let bound = VerifiedCharacter::from_check(
+            old_reg.character_id,
+            old_reg.world_id.expect("V3 world"),
+        );
+        assert!(apply_result(&mut sessions, old_peer, old_reg, bound, 1_000));
+        assert!(sessions.remove(old_peer));
+        sessions.expire_verified_cache(2_000);
+
+        let (new_peer, new_reg) = register_with_uuid(&mut sessions, 27_034, new_uuid);
+        assert_eq!(new_reg.character_id, old_reg.character_id);
+        assert_eq!(new_reg.world_id, old_reg.world_id);
+        assert!(apply_result(&mut sessions, new_peer, new_reg, bound, 2_500));
+
+        let (old_live, old_live_reg) = register_with_uuid(&mut sessions, 27_035, old_uuid);
+        assert!(!sessions.apply_cached_identity(
+            old_live,
+            old_live_reg.session_uuid,
+            old_live_reg.character_id,
+            old_live_reg.world_id,
+            3_000,
+        ));
+        assert!(sessions.verified_character(old_live).is_none());
+        assert_eq!(sessions.verified_character(new_peer), Some(bound));
+
+        assert!(sessions.remove(new_peer));
+        assert!(sessions.remove(old_live));
+        sessions.expire_verified_cache(4_000);
+        let (old_after, old_after_reg) = register_with_uuid(&mut sessions, 27_036, old_uuid);
+        assert!(!sessions.apply_cached_identity(
+            old_after,
+            old_after_reg.session_uuid,
+            old_after_reg.character_id,
+            old_after_reg.world_id,
+            4_500,
+        ));
+        assert!(sessions.verified_character(old_after).is_none());
     }
 
     #[test]
@@ -901,14 +1054,17 @@ mod tests {
         let registration = sessions.peer_registration(first).expect("registration");
         let generation = sessions.peer_generation(first).expect("generation");
         let bound = VerifiedCharacter::from_check([0x44; 16], [0x22; 16]);
-        assert!(sessions.apply_identity_result(IdentityResult {
-            peer: first,
-            generation,
-            session_uuid: registration.session_uuid,
-            declared_character: registration.character_id,
-            declared_world: registration.world_id,
-            verified: bound,
-        }));
+        assert!(sessions.apply_identity_result(
+            IdentityResult {
+                peer: first,
+                generation,
+                session_uuid: registration.session_uuid,
+                declared_character: registration.character_id,
+                declared_world: registration.world_id,
+                verified: bound,
+            },
+            1_000,
+        ));
         let duplicate = sessions.on_app_data(first, &hex_bytes(V3_REGISTRATION), CLOCK_MS + 200);
         assert!(matches!(
             duplicate,
@@ -957,7 +1113,7 @@ mod tests {
             declared_world: registration.world_id,
             verified: bound,
         };
-        assert!(!sessions.apply_identity_result(wrong_generation));
+        assert!(!sessions.apply_identity_result(wrong_generation, 1_000));
         assert!(sessions.verified_character(peer_addr).is_none());
     }
 

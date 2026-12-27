@@ -251,6 +251,7 @@ fn answer(
                                     registration.session_uuid,
                                     registration.character_id,
                                     registration.world_id,
+                                    elapsed_ms(start),
                                 );
                             if cached {
                                 log::log_peer(

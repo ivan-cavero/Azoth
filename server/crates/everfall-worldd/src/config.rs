@@ -793,6 +793,9 @@ mod tests {
             Some("127.0.0.1:8081".parse().expect("addr"))
         );
         assert_eq!(observe.secret.as_deref(), Some("shared-secret"));
+        let debug = format!("{observe:?}");
+        assert!(debug.contains("<redacted>"), "{debug}");
+        assert!(!debug.contains("shared-secret"), "{debug}");
         assert_eq!(
             identity_settings_from(Some("enforce"), Some("127.0.0.1:8081"), Some("s"))
                 .expect("enforce")

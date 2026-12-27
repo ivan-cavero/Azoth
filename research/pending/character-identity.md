@@ -57,14 +57,21 @@ spawn, and position, inventory and progress can be keyed by (world_id, character
   - Retransmitted V3: RepSession answers/processes V3 once; duplicates do not answer
     again or submit a second check; existing VerifiedCharacter stays.
   - Reconnect repeating an old session UUID after >30 s (same worldd process): old peer
-    is gone (10 s close), worldd's in-memory cache keyed by session UUID matches V3
-    declared values and reuses the cached VerifiedCharacter without calling gateway.
+    is gone (10 s close), worldd's in-memory cache keeps only the latest verified UUID per
+    (world, character), matches V3 declared values and reuses the cached VerifiedCharacter
+    without calling gateway. The entry is dropped 90 s after the session ends (measured
+    close-to-reconnect: 2.1 s network cut, 62.8 s idle menu re-entry; 90 s covers the
+    longest with ~27 s margin), is bounded to 256 entries, evicts ended entries first,
+    and refuses a new entry when all 256 are connected so a connected player is not evicted.
+    An old UUID is not a cache hit while the
+    character has a newer one, connected or recently disconnected.
   - Second connection with the same ticket while the first lives: cache is skipped while
     another live peer holds the UUID; same worldd redeem returns `reused`; second
     connection gets no VerifiedCharacter (first keeps its identity). One active verified
     session policy is not yet implemented; a later rule can complete this.
-  - Gateway restart: tickets lost; already verified worldd sessions and cache survive
-    (reconnects in same worldd still verify); new entry needs a fresh queue ticket.
+  - Gateway restart: tickets lost; already verified worldd sessions and the cache (until
+    its retention limit) survive (reconnects in same worldd still verify); new entry needs
+    a fresh queue ticket.
   - Worldd restart: cache lost; new worldd id can rebind an unexpired redeemed chain;
     after TTL expiry a reconnect repeating old UUID gets `expired` and continues without
     VerifiedCharacter until a fresh queue.
