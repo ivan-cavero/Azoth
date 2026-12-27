@@ -41,3 +41,7 @@ spawning to InGame with A in the world.
   matters is still open; pending not closed.
 
 - 2026-12-27 live ([run](../runs/run-20261227-three-players.md)): V1 variant 00112233445576778899aabbccddeeff entered live as third actor in four sim sessions with A/B in world (session actor=00112233445576778899aabbccddeeff each time); 1b2c not used. A real observer crashed after each simulated leave; B healthy; not closed.
+
+- 2026-12-27 closure note: the observer crashes after sim leave in that run were the shared-character crash
+  (sim defaulted to A's character UUID), fixed by 08d88527; third actor V1 itself entered. This pending item
+  stays open for 1b2c character/property.

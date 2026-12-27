@@ -38,3 +38,12 @@ Keep server-only load apart from networked player counts. Scaling is in [server-
   no load test built.
 
 - 2026-12-27 live ([run](../runs/run-20261227-three-players.md)): real A/B plus everfall-sim-client (origin/main ef7fbf07 without the local musket commit, third actor variant 00112233445576778899aabbccddeeff) entered, stood, walked, left clean, returned and went silent; sim entered 0.48-0.49 s, ~25-40 datagrams/s and 7.0-7.6 kB/s inbound similar to real A; B stayed healthy; A crashed 4/4 after sim leave (offsets 0x1439c7a, 0x7e9578, 0x69df5b0; dumps preserved). Still open.
+
+- 2026-12-27 validation ([run](../runs/run-20261227-leave-crash-fix-validation.md)): sim default character
+  is now its own third character (not A's), with `--character UUID`; 08d88527 added the duplicate-character
+  rule. Sim forced to A's character + real A exercised duplicate close/reconnect (2.07-2.14 s auto retry)
+  and ~2.2 s kick loop, no crash; own-character sim 5 rounds; two real + sim 10 min all saw all, no crash.
+  Validation required temporary worlds.json all world 001. 6d3296fe later changed duplicate rule to character-only/living-session (sim defaults world 002, --world UUID); unit/integration tested only, live test pending. Still open: traffic/timing/range exit/clean
+  close comparison for the full checklist; swapped-pair kick loop belongs to character-identity.
+- 2026-12-27 [three players](../runs/run-20261227-three-players.md) earlier crashed A 4/4 because the sim
+  default character equaled A's own; fixed by sim's own default above.

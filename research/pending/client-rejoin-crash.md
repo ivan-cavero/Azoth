@@ -3,11 +3,13 @@ id: pending-client-rejoin-crash
 title: Find and fix the client crash when a remote actor re-enters the world
 area: replication
 priority: next
-state: open
+state: done
 blocked_by:
 system:
-sources: [finding-2026-12-24-rejoin-crash, run-20261224-a-rejoin-crash, finding-2026-12-26-rejoin-crash-fault-offset, finding-2026-12-27-remote-return-crashes-dumps, finding-2026-12-27-remote-enter-differences, finding-2026-12-27-real-client-crashes-shared-character]
+sources: [finding-2026-12-24-rejoin-crash, run-20261224-a-rejoin-crash, finding-2026-12-26-rejoin-crash-fault-offset, finding-2026-12-27-remote-return-crashes-dumps, finding-2026-12-27-remote-enter-differences, finding-2026-12-27-real-client-crashes-shared-character, finding-2026-12-27-announced-login-race-shared-character, finding-2026-12-27-reconnect-displacement-and-world-key, run-20261227-leave-crash-isolation, run-20261227-leave-crash-fix-validation]
 ---
+
+**Timing correction: fault is at the START of the 2-3 s silence (crash handling); wake-burst and resend-trigger conclusions withdrawn.**
 
 Finished when a client that stays in the world survives another player leaving and re-entering,
 with a fresh run and no `C3DEngine::RegisterEntity` assertion.
@@ -155,7 +157,26 @@ foreach($p in 'D:\Games\New World\Bin64\NewWorld.exe','D:\Games\New World Privat
 - No common efm command: crash1 none in 5 s; crash2/3/setup had efm enter complete 1.75-4.68 s before freeze. Clean cycles used same entry command (20 cycles) without freeze.
 - Conclusion: follows remote-actor event/client crash, not whole-PC stall; confidence high. See [finding](../findings/2026-12-27-remote-return-crashes-dumps.md).
 
-- 2026-12-27: three-player live run ([run](../runs/run-20261227-three-players.md)) crashed observer A 4/4 after a simulated player left on origin/main ef7fbf07 (no local musket commit; worldd bbe75d21...); so the musket commit is not REQUIRED for the crash. Cause still open.
+- 2026-12-27: three-player live run ([run](../runs/run-20261227-three-players.md)) crashed observer A 4/4 after a simulated player left on origin/main bbe75d21 (NO musket commit); so the musket commit is not REQUIRED for the crash. Cause still open.
+
+## Update 2026-12-27 late: overtaking ruled out; 12 dumps
+
+- Live test: withheld chunk of spawn, stop list, remote create after later complete 0x08 applied 3/3 each; overtaking/heap block ruled out for these.
+- Added 3 origin/main 2008f40f crashes: row10 0x1439c7a at 2.913 s; row11 0x7e9578 at 0.846 s; row12 0x7cf4f8 at 1.503 s (only A+sim, two actors enough). All 12 crashes were 0.067-0.172 s after a 2.0-3.0 s client silence ended.
+- 0x1439c7a appears 3x, 0x7e9578 2x. Apparent 0.85 vs 2.9 s is not a fixed timer after leave: it is when the 2.0-3.0 s silence ends (leave can fall before or during silence). Tests in finding. Still open.
+
+## Final timing correction 2026-12-27
+
+- **Fault at start of silence** (was: freeze then crash on wake). enteronly-T1: remote enter 06:21:48.032; slice warnings 06:21:48.285; identity logs 48.444; WerFault first seen 48.606 (0.573 s); last A datagram 48.871; silence until51.618; event1000 at51.695 offset0x69e0430; WER EventTime51.784; dump header sec56, mtime56.814. No leave. Event1000 is ~3.1 s late; silence is WER/crash handling.
+- Across dumps: event1000 0.067-0.184 s after first resumed datagram, WER +0.12-0.20, dump write 4-8.9 s after silence start. Remove wake-burst/resend triggers.
+- First0.6 s after create: slice creation warnings at +0.252 s, actor identity at +0.411; fault by +0.573. Owner of buffer whose count comes from record90/0xa4 unknown.
+- Additional crashed rows: twoactor3 05:35:48.672 0x2a73a3; none-T1 05:56:39.019 0x7cf4f8; stop-only 05:59:42.580 0x69df6c0; enteronly 06:21:51.695 0x69e0430. Open.
+
+## Game.log warnings / post-create race 2026-12-27
+
+- 26 identical Slice Transform warnings per remoteplayer slice load (asset A660...:64) in all crashes, enteronly, surviving baseline1/twoactor1, clean reused A/B, retail. Normal empty prefab warnings, not crash-specific; no warning kind exclusive to crash in +1 s. Two printers 0x1416797d0/0x1417888b0; lookup0x1413fb700.
+- Remote create: warnings +0.252 s, identity +0.411, WerFault +0.573. A own loading finished 8.5-292 s before remote enter in crashes and survivals, so not own-loading race. Spatial tree owner/insertion/wire bounds unknown. Ordered hypotheses: worker race vs partially built slice; stale spatial node; crash-handler timing is not cause. See finding.
+
 - 2026-12-27: all five real-client crashes shared one character UUID/name (`11111111...` / `Azoth_Dev`)
   for both clients, while the 20 clean cycles used `Azoth_Dev` and `Azoth_Dev_2`; enter alone (no leave)
   reproduced A's crash at +0.57 s with a simulated duplicate character. See
@@ -166,3 +187,9 @@ foreach($p in 'D:\Games\New World\Bin64\NewWorld.exe','D:\Games\New World Privat
   The replication layer logs and skips a remote whose character id is the observer's own, and the sim
   client defaults to its own character with `--character UUID`. Unit/integration tests pass; whether
   this fixes the real-client crash still needs a live enter-only test (do not claim it yet).
+- 2026-12-27 identity isolation ([run](../runs/run-20261227-leave-crash-isolation.md)): fresh A + simulated enter-only crashed 2/3 same-identity trials at fault 0.51-0.57 s after enter (offsets 0x69df5b0, 0x69e0430, 0x7cf4f8), no leave needed. Different UUID/name/outfit survived 6/6; different UUID with A's name survived 6/6; same A UUID with different name crashed at 0.554 s (0x7cf4f8); real B own identity 6/6 survived. Character UUID equal to A's own is the trigger; name and outfit not enough.
+- 2026-12-27 final fix validation ([run](../runs/run-20261227-leave-crash-fix-validation.md)): origin/main ba7a91cf (08d88527 latest-V3-wins + ba7a91cf login race) live: sim forced to A's character closed A, A auto-reconnected in 2.07-2.14 s with popup retry, no menu; with sim reconnects both kicked in a ~2.2 s loop (8 closes) without crash; own-character sim 5 rounds same A clean, one copy, no crash; 6 fresh real pairs registered different characters 6/6 (swapped 4/6) no crash; two real + sim own char 10 min, all saw all, no crash. Temporary worlds.json (only world 001 ACTIVE) put all on shared world 001; no code switch added. Pending closed. Follow-up note: swapped pairs make B's return collide with A's character (kick loop); 6d3296fe later changed the rule to a living session (<=1500 ms) staying and refusing the newcomer (character-only key, live test pending) and swapped login 4/6 is still open; not crashes.
+
+## Closed
+
+- 2026-12-27: fixed and live-validated on 08d88527 + ba7a91cf (runs run-20261227-leave-crash-isolation and run-20261227-leave-crash-fix-validation); no crash in all four steps. 6d3296fe living-session rule is unit-tested only; live test pending.

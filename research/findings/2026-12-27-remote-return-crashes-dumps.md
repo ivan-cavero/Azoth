@@ -9,9 +9,11 @@ builds: [97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c]
 wires: [0x8, 0xa4, 0xa8]
 functions: [0x144925580, 0x1469df050, 0x1467d4f30, 0x142ed0d90]
 cards: []
-runs: [run-20261226-forced-kill-returns]
+runs: [run-20261226-forced-kill-returns, run-20261227-leave-crash-isolation, run-20261227-leave-crash-fix-validation]
 source:
 ---
+
+**Timing correction (2026-12-27): the fault happens at the START of the 2-3 s client silence; the silence is crash handling, not a freeze before the crash. Earlier wake-trigger conclusions are withdrawn below.**
 
 ## Question
 
@@ -393,3 +395,201 @@ heartbeat process writing UTC every 50 ms during one mutual enter, while both
 clients repeat a fresh enter; if the process clock is continuous while A and B
 inbound stop together, the pause is client-side, not PC scheduling. No game test
 was done here.
+
+## Update 2026-12-27: overtaking ruled out and three more crashes
+
+Live test: withheld chunk of spawn, stop list and remote create delivered after a
+later complete 0x08 were still applied 3/3 each. Overtaking and the heap block are
+therefore ruled out for those three cases; high-water open question resolved.
+
+Additional origin/main 2008f40f crashes (run-20261227-leave-crash-isolation):
+
+| # | crash UTC | offset / function | thread | fault access / bad value | owner | actors | since enter / leave | silent before |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 | 05:20:01.687 | 0x1439c7a in 0x141439c60 | main | read 0x207e2240400 = node 0x207e22403d8 +0x28; stale page edge | same local container vtable 0x147fec380, +0x20 bad | A+B (sim left) | 4.913 / 2.913 s | 2.260 s, wake 0.085 before |
+| 11 | 05:25:06.936 | 0x7e9578 in 0x1407e94c0 | main | write through rax=bf6624453ee018d5; garbage link pointer | linked-list insert node, RTTI unknown | A+B (sim left) | 2.846 / 0.846 s | 2.199 s, wake 0.088 before |
+| 12 | 05:30:54.420 | 0x7cf4f8 in vtable_147f48708::slot_1 | main | write through rax=bf662b763ee01fd6; garbage link pointer | list/lock object, RTTI unknown | A+sim only | 3.503 / 1.503 s | 2.621 s, wake 0.086 before |
+
+Now 12 dumps: 0x1439c7a three times (2.913, 2.944, 3.104 s after leave);
+0x7e9578 twice (0.846, 0.882 s); 0x69df6c0 three times including setup; all others
+once. Every one is 0.067-0.172 s after a 2.0-3.0 s client silence and just after
+inbound resumes.
+
+### When does the crash happen relative to leave?
+
+Not a fixed timer after removal. From inbound gaps:
+- Rows where silence starts after the leave (~+0.54-0.59 s): wake is 2.26-2.62 s
+  later, crash is ~0.085-0.095 s after wake, total 2.9-3.1 s after leave.
+- Rows where the freeze began after the sim enter and the leave happened inside
+  it: wake is only 0.75-1.42 s after leave, crash is ~0.09 s after wake, giving
+  0.846/0.882/1.503 s.
+Thus 0.85 and 2.9 are consequences of freeze start time, not evidence of a timer.
+There is a repeatable next step after wake at the wake instant; 0x1439c7a and
+0x7e9578 also differ when both had the same wake-after-leave shape in different
+runs. Timing alone does not identify a fade or delay. The repeat of offsets/stack
+does indicate deterministic paths touching already-freed nodes; no RTTI proves one
+victim. Three-actor not required (row12 has A+sim only).
+
+### Three testable hypotheses (in order)
+
+1. Remote enter/leave leaves a freed client listener/container node; on wake the
+   deferred cleanup runs and touches it. For: repeated stacks/timing, current
+   origin/main without musket, two actors enough. Experiment: baseline A+sim leave
+   with enter only vs leave only, traffic already planned by live agent.
+2. The wake burst (multiple state/0x08 and reliable copies) runs deferred actions
+   twice. Overtaking ruled out but duplicate equality remains. Experiment: send
+   same leave with no wake burst (one fresh state) and observe offset/delay.
+3. Build/PC scheduling. For: setup overlap. Against: reproduces all builds, exact
+   0.085 s wake delay, 2 actors. Experiment: idle machine heartbeat during one leave.
+
+## Final timing correction: fault at start of silence
+
+Direct live trial enteronly-T1 (run-20261227-leave-crash-isolation): simulated
+player entered 06:21:48.032Z and never left. Client A log shows 26 Slice warnings
+at 48.285 (0.252 s after enter), Player name/actor at 48.444 (0.411 s), network
+warning at 51.618. A sent datagrams until 48.871, then no datagram 48.871-51.618
+(2.747 s), resumed 51.618, then dump-final burst at 56.82. WerFault first seen
+48.606 (0.573 s after enter). Event 1000 at 51.695Z offset 0x69e0430 (3.663 s
+after enter), WER EventTime 51.784Z. Dump header second 06:21:56, file last write
+56.814Z. Probe saw dump first appear 56.102Z. Thus fault is at/before 0.573 s
+after enter; event 1000 is 3.089 s after WerFault seen and no leave was needed.
+
+Confirmed against the 12 dumps: in all, Game.log last line and event1000 follow a
+2.0-3.0 s silence by 0.067-0.184 s; dump header and file write are 4.0-8.9 s after
+silence start; WER EventTime is 0.12-0.20 s after event1000. Example old2: silence
+start 21:16:52.864, last log 55.851, event56.024, WER56.193, dump header sec17:01,
+write17:01.926. The silence is crash handling/WER suspending the process, with a
+few buffered datagrams sent when threads briefly resume; event 1000 is late.
+Consequence: WER/event timestamps are not fault times. Recompute fault start as
+last datagram before silence (approx; actual fault is up to ~0.5 s earlier).
+Silence start minus last remote enter/leave:
+old1 leave +0.979; old2 enter +0.839; old3 enter +1.005; setup A enter +1.404,
+B +0.880; stand1 leave +0.538; stand1b enter +0.594 (leave during gap);
+walk1 enter +0.546 (leave during); silence1 leave +0.590; baseline2 leave +0.568;
+baseline3 enter +0.559 (leave during); twoactor2 enter +0.796 (leave during).
+This is not a fixed delay: it is 0.54-1.40 s, mostly ~0.54-0.59 or ~0.84-1.0 s by path.
+
+Withdraw: "the client freezes then crashes on wake"; "the wake burst or resends
+trigger the crash"; "crash follows wake by 0.1 s as cause". The resumed burst is
+part of crash handling. Resends and queue state are consequences, not triggers.
+Likely earlier delayed work touches freed actor data during first 0.5-0.9 s after
+remote create/remove; 0.85 and2.9 s measured from leave only reflect when fault
+occurred and crash-handler schedule, not delayed destroy timers evidenced here.
+
+### First 0.6 s after remote create
+
+Measured in enteronly-T1: 0xa4 + record90 enter at +0.000; slice creation starts
+(+0.252, 26 warnings); player identity log (+0.411); WerFault at +0.573. Crash
+offset 0x69e0430 is in 0x1469e00b0 (called from 0x1469e0740), same area/vector
+family as 0x1469df050 but distinct function; fault reads null via r11+rdx with both
+0 (registers r11=0,rdx=0), rbx=rcx object, rdi=0x1ee7461999d0. No leave involved.
+Spawn/slice and player identity jobs are confirmed running; animation/equipment
+job identity not logged. Which buffer count comes from OUR record90 or 0xa4 is
+unknown: the function walks count/index arrays at object +0x58/+0x70/+0x98, but not
+traced to wire fields. Two attempts did not settle it; write unknown.
+
+### New extra crashes (same run)
+| # | time UTC | offset | trigger |
+| 13 | 05:35:48.672 | 0x2a73a3 | sim leave 05:35:45.937, 2.735 s |
+| 14 | 05:56:39.019 | 0x7cf4f8 | sim leave 05:56:37.030, 1.989 s (switch none) |
+| 15 | 05:59:42.580 | 0x69df6c0 | sim leave 05:59:41.540, 1.040 s (stop-only) |
+| 16 | 06:21:51.695 event | 0x69e0430 | enter 06:21:48.032, no leave, WerFault 48.606 |
+
+## Game.log warning evidence and the first 0.6 s after create
+
+The message printed is:
+Slice: Couldn't get Transform component on the slice! {"sliceName":"slices/remoteplayer.dynamicslice","sliceAssetId":"A660EEEB-EBC7-5CB7-BE6B-AB11EB831731:64","sliceAssetHint":"slices/remoteplayer.dynamicslice"}.
+No personal data. Log phrase at 0x148042ab0; two printers share it:
+0x1416797d0 (async tick, log site 0x141679b3e, prior live A/B saw only this one fire)
+and 0x1417888b0 (first lookup, log site 0x1417883b0). The lookup is
+0x1413fb700 for GameTransformComponent id {484AE67D-ABD0-4D9C-B2C8-9BB0EEC900E0}
+per entity of the loaded slice prefab; miss or null vtable+0x20 prints and continues.
+
+| source | clusters x count | notes |
+| --- | --- | --- |
+| all 12 crash dumps (each crash Game.log) | each enter cluster 26; some logs have two clusters (old3 and walk1) | identical text, asset/hint, same millisecond per cluster |
+| enteronly-T1 | 26 at 48.285 | 2 identity lines at48.444; network warning51.618 |
+| surviving baseline-1 A | 26 at05:14:45 | survived 60 s, no network warning in log |
+| surviving twoactor-1 A | 26 at05:27:16 | survived 60 s, network warning before cluster |
+| clean reused A a-134428040372875063 | 26 at00:14:37 +26 at00:16:39 | first and later enter identical |
+| clean reused B b-134428039020364020 | 26 at00:12:43 +26 at00:14:37 | same |
+| reused B b-134428183800859993 | 5 clusters of26 (04:13 to04:42) | first to later all same |
+| retail session 2026-10-05 | 26 at18:07:20 (spawn18:05:44) | stock official session log |
+
+No warning line kind in the enter+1 s window is crash-only: every entry yields the
+same 26 Slice warnings; 2 actor identity lines appear in crashes and twoactor1;
+network warning also appears in surviving logs. Slice warnings are normal missing
+transform warnings on 26 empty prefab entities (prior 2026-12-19 finding: actual
+61-component remote entities are separate and render). They do not prove missing
+wire components or duplicate create; a slice may load repeatedly by design.
+
+### What this means for the race
+
+Warnings start +0.25 s after create while async slice work is still running; fault
+by +0.57 s; identity logs +0.41 s. A worker in the area-tree family
+(0x1469df050 / 0x1469e00b0) can see the actor before main finishes. Its structure
+holds axis-aligned bounded nodes plus hash buckets (base+0x70, mask+0x88) visited
+by recursive distance tests; exact purpose (visibility/physics/nav/animation) and
+owner RTTI name unresolved after two attempts (unknown). Insertion site and whether
+bounds come from record90 position (worldPosAbs x,y), a default, or 0xa4 (GUID only,
+no position) were not traced to this tree; unknown. Shared spawn point, equal name
+and local/remote slice GUID are plausible contributors but not sufficient: clean
+and retail entries share them and survive. Race hypothesis: worker sees half-built
+remote entity and misses transform; needs concurrent insert/use before slice job
+completes, which explains intermittency and several fault sites.
+
+A own loading was long finished before remote enter in crashes and survivals:
+enteronly A spawn log 06:21:08.329 vs enter48.032 =39.7 s; old2 A spawn21:16:26.528
+vs enter52.025 =25.5 s; stand1b 43.5 s; walk1 292.3 s; silence1 208.5 s;
+baseline2 52.0 s; baseline3 51.6 s; twoactor2 11.1 s; setup A 23.3 s, B 8.5 s.
+Survivals baseline1 ~49.2 s, twoactor1 ~11.3 s; retail ~96 s; clean M1 processes
+entered long before each later return. Own loading time does not separate crash
+from survival. Server cannot wait for loading completion per actor because A was
+already in world; it can delay remote creation until it sees A's post-load input or
+spread create packets, to test the race.
+
+### Three ordered hypotheses
+
+1. Worker race against incomplete remote slice/entity creation (normal 26 warnings,
+fault <0.6 s after create; intermittency and many faults). Server experiment: send
+0xa4+record90 only after an explicit observed ready delay and no remote state
+updates for 0.7 s; compare crash rate.
+2. Same spatial tree uses stale/freed node after actor removed or replaced at shared
+spawn (spatial faults repeated; two actors enough). Experiment: separate spawn
+positions and distinct names; leave after stand.
+3. Crash-handling timing only (confirmed); not cause. To distinguish race from pure
+data, experiment: same create with client paused/no worker query or single actor
+at different location.
+
+## Closure 2026-12-27: own character UUID, one live session, login race
+
+- **Trigger isolated** ([run](../runs/run-20261227-leave-crash-isolation.md)): a fresh A plus a
+  simulated enter-only player whose character UUID equals A's own (`11111111-...`) crashed A in
+  2/3 trials, fault 0.51-0.57 s after remote enter (offsets 0x69df5b0, 0x69e0430, 0x7cf4f8); no
+  leave and no third actor needed. Including the earlier default-sim baseline (2/3) and two-actor
+  (2/3) trials, simulated own-UUID crashes were 6/9 (the earlier 6/8 count missed one survival).
+  Different UUID and name 0/6; different UUID with A's name and outfit 0/6; same A UUID with
+  different name crashed 1/1 at 0.554 s (0x7cf4f8); real B own identity 0/6. Character UUID is
+  the trigger; name and outfit are not enough. Internal crash mechanism remains unknown; timing
+  is corrected above (fault at the start of the 2-3 s client silence).
+- **Real-crash origin**: all five real-client crashes shared one character UUID/name while the 20
+  clean cycles used two distinct characters; two concurrent title-screen token logins both claimed
+  announced turn 1 on Windows ([finding](2026-12-27-announced-login-race-shared-character.md),
+  [finding](2026-12-27-real-client-crashes-shared-character.md)).
+- **Fixes live-validated** ([run](../runs/run-20261227-leave-crash-fix-validation.md), origin/main
+  ba7a91cf: 08d88527 one live session per character, latest V3 wins, never show a player to itself;
+  ba7a91cf serialized announced logins): sim forced to A's character closed A, A auto-reconnected
+  in 2.07-2.14 s with popup retry and no menu; with sim reconnecting both kicked in a ~2.2 s loop
+  (8 closes) without crash; own-character sim 5 rounds with the same A clean, one copy, no crash;
+  6 fresh real A+B pairs registered distinct characters 6/6, no crash in 30 s after B return;
+  two real clients + sim own character 10 min, all saw all, no crash. Validation used a temporary
+  untracked worlds.json (only world 001 ACTIVE) because sim hardcodes world 001 while live login
+  binds 002/005; no code switch was added.
+- **Open follow-ups**: fresh pairs swapped characters between A and B in 4/6 pairs; on swapped
+  pairs B's return collided with A's held character and the duplicate rule kicked A/B in a ~2.2 s
+  reconnect loop (no crash, observed 30 s). Later commit 6d3296fe replaced latest-V3-wins with a
+  character-only key: a living session (<=1500 ms) stays and the newcomer is refused, a silent
+  session is replaced ([finding](2026-12-27-reconnect-displacement-and-world-key.md)); that rule is
+  unit/integration tested only, not live-tested. Swapped login (4/6) remains open. Verified-ticket
+  one-active-session policy (enforce yield condition) and live observe/enforce test remain open
+  ([character-identity](../pending/character-identity.md)).

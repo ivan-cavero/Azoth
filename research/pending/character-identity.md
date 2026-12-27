@@ -23,6 +23,17 @@ spawn, and position, inventory and progress can be keyed by (world_id, character
   `finding-2026-12-27-announced-login-race-shared-character`. Gateway unknown/missing
   persona fallbacks (persona/character/world) remain documented there.
 
+## Live closure and open follow-ups (2026-12-27)
+
+- Live validation of 08d88527 + ba7a91cf on origin/main ba7a91cf
+  ([run](../runs/run-20261227-leave-crash-fix-validation.md),
+  [isolation](../runs/run-20261227-leave-crash-isolation.md)): duplicate-character rule and own-character
+  skip hold; 6 fresh pairs + 10 min two real + sim no crash. Temporary untracked worlds.json put all on
+  world 001 for validation; no code switch added.
+- Open: fresh pairs swapped A/B characters 4/6. Kick loop seen on ba7a91cf; 6d3296fe changed the
+  rule to character-only key with living session (<=1500 ms) staying and newcomer refused, but it
+  is unit/integration tested only and needs a live test. Swapped login is still open. Finish the
+  verified-ticket one-session/enforce yield rule, then live test verified identity (observe/enforce).
 ## What is implemented (2026-12-27)
 
 - **Measured fact:** in three real entries (A, B, A fresh process after menu), V3

@@ -29,9 +29,11 @@
         "card:msg.replication-control",
         "finding:finding-2026-12-26-stop-list-removes-the-remote-player",
         "run:run-20261226-live-stop-removal",
-        "finding:finding-2026-12-27-real-client-crashes-shared-character"
+        "finding:finding-2026-12-27-real-client-crashes-shared-character",
+        "run:run-20261227-leave-crash-fix-validation",
+        "finding:finding-2026-12-27-reconnect-displacement-and-world-key"
       ],
-      "missing": "Three players at once have only a unit test. An observer sees at most 38 others. Duplicate-character rule tests pass; live confirmation against the real-client crash is pending."
+      "missing": "Three actors at once live with two real + sim (10 min validated); three real clients untested. An observer sees at most 38 others. Duplicate-character rule live-validated on 08d88527+ba7a91cf; 6d3296fe living-session rule unit-tested only, live test pending; swapped login (4/6) open."
     },
     {
       "id": "remote-position",
