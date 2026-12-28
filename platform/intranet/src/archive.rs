@@ -6,6 +6,7 @@ use crate::{
     index::Index,
     library::{self, Library, SourceFile},
     names::Names,
+    pictures::Pictures,
     record::{
         Capability, Card, Day, Finding, Inventory, Mark, Pending, PendingState, Run, RunResult,
         Server, ServerDay, State, StateCounts, System, Text, read_history, read_json,
@@ -80,6 +81,7 @@ pub(crate) struct Archive {
     /// References from cards and systems to something that is not there.
     pub(crate) broken: Vec<Problem>,
     pub(crate) index: Index,
+    pub(crate) pictures: Pictures,
 }
 
 impl Archive {
@@ -87,9 +89,11 @@ impl Archive {
         library: &Library,
         commits: Vec<Commit>,
         repository: &HashSet<String>,
+        pictures: Pictures,
     ) -> Self {
         let mut archive = Self {
             commits,
+            pictures,
             ..Self::default()
         };
         archive.read_records(library);

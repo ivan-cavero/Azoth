@@ -97,7 +97,7 @@ fn llms() -> &'static str {
 ## Rules and limits
 
 - Read only: only GET and HEAD are answered, and only for the host 127.0.0.1:8095 or localhost:8095. Against another host the same path is refused.
-- Never shown, in pages, search or JSON: .env files, .azoth/, research/sessions/, research/atlas/observed-endpoints.json and anything git ignores, except the one allowlisted exception under .items: .azoth/items/equipment.jsonl, .azoth/items/summary.json and the icons they name.
+- Never shown, in pages, search or JSON: .env files, .azoth/, research/sessions/, research/atlas/observed-endpoints.json and anything git ignores, except the allowlisted .items files and icons, and kept note pictures listed in .azoth/history/<id>/pictures.jsonl (served at /history/<id>/<file>).
 - A record that breaks the rules of research/KNOWLEDGE.md counts in nothing; /problems says which and why.
 - Numbers match tools\blood.ps1 records report. Percentages cover the capabilities listed by research/progress/systems/ so far, never the whole game.
 - Saved history snapshots start 2026-12-23; before that only record dates (findings, runs) exist. Pending items and cards carry no date.

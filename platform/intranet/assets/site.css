@@ -946,6 +946,34 @@ details > :not(summary) {
 .detail .text {
   grid-area: 1 / 1 / span 2;
 }
+.note-picture {
+  display: block;
+  margin: 18px 0 22px;
+  max-width: 100%;
+}
+.note-picture a {
+  display: inline-block;
+  max-width: 100%;
+}
+.note-picture img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 70vh;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+.note-picture .caption {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.9rem;
+  color: var(--soft);
+}
+.note-picture.missing .missing {
+  color: var(--soft);
+  font-style: italic;
+}
 .detail .links {
   grid-area: 2 / 2;
 }

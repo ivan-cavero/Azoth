@@ -4,6 +4,7 @@
 use crate::{
     html::{Html, html},
     index::{Index, Mention},
+    pictures::{Pictures, is_safe_file, is_safe_id},
 };
 use std::collections::HashSet;
 
@@ -15,6 +16,8 @@ pub(crate) struct Reader<'a> {
     pub(crate) folder: &'a str,
     /// The wire ids the record says it is about.
     pub(crate) wires: &'a [String],
+    /// The kept pictures on this computer, so a picture line can say if one is missing.
+    pub(crate) pictures: Option<&'a Pictures>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -35,7 +38,14 @@ impl<'a> Reader<'a> {
             index,
             folder: path.rsplit_once('/').map_or("", |(folder, _)| folder),
             wires: &[],
+            pictures: None,
         }
+    }
+
+    /// Renders note picture lines against these kept pictures.
+    pub(crate) fn pictures(mut self, pictures: &'a Pictures) -> Self {
+        self.pictures = Some(pictures);
+        self
     }
 
     /// A whole text: headings, lists, tables and code.
@@ -529,9 +539,33 @@ impl<'a> Inline<'a> {
             }
             b'`' => self.code_span(at, end, linking),
             b'!' if rest.starts_with("![") => {
-                // A picture could point anywhere, so only its description is shown.
-                let (text, _, next) = self.link_parts(at + 1, end)?;
-                Some((self.range(text.0, text.1, Linking::Off), next))
+                let (text, target, next) = self.link_parts(at + 1, end)?;
+                let caption = self.range(text.0, text.1, Linking::Off);
+                let Some((id, file)) = history_target(target) else {
+                    // A picture that does not use the fixed history form stays its text.
+                    return Some((caption, next));
+                };
+                let alt = &self.source[text.0..text.1];
+                let markup = if self
+                    .reader
+                    .pictures
+                    .is_some_and(|pictures| pictures.is_here(id, file))
+                {
+                    let url = format!("/history/{id}/{file}");
+                    html!(
+                        "<span class=\"note-picture\"><a href=\"{}\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\" decoding=\"async\"></a><span class=\"caption\">{}</span></span>",
+                        url,
+                        url,
+                        alt,
+                        caption
+                    )
+                } else {
+                    html!(
+                        "<span class=\"note-picture missing\"><span class=\"caption\">{}</span> <span class=\"missing\">picture not on this computer</span></span>",
+                        caption
+                    )
+                };
+                Some((markup, next))
             }
             b'[' => self.link(at, end, linking),
             b'<' => {
@@ -756,6 +790,13 @@ impl Reader<'_> {
     }
 }
 
+/// The fixed note picture target: `history:<id>/<name>.webp`.
+fn history_target(target: &str) -> Option<(&str, &str)> {
+    let rest = target.strip_prefix("history:")?;
+    let (id, file) = rest.split_once('/')?;
+    (is_safe_id(id) && is_safe_file(file)).then_some((id, file))
+}
+
 fn is_web(target: &str) -> bool {
     target.starts_with("https://") || target.starts_with("http://")
 }
@@ -922,6 +963,65 @@ mod tests {
         assert_eq!(&text[one.end..], "## Two\nc");
         assert_eq!(section(text, "Two").unwrap().text, "c");
         assert_eq!(section(text, "Three"), None);
+    }
+
+    #[test]
+    fn a_kept_picture_shows_in_a_note_with_caption_and_lazy_loading() {
+        let root =
+            std::env::temp_dir().join(format!("everfall-md-pictures-{}", std::process::id()));
+        let folder = root.join(".azoth/history/run-a");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("pic.webp"), b"bytes").unwrap();
+        std::fs::write(folder.join("pictures.jsonl"), "{\"file\":\"pic.webp\"}\n").unwrap();
+        let pictures = Pictures::load(&root);
+        let render = |markdown: &str| {
+            Reader::new(&index(), "research/runs/r.md")
+                .pictures(&pictures)
+                .text(markdown)
+                .as_str()
+                .to_owned()
+        };
+        let shown = render("![the door opens](history:run-a/pic.webp)");
+        assert!(
+            shown.contains("<a href=\"/history/run-a/pic.webp\">"),
+            "{shown}"
+        );
+        assert!(
+            shown.contains("<img src=\"/history/run-a/pic.webp\""),
+            "{shown}"
+        );
+        assert!(shown.contains("alt=\"the door opens\""), "{shown}");
+        assert!(shown.contains("loading=\"lazy\""), "{shown}");
+        assert!(
+            shown.contains("<span class=\"caption\">the door opens</span>"),
+            "{shown}"
+        );
+
+        let missing = render("![the door opens](history:run-a/other.webp)");
+        assert!(missing.contains("the door opens"), "{missing}");
+        assert!(
+            missing.contains("picture not on this computer"),
+            "{missing}"
+        );
+        assert!(!missing.contains("<img"), "{missing}");
+
+        let absent = render("![the door opens](history:run-b/pic.webp)");
+        assert!(absent.contains("picture not on this computer"), "{absent}");
+
+        let other = render("![photo](https://a.example/x.png)");
+        assert_eq!(other, "<p>photo</p>");
+        let bad = render("![photo](history:../x.webp)");
+        assert_eq!(bad, "<p>photo</p>");
+        let _ = std::fs::remove_dir_all(&root);
+
+        let no_folder = Pictures::load(&root.join("absent"));
+        let gone = Reader::new(&index(), "research/runs/r.md")
+            .pictures(&no_folder)
+            .text("![the door opens](history:run-a/pic.webp)")
+            .as_str()
+            .to_owned();
+        assert!(gone.contains("picture not on this computer"), "{gone}");
     }
 
     #[test]

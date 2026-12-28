@@ -295,7 +295,7 @@ pub(crate) fn finding(archive: &Archive, name: &str) -> Option<Page> {
     let path = format!("{FINDINGS}/{name}.md");
     let reader = Reader {
         wires: &finding.wires,
-        ..Reader::new(index, &path)
+        ..Reader::new(index, &path).pictures(&archive.pictures)
     };
     let evidence: Vec<_> = finding.evidence.iter().map(|kind| kind.label()).collect();
     let evidence = if evidence.is_empty() {
@@ -417,7 +417,9 @@ pub(crate) fn run(archive: &Archive, name: &str) -> Option<Page> {
         ("Logs, on the computer that ran it", code(&run.folder)),
         ("File", code(&path)),
     ]);
-    let body = Reader::new(index, &path).text(&text.body);
+    let body = Reader::new(index, &path)
+        .pictures(&archive.pictures)
+        .text(&text.body);
     Some(record_page(archive, at, &Html::default(), &about, &body))
 }
 
@@ -427,7 +429,7 @@ pub(crate) fn pending(archive: &Archive, name: &str) -> Option<Page> {
     let item = &text.record;
     let at = index.at_url(&Kind::Pending.url(name))?;
     let path = format!("{PENDING}/{name}.md");
-    let reader = Reader::new(index, &path);
+    let reader = Reader::new(index, &path).pictures(&archive.pictures);
     let system = item.system.as_ref().map(|id| format!("system:{id}"));
     let sources: Html = item
         .sources
@@ -459,7 +461,7 @@ pub(crate) fn decision(archive: &Archive, number: &str) -> Option<Page> {
     let decision = archive.decisions.get(number)?;
     let file = archive.documents.get(&decision.path)?;
     let at = index.at_url(&Kind::Decision.url(number))?;
-    let reader = Reader::new(index, &decision.path);
+    let reader = Reader::new(index, &decision.path).pictures(&archive.pictures);
     let about = facts(&[
         ("State", state(decision.state())),
         ("Number", fact(&format!("ADR {number}"))),
@@ -513,7 +515,9 @@ pub(crate) fn document(archive: &Archive, path: &str) -> Option<Page> {
         ),
         ("File", code(path)),
     ]);
-    let text = Reader::new(index, path).text(body);
+    let text = Reader::new(index, path)
+        .pictures(&archive.pictures)
+        .text(body);
     Some(record_page(archive, at, &first, &about, &text))
 }
 

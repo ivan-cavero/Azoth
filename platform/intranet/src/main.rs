@@ -21,6 +21,7 @@ mod map_page;
 mod markdown;
 mod names;
 mod page;
+mod pictures;
 mod progress;
 mod record;
 mod records;

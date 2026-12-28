@@ -105,10 +105,14 @@ JSON responses carry `Content-Type: application/json; charset=utf-8` and `Cache-
 - **One narrow, named exception for Items.** `/items`, `/items/<id>` and `/api/items.json` read
   `.azoth/items/equipment.jsonl` and `.azoth/items/summary.json`, written on this computer by
   `everfall-pak equipment` (game data, never in git), and `/items/icon/<name>` serves a PNG from
-  `.azoth/items/icons/`. Nothing else under `.azoth/` is read anywhere in the site. An icon name
-  is compared against the names the loaded items actually carry (`src/equipment.rs`) before it is
-  ever joined into a path, exactly like `src/library.rs` does for the rest of the repository.
-  Without that folder, `/items` names the command to run and the rest of the site is unaffected.
+  `.azoth/items/icons/`. An icon name is compared against the names the loaded items actually carry
+  (`src/equipment.rs`) before it is ever joined into a path, exactly like `src/library.rs` does for
+  the rest of the repository. Without that folder, `/items` names the command to run and the rest of
+  the site is unaffected.
+- **Pictures in notes.** `![caption](history:<id>/<file>.webp)` shows a picture kept by `efm keep`.
+  Only `.azoth/history/<id>/pictures.jsonl` lists files, and `/history/<id>/<file>` serves only a
+  listed, safe `.webp` from `.azoth/history/<id>/`. Other picture links stay text. Without the
+  folder a note shows its caption and "picture not on this computer".
 
 It listens only on 127.0.0.1 and refuses a request that names another host, so another website
 cannot read it through the browser. A record that breaks a rule of

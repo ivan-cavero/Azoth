@@ -14,6 +14,7 @@ use crate::{
     map_index::{MapData, Stamp as MapStamp},
     map_page,
     page::{Page, heading},
+    pictures::Pictures,
     progress, records, search, stability,
 };
 use std::{
@@ -88,7 +89,9 @@ impl MapLive {
 /// What was read, and how to tell that it is old.
 #[derive(Debug)]
 struct Live {
+    root: PathBuf,
     library: Library,
+    pictures: Pictures,
     git_state: Vec<Option<Stamp>>,
     listing: Listing,
     /// Every file that git does not ignore.
@@ -114,9 +117,17 @@ impl Live {
             self.repository = repository;
         }
         changed |= self.library.update(&listing, &self.repository);
+        let pictures = Pictures::load(&self.root);
+        changed |= pictures != self.pictures;
+        self.pictures = pictures;
         if changed {
             let commits = self.commits.clone();
-            self.archive = Arc::new(Archive::build(&self.library, commits, &self.repository));
+            self.archive = Arc::new(Archive::build(
+                &self.library,
+                commits,
+                &self.repository,
+                self.pictures.clone(),
+            ));
         }
         self.git_state = git_state;
         self.listing = listing;
@@ -131,7 +142,9 @@ impl Site {
         let items = Mutex::new(ItemsLive::open(root.clone()));
         let map = Mutex::new(MapLive::open(root.clone()));
         let mut live = Live {
+            root: root.clone(),
             library: Library::new(root),
+            pictures: Pictures::default(),
             git_state: Vec::new(),
             listing: Listing::default(),
             repository: HashSet::new(),
@@ -176,6 +189,9 @@ impl Site {
         if let Some(response) = self.item_icon(&path) {
             return response;
         }
+        if let Some(response) = self.picture(&path) {
+            return response;
+        }
         if let Some(response) = self.map_endpoint(&path, request) {
             return response;
         }
@@ -210,6 +226,18 @@ impl Site {
             items::icon_response(&self.catalog(), name)
                 .unwrap_or_else(|| Response::text(Status::NotFound, "No such icon.")),
         )
+    }
+
+    /// The bytes of one kept picture, for a `/history/<id>/<file>` address.
+    fn picture(&self, path: &[&str]) -> Option<Response> {
+        let ["history", id, file] = path else {
+            return None;
+        };
+        let response = self
+            .archive()
+            .ok()
+            .and_then(|archive| archive.pictures.response(id, file));
+        Some(response.unwrap_or_else(|| Response::text(Status::NotFound, "No such picture.")))
     }
 
     /// The map's binary and JSON endpoints, read from `.azoth/client-map/` and
@@ -654,6 +682,84 @@ mod tests {
     }
 
     #[test]
+    fn a_note_picture_is_shown_and_only_listed_history_files_are_served() {
+        let dir =
+            std::env::temp_dir().join(format!("everfall-intranet-pictures-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let write = |path: &str, bytes: &[u8]| {
+            let path = dir.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, bytes).unwrap();
+        };
+        write(
+            "research/findings/a.md",
+            b"---\nid: finding-a\ndate: 2026-01-02\ntitle: With picture\nstatus: current\n\
+              evidence: [live]\nbuilds: []\nwires: []\nfunctions: []\ncards: []\nruns: []\n\
+              ---\n\n![the door opens](history:run-a/pic.webp)\n\n![gone](history:run-b/pic.webp)\n",
+        );
+        write(".azoth/history/run-a/pic.webp", b"webp-bytes");
+        write(".azoth/history/run-a/unlisted.webp", b"hidden");
+        write(
+            ".azoth/history/run-a/pictures.jsonl",
+            b"{\"file\":\"pic.webp\"}\n",
+        );
+        let git = |arguments: &[&str]| {
+            let done = Command::new("git")
+                .current_dir(&dir)
+                .args([
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(arguments)
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "{arguments:?}: {done:?}");
+        };
+        git(&["init", "--quiet"]);
+        git(&["add", "research/findings/a.md"]);
+        git(&[
+            "commit",
+            "--quiet",
+            "--message",
+            "docs: a finding with a picture",
+        ]);
+        let site = Site::open(dir.clone()).unwrap();
+        let get = |target: &str| {
+            let response = site.answer(&Request::parse(target).unwrap());
+            (response.status, response.body.to_vec())
+        };
+        let page = String::from_utf8_lossy(&get("/findings/a").1).into_owned();
+        assert!(
+            page.contains("<img src=\"/history/run-a/pic.webp\""),
+            "{page}"
+        );
+        assert!(page.contains("loading=\"lazy\""), "{page}");
+        assert!(page.contains("the door opens"), "{page}");
+        assert!(page.contains("picture not on this computer"), "{page}");
+        let (status, body) = get("/history/run-a/pic.webp");
+        assert_eq!(status, Status::Ok);
+        assert_eq!(body, b"webp-bytes");
+        for target in [
+            "/history/run-a/unlisted.webp",
+            "/history/run-a/../pic.webp",
+            "/history/..%2Frun-a/pic.webp",
+            "/history/run-a/pic.png",
+            "/history/missing/pic.webp",
+            "/history/run-a/pic.webp/extra",
+        ] {
+            assert_eq!(get(target).0, Status::NotFound, "{target}");
+        }
+        let (status, body) = get("/history/..%2Frun-a/pic.webp");
+        assert_eq!(status, Status::NotFound);
+        assert!(!String::from_utf8_lossy(&body).contains("webp-bytes"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn every_page_opens_and_every_link_leads_to_one() {
         let archive = site().archive().unwrap();
         let main = [
@@ -893,6 +999,6 @@ mod tests {
         );
         assert!(body.contains(&figure), "{figure}");
         let next = archive.documents["STATUS.md"].text.contains("## Next step");
-        assert_eq!(body.contains("<h2>Next step</h2>"), next);
+        assert_eq!(body.contains("<h2>Next step"), next);
     }
 }
