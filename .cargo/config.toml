@@ -1,0 +1,3 @@
+# Everfall Rust workspaces -- use the pinned toolchain's rust-lld, as server/.cargo/config.toml does.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"

@@ -100,3 +100,9 @@ must_use_candidate = "allow"
 print_stdout = "allow"
 print_stderr = "allow"
 assert_is_empty = "allow"                 # its fix, `[] as [T; 0]`, reads worse
+# Line tables name the file and line in a crash; full debug info was 580 MB of PDB.
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+debug = false
+

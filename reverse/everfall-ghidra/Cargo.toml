@@ -59,9 +59,10 @@ assert_is_empty = "allow"
 
 # A scan reads 180 MB; unoptimised it takes minutes. No debug information for
 # dependencies, to keep the build folder small.
+# Development: line tables only, no dependency debug info.
 [profile.dev]
-opt-level = 2
+opt-level = 0
 debug = "line-tables-only"
 [profile.dev.package."*"]
-opt-level = 3
+opt-level = 0
 debug = false

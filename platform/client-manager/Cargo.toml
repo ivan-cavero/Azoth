@@ -82,9 +82,11 @@ assert_is_empty = "allow"                 # its fix, `[] as [T; 0]`, reads worse
 
 # The live view copies about 40 pictures a second. Unoptimized, that takes two whole cores.
 # Full debug information made this folder 22 GB; line numbers in errors are enough.
+# Development: line tables only, no dependency debug info.
+# Live view copies 40 pictures/s; at opt-level 0 that took two whole cores.
 [profile.dev]
-opt-level = 2
+opt-level = 1
 debug = "line-tables-only"
 [profile.dev.package."*"]
-opt-level = 3
+opt-level = 0
 debug = false

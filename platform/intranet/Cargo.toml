@@ -71,6 +71,11 @@ print_stderr = "allow"
 assert_is_empty = "allow"                 # its fix, `[] as [T; 0]`, reads worse
 
 # The tests load the whole repository. Without this, reading the JSON takes seconds.
+# Development: line tables only, no dependency debug info.
+[profile.dev]
+opt-level = 0
+debug = "line-tables-only"
 [profile.dev.package."*"]
-opt-level = 3
+opt-level = 0
 debug = false
+
