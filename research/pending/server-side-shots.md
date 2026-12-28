@@ -104,3 +104,8 @@ and read `MaxLoadedAmmo`, `AutoReloadAmmoSeconds` and `RangedAttackProfile` of e
 - Concrete next step: record that live round, then implement list 2 shot parsing in
   `everfall-wire::input_frame` and the ranged state/cells in the server animation model, keeping the
   server's own ammo/reload/clock as the only authority.
+
+- 2026-12-26 live (ranged animation, [run](../runs/run-20261226-ranged-live.md)): server sends the
+  third AimPose layer; other client sees musket aim (35:4248/45:405), aimed shot (35:1534/45:405) and
+  reload (38:887/1715). Server does not yet read list 2 shot fields and owns no ammo/ray; next: parse
+  list 2 per new frame id and add server ammo/reload/cooldown rules.

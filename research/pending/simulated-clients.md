@@ -46,3 +46,8 @@ Keep server-only load apart from networked player counts. Scaling is in [server-
   Validation required temporary worlds.json all world 001. 6d3296fe later changed duplicate rule to character-only/living-session (sim defaults world 002, --world UUID), live-validated in run-20261227-one-session-per-character; login order fixed 6/6 in run-20261227-login-order-live. Still open: traffic/timing/range exit/clean close comparison for the full checklist.
 - 2026-12-27 [three players](../runs/run-20261227-three-players.md) earlier crashed A 4/4 because the sim
   default character equaled A's own; fixed by sim's own default above.
+- 2026-12-27: `everfall-sim-client --actions light,heavy,block,aim,shoot,reload` (optional `:MS` and
+  `+` chords such as `aim+shoot:100`) sends the measured action bits (AttackPressed only on the edge,
+  AttackHeld while heavy, Block held for aim/block); `reload` waits for the automatic reload because the R
+  input bit is not proven yet. Empty actions keep idle/walk byte-identical. Unit and loopback tests cover
+  parsing, frame edges and an action session; a live real client watching one sim across weapons is still open.

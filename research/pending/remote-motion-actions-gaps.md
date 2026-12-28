@@ -96,3 +96,16 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
   Idle and aim visible both ways; A's shot shows as a white smoke cloud that hides remote A and covers reload;
   B's shot/reload shows a matching bend in both views without visible smoke; reload rows not judged. Inconclusive,
   not called a match from the ids; still open.
+- 2026-12-26 live ([run](../runs/run-20261226-ranged-live.md)): musket aim, aimed shot and reload are now
+  sent on three layers and the other client plays the owner's sequences (30:4028, 35:4248, 45:405,
+  35:1534, 38:887/1715). The server animates from keys only; shot claim list 2, ammo/ray and the R
+  reload bit are still pending, and bow/blunderbuss are not measured live.
+- 2026-12-27 (action path + musket brought from e0d8c631; no live run): `animation/action.rs` is
+  one input-bit path with per-weapon `ActionData` rows. Only proven rows are filled: sword+shield
+  (Block/Light/Heavy via existing motion/arms) and musket (aim 35:4248 / 30:4028 / 45:405, aimed shot
+  35:1534 300 ms, hip 32:73 1100 ms, auto reload 38:887/1715 600+900 ms). Bow/blunderbuss/fire staff wait for
+  the contract in `pending/character-identity`? no: wait in this pending item; no guessed ids. R reload bit,
+  list 2 shot/ammo and relay decision still open. Guard: invalid action falls back neutral and counts
+  (`Actions::invalid_count`, `RepSession::invalid_action_poses`, worldd invalid-action line). Simulator
+  `--actions` performs light/heavy/block/aim/shoot/reload with measured bits (reload waits auto). See
+  `finding-2026-12-27-weapon-action-path`.
