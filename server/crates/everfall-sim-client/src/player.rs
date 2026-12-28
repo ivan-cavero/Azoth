@@ -35,6 +35,13 @@ const SILENCE_WAIT: Duration = Duration::from_millis(10_500);
 /// Time between reconnect attempts for a clean close to reach the server.
 const RECONNECT_SETTLE: Duration = Duration::from_millis(50);
 
+/// Connect requests the real client flushes after a delayed DTLS handshake.
+///
+/// Measured 1 s delayed-handshake trace: 10 connect-request records queued while
+/// the first `ClientHello` was lost. The simulator sends them in separate envelopes
+/// and waits for all answers before V3, as the client did in the trace.
+const DELAYED_CONNECT_BATCH: usize = 10;
+
 /// Measured spawn feet in the client accessor frame (spawn baseline card).
 const SPAWN_FEET: (f32, f32) = (9_343.642, 2_786.732_7);
 
@@ -336,6 +343,8 @@ struct Session {
     walked_units: f32,
     initial_yaw: Option<f32>,
     initial_pitch: Option<f32>,
+    expected_connect_acks: usize,
+    accepted_connect_envelopes: HashSet<u16>,
     next_retry: Instant,
     next_ack: Instant,
     next_input: Instant,
@@ -533,7 +542,11 @@ impl FreezeCounters {
 impl Session {
     fn run(address: SocketAddr, config: &RunConfig) -> Result<SessionReport, ClientError> {
         let started = Instant::now();
+        if let Some(delay) = config.handshake_delay {
+            thread::sleep(delay);
+        }
         let dtls = DtlsClient::connect(address, &config.trusted_certificate_pem)?;
+        let delayed = config.handshake_delay.is_some();
         let mut session = Self {
             config: config.clone(),
             dtls,
@@ -559,6 +572,8 @@ impl Session {
             walked_units: 0.0,
             initial_yaw: None,
             initial_pitch: None,
+            expected_connect_acks: if delayed { DELAYED_CONNECT_BATCH } else { 1 },
+            accepted_connect_envelopes: HashSet::new(),
             next_retry: started,
             next_ack: started,
             next_input: started,
@@ -571,8 +586,15 @@ impl Session {
             acks_sent: 0,
             resends_seen: 0,
         };
-        session.send_connect_request()?;
-        session.next_retry = Instant::now() + Duration::from_secs(1);
+        if delayed {
+            for extra in 0..DELAYED_CONNECT_BATCH {
+                session.send_connect_request_with_extra(extra)?;
+            }
+            session.next_retry = started + Duration::from_secs(3600);
+        } else {
+            session.send_connect_request()?;
+            session.next_retry = Instant::now() + Duration::from_secs(1);
+        }
         session.drive()?;
         let traffic = session.dtls.traffic();
         Ok(session.report(traffic))
@@ -719,7 +741,12 @@ impl Session {
     }
 
     fn send_connect_request(&mut self) -> Result<(), ClientError> {
+        self.send_connect_request_with_extra(0)
+    }
+
+    fn send_connect_request_with_extra(&mut self, extra: usize) -> Result<(), ClientError> {
         let mut payload = DEFAULT_WELCOME.to_vec();
+        payload.resize(4 + extra, 1);
         payload.push(SM_CONNECT_REQUEST);
         let record = MessageRecord::new(SYSTEM_CHANNEL, payload)
             .with_connecting()
@@ -852,6 +879,7 @@ impl Session {
         let records = decode_records(&decoded_body)?;
         self.records_received += records.len() as u64;
         let mut needs_ack = false;
+        let mut connect_ack = false;
         let now = Instant::now();
         for record in &records {
             let duplicate = record.is_reliable()
@@ -864,11 +892,8 @@ impl Session {
                 self.resends_seen += 1;
             }
             let system = record.system_message_id();
-            if record.channel() == SYSTEM_CHANNEL
-                && system == Some(SM_CONNECT_ACK)
-                && self.progress.phase == Phase::Connected
-            {
-                self.progress.phase = Phase::Accepted;
+            if record.channel() == SYSTEM_CHANNEL && system == Some(SM_CONNECT_ACK) {
+                connect_ack = true;
             }
             if record.channel() != SYSTEM_CHANNEL
                 || !matches!(system, Some(SM_CT_ACKS | SM_CLOCK_SYNC))
@@ -877,6 +902,12 @@ impl Session {
             }
             if record.channel() == 0 && !duplicate {
                 self.observe_channel0(record, now);
+            }
+        }
+        if connect_ack && self.progress.phase == Phase::Connected {
+            self.accepted_connect_envelopes.insert(envelope.sequence());
+            if self.accepted_connect_envelopes.len() >= self.expected_connect_acks {
+                self.progress.phase = Phase::Accepted;
             }
         }
         if needs_ack {

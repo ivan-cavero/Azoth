@@ -170,6 +170,7 @@ impl WorldServer {
             ending,
             trusted_certificate_pem: self.certificate_pem.clone(),
             freeze: None,
+            handshake_delay: None,
         }
     }
 
@@ -253,6 +254,28 @@ fn hex_actor_events(report: &SessionReport) -> Vec<(PresenceKind, String)> {
             .map(|event| (event.kind, actor_hex(event.actor)))
             .collect::<Vec<_>>()
     })
+}
+
+#[test]
+fn delayed_first_handshake_flushes_batch_and_enters() {
+    let server = WorldServer::start(&[ACTOR_A]);
+    let mut config = server.config(
+        PathMode::Stand,
+        Duration::from_millis(200),
+        Ending::CleanLeave,
+    );
+    config.handshake_delay = Some(Duration::from_millis(1000));
+    let report = run_session(server.address(), &config).expect("delayed handshake enters");
+    assert!(report.registered, "registered: {report:?}");
+    assert!(report.entered, "entered: {report:?}");
+    let lines = server.wait_for("registration answered", 1);
+    let log = lines.join("\n");
+    assert_eq!(count_line(&lines, "registration answered"), 1, "{log}");
+    assert_eq!(
+        count_line(&lines, "connect request answered (10)"),
+        1,
+        "{log}"
+    );
 }
 
 #[test]

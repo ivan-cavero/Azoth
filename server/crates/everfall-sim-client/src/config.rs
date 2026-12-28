@@ -48,6 +48,9 @@ pub struct RunConfig {
     pub trusted_certificate_pem: Vec<u8>,
     /// Optional one-shot freeze after a remote enter or leave.
     pub freeze: Option<FreezeOptions>,
+    /// Delay the first DTLS handshake and flush the measured delayed-handshake
+    /// connect batch; None is a normal handshake and one connect request at a time.
+    pub handshake_delay: Option<Duration>,
 }
 
 impl Default for RunConfig {
@@ -62,6 +65,7 @@ impl Default for RunConfig {
             ending: Ending::CleanLeave,
             trusted_certificate_pem: Vec::new(),
             freeze: None,
+            handshake_delay: None,
         }
     }
 }
@@ -84,6 +88,10 @@ pub struct Cli {
 /// # Errors
 /// Returns a message when an argument is missing, malformed, or the address is
 /// not loopback.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one flag loop keeps each option and its validation together"
+)]
 pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
     let mut address = None;
     let mut config = RunConfig::default();
@@ -91,6 +99,7 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Cli, String>
     let mut certificate_path = None;
     let mut freeze_ms = None;
     let mut freeze_delay_ms = None;
+    let mut handshake_delay_ms = None;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -148,6 +157,16 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Cli, String>
                         .map_err(|_| format!("invalid freeze delay milliseconds {value:?}"))?,
                 );
             }
+            "--handshake-delay-ms" => {
+                let value = iter
+                    .next()
+                    .ok_or("--handshake-delay-ms needs milliseconds")?;
+                handshake_delay_ms = Some(
+                    value
+                        .parse::<u64>()
+                        .map_err(|_| format!("invalid handshake delay milliseconds {value:?}"))?,
+                );
+            }
             "--reconnect" => reconnects = reconnects.saturating_add(1),
             "--reconnects" => {
                 let value = iter.next().ok_or("--reconnects needs a count")?;
@@ -178,6 +197,7 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Cli, String>
         (None, None) => None,
         _ => return Err("--freeze-ms and --freeze-delay-ms must be given together".to_owned()),
     };
+    config.handshake_delay = handshake_delay_ms.map(Duration::from_millis);
     Ok(Cli {
         address: address.ok_or("missing 127.0.0.1:PORT address")?,
         config,
@@ -197,7 +217,7 @@ pub fn parse_process_args() -> Result<Cli, String> {
 /// One-line usage for the CLI.
 #[must_use]
 pub const fn usage() -> &'static str {
-    "usage: everfall-sim-client <127.0.0.1:PORT> --cert PEM [--character UUID] [--world UUID] [--path stand|walk] [--seconds N] [--leave clean|silence] [--reconnect] [--freeze-ms N --freeze-delay-ms M]"
+    "usage: everfall-sim-client <127.0.0.1:PORT> --cert PEM [--character UUID] [--world UUID] [--path stand|walk] [--seconds N] [--leave clean|silence] [--reconnect] [--freeze-ms N --freeze-delay-ms M] [--handshake-delay-ms N]"
 }
 
 fn parse_uuid(flag: &str, value: Option<String>) -> Result<String, String> {
@@ -254,8 +274,14 @@ mod tests {
             "2500".to_owned(),
             "--freeze-delay-ms".to_owned(),
             "1000".to_owned(),
+            "--handshake-delay-ms".to_owned(),
+            "1000".to_owned(),
         ])
         .expect("frozen args");
+        assert_eq!(
+            frozen.config.handshake_delay,
+            Some(Duration::from_millis(1000))
+        );
         assert_eq!(
             frozen.config.freeze,
             Some(FreezeOptions {
