@@ -275,10 +275,12 @@ impl MovementValidator {
         }
 
         self.window.push_back(Sample { point, at_ms });
-        while self
-            .window
-            .front()
-            .is_some_and(|first| at_ms.saturating_sub(first.at_ms) > self.limits.window_ms)
+        // The sample before this one stays, however old: who was silent is judged over the silence.
+        while self.window.len() > 2
+            && self
+                .window
+                .front()
+                .is_some_and(|first| at_ms.saturating_sub(first.at_ms) > self.limits.window_ms)
         {
             self.window.pop_front();
         }
@@ -1076,6 +1078,51 @@ mod tests {
         assert_eq!(walk.verdict, Verdict::Ignore);
         assert_eq!(walk.reason, "plausible");
         assert_close(walk.speed.unwrap_or(0.0), 2.0, 1e-2);
+    }
+
+    /// A client that says nothing for longer than the window leaves it without a sample.
+    #[test]
+    fn a_leap_after_a_silence_is_judged_over_the_silence() {
+        for silence_ms in [550, 1_000, 3_000] {
+            let mut sim = MovementSimulator::with_start(PlanarPoint::new(0.0, 0.0));
+            sim.consume(PlanarPoint::new(0.0, 0.0), 0);
+            for leap in 1..=5_u8 {
+                let claim = PlanarPoint::new(45.0 * f32::from(leap), 0.0);
+                let result = sim.consume(claim, u64::from(leap) * silence_ms);
+                assert!(result.rejected, "{silence_ms} ms, leap {leap}");
+                assert_eq!(result.position, PlanarPoint::new(0.0, 0.0));
+            }
+            assert_eq!(sim.violations(), 5);
+        }
+    }
+
+    /// After a cut the player is where a run can have taken them, and a slow client tells its
+    /// steps far apart. A respawn is the server's own word.
+    #[test]
+    fn a_cut_a_slow_client_and_a_respawn_are_no_leap() {
+        const RUN: f32 = 5.11;
+        for (silence_ms, times) in [(600_u16, 40_u16), (1_000, 20), (5_000, 3), (9_500, 2)] {
+            let mut sim = MovementSimulator::with_start(PlanarPoint::new(0.0, 0.0));
+            let mut at_ms = 0;
+            let mut gone = 0.0;
+            for _ in 0..times {
+                // A second of steps, then nothing.
+                for _ in 0..20 {
+                    at_ms += 50;
+                    gone += RUN * 0.05;
+                    assert!(!sim.consume(PlanarPoint::new(gone, 0.0), at_ms).rejected);
+                }
+                at_ms += u64::from(silence_ms);
+                // More than fifty metres are a teleport after any silence, as they were.
+                gone += (RUN * f32::from(silence_ms) / 1000.0).min(49.0);
+                let after = sim.consume(PlanarPoint::new(gone, 0.0), at_ms);
+                assert!(!after.rejected, "{silence_ms} ms: {}", after.reason);
+            }
+            let home = PlanarPoint::new(9_000.0, 3_000.0);
+            sim.seed(home);
+            assert!(!sim.consume(home, at_ms + 50).rejected);
+            assert_eq!(sim.violations(), 0);
+        }
     }
 
     #[test]

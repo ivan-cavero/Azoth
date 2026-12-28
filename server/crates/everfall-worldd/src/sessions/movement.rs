@@ -239,6 +239,7 @@ mod tests {
     use super::*;
     use crate::corpus::post_v3_ladder;
     use crate::sessions::{Pumped, TrialConfig, collect_objectives};
+    use everfall_world::InputActions;
 
     fn assert_close(actual: f32, expected: f32, tolerance: f32) {
         assert!(
@@ -271,6 +272,113 @@ mod tests {
             assert!(outcome.disconnect.is_empty());
         }
         assert_eq!(sessions.by_peer[&shooter].movement.violations(), 0);
+    }
+
+    /// A client that runs ahead, along y, and says nothing for a while.
+    struct Runner {
+        sessions: Sessions,
+        peer: SocketAddr,
+        id: u16,
+        at_ms: u32,
+        /// Where its camera is, which follows it.
+        place: (f32, f32),
+    }
+
+    impl Runner {
+        const STEP: f32 = 0.2555;
+
+        fn new() -> Self {
+            let mut runner = Self {
+                sessions: sessions_with_single_ladder(TrialConfig::default(), None),
+                peer: peer(27_010),
+                id: 0,
+                at_ms: 0,
+                place: a1_claim(0),
+            };
+            runner.sessions.connect(runner.peer).expect("connect");
+            runner.steps(5, 1, 0.0);
+            runner
+        }
+
+        /// `messages` of them, one each `every` steps of the client.
+        fn steps(&mut self, messages: u16, every: u16, speed: f32) {
+            for _ in 0..messages {
+                self.id = self.id.wrapping_add(every);
+                self.at_ms += u32::from(every) * 50;
+                self.place.1 += f32::from(every) * speed;
+                let mut record = walking_record(self.place.0, self.place.1);
+                if let Some(InputObservation::Movement {
+                    yaw,
+                    frames: Ok(frames),
+                    ..
+                }) = &mut record.input
+                {
+                    (*yaw, frames[0].yaw, frames[0].id) = (0.0, 0.0, self.id);
+                    if speed <= 0.0 {
+                        frames[0].actions = InputActions::NONE;
+                    }
+                }
+                let (at_ms, clock_ms) = (u64::from(self.at_ms), CLOCK_MS + self.at_ms);
+                self.sessions
+                    .observe_inputs(self.peer, &[record], at_ms, clock_ms);
+                self.sessions.drain_movement(at_ms, clock_ms);
+            }
+        }
+
+        fn y(&self) -> f32 {
+            let movement = &self.sessions.by_peer[&self.peer].movement;
+            movement.position().expect("a place").y
+        }
+
+        fn violations(&self) -> u32 {
+            self.sessions.by_peer[&self.peer].movement.violations()
+        }
+    }
+
+    #[test]
+    fn a_leap_after_each_silence_is_refused() {
+        let mut runner = Runner::new();
+        let start = runner.y();
+        for _ in 0..5 {
+            runner.steps(1, 11, 45.0 / 11.0);
+        }
+        let gone = runner.y() - start;
+        // Five silences of 550 ms, at the 12 m/s that is the most anyone may go.
+        assert!(gone <= 33.0, "{gone}");
+        assert!(runner.violations() > 0);
+    }
+
+    #[test]
+    fn a_cut_a_return_and_a_slow_client_are_no_violation() {
+        // It goes on running for the 5 s in which the network is gone.
+        let mut runner = Runner::new();
+        let behind = runner.y() - runner.place.1;
+        for _ in 0..3 {
+            runner.steps(40, 1, Runner::STEP);
+            runner.steps(1, 100, Runner::STEP);
+            runner.steps(40, 1, Runner::STEP);
+            runner.steps(60, 1, 0.0);
+            let off = runner.y() - runner.place.1 - behind;
+            // Only the camera tells where they went, so its distance is the error there can be.
+            assert!(off.abs() < 4.0, "{off} m off after the cut");
+        }
+        assert_eq!(runner.violations(), 0, "a cut of 5 s");
+
+        // After 15 s the session is gone: the player comes back in a new one, at the spawn.
+        assert!(runner.sessions.remove(runner.peer));
+        (runner.at_ms, runner.place) = (runner.at_ms + 15_000, a1_claim(0));
+        runner.sessions.connect(runner.peer).expect("connect again");
+        runner.steps(5, 1, 0.0);
+        runner.steps(40, 1, Runner::STEP);
+        assert_eq!(runner.violations(), 0, "a return after 15 s");
+
+        // Five and one and a half messages a second.
+        for every in [4, 13] {
+            let mut slow = Runner::new();
+            slow.steps(30, every, Runner::STEP);
+            slow.steps(30, every, 0.0);
+            assert_eq!(slow.violations(), 0, "one message in {every} steps");
+        }
     }
 
     /// The body knows how fast a player runs and takes the rest for the camera's own movement.
