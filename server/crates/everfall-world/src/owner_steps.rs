@@ -19,7 +19,7 @@ pub(crate) struct OwnerStep {
     pub(crate) upper_body: (u16, Option<u16>),
 }
 
-fn action(letter: char) -> InputAction {
+pub(crate) fn action(letter: char) -> InputAction {
     match letter {
         'f' => InputAction::Forward,
         'b' => InputAction::Back,

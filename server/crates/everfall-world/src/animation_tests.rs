@@ -81,7 +81,7 @@ fn the_body_plays_what_the_owner_plays() {
 }
 
 /// What the owner's body had under it as it went from one state to the next.
-fn support(before: u16, now: u16) -> Support {
+pub(super) fn support(before: u16, now: u16) -> Support {
     const JUMP: u16 = 13;
     match (before, now) {
         (_, 10) => Support::Ledge,
@@ -574,17 +574,21 @@ fn a_cast_plays_on_the_arms_until_its_end() {
 }
 
 #[test]
-fn a_dodge_a_sheathe_and_another_weapon_end_a_cast() {
-    for (keys, state) in [
-        (InputAction::Dodge, 44),
-        (InputAction::Sheathe, 43),
-        (InputAction::SecondWeapon, 43),
+fn a_dodge_and_another_weapon_end_a_cast_after_its_time_and_a_sheathe_does_not() {
+    for (keys, waits_ms, state) in [
+        (InputAction::Dodge, 700, 44),
+        (InputAction::SecondWeapon, 900, 43),
+        (InputAction::Sheathe, 1_350, 44),
     ] {
         let (mut animator, mut now_ms) = armed(WeaponKind::IceGauntlet);
         press(&mut animator, &mut now_ms, &[InputAction::AttackPressed], 1);
         press(&mut animator, &mut now_ms, &[], 4);
         assert_eq!(upper(&animator), (32, Some(103)));
+        // The key falls 200 ms into the cast.
         press(&mut animator, &mut now_ms, &[keys], 1);
+        press(&mut animator, &mut now_ms, &[], waits_ms / STEP_MS - 5);
+        assert_eq!(upper(&animator), (32, Some(103)), "{keys:?}");
+        press(&mut animator, &mut now_ms, &[], 1);
         assert_eq!(upper(&animator).0, state, "{keys:?}");
         for _ in 0..60 {
             press(&mut animator, &mut now_ms, &[], 1);
@@ -658,10 +662,10 @@ fn a_draw_and_a_sheathe_take_the_time_of_the_weapon() {
         (WeaponKind::GreatAxe, Some(1_000), None),
         (WeaponKind::Warhammer, Some(1_000), None),
         (WeaponKind::Spear, Some(700), None),
-        (WeaponKind::Bow, Some(550), None),
+        (WeaponKind::Bow, Some(550), Some(1_000)),
         (WeaponKind::Musket, Some(700), Some(1_000)),
         (WeaponKind::Blunderbuss, Some(700), Some(1_000)),
-        (WeaponKind::FireStaff, None, Some(950)),
+        (WeaponKind::FireStaff, Some(500), Some(950)),
         (WeaponKind::LifeStaff, Some(500), Some(950)),
         (WeaponKind::IceGauntlet, Some(1_000), Some(900)),
         (WeaponKind::VoidGauntlet, Some(1_000), Some(900)),
@@ -699,4 +703,76 @@ fn a_fire_staff_drawn_in_a_crouch_takes_its_own_time() {
     assert_eq!(upper(&animator).0, 43, "1,200 ms in");
     press(&mut animator, &mut now_ms, &[], 1);
     assert_eq!(upper(&animator).0, 44);
+}
+
+#[test]
+fn a_dodge_is_let_through_in_every_part_of_an_aim() {
+    // Recorded from a steady aim only. The user reports that the game lets a player dodge
+    // while aiming; nobody measured the other parts, so none of them refuses the key.
+    let aim: &[InputAction] = &[InputAction::Block];
+    let shoot: &[InputAction] = &[InputAction::Block, InputAction::AttackPressed];
+    for (kind, ready, after_shot) in [
+        (WeaponKind::Bow, 2224, 2205),
+        (WeaponKind::Blunderbuss, 4224, 4247),
+        (WeaponKind::Musket, 3543, 887),
+    ] {
+        // Raising, aiming, during the aimed shot, after it, and lowering.
+        for (part, steps) in [
+            ("raising", vec![(aim, 2)]),
+            ("aiming", vec![(aim, 12)]),
+            ("shooting", vec![(aim, 12), (shoot, 1), (aim, 3)]),
+            ("after the shot", vec![(aim, 12), (shoot, 1), (aim, 16)]),
+            ("lowering", vec![(aim, 12), (&[], 1)]),
+        ] {
+            for way in [
+                None,
+                Some(InputAction::Forward),
+                Some(InputAction::Left),
+                Some(InputAction::Right),
+                Some(InputAction::Back),
+            ] {
+                let (mut animator, mut now_ms) = armed(kind);
+                for &(keys, count) in &steps {
+                    press(&mut animator, &mut now_ms, keys, count);
+                }
+                if part == "after the shot" {
+                    assert_eq!(upper(&animator).1, Some(after_shot), "{kind:?}");
+                }
+                let mut keys = vec![InputAction::Block, InputAction::Dodge];
+                keys.extend(way);
+                press(&mut animator, &mut now_ms, &keys, 1);
+                let pose = animator.pose();
+                assert!(
+                    matches!(pose.motion, Motion::Dodge(_)),
+                    "{kind:?} {part} {way:?}"
+                );
+                assert_eq!((pose.upper_body.state, pose.aim), (44, None), "{kind:?}");
+                // The button is still down: 250 ms later the aim is on its way again, or the
+                // empty weapon reloads first.
+                press(&mut animator, &mut now_ms, aim, 5);
+                let empty =
+                    kind == WeaponKind::Musket && matches!(part, "shooting" | "after the shot");
+                let next = if empty { 887 } else { ready };
+                assert_eq!(upper(&animator).1, Some(next), "{kind:?} {part} {way:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_aim_asked_for_during_a_dodge_begins_as_one_that_was_held() {
+    // Not measured: this is what a held button does.
+    for (kind, ready) in [
+        (WeaponKind::Bow, 2224),
+        (WeaponKind::Blunderbuss, 4224),
+        (WeaponKind::Musket, 3543),
+    ] {
+        let (mut animator, mut now_ms) = armed(kind);
+        press(&mut animator, &mut now_ms, &[InputAction::Dodge], 1);
+        press(&mut animator, &mut now_ms, &[], 1);
+        press(&mut animator, &mut now_ms, &[InputAction::Block], 3);
+        assert_eq!(upper(&animator).0, 44, "{kind:?}");
+        press(&mut animator, &mut now_ms, &[InputAction::Block], 1);
+        assert_eq!(upper(&animator).1, Some(ready), "{kind:?}");
+    }
 }

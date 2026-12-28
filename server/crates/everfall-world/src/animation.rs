@@ -25,7 +25,7 @@ use core::f32::consts::{PI, TAU};
 pub use everfall_wire::WeaponSlot as Weapon;
 use everfall_wire::{InputAction, InputActions};
 
-use self::action::{ActionInput, Actions, Hands, guards, swings};
+use self::action::{ActionInput, Actions, Answer, Hands, Wish, guards, swings};
 use self::arms::Arms;
 use self::hands::weapon_in_hand;
 pub(crate) use self::motion::Support;
@@ -48,6 +48,12 @@ const STANDING_JUMP_LEAVE_MS: u32 = 950;
 /// A weapon key counts this long after it was pressed: `BackTicks` of the client's script
 /// `playeractions_sheathe`.
 const WEAPON_KEY_MS: u32 = 2400;
+/// An aim or a channel that is still held ends a dodge here, and a guard at
+/// [`DODGE_AGAIN_MS`].
+const AIM_AFTER_DODGE_MS: u32 = 250;
+/// A cast, a shot or an aim ends a draw from here on. shortcut: the earliest click tried was
+/// at 150 ms, and none in a crouch.
+const DRAW_LEAVE_MS: u32 = 150;
 /// Part of the way to the camera's heading that the body still has to turn after a step.
 const TURN_LEFT: f32 = 0.55;
 
@@ -80,8 +86,8 @@ pub(crate) struct Animator {
     load: EquipLoad,
     /// Class picked when the current dodge began, so a gear change mid-roll waits.
     dodge_load: Option<EquipLoad>,
-    /// Casts, aim, shots and reload of the drawn weapon.
-    actions: Actions,
+    /// Casts, aim, shots and magazine of each of the two weapons.
+    actions: [Actions; 2],
     /// What was asked for during an attack or a dodge and follows it.
     queued: Option<Queued>,
     /// The weapon whose key was pressed and not used yet, and when. The hands of a player
@@ -115,7 +121,7 @@ impl Animator {
             shields,
             load,
             dodge_load: None,
-            actions: Actions::default(),
+            actions: [Actions::default(); 2],
             queued: None,
             wants_weapon: None,
             jumped: false,
@@ -137,6 +143,13 @@ impl Animator {
         self.kinds = kinds;
         self.shields = shields;
         self.load = load;
+    }
+
+    /// Begin with a weapon in the hands, as a recording that starts later does.
+    #[cfg(test)]
+    pub(crate) const fn draw_at_once(&mut self, weapon: Weapon) {
+        self.stance.weapon = weapon;
+        self.stance.drawn = true;
     }
 
     pub(crate) const fn pose(&self) -> Pose {
@@ -170,12 +183,29 @@ impl Animator {
         let before = self.stance;
         self.dodged = false;
         let mut input = ActionInput::read(actions);
-        input.secondary &= !self.actions.holds_secondary(now_ms);
+        input.secondary &= !self.held().holds_secondary(now_ms);
+        // An action takes a weapon that was put away without a draw, once the arms are free.
+        // shortcut: seen with the right button held through the putting away only.
+        if (input.secondary || input.attack_pressed)
+            && self.arms == Arms::Free
+            && !self.stance.is_prone()
+            && !swings(self.worn())
+        {
+            self.stance.drawn = true;
+        }
         let motion = self.next_motion(actions, input, support, now_ms);
         let arms = self
             .next_arms(actions, input, motion, now_ms)
             .with_motion(self.arms, motion);
         let mut arms = self.follow_stance(motion, arms, now_ms);
+        if arms.is_draw()
+            && arms == self.arms
+            && now_ms.wrapping_sub(self.pose.upper_body.sequence_since_ms) >= DRAW_LEAVE_MS
+            && (input.secondary || input.attack_pressed)
+            && !swings(self.worn())
+        {
+            arms = Arms::Free;
+        }
         self.stance.tired = self.stamina.is_exhausted(now_ms);
 
         let load = if matches!(motion, Motion::Dodge(_)) {
@@ -190,7 +220,7 @@ impl Animator {
             && !motion.is_attack()
             && !matches!(motion, Motion::Dodge(_));
         let hands = if free { Hands::Free } else { Hands::Busy };
-        let overlay = self.actions.step(kind, input, hands, now_ms);
+        let overlay = self.held().step(kind, input, hands, now_ms);
         if overlay.upper.is_some() {
             arms = Arms::Free;
         }
@@ -310,11 +340,15 @@ impl Animator {
             return arms;
         }
         let weapon = self.stance.weapon;
-        if actions.contains(InputAction::Sheathe) {
+        if actions.contains(InputAction::Sheathe)
+            && self.held().answer(Wish::PutAway, now_ms) == Answer::Now
+        {
             if self.stance.stowed {
                 return self.unsheathe(weapon);
             }
             self.stance.drawn = !self.stance.drawn;
+            // A weapon that was put away does not come back for an earlier key.
+            self.wants_weapon = None;
             return if self.stance.drawn {
                 Arms::Draw(weapon)
             } else {
@@ -346,11 +380,28 @@ impl Animator {
         }
         let lies_down = self.stance.is_prone() && matches!(motion, Motion::Shift(_));
         let in_hand = self.stance.drawn && !self.stance.stowed && self.stance.weapon == weapon;
-        if matches!(motion, Motion::Jump(_)) || lies_down || in_hand {
+        if in_hand
+            || matches!(motion, Motion::Jump(_))
+            || lies_down
+            || self.held().answer(Wish::OtherWeapon, now_ms) != Answer::Now
+        {
             return None;
         }
         self.wants_weapon = None;
+        if self.stance.weapon != weapon {
+            self.held().leave(now_ms);
+        }
         Some(self.unsheathe(weapon))
+    }
+
+    /// The kind of the weapon in the hands or last in them.
+    const fn worn(&self) -> WeaponKind {
+        self.kinds[weapon_index(self.stance.weapon)]
+    }
+
+    /// What that weapon does.
+    const fn held(&mut self) -> &mut Actions {
+        &mut self.actions[weapon_index(self.stance.weapon)]
     }
 
     /// Draw a weapon. No weapon can be drawn lying down, so the player gets up into a crouch.
@@ -439,8 +490,12 @@ impl Animator {
                 {
                     return next;
                 }
-                let guards = input.secondary && elapsed >= DODGE_AGAIN_MS;
-                if !over && !guards {
+                let leaves_ms = if guards(self.worn()) {
+                    DODGE_AGAIN_MS
+                } else {
+                    AIM_AFTER_DODGE_MS
+                };
+                if !over && (!input.secondary || elapsed < leaves_ms) {
                     return motion;
                 }
             }
@@ -451,20 +506,31 @@ impl Animator {
                 }
             }
             Motion::Land(_) | Motion::FallEnd(None) if elapsed < LAND_MS => return motion,
-            _ if pressed && swings(self.stance.kind(self.kinds)) => {
+            _ if pressed && swings(self.worn()) => {
                 return Motion::WindUp(0);
             }
             _ => {}
         }
-        if actions.contains(InputAction::Dodge)
-            && let Some(dodge) = self.dodge(actions, now_ms)
-        {
+        if let Some(dodge) = self.dodge_when_free(actions, now_ms) {
             return dodge;
         }
         if actions.contains(InputAction::Jump) && self.load != EquipLoad::Overburdened {
             return Motion::Jump(Way::of(actions));
         }
         self.movement(actions, input, elapsed)
+    }
+
+    /// The dodge asked for in this step or during a cast or a shot, once the arms allow it.
+    fn dodge_when_free(&mut self, actions: &InputActions, now_ms: u32) -> Option<Motion> {
+        if !actions.contains(InputAction::Dodge) && self.queued != Some(Queued::Dodge) {
+            return None;
+        }
+        match self.held().answer(Wish::Dodge, now_ms) {
+            Answer::Now => return self.dodge(actions, now_ms),
+            Answer::Later => self.queued = Some(Queued::Dodge),
+            Answer::Never => {}
+        }
+        None
     }
 
     /// A dodge, unless the player is too tired or carrying too much for one.
@@ -493,7 +559,9 @@ impl Animator {
             .duration_ms(motion, self.kinds)
             .is_some_and(|duration| elapsed >= duration);
         let direction = direction(actions);
-        if input.secondary && !self.stance.is_prone() && guards(self.stance.kind(self.kinds)) {
+        // Only a melee weapon raises its guard while it is away or on its way there.
+        let ready = self.stance.drawn || swings(self.worn());
+        if input.secondary && !self.stance.is_prone() && ready && guards(self.worn()) {
             return if direction.is_some() {
                 Motion::GuardWalk
             } else {
@@ -548,13 +616,16 @@ impl Animator {
             (None, Motion::Strafe) => Motion::StepStop,
             (None, Motion::Land(Some(way))) if way.is_back() => Motion::StrafeStop,
             (None, Motion::RunStart | Motion::Run | Motion::Land(Some(_))) => Motion::RunStop,
-            (None, Motion::GuardWalk | Motion::Guard) => Motion::Idle,
+            // An aim ends a dodge early.
+            (None, Motion::GuardWalk | Motion::Guard | Motion::Dodge(_)) => Motion::Idle,
             (None, _) if over => Motion::Idle,
             (None, _) => motion,
         }
     }
 }
 
+#[cfg(test)]
+mod replay;
 #[cfg(test)]
 #[path = "animation_tests.rs"]
 mod tests;

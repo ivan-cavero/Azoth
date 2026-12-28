@@ -34,7 +34,7 @@ pub(super) enum Arms {
 /// greatsword or the hatchet; that finding lists them.
 const fn draw_ms(weapon: Weapon, kinds: [WeaponKind; 2]) -> u32 {
     match (kinds[weapon_index(weapon)], weapon) {
-        (WeaponKind::LifeStaff, _) => 500,
+        (WeaponKind::FireStaff | WeaponKind::LifeStaff, _) => 500,
         (WeaponKind::Bow, _) => 550,
         (WeaponKind::Musket | WeaponKind::Blunderbuss | WeaponKind::Spear, _) => 700,
         (WeaponKind::SwordShield | WeaponKind::Hatchet, _) => 850,
@@ -68,7 +68,7 @@ const fn sheathe_ms(weapon: Weapon, kinds: [WeaponKind; 2]) -> u32 {
         (WeaponKind::Flail, _) => 600,
         (WeaponKind::IceGauntlet | WeaponKind::VoidGauntlet, _) => 900,
         (WeaponKind::FireStaff | WeaponKind::LifeStaff, _) => 950,
-        (WeaponKind::Musket | WeaponKind::Blunderbuss, _) => 1000,
+        (WeaponKind::Bow | WeaponKind::Musket | WeaponKind::Blunderbuss, _) => 1000,
         (WeaponKind::Hatchet, _) => 400,
         (WeaponKind::Greatsword, _) | (_, Weapon::First) => 800,
         (_, Weapon::Second) => 400,

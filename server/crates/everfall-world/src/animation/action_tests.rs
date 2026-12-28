@@ -61,8 +61,7 @@ fn a_light_cast_lasts_as_long_as_the_owners() {
         (WeaponKind::FireStaff, 131, 3949, 1_200),
         (WeaponKind::LifeStaff, 933, 139, 1_200),
         (WeaponKind::IceGauntlet, 3623, 103, 1_350),
-        // The owner's was cut by its next press; this is how much of it was seen.
-        (WeaponKind::VoidGauntlet, 115, 118, 1_450),
+        (WeaponKind::VoidGauntlet, 115, 118, 1_650),
     ] {
         assert_eq!(
             arms(kind, &[(0, 50)], &[], 3_000),
@@ -153,7 +152,7 @@ fn a_press_after_the_chain_begins_a_new_one() {
             (0, 32, 115, 50),
             (50, 32, 118, 1_350),
             (1_400, 32, 115, 50),
-            (1_450, 32, 118, 1_450)
+            (1_450, 32, 118, 1_650)
         ]
     );
 }
