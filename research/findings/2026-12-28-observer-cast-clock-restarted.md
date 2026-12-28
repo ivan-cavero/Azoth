@@ -68,8 +68,9 @@ repeat gave the same count of samples.
   the button down it draws back again. A press 50 ms in does nothing.
 - The second void cast of a chain is 119. After a cast that was not chained in time it is 118 again.
 - The right button of the void gauntlet is no guard: 32:120 while held (300 and 1300), then 32:127 for 1350 ×2.
-- **There is no separate third light cast.** The parade record gives fire light3 as 131 -> 3575. That one followed the
-  900 ms hold; the three clicks before it all played 3949. Life, ice and void show the same.
+- A third click about 1.5 s after the second plays the same cast as the first, for all four. The parade record gives fire
+  light3 as 131 -> 3575, but that one followed the 900 ms hold; the three clicks before it all played 3949. Those clicks
+  were no chain, so this says nothing about the third cast of a chain.
 
 | Ranged | Shot from the hip | Aim pose of that shot | Reload | Aim: ready, held, lower |
 | --- | --- | --- | --- | --- |
@@ -109,7 +110,8 @@ begins state 9 again for a swing after its windup, and the server does not, so t
 | --- | --- |
 | Natural end of void 118 | 1450, the longest seen |
 | A press between 50 and 400 ms into a cast (50 and 500 for the bow) | ignored |
-| A third void cast in a chain | starts over at 118 |
+| The third cast of a chain with fire, life or ice | the same cast again |
+| The third cast of a chain with void | starts over at 118 |
 | Aimed shot of the bow, and how long 35:93 of the blunderbuss lasts | the shot from the hip |
 | Guard during a light cast | at once |
 | Dodge, sheathe or another weapon during a cast | ends it at once; the moment the client allows it is unknown |
@@ -119,3 +121,5 @@ begins state 9 again for a swing after its windup, and the server does not, so t
 | Ready of a blunderbuss that aimed during its reload | 150; the one seen took 300 |
 | First click with a staff, gauntlet or gun put away | a bare-handed punch, as before |
 | Reload with R before the weapon is empty | not seen, so the count of the blunderbuss can be one off |
+| Another weapon, or none, after a shot and before its reload | the count starts again: a blunderbuss that shot once shoots twice more, and a musket that shot comes back loaded, without a reload |
+| A click while the weapon is still being drawn | ignored ([draw times](2026-12-28-draw-and-sheathe-times.md)) |

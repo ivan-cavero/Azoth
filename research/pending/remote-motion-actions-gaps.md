@@ -114,6 +114,9 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
   weapons, musket, blunderbuss and bow ([finding](../findings/2026-12-28-observer-cast-clock-restarted.md)). The code comes from a
   git index of 2026-12-27 15:01; the source of the parade's build (`6e1b8143`) is lost.
   Next, live with two real clients: probe **both** at once while B casts light, three in a chain, and heavy with each magic
-  weapon, then shoots and reloads. Done when A's layer 1 has B's sequences, its clock runs to the end within one
+  weapon, then shoots and reloads. In between, a click just after the draw in both slots. Done when A's layer 1 has B's sequences, its clock runs to the end within one
   sample, and pictures of both at the same moment agree. In the same run measure what the finding lists as not measured.
 - Melee: the owner begins state 9 again for the swing after a windup, the server does not. No visible effect is known.
+- 2026-12-28 (code and tests, **not seen live**): draws and sheathes take the owner's time for each weapon
+  ([finding](../findings/2026-12-28-draw-and-sheathe-times.md)); a click after a short draw was lost before. Left: fire staff standing,
+  a click during the draw, when the weapon reaches the hands, and the draws with a shield (3081 and 3098, the table has 3217 and 2084).
