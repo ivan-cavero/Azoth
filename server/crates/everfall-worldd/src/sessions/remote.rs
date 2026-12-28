@@ -601,6 +601,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one deterministic 2-peer walk out of range and back"
+    )]
     fn registration_and_accepted_movement_gate_each_observers_remote_actors() {
         let actors = [[1; 16], [2; 16]];
         let trial = TrialConfig {
@@ -659,6 +663,10 @@ mod tests {
                 assert_eq!(sessions.by_peer[&a].changes.moved, 0);
                 assert_eq!(sessions.by_peer[&b].session.pending_remote_len(), 1);
                 assert_eq!(sessions.by_peer[&a].session.pending_remote_len(), 1);
+            }
+            // It has made up for that step, and stays with the walk.
+            if (10..=30).contains(&i) {
+                assert!(stands_at(place(&sessions, b, actors[0]), ax, ay), "{i}");
             }
             if i == 0 || i == 180 {
                 assert_eq!(ready(&sessions, a), BTreeSet::from([actors[1]]));
