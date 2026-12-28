@@ -63,6 +63,7 @@
   "endpoint.omni-tokens",
   "endpoint.queue-login",
   "endpoint.remote-config",
+  "field.input.velocity",
   "field.shot.aim-candidate-identity",
   "field.shot.aim-candidate-offset",
   "field.shot.attack-id",

@@ -70,6 +70,7 @@
    "endpoint.remote-config"
   ],
   "field": [
+   "field.input.velocity",
    "field.shot.aim-candidate-identity",
    "field.shot.aim-candidate-offset",
    "field.shot.attack-id",

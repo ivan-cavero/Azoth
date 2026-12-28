@@ -1,0 +1,55 @@
+{
+  "uid": "field.input.velocity",
+  "kind": "field",
+  "name": "Input-frame body velocity vector",
+  "aliases": [
+    "0x635 frame +0x100 (memory)",
+    "input_frame speed",
+    "6-byte vector after hit lists"
+  ],
+  "summary": "Three big-endian IEEE half-precision floats (x, y, z in u/s) at element+0x100, serialized after the three hit lists and option-15 position on one presence bit. Copied from player context vtable+0x660 by producer 0x142a24660; writer 0x142a26320 via f32->f16 sub_1408774e0. It is what is left of a run when a melee attack begins; the attack's own path comes on top (finding-2026-12-28-owner-path-in-moves). Nonzero only there in the recorded runs; absent in dodge, sprint, walking and standing attack frames. The client sends no feet position in 0x635.",
+  "purpose": "Let the server advance the owner's body by what is left of their run during a melee attack. It is a claim of the client: the server counts it only the way the player faces and never above a run that slows down. Dodges and the attacks' own paths are measured tables in the server.",
+  "authority": "client",
+  "lifecycle": {
+    "created_when": [
+      "each 0x635 input frame built by 0x142a24660 while the player has a live actor; the field is written only when the 16-byte context velocity differs from the default/reference"
+    ],
+    "if_absent": "zero for dodge, sprint, walking and standing attacks; the server falls back to its own path simulation; default element 0x142a1e3a0 holds 0 at 0x100"
+  },
+  "fields": [
+    {
+      "name": "velocity_xyz_f16",
+      "meaning": "known",
+      "where": "wire",
+      "size": 6,
+      "endian": "be",
+      "type": "bytes(6)",
+      "evidence": "measured",
+      "note": "Three f16 BE values produced by sub_1408774e0 from the three f32 at element 0x100/0x104/0x108; velocity in u/s, direction equal to facing; matches feet displacement/dt within 0.016 m on 14 active-lunge frames in actor.json of run-20261228-weapon-observer-live2. Serialized after the three hit lists and option-15 position on one presence bit; absent when zero (input_frame.rs reads it; a value that is not finite is refused).",
+      "provenance": "research/findings/2026-12-28-input-velocity-field-and-root-motion.md; stock 30fe6461 decompile of 0x142a24660, 0x142a26320, 0x1408774e0; memory probe actor.json run-20261228-weapon-observer-live2"
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "msg.action-list-receive-input-from-client"
+    }
+  ],
+  "confidence": "layout",
+  "status": "candidate",
+  "evidence": [
+    {
+      "type": "decompile",
+      "ref": "research/findings/2026-12-28-input-velocity-field-and-root-motion.md (Zword stock 30fe6461: 0x142a24660 copies context vtable+0x660 to element+0x100; 0x142a26320 writes 3 x f16 BE via 0x1408774e0 on a presence bit)"
+    },
+    {
+      "type": "live",
+      "ref": "research/runs/run-20261228-weapon-observer-live2 actor.json (23 nonzero frames of 233 moving attack frames; 0 of 481 dodge frames; per-step error median 0.002 m during the lunge)"
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": null,
+    "module": null
+  }
+}

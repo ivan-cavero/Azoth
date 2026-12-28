@@ -1,4 +1,22 @@
 {
+  "f32_to_f16_writer_1460": {
+    "va": "0x1408774e0",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Static, partial (Zword). Writes one f32 to the stream as a big-endian IEEE half. Called three times for the velocity at element 0x100 of a 0x635 input frame.",
+    "found_by": "2026-12-28: Zword decompile of stock 30fe6461; finding-2026-12-28-input-velocity-field-and-root-motion."
+  },
+  "alc_apply_correction_1460": {
+    "va": "0x144870090",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Static, partial (Zword). Names ApplyCorrection and ApplyCorrectionSlowDownEnd: works out how far the client is from the state the server sent and writes a correction to the ALC component. Limits come from a config object (+0x2f0..+0x304). The blend is not decoded.",
+    "found_by": "2026-12-28: Zword decompile of stock 30fe6461; finding-2026-12-28-input-velocity-field-and-root-motion."
+  },
+  "alc_apply_correction_inner_1460": {
+    "va": "0x142a230b0",
+    "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+    "what": "Static, partial (Zword). Reached from 0x144870090 on the way to ApplyCorrection. Its own part is not decoded.",
+    "found_by": "2026-12-28: Zword decompile of stock 30fe6461; finding-2026-12-28-input-velocity-field-and-root-motion."
+  },
   "action_list_frame_delta_reader_1460": {
     "va": "0x142a26d30",
     "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
@@ -38,7 +56,7 @@
   "action_list_input_frame_producer_1460": {
     "va": "0x142a24660",
     "build_sha256": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
-    "what": "Static, partial (Zword). Client-side producer that fills one 0x490 input-frame element from the player/camera context: writes flags at 0x00, camera-derived quaternion at 0xd0 and camera position at 0xe0 from virtual calls on the context, action vector at 0x30 from +0x410/+0x430, field 0x2c, and other state. It establishes that the frame's 0xe0 position comes from the same context as the camera and that the 0x140 struct is filled by a virtual call (+0x6c0) only in states not exercised by the capture.",
+    "what": "Static, partial (Zword). Client-side producer that fills one 0x490 input-frame element from the player/camera context: writes flags at 0x00, camera-derived quaternion at 0xd0 and camera position at 0xe0 from virtual calls on the context, action vector at 0x30 from +0x410/+0x430, field 0x2c, and other state. It establishes that the frame's 0xe0 position comes from the same context as the camera and that the 0x140 struct is filled by a virtual call (+0x6c0) only in states not exercised by the capture. Its last block copies three floats from context virtual +0x660 to 0x100, the velocity.",
     "found_by": "2026-12-26: Zword decompile of stock 30fe6461 (offset 0); caller 0x14486d870; not run live."
   },
   "action_list_input_default_frame_1460": {
@@ -1911,7 +1929,7 @@
     "input_frame_list_writer":  {
                                     "va":  "0x142a26320",
                                     "build_sha256":  "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
-                                    "what":  "Static, partial (Zword; entry RUNTIME_FUNCTION 0x142a26320..0x142a26339 with chained unwind fragments through 0x142a26d2f; 0x142a26340 is a fragment of the same frame). Delta serializer for one 0x490-byte 0x635 input-frame element: saves the stream position, reserves a 3-byte mask, writes the unconditional u16 BE id at element 0x0a, then writes fields only when their mask bit differs from the reference element and finally seeks back to write the 3-byte mask. Field order and codecs: bit0 flags u64 at 0x00 (sub_140877c30 varint); bit1 u8 0x08; bit2 u8 0x0c; bit3 u8 0x28; bit4 f32 0x2c quantized to u16 BE over 0..10 (sub_140870c50/140877470); always sub_142a29250 for subobject 0x30; bit5 raw f32 0xc0 (0.05 marker, sub_140876ea0); bit6 quaternion 0xd0 reduced to yaw/pitch f32 (0x1408779b0); bit7 sub_142a19110 for position 0xe0 (x f32, y f32, quantized height u16 over -100..1000); always sub_144165d30 for subobject 0x110; bit8 sub_1435e7850 for 0x140; then flags-controlled fields and three vectors (0x400/0x420/0x440), 0x100 vector, flags bit18 byte 0x35c, and mask fields 0x470/0x474/0x478. See finding-2026-12-26-delta-frame-fields-camera-only.",
+                                    "what":  "Static, partial (Zword; entry RUNTIME_FUNCTION 0x142a26320..0x142a26339 with chained unwind fragments through 0x142a26d2f; 0x142a26340 is a fragment of the same frame). Delta serializer for one 0x490-byte 0x635 input-frame element: saves the stream position, reserves a 3-byte mask, writes the unconditional u16 BE id at element 0x0a, then writes fields only when their mask bit differs from the reference element and finally seeks back to write the 3-byte mask. Field order and codecs: bit0 flags u64 at 0x00 (sub_140877c30 varint); bit1 u8 0x08; bit2 u8 0x0c; bit3 u8 0x28; bit4 f32 0x2c quantized to u16 BE over 0..10 (sub_140870c50/140877470); always sub_142a29250 for subobject 0x30; bit5 raw f32 0xc0 (0.05 marker, sub_140876ea0); bit6 quaternion 0xd0 reduced to yaw/pitch f32 (0x1408779b0); bit7 sub_142a19110 for position 0xe0 (x f32, y f32, quantized height u16 over -100..1000); always sub_144165d30 for subobject 0x110; bit8 sub_1435e7850 for 0x140; then flags-controlled fields and three vectors (0x400/0x420/0x440), 0x100 velocity as 3 x f16 BE (sub_1408774e0), flags bit18 byte 0x35c, and mask fields 0x470/0x474/0x478. See finding-2026-12-26-delta-frame-fields-camera-only.",
                                     "found_by":  "2026-12-24: Zword pseudocode, finding-2026-12-24-input-frames-carry-the-actions. 2026-12-26: Zword decompile of stock 30fe6461 (NewWorld.exe, SHA-256 rechecked); caller 0x142a28f30 at 0x142a28fe6; checked against all 119 payloads of run-20261224-camera-position (109 marker bodies, 575 frames, no remainder)."
                                 },
     "input_frame_encoder":  {
