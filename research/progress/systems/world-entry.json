@@ -12,9 +12,10 @@
         "card:flow.world-entry.rung.registration",
         "server/crates/everfall-world/tests/rep_carrier.rs",
         "run:run-20261219-worldd-gate",
-        "run:run-20261227-identity-observe-live"
+        "run:run-20261227-identity-observe-live",
+        "run:run-20261228-slow-network-entry-live"
       ],
-      "missing": "Several response fields remain unnamed; login ticket verified in observe live 5/5 refreshed (run-20261227-identity-observe-live, default off pending-character-identity), not yet used to restore state; enforce has not had a live run."
+      "missing": "Several response fields remain unnamed; login ticket verified in observe live 5/5 refreshed (run-20261227-identity-observe-live, default off pending-character-identity), not yet used to restore state; enforce has not had a live run. A 15 s cut now returns by itself; a 30 s cut does not (pending-long-cut-reconnect)."
     },
     {
       "id": "entry-ladder",

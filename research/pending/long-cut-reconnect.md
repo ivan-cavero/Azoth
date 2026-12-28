@@ -20,7 +20,9 @@ recorded as an accepted limit.
   answering every request (variant a) works at 1 s twice, 4 s and 0 ms; last-only variant b fails.
 - Live validation ([run](../runs/run-20261228-slow-network-entry-live.md), build b9081409...):
   delayed first handshake 0/1/1/4/4 s all in_world, max 12 connect requests (4 below the 16
-  bound), max 11 replies; 15 s cut twice auto-returned to in_world +41.7/+41.9 s without menu,
+  bound), max 11 replies; 15 s cut four times auto-returned without menu. The player walked 5.2 s
+  after the cut (c15e); the +41.7/+41.9 s first noted is a late report by efm
+  ([efm](efm-in-world-late-after-reconnect.md)),
   same character/position/gear; B 15 s cut while A stays: A sees B leave once and re-enter once,
   no duplicate/crash; 5 s cut resumes same session in 0.133 s. 15 s case solved.
 - 30 s cut, known limit with what is measured: old session Closed at 10 s; client new REP started

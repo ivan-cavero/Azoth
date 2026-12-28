@@ -17,7 +17,7 @@ source: logs and code comparison; corrected with run-20261227-delayed-handshake 
 
 ## Live validation 2026-12-28
 
-- [run-20261228-slow-network-entry-live](../runs/run-20261228-slow-network-entry-live.md): delayed handshake 0/1/1/4/4 s all in_world (max 12 requests of 16, max 11 replies); 15 s cut twice auto-returned to in_world +41.7/+41.9 s without menu, same character/position/gear; B 15 s cut while A stays: A saw B leave once and re-enter once, no duplicate/crash; 5 s cut resumed same session in 0.133 s. 30 s cut known limit: client error 55 timeout 2.47 s before cut end, no new session through +120 s.
+- [run-20261228-slow-network-entry-live](../runs/run-20261228-slow-network-entry-live.md): delayed handshake 0/1/1/4/4 s all in_world (max 12 requests of 16, max 11 replies); 15 s cut four times auto-returned without menu (playable about 5 s after the cut in c15e; the +41.7/+41.9 s of the first two is efm's late report), same character/position/gear; B 15 s cut while A stays: A saw B leave once and re-enter once, no duplicate/crash; 5 s cut resumed same session in 0.133 s. 30 s cut known limit: client error 55 timeout 2.47 s before cut end, no new session through +120 s.
 
 ## Question
 

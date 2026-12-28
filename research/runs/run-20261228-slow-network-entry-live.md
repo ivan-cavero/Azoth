@@ -31,7 +31,8 @@ B's 15 s cut, and resume after a 5 s cut without a new session?
 - Per trial: trial-<label>-world.log, -metrics.txt, -relay.log, -control.json, pictures and
   status/players text. Client Game.logs saved where useful. Per-trial results were appended
   to this record with NEXT as the run went.
-- Time to world = efm status stage in_world (playable). For cuts also report server
+- Time to world = efm status stage in_world. After a cut that is up to 40 s later than playable:
+  see the diagnostic trials. For cuts also report server
   registration and client Game.log InGame where extracted. 30 s trial monitor shell hit
   its tool timeout after cut ended; relay cut and logs were complete and the result was
   reconstructed from world.log/Game.log (cut end 05:18:30.553; no new session through +120 s).
@@ -45,10 +46,13 @@ B's 15 s cut, and resume after a 5 s cut without a new session?
 | d0 | delay 0 ms | pass in_world | 22.7 s enter->world | 3 / 3 | 2 / 2 | 1 | 1 | 1 |
 | d1a | delay 1 s #1 | pass in_world | 26.4 s enter->world; 10.3 s release->world | 10 / 10 | 9 / 9 | 1 | 1 | 1 |
 | d1b | delay 1 s #2 | pass in_world | 25.1 s enter->world; 9.2 s release->world | 8 / 8 | 7 / 7 | 1 | 1 | 1 |
+| d1c | delay 1 s #3 | pass in_world | 29.3 s enter->world; 12.9 s release->world | 10 / 10 | 9 / 9 | 1 | 1 | 1 |
 | d4a | delay 4 s #1 | pass in_world | 28.0 s enter->world; 9.3 s release->world | 12 / 12 | 11 / 11 | 1 | 1 | 1 |
 | d4b | delay 4 s #2 | pass in_world | 28.0 s enter->world; 9.3 s release->world | 12 / 12 | 11 / 11 | 1 | 1 | 1 |
 | c15a | 15 s cut #1 | pass, auto-return no menu, same char/pos/gear | 41.72 s cut end->in_world (server reg 0.10 s; client InGame 1.41 s) | 13 / 10 | 11 / 9 | 2 | 2 | 2 |
 | c15b | 15 s cut #2 | pass, auto-return no menu, same char/pos/gear | 41.92 s cut end->in_world | 13 / 10 | 11 / 9 | 2 | 2 | 2 |
+| c15d | 15 s cut #3, a picture each second | pass, auto-return | efm at about +43 s; client InGame 1.28 s | 13 / 10 | 11 / 9 | 2 | 2 | 2 |
+| c15e | 15 s cut #4, pictures and keys | pass, auto-return; **player walks at +5.2 s** | efm 43.24 s; world on screen 5.15 s; client InGame 1.32 s | 13 / 10 | 11 / 9 | 2 | 2 | 2 |
 | c30 | 30 s cut | **did not return**; error 55 popup in-game 2.47 s before cut end; no new session through +120 s | n/a | 3 / 3 | 2 / 2 | 1 | 1 | 1 |
 | s3 | 15 s cut on B, A stays | pass; A same pid/alive in_world; B leave once/return once; no duplicate | B 41.75 s cut end->in_world; B server reg +1.96 s; A sees B re-enter +7.08 s | 18 / 12 | 15 / 11 | 3 | 3 | 3 |
 | s5 | 5 s cut | pass, same session; no new session/V3/closed | 0.133 s cut end->resumed | 3 / 3 | 2 / 2 | 1 | 1 | 1 |
@@ -87,6 +91,40 @@ B's 15 s cut, and resume after a 5 s cut without a new session?
   sessions 1, actors 1, Closed 1. The client never got a chance to run the pre-V3 reply
   rule because DTLS handshake could not complete before cut end (wait 18 s > 15.5 s timeout).
 
+### Diagnostic trials c15d and c15e: when is the player really back?
+
+Offsets are from the end of the cut as the script saw it (`cut_end_utc`; the relay logged its own
+cut end 10 ms later in c15e). The Game.log, world log, relay log and script use the same computer's clock.
+
+| c15e, 2026-12-28 UTC | Offset | Source |
+| --- | ---: | --- |
+| Cut ends 06:10:04.942 | 0 | timeline |
+| Server answers the registration 06:10:05.012 | +0.07 s | world log |
+| Client state InGame 06:10:06.263 | +1.32 s | Game.log |
+| Last picture with the loading screen 06:10:09.049 | +4.11 s | pic-04 |
+| First picture of the world, with the HUD 06:10:10.091 | +5.15 s | pic-05 |
+| Key W sent for 400 ms 06:10:10.157 | +5.22 s | timeline |
+| Player seen running 06:10:11.242; place moved 2.25 u in 0.9 s | +6.30 s | pic-06, timeline |
+| `worlds.override.json` read 06:10:47.158 | +42.22 s | Game.log |
+| efm says in_world | +43.24 s | timeline (one sample per second) |
+
+- **Measured: the player is playable about 5 s after the cut, not 42 s.** All three keys (+5, +10
+  and +20 s) moved the character 2.24 to 2.25 u. The server adopted the moves (0 held, 0 violations),
+  and efm still said loading_world each time.
+- c15d: same shape (InGame +1.28 s, efm in_world between the +42 and +43 s samples). Its script left
+  the elapsed times empty and sent no key, so it says nothing about control.
+- **Measured: why efm is late.** `platform/client-manager/src/progress.rs` calls a client in_world at
+  the first `worlds.override.json` line after InGame. On a first entry the client reads that file
+  6.7 to 8.7 s after InGame. After a reconnect the next read came 60.1 s after the previous read in
+  5 of 5 returns (c15a, c15b, c15d, c15e, s3 B), whenever the player had come back. In s3, A, which
+  stayed in the world, read it again 59.8 s after its previous read too.
+- Inferred: that later read is a 60 s refresh of the world list and not the end of loading. The code
+  that starts it was not read.
+- So the +41.7 to +41.9 s of c15a, c15b and s3 B are when efm noticed, not when the player was back.
+  Their InGame was +1.41, +1.23 and +3.13 s; the end of their loading screen was not photographed.
+  First-entry times (d0 to d4b) use the first read and are not affected.
+- Tracked in [efm-in-world-late-after-reconnect](../pending/efm-in-world-late-after-reconnect.md).
+
 ### Step 3: B cut 15 s while A stays
 - A pid 11204 same before/after, running true, stage in_world throughout; no crash.
 - Server old B Closed at 05:37:46.687 (10 s into cut) and sent remote-actor leave to A;
@@ -115,7 +153,5 @@ B's 15 s cut, and resume after a 5 s cut without a new session?
   cut end); client retry/menu after error 55 on 30 s; firewall/OS changes.
 - Gear item-by-item server data; gear checked visually in pictures and character id/position
   from status/players. 30 s has only before picture (no return).
-- Merge/commit of long-cut worktree (not edited or committed).
-
-- d1c | delay=1000 | in_world=True stage=in_world running=True char=11111111-1111-1111-1111-111111111111 pos=[] enter_ms=29306 release_ms=12922 | # trial=d1c requests=10 maxPerConn=10 repliesConnect=9 answeredRecords=9 repReplyTotal=112 repReply39=9 bound=0 cooldownIgnored=0 v3=1 sessions=1 actorEvents=1 actors=[00112233445566778899aabbccddeeff] closed=0 | pic=True utc=06:04:02.973
-NEXT: 15s diagnostic cut current binary
+- Moving after the return in c15a, c15b, c15d and s3 (only c15e sent keys).
+- The rule at its bound of 16: no trial reached it. It is covered by tests only.

@@ -60,6 +60,9 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
   aim uses the aim tag), and the shot body is the 192-byte list 2 of 0x635
   ([shot record](../findings/2026-12-25-shot-record-and-ammo.md)). The shot fields are partly named
   ([field meanings](../findings/2026-12-25-shot-field-meanings.md)). Which input bit is reload and whether aim is bit 126 remain unverified.
+- **Next**: magic attacks (fire staff, life staff, ice and void gauntlet) end too early for others. The observer is
+  back at rest about 0.5 to 0.65 s after the attack starts while the owner still holds the cast (pictures of the
+  2026-12-27 weapon parade, seen with a local server build whose weapon code is not in main).
 - When the attacks of a flail and a spear start their chain again.
 - Slow walk: no key for it was found.
 - A run up a high step shows up to 0.45 units too low for under half a second.

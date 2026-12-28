@@ -34,7 +34,8 @@ registration arrives without manual menu re-entry, and the reason for the missin
 - Live validation with the fix ([run](../runs/run-20261228-slow-network-entry-live.md)):
   delayed first handshake 0/1/1/4/4 s all reached in_world (max 12 connect requests, bound 16 not
   hit); 15 s cut twice auto-returned to in_world without menu (+41.72/+41.92 s after cut end,
-  same character/position/gear; server registration +0.10 s after cut end); B 15 s cut while A
+  same character/position/gear; server registration +0.10 s after cut end; those times are efm's
+  late report, the player walked at +5.2 s in c15e); B 15 s cut while A
   stayed: A saw B leave once and re-enter once, no duplicate/crash; 5 s cut resumed the same
   session (0.13 s). 15 s case closed.
 - 30 s cut known limit: client error 55 timeout occurs 2.47 s before cut end and no new session
