@@ -6,7 +6,7 @@ priority: normal
 state: open
 blocked_by:
 system:
-sources: [run-20261224-remote-run, finding-2026-12-24-input-position-is-the-camera, finding-2026-12-26-camera-input-local-evidence, finding-2026-12-26-delta-frame-fields-camera-only]
+sources: [run-20261224-remote-run, finding-2026-12-24-input-position-is-the-camera, finding-2026-12-26-camera-input-local-evidence, finding-2026-12-26-delta-frame-fields-camera-only, run-20261228-final-live, user request 2026-12-28]
 ---
 
 Finished when a player who runs with the camera close to a wall or another body stays within

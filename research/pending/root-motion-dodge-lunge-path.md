@@ -6,7 +6,7 @@ priority: normal
 state: open
 blocked_by:
 system: movement
-sources: [research/findings/2026-12-28-input-velocity-field-and-root-motion.md, run-20261228-weapon-observer-live2]
+sources: [research/findings/2026-12-28-input-velocity-field-and-root-motion.md, run-20261228-weapon-observer-live2, user request 2026-12-28]
 ---
 
 Finished when a remote player stays within 0.1 units of the owner's feet in dodges (all

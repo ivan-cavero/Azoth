@@ -6,7 +6,7 @@ priority: normal
 state: open
 blocked_by:
 system: remote-players
-sources: [finding-2026-12-28-moves-last-client-steps, pending-camera-distance]
+sources: [finding-2026-12-28-moves-last-client-steps, pending-camera-distance, user request 2026-12-28]
 ---
 
 Such a client sends the same camera in two or four steps while its keys go on. In replayed recordings made slow this way a standing player
