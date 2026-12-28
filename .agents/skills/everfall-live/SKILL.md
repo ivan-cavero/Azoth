@@ -28,6 +28,15 @@ game, use the table in `../everfall-decompile/references/TOOLS.md` instead.
 
 Do not repeat a failed run without a new reason.
 
+## Keep a picture in a note
+
+A note has a picture only when the note would be worse without it: usually none, at most 3 per
+note (a before/after of what changed, the clearest failure, a first time something works). Keep
+one with `efm keep PICTURE --for ID --note "what it shows"`; paste the printed
+`![what it shows](history:ID/file.webp)` line into `research/runs/<id>.md` or another note. The
+picture lives in `.azoth/history/` on this computer, not in git. Raw captures are temporary and
+get deleted; keep only what the note needs.
+
 ## Pick the instrument
 
 | Need | Use |

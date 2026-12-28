@@ -42,6 +42,12 @@ What one player sees of another is judged with pictures, not only numbers: both 
 side by side, labelled (`efm compare-now`, `efm compare`; how is in the `everfall-live` skill). Do it in both
 directions, look at the sheet full size before saying it matches, and keep it in the folder of the run.
 
+## Pictures in notes
+
+A note has a picture only when the note would be worse without it: usually none, at most 3 per note.
+`efm keep PICTURE --for ID --note "what it shows"` saves a lossless WebP under `.azoth/history/` and
+prints the `![what it shows](history:ID/file.webp)` line to paste into the note. Raw captures are temporary.
+
 ## Always record (every session)
 
 Useful records only: don't save data for the sake of it. Save what changes a decision or the
