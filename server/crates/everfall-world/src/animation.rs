@@ -331,7 +331,7 @@ impl Animator {
             _ => {}
         }
         let elapsed = now_ms.wrapping_sub(self.pose.upper_body.sequence_since_ms);
-        match self.arms.next() {
+        match self.arms.next(self.kinds) {
             Some((after, next)) if elapsed >= after => next,
             _ => self.arms,
         }

@@ -27,6 +27,54 @@ pub(super) enum Arms {
     CloseInventoryMoving,
 }
 
+/// How long a standing draw keeps the arms busy.
+///
+/// Read from the owner's client (`research/findings/2026-12-28-draw-and-sheathe-times.md`).
+/// shortcut: a weapon nobody measured takes the time of the slot, which is that of the
+/// greatsword or the hatchet; that finding lists them.
+const fn draw_ms(weapon: Weapon, kinds: [WeaponKind; 2]) -> u32 {
+    match (kinds[weapon_index(weapon)], weapon) {
+        (WeaponKind::LifeStaff, _) => 500,
+        (WeaponKind::Bow, _) => 550,
+        (WeaponKind::Musket | WeaponKind::Blunderbuss | WeaponKind::Spear, _) => 700,
+        (WeaponKind::SwordShield | WeaponKind::Hatchet, _) => 850,
+        (WeaponKind::FlailShield, _) => 900,
+        (
+            WeaponKind::IceGauntlet
+            | WeaponKind::VoidGauntlet
+            | WeaponKind::Rapier
+            | WeaponKind::Warhammer
+            | WeaponKind::GreatAxe,
+            _,
+        ) => 1000,
+        (WeaponKind::Greatsword, _) | (_, Weapon::First) => 1500,
+        (_, Weapon::Second) => 850,
+    }
+}
+
+/// The same in a crouch.
+const fn draw_low_ms(weapon: Weapon, kinds: [WeaponKind; 2]) -> u32 {
+    match (kinds[weapon_index(weapon)], weapon) {
+        (WeaponKind::FireStaff, _) => 1250,
+        (WeaponKind::Hatchet, _) => 1050,
+        (WeaponKind::Greatsword, _) | (_, Weapon::First) => 1500,
+        (_, Weapon::Second) => 1050,
+    }
+}
+
+/// The same for putting a weapon away, standing.
+const fn sheathe_ms(weapon: Weapon, kinds: [WeaponKind; 2]) -> u32 {
+    match (kinds[weapon_index(weapon)], weapon) {
+        (WeaponKind::Flail, _) => 600,
+        (WeaponKind::IceGauntlet | WeaponKind::VoidGauntlet, _) => 900,
+        (WeaponKind::FireStaff | WeaponKind::LifeStaff, _) => 950,
+        (WeaponKind::Musket | WeaponKind::Blunderbuss, _) => 1000,
+        (WeaponKind::Hatchet, _) => 400,
+        (WeaponKind::Greatsword, _) | (_, Weapon::First) => 800,
+        (_, Weapon::Second) => 400,
+    }
+}
+
 impl Arms {
     /// The state and sequence of the client's `player` script, on top of this motion.
     ///
@@ -90,16 +138,13 @@ impl Arms {
     }
 
     /// What follows, and after how long.
-    pub(super) const fn next(self) -> Option<(u32, Self)> {
+    pub(super) const fn next(self, kinds: [WeaponKind; 2]) -> Option<(u32, Self)> {
         Some(match self {
             Self::Free | Self::Guard(_) | Self::Inventory | Self::InventoryMoving => return None,
-            Self::Draw(Weapon::First)
-            | Self::DrawLow(Weapon::First)
-            | Self::DrawRising(Weapon::First) => (1500, Self::Free),
-            Self::DrawLow(Weapon::Second) => (1050, Self::Free),
-            Self::Draw(Weapon::Second) => (850, Self::Free),
-            Self::Sheathe(Weapon::First) => (800, Self::Free),
-            Self::Sheathe(Weapon::Second) => (400, Self::Free),
+            Self::Draw(weapon) => (draw_ms(weapon, kinds), Self::Free),
+            Self::DrawLow(weapon) => (draw_low_ms(weapon, kinds), Self::Free),
+            Self::DrawRising(Weapon::First) => (1500, Self::Free),
+            Self::Sheathe(weapon) => (sheathe_ms(weapon, kinds), Self::Free),
             Self::GuardUp(weapon) => (150, Self::Guard(weapon)),
             Self::DrawRising(Weapon::Second) | Self::GuardDown(_) => (700, Self::Free),
             Self::OpenInventory => (1500, Self::Inventory),

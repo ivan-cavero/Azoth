@@ -611,3 +611,92 @@ fn a_guard_cuts_a_windup_at_once_and_a_heavy_cast_after_its_time() {
     press(&mut animator, &mut now_ms, guard, 1);
     assert_eq!(upper(&animator).0, 36);
 }
+
+#[test]
+fn a_click_just_after_a_draw_is_an_attack() {
+    for (kind, draw_ms, sequence) in [
+        (WeaponKind::LifeStaff, 500, 933),
+        (WeaponKind::IceGauntlet, 1_000, 3623),
+        (WeaponKind::VoidGauntlet, 1_000, 115),
+        (WeaponKind::Bow, 550, 4719),
+        (WeaponKind::Musket, 700, 73),
+        (WeaponKind::Blunderbuss, 700, 96),
+    ] {
+        for (kinds, key) in [
+            ([kind, WeaponKind::Hatchet], InputAction::FirstWeapon),
+            ([WeaponKind::Hatchet, kind], InputAction::SecondWeapon),
+        ] {
+            let look = Look {
+                yaw: 0.0,
+                pitch: 0.0,
+            };
+            let mut animator = Animator::new(look, 0, kinds, [false; 2], EquipLoad::Normal);
+            let mut now_ms = 0;
+            press(&mut animator, &mut now_ms, &[key], 1);
+            press(&mut animator, &mut now_ms, &[], draw_ms / STEP_MS - 1);
+            assert_eq!(upper(&animator).0, 43, "{kind:?} {key:?}: still drawing");
+            press(&mut animator, &mut now_ms, &[InputAction::AttackPressed], 1);
+            assert_eq!(upper(&animator), (32, Some(sequence)), "{kind:?} {key:?}");
+        }
+    }
+}
+
+#[test]
+fn a_draw_and_a_sheathe_take_the_time_of_the_weapon() {
+    let look = Look {
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    // A draw or a sheathe of `None` was not measured.
+    for (kind, draw_ms, sheathe_ms) in [
+        (WeaponKind::SwordShield, Some(850), None),
+        (WeaponKind::FlailShield, Some(900), None),
+        (WeaponKind::Flail, None, Some(600)),
+        (WeaponKind::Rapier, Some(1_000), None),
+        (WeaponKind::Hatchet, Some(850), Some(400)),
+        (WeaponKind::Greatsword, Some(1_500), Some(800)),
+        (WeaponKind::GreatAxe, Some(1_000), None),
+        (WeaponKind::Warhammer, Some(1_000), None),
+        (WeaponKind::Spear, Some(700), None),
+        (WeaponKind::Bow, Some(550), None),
+        (WeaponKind::Musket, Some(700), Some(1_000)),
+        (WeaponKind::Blunderbuss, Some(700), Some(1_000)),
+        (WeaponKind::FireStaff, None, Some(950)),
+        (WeaponKind::LifeStaff, Some(500), Some(950)),
+        (WeaponKind::IceGauntlet, Some(1_000), Some(900)),
+        (WeaponKind::VoidGauntlet, Some(1_000), Some(900)),
+    ] {
+        for key in [InputAction::FirstWeapon, InputAction::SecondWeapon] {
+            let mut animator = Animator::new(look, 0, [kind; 2], [false; 2], EquipLoad::Normal);
+            let mut now_ms = 0;
+            for (key, measured_ms) in [(key, draw_ms), (InputAction::Sheathe, sheathe_ms)] {
+                press(&mut animator, &mut now_ms, &[key], 1);
+                let mut lasts_ms = 0;
+                while upper(&animator).0 == 43 {
+                    lasts_ms += STEP_MS;
+                    press(&mut animator, &mut now_ms, &[], 1);
+                }
+                if let Some(measured_ms) = measured_ms {
+                    assert_eq!(lasts_ms, measured_ms, "{kind:?} {key:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_fire_staff_drawn_in_a_crouch_takes_its_own_time() {
+    let look = Look {
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    let kinds = [WeaponKind::Hatchet, WeaponKind::FireStaff];
+    let mut animator = Animator::new(look, 0, kinds, [false; 2], EquipLoad::Normal);
+    animator.hold(Posture::Crouch);
+    let mut now_ms = 0;
+    press(&mut animator, &mut now_ms, &[InputAction::SecondWeapon], 1);
+    press(&mut animator, &mut now_ms, &[], 24);
+    assert_eq!(upper(&animator).0, 43, "1,200 ms in");
+    press(&mut animator, &mut now_ms, &[], 1);
+    assert_eq!(upper(&animator).0, 44);
+}
