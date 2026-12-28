@@ -388,6 +388,95 @@ fn no_frame_makes_the_body_panic_or_puts_the_player_nowhere() {
     }
 }
 
+/// Where a player is in each step of a swing and of a dodge, when each frame comes `late` ms
+/// after its time.
+fn places(mut late: impl FnMut() -> u32) -> Vec<(PlanarPoint, Motion)> {
+    let mut body = standing_body();
+    let mut places = Vec::new();
+    for id in 1..200_u16 {
+        let keys: &[InputAction] = match id {
+            10 => &[InputAction::FirstWeapon],
+            60 | 80 => &[InputAction::AttackPressed],
+            140 => &[InputAction::Back, InputAction::Dodge],
+            _ => &[],
+        };
+        body.observe(
+            &[frame(id, 0.0, DEFAULT_DISTANCE, keys)],
+            10_000 + u32::from(id) * STEP_MS + late(),
+            &SequenceTable::default(),
+            |_| None,
+        );
+        places.push((body.feet(), body.pose().motion));
+    }
+    places
+}
+
+#[test]
+fn a_move_goes_as_far_and_as_long_however_late_its_frames_come() {
+    let even = places(|| 0);
+    assert!(even.iter().any(|(_, motion)| motion.is_attack()));
+    for spread in [16, 20, 40, 60, 100] {
+        for seed in 1..=5 {
+            let mut random = Random(seed);
+            let uneven = places(|| random.below(spread + 1));
+            for (step, (even, uneven)) in even.iter().zip(&uneven).enumerate() {
+                assert_eq!(even.1, uneven.1, "{spread} ms, seed {seed}, step {step}");
+                let off = length(minus(even.0, uneven.0));
+                assert!(off < 0.001, "{spread} ms, seed {seed}, step {step}: {off}");
+            }
+        }
+    }
+}
+
+/// The client counts its steps, the server the time they can have taken.
+#[test]
+fn a_client_that_counts_faster_gains_no_time() {
+    // Frames twice as often, and numbers that leave nine of ten out.
+    for (every_ms, counts) in [(25, 1), (50, 10)] {
+        let mut body = standing_body();
+        let start = 10_000;
+        let mut taken = 0;
+        let mut last = body.at_ms();
+        for step in 1..=400_u16 {
+            let now_ms = start + u32::from(step) * every_ms;
+            body.observe(
+                &[frame(step * counts, 0.0, DEFAULT_DISTANCE, &[])],
+                now_ms,
+                &SequenceTable::default(),
+                |_| None,
+            );
+            taken += u32::from(body.at_ms() != last);
+            last = body.at_ms();
+            assert!(last <= now_ms + 250, "{} ms ahead", last - now_ms);
+        }
+        let real = 400 * every_ms / STEP_MS;
+        assert!(taken <= real + 6, "{taken} steps in the time of {real}");
+    }
+}
+
+/// A client that pauses, or whose number of steps leaps, is soon in time again.
+#[test]
+fn a_pause_and_a_leap_in_the_numbers_do_not_stop_the_player() {
+    for (paused_ms, leaps) in [(700, 1), (5_000, 100), (15_000, 1), (50, 20_000)] {
+        let mut body = standing_body();
+        let mut late = 0;
+        let (mut id, mut now_ms) = (7_u16, 1_000_000_u32);
+        for step in 0..100 {
+            let pause = step == 40;
+            id = id.wrapping_add(if pause { leaps } else { 1 });
+            now_ms += if pause { paused_ms } else { 50 };
+            body.observe(
+                &[frame(id, 0.0, DEFAULT_DISTANCE, &[])],
+                now_ms,
+                &SequenceTable::default(),
+                |_| None,
+            );
+            late = now_ms.wrapping_sub(body.at_ms()).cast_signed();
+        }
+        assert!((-100..=100).contains(&late), "{paused_ms} {leaps}: {late}");
+    }
+}
+
 #[test]
 fn the_camera_distance_a_player_enters_with_need_not_be_a_wheel_step() {
     let mut body = standing_body();

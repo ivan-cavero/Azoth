@@ -104,7 +104,7 @@ impl Scene {
             let gone = body
                 .frame_id
                 .map_or(1, |last| step.frame.id.wrapping_sub(last));
-            let now_ms = body.at_ms + u32::from(gone) * STEP_MS;
+            let now_ms = body.at_ms() + u32::from(gone) * STEP_MS;
             body.observe(&[step.frame], now_ms, table, |place| ground(place, step));
             told(body, step);
         }

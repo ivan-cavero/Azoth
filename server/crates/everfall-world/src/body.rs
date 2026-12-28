@@ -14,6 +14,7 @@ use crate::animation::{Animator, Look, Motion, Pose, Posture, SequenceTable, Sup
 use crate::equip_load::EquipLoad;
 use crate::weapon::WeaponKind;
 
+mod clock;
 mod leap;
 mod lunge;
 mod pace;
@@ -21,6 +22,7 @@ mod posture;
 mod support;
 mod view;
 
+use self::clock::Clock;
 use self::leap::Leap;
 use self::lunge::Lunge;
 use self::pace::Mover;
@@ -123,7 +125,7 @@ const PUSHED: f32 = 0.6;
 pub struct Body {
     /// Number of the newest frame taken, and the server time it stands for.
     frame_id: Option<u16>,
-    at_ms: u32,
+    clock: Clock,
     feet: PlanarPoint,
     height: f32,
     /// Camera distance now, and the one the player set.
@@ -293,7 +295,7 @@ impl Body {
     ) -> Self {
         Self {
             frame_id: None,
-            at_ms: now_ms,
+            clock: Clock::new(now_ms),
             feet,
             height: 0.0,
             distance: DEFAULT_DISTANCE,
@@ -351,7 +353,7 @@ impl Body {
     /// The server time this place and pose belong to.
     #[must_use]
     pub const fn at_ms(&self) -> u32 {
-        self.at_ms
+        self.clock.at_ms()
     }
 
     /// What the body does.
@@ -372,47 +374,34 @@ impl Body {
         /// A message holds fewer frames than this, so a larger difference is an old frame.
         const NEWER: u16 = u16::MAX / 2;
         for frame in frames.iter().rev() {
-            let steps = match self.frame_id {
-                Some(last) => frame.id.wrapping_sub(last),
-                None => 1,
-            };
+            let steps = self.frame_id.map_or(1, |last| frame.id.wrapping_sub(last));
             // While the world loads the camera has no place yet.
             let placed = frame.camera[0] != 0.0 || frame.camera[1] != 0.0;
             if steps == 0 || steps > NEWER || !placed || !frame.is_plausible() {
                 continue;
             }
+            // The first frame stands for the time the player appeared.
+            if self.frame_id.is_some() && !self.clock.count(steps, now_ms) {
+                continue;
+            }
             self.frame_id = Some(frame.id);
-            self.keep_time(steps, now_ms);
             self.step(frame, sequences);
             self.take_height(frame, ground(self.feet));
             self.check_posture(frame);
         }
     }
 
-    /// Give the next frame a time. Frames are `STEP_MS` apart for the client, but arrive
-    /// unevenly; others must see them evenly, or a steady run would look jerky.
-    fn keep_time(&mut self, steps: u16, now_ms: u32) {
-        /// Further off than this, the client paused or its clock is another one.
-        const LOST_MS: i32 = 250;
-        /// Part of the delay that is taken as real in each step.
-        const CATCH_UP: i32 = 16;
-        let expected = self
-            .at_ms
-            .wrapping_add(u32::from(steps).wrapping_mul(STEP_MS));
-        let late = now_ms.wrapping_sub(expected).cast_signed();
-        self.at_ms = if (0..LOST_MS).contains(&late) {
-            expected.wrapping_add((late / CATCH_UP).cast_unsigned())
-        } else {
-            now_ms
-        };
-    }
-
     fn step(&mut self, frame: &InputFrame, sequences: &SequenceTable) {
         self.turn_wheel(frame);
         let was_jumping = matches!(self.animator.pose().motion, Motion::Jump(_));
         let support = self.support(frame);
-        self.animator
-            .step(&frame.actions, self.look, support, self.at_ms, sequences);
+        self.animator.step(
+            &frame.actions,
+            self.look,
+            support,
+            self.clock.at_ms(),
+            sequences,
+        );
         if self.animator.pose().motion == Motion::Climb
             && let Some(yaw) = self.rise.heading()
         {
@@ -685,7 +674,10 @@ impl Body {
             load: self.animator.load(),
             aims: self.animator.aims(),
             kind: self.animator.worn(),
-            since_ms: self.at_ms.wrapping_sub(pose.full_body.sequence_since_ms),
+            since_ms: self
+                .clock
+                .at_ms()
+                .wrapping_sub(pose.full_body.sequence_since_ms),
         };
         let Some(gone) = self.next_step(frame, &going, view) else {
             return false;

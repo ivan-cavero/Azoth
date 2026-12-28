@@ -335,7 +335,9 @@ impl RepSession {
             }
             _ => at_ms,
         };
-        let age_us = u64::from(clock_ms.wrapping_sub(state_ms)) * 1000;
+        // The client's steps may arrive a little ahead of their time.
+        let since_ms = clock_ms.wrapping_sub(state_ms).cast_signed().max(0);
+        let age_us = u64::from(since_ms.unsigned_abs()) * 1000;
         let state_began = |layer: usize, playing: Playing| match sent {
             Some(sent) if sent.layers()[layer].state_since_ms == playing.state_since_ms => {
                 sent.state_began[layer]
