@@ -25,6 +25,12 @@ B's 15 s cut, and resume after a 5 s cut without a new session?
   %TEMP%/opencode/target-long-cut-live; binary SHA-256
   b9081409d3f6e974ef0d82146c3a7498883b23c4a53292082406e41f6b0b4fbc
   (saved long-cut-worldd.exe).
+- **Two server builds.** d0 to s5 ran on b9081409, where the bound of 16 replies had no fallback.
+  d1c, c15d and c15e ran on 8e1860f4ec9fe0660aeaaa4fee42095de527a98949048980ba437fd9bc899826
+  (saved long-cut-current-worldd.exe), which has the merged rule: one reply per second after the
+  bound. Inferred from the server restart at 06:03:12, after that file was built at 06:00:53, and
+  from its log text; the running process was not hashed. Both builds behave the same below 16
+  replies, and no trial passed 11. The `bound=0` metric searched only for the older build's text.
 - One/two real clients; EAC absent; no firewall or system changes; no commits; no agents.
   relay-live.ts on 127.0.0.1:9100 -> world 9000 with delay hold, global cut, or keep-one cut;
   services started with AZOTH_REP_ADDRESS=127.0.0.1:9100.
