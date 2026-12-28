@@ -48,12 +48,12 @@ const STANDING_JUMP_LEAVE_MS: u32 = 950;
 /// A weapon key counts this long after it was pressed: `BackTicks` of the client's script
 /// `playeractions_sheathe`.
 const WEAPON_KEY_MS: u32 = 2400;
-/// The key to put the weapon away counts this long when it is pressed during an attack: 450 ms was
-/// soon enough for the owner, 550 was not.
-const PUT_AWAY_KEY_MS: u32 = 500;
-/// A charged attack gives way to that key and to the one of the other weapon from here on. The
-/// earliest press tried, with the greatsword and the great axe, so it may be sooner.
-const HEAVY_LEAVE_MS: u32 = 2_100;
+/// The key to put the weapon away counts this long when it is pressed during an attack: the
+/// greatsword put it away 600 ms after the key (4350 to 4950 in put-away-greatsword).
+const PUT_AWAY_KEY_MS: u32 = 650;
+/// A charged attack gives way to that key and to the one of the other weapon from here on: the
+/// greatsword let go 1450 ms into 9:56 (key at 18751, put away at 18800 in put-away-greatsword).
+const HEAVY_LEAVE_MS: u32 = 1_450;
 /// An aim or a channel that is still held ends a dodge here, and a guard at
 /// [`DODGE_AGAIN_MS`]. An empty weapon is loaded first, from the last step of the dodge on.
 const AIM_AFTER_DODGE_MS: u32 = 250;

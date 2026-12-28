@@ -381,6 +381,8 @@ fn a_weapon_is_put_away_once_an_attack_lets_go_of_it() {
         "session-6-misdressed/B-1-greatsword-edges@195",
         "session-6-misdressed/A-2-hatchet-edges@195",
         "session-6-misdressed/A-1-greatsword-cut-swap@269",
+        "final/greatsword-put-away@600",
+        "final/greatsword-heavy-put-away@1450",
     ]);
 }
 
