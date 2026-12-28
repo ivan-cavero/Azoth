@@ -371,6 +371,20 @@ fn a_swing_ends_for_the_other_weapon_but_not_to_put_this_one_away() {
 }
 
 #[test]
+fn a_weapon_is_put_away_once_an_attack_lets_go_of_it() {
+    plays_as_the_owner(&[
+        "live3/greatsword-lunge@726",
+        "live3/greatsword-lunge@937",
+        "live3/greataxe-lunge@728",
+        "live3/greataxe-lunge@939",
+        "session-6-misdressed/A-1-greatsword-cut-sheathe@85",
+        "session-6-misdressed/B-1-greatsword-edges@195",
+        "session-6-misdressed/A-2-hatchet-edges@195",
+        "session-6-misdressed/A-1-greatsword-cut-swap@269",
+    ]);
+}
+
+#[test]
 fn a_press_at_the_end_of_a_reload_shoots_and_heavy_void_casts_alternate() {
     plays_as_the_owner(&["live2/blunderbuss-play@210", "live2/void-casts@182"]);
 }

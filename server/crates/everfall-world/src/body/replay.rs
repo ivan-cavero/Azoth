@@ -2,7 +2,8 @@
 //!
 //! A file holds scenes. Each is `# name weapon1 weapon2 drawn load`, with a `+` behind it when
 //! the player goes on from the scene before, then a line per input frame: number, keys, camera
-//! yaw, pitch and place, the owner's own feet, and what the frame tells of a velocity if any.
+//! yaw, pitch and place, the owner's own feet, and if known what the frame tells of a velocity and
+//! where the owner's body faces.
 
 use std::fmt::Write as _;
 
@@ -16,6 +17,7 @@ pub(super) struct Step {
     pub(super) frame: InputFrame,
     pub(super) feet: PlanarPoint,
     pub(super) height: f32,
+    pub(super) facing: Option<f32>,
 }
 
 pub(super) struct Scene {
@@ -72,6 +74,7 @@ pub(super) fn parse(text: &str) -> Vec<Scene> {
             },
             feet: PlanarPoint::new(number(7), number(8)),
             height: number(9),
+            facing: (words.len() > 12).then(|| number(12)),
         });
     }
     scenes
@@ -88,6 +91,9 @@ impl Scene {
         let mut body = Body::new(first.feet, look, 0, self.kinds, [false; 2], self.load);
         if let Some(weapon) = self.drawn {
             body.animator.draw_at_once(weapon);
+        }
+        if let Some(facing) = first.facing {
+            body.animator.face(facing);
         }
         body
     }

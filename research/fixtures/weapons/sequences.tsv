@@ -24,6 +24,9 @@ great_axe	idle	4041
 great_axe	dodge_fast_back	4832
 great_axe	windup_0	5055
 great_axe	strike_0	467
+great_axe	strike_1	484
+great_axe	heavy_0	1335
+great_axe	sheathe	1573
 spear	idle	4035
 spear	dodge_fast_left	4825
 spear	windup_0	3930

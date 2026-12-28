@@ -49,13 +49,14 @@ impl Way {
         }
     }
 
-    pub(crate) const fn aside(self) -> f32 {
+    /// Where a dodge this way takes a player whose body faces `yaw`, as a direction on the ground.
+    pub(crate) fn rolls(self, yaw: f32) -> (f32, f32) {
+        let (sin, cos) = yaw.sin_cos();
         match self {
-            Self::Ahead | Self::Back => 0.0,
-            Self::Left => -1.0,
-            Self::Right => 1.0,
-            Self::AheadLeft | Self::BackLeft => -FRAC_1_SQRT_2,
-            Self::AheadRight | Self::BackRight => FRAC_1_SQRT_2,
+            Self::Left => (-cos, -sin),
+            Self::Right => (cos, sin),
+            _ if self.is_back() => (sin, -cos),
+            _ => (-sin, cos),
         }
     }
 
@@ -166,13 +167,11 @@ impl Motion {
     /// the side, less than 0 backwards. `None` when the keys do not move the player.
     #[must_use]
     pub(crate) fn ahead(self, posture: Posture, actions: &InputActions) -> Option<f32> {
-        /// A jump from standing, a jump backwards, a dodge and a climb go this part of a run.
+        /// A jump from standing, a jump backwards and a climb go this part of a run.
         const STANDING_JUMP: f32 = 0.46;
         const JUMP_BACK: f32 = 0.75;
-        const DODGE: f32 = 1.29;
         const CLIMB: f32 = 0.25;
         match self {
-            Self::Dodge(way) => return Some(way.ahead() * DODGE),
             Self::Climb => return Some(CLIMB),
             Self::Jump(None) => {
                 let way = Way::of(actions);

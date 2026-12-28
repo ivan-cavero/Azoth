@@ -50,7 +50,8 @@ impl Mover<'_> {
             Motion::Dodge(way) => {
                 let (first, other) = dodge(way, self.load)?;
                 if self.since_ms == 0 {
-                    Some(towards((way.aside(), way.ahead()), first))
+                    let (x, y) = way.rolls(self.pose.yaw);
+                    Some(PlanarPoint::new(x * first, y * first))
                 } else {
                     // It goes on where it went.
                     let gone = length(before);

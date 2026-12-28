@@ -48,6 +48,12 @@ const STANDING_JUMP_LEAVE_MS: u32 = 950;
 /// A weapon key counts this long after it was pressed: `BackTicks` of the client's script
 /// `playeractions_sheathe`.
 const WEAPON_KEY_MS: u32 = 2400;
+/// The key to put the weapon away counts this long when it is pressed during an attack: 450 ms was
+/// soon enough for the owner, 550 was not.
+const PUT_AWAY_KEY_MS: u32 = 500;
+/// A charged attack gives way to that key and to the one of the other weapon from here on. The
+/// earliest press tried, with the greatsword and the great axe, so it may be sooner.
+const HEAVY_LEAVE_MS: u32 = 2_100;
 /// An aim or a channel that is still held ends a dodge here, and a guard at
 /// [`DODGE_AGAIN_MS`]. An empty weapon is loaded first, from the last step of the dodge on.
 const AIM_AFTER_DODGE_MS: u32 = 250;
@@ -94,6 +100,8 @@ pub(crate) struct Animator {
     /// who jumps take it on landing. A player who lies down gets up for it again, also for
     /// the weapon they already held.
     wants_weapon: Option<(Weapon, u32)>,
+    /// When the key to put the weapon away was pressed during an attack.
+    puts_away: Option<u32>,
     /// This run goes on from a jump.
     jumped: bool,
     /// The last steps were taken with the walk key.
@@ -124,6 +132,7 @@ impl Animator {
             actions: [Actions::default(); 2],
             queued: None,
             wants_weapon: None,
+            puts_away: None,
             jumped: false,
             walked: false,
             dodged: false,
@@ -206,6 +215,7 @@ impl Animator {
         {
             self.stance.drawn = true;
         }
+        self.note_hand_keys(actions, now_ms);
         let motion = self.next_motion(actions, input, support, now_ms);
         let arms = self
             .next_arms(actions, input, motion, now_ms)
@@ -284,7 +294,11 @@ impl Animator {
         self.pose.look = look;
         // A player who only looks around does not turn their body.
         if let Motion::Dodge(way) = motion {
-            self.pose.yaw = look.yaw + way.turn();
+            // Without a direction key they roll back from where they face, whatever the camera
+            // shows, and no dodge turns once it began.
+            if self.dodged && direction(actions).is_some() {
+                self.pose.yaw = look.yaw + way.turn();
+            }
         } else if motion.is_moving() || motion.is_attack() || motion == Motion::Guard {
             let turn = (look.yaw - self.pose.yaw + PI).rem_euclid(TAU) - PI;
             self.pose.yaw = look.yaw - turn * TURN_LEFT;
@@ -359,6 +373,36 @@ impl Animator {
         }
     }
 
+    /// Remember the keys that wait for the hands to be free.
+    fn note_hand_keys(&mut self, actions: &InputActions, now_ms: u32) {
+        // The inventory takes the hands at once.
+        if actions.contains(InputAction::Inventory) {
+            return;
+        }
+        for (key, weapon) in [
+            (InputAction::FirstWeapon, Weapon::First),
+            (InputAction::SecondWeapon, Weapon::Second),
+        ] {
+            if actions.contains(key) {
+                self.wants_weapon = Some((weapon, now_ms));
+            }
+        }
+        if actions.contains(InputAction::Sheathe) && self.pose.motion.is_attack() {
+            self.puts_away = Some(now_ms);
+        }
+        self.puts_away = self
+            .puts_away
+            .filter(|pressed_ms| now_ms.wrapping_sub(*pressed_ms) <= PUT_AWAY_KEY_MS);
+    }
+
+    /// Whether a key waits that takes the weapon out of the hands.
+    fn leaves_weapon(&self) -> bool {
+        self.puts_away.is_some()
+            || self
+                .wants_weapon
+                .is_some_and(|(weapon, _)| weapon != self.stance.weapon)
+    }
+
     /// Follow the keys that change what the arms do.
     fn next_arms(
         &mut self,
@@ -375,19 +419,11 @@ impl Animator {
                 Arms::OpenInventory
             };
         }
-        for (key, weapon) in [
-            (InputAction::FirstWeapon, Weapon::First),
-            (InputAction::SecondWeapon, Weapon::Second),
-        ] {
-            if actions.contains(key) {
-                self.wants_weapon = Some((weapon, now_ms));
-            }
-        }
         if let Some(arms) = self.take_weapon(motion, now_ms) {
             return arms;
         }
         let weapon = self.stance.weapon;
-        if actions.contains(InputAction::Sheathe)
+        if (actions.contains(InputAction::Sheathe) || self.puts_away.is_some())
             && !motion.is_attack()
             && self.held().answer(Wish::PutAway, now_ms) == Answer::Now
         {
@@ -397,6 +433,7 @@ impl Animator {
             self.stance.drawn = !self.stance.drawn;
             // A weapon that was put away does not come back for an earlier key.
             self.wants_weapon = None;
+            self.puts_away = None;
             return if self.stance.drawn {
                 Arms::Draw(weapon)
             } else {
@@ -512,6 +549,11 @@ impl Animator {
                 // The spear has one charged swing, the others two.
                 return Motion::WindUp(u8::from(self.worn() != WeaponKind::Spear));
             }
+            Motion::Heavy(_) if !over && elapsed >= HEAVY_LEAVE_MS && self.leaves_weapon() => {
+                if direction(actions).is_none() {
+                    return Motion::Idle;
+                }
+            }
             Motion::Heavy(_) | Motion::Climb | Motion::FallEnd(Some(_)) if !over => return motion,
             Motion::Dodge(_) => {
                 if actions.contains(InputAction::Dodge) {
@@ -595,10 +637,7 @@ impl Animator {
             }
         }
         let walks = elapsed >= leaves.walk && direction(actions).is_some();
-        let changes = elapsed >= leaves.weapon
-            && self
-                .wants_weapon
-                .is_some_and(|(weapon, _)| weapon != self.stance.weapon);
+        let changes = elapsed >= leaves.weapon && self.leaves_weapon();
         if changes && direction(actions).is_none() {
             return Some(Motion::Idle);
         }

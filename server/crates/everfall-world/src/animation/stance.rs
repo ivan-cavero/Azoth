@@ -239,17 +239,22 @@ impl Stance {
 
     /// When a light attack gives way to other keys.
     ///
-    /// shortcut: the early dodge was tried once with each of the greatsword, the spear and the
-    /// great axe, and the other weapon as well. What nobody tried takes the numbers of the
-    /// greatsword or, with one hand, of the spear.
+    /// From the owner's presses in `run-20261228-weapon-observer-live` and the two after it, each
+    /// good to one step. The first press that did not start a dodge at once was 300 ms into a swing
+    /// of the greatsword and of the spear, and 200 into one of the great axe.
+    ///
+    /// shortcut: with one hand only the hatchet was tried, and the other two-handed weapons take the
+    /// numbers of the greatsword. Record them to tell.
     pub(super) const fn strike_leaves(self, place: u8, kinds: [WeaponKind; 2]) -> StrikeLeaves {
         let kind = kinds[weapon_index(self.weapon)];
         let (dodge_until, dodge, weapon) = match kind {
-            WeaponKind::Greatsword => (Some(150), 850, 1_200),
-            WeaponKind::GreatAxe => (None, 550, 1_050),
-            WeaponKind::Spear => (Some(200), 850, 700),
+            // Nobody pressed a key earlier in the second swing.
+            WeaponKind::Greatsword if place == 1 => (Some(250), 850, 1_050),
+            WeaponKind::Greatsword => (Some(250), 850, 1_200),
+            WeaponKind::GreatAxe => (Some(150), 550, 1_050),
+            WeaponKind::Spear => (Some(200), 500, 700),
             _ if kind.is_two_handed_melee() => (None, 850, 1_200),
-            _ => (None, 450, 700),
+            _ => (None, 450, 650),
         };
         // The clips' own `CanTransition`, which the walks of the greatsword and the spear confirm.
         let walk = match (kind, place) {
@@ -311,7 +316,7 @@ pub(super) struct StrikeLeaves {
     pub(super) dodge_until: Option<u32>,
     /// A later one waits for this.
     pub(super) dodge: u32,
-    /// The key of the other weapon waits for this.
+    /// The keys of the other weapon and to put this one away wait for this.
     pub(super) weapon: u32,
     /// So does walking.
     pub(super) walk: u32,

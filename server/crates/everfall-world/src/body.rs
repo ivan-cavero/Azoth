@@ -54,6 +54,8 @@ const RUN_STEP: f32 = 0.28;
 const RUN_GAIN: f32 = 0.05;
 /// The furthest an attack takes a player in one step.
 const LUNGE_STEP: f32 = 0.6;
+/// A dodge goes this part of a run.
+const DODGE: f32 = 1.29;
 /// How far a step may miss the numbers above before the camera distance explains it.
 const STEP_SLACK: f32 = 0.07;
 /// Steps after which a player who backs away does so at full speed.
@@ -907,7 +909,12 @@ impl Body {
         self.sighting = None;
         let pose = self.animator.pose();
         // How far the keys can take the player away from the camera in this step.
-        let heading = pose.motion.ahead(pose.posture, &frame.actions);
+        let heading = if let Motion::Dodge(way) = pose.motion {
+            let (x, y) = way.rolls(pose.yaw);
+            Some(dot(PlanarPoint::new(x, y), view.forward) * DODGE)
+        } else {
+            pose.motion.ahead(pose.posture, &frame.actions)
+        };
         let gone = minus(view.feet(frame, self.distance), self.seen);
         let advance = dot(gone, view.forward);
         // A wall that holds the camera lets it slide along. A player who goes aside and whose
