@@ -238,8 +238,8 @@ mod tests {
     };
     use super::*;
     use crate::corpus::post_v3_ladder;
-    use crate::sessions::{Pumped, TrialConfig, collect_objectives};
-    use everfall_world::InputActions;
+    use crate::sessions::{Outgoing, Pumped, TrialConfig, collect_objectives};
+    use everfall_world::{InputAction, InputActions, InputFrame, Motion};
 
     fn assert_close(actual: f32, expected: f32, tolerance: f32) {
         assert!(
@@ -378,6 +378,190 @@ mod tests {
             slow.steps(30, every, Runner::STEP);
             slow.steps(30, every, 0.0);
             assert_eq!(slow.violations(), 0, "one message in {every} steps");
+        }
+    }
+
+    /// One datagram of a client that sends these steps, newest first.
+    fn input_datagram(sequence: u16, frames: &[InputFrame]) -> Vec<u8> {
+        use everfall_wire::{Compression, Datagram, Envelope, MessageRecord};
+        let payload = everfall_sim_client::encode_action_list_input([0xab; 16], frames)
+            .expect("the input encodes");
+        let record = MessageRecord::new(1, payload)
+            .with_sequence(sequence)
+            .with_reliable_sequence(0);
+        Datagram::new(
+            Envelope::new(sequence, Compression::Plaintext),
+            vec![record],
+        )
+        .encode()
+        .expect("the datagram encodes")
+    }
+
+    /// A registered player who stands under the camera of `usual` with a greatsword.
+    fn sessions_with_a_greatsword(player: SocketAddr, usual: &InputFrame) -> Sessions {
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), None);
+        sessions.connect(player).expect("connect");
+        answered_replies(sessions.on_app_data(player, &hex_bytes(CONNECT_REQUEST), CLOCK_MS));
+        answered_replies(sessions.on_app_data(player, &hex_bytes(V3_REGISTRATION), CLOCK_MS));
+        sessions.by_peer.get_mut(&player).expect("the peer").body = Some(Body::new(
+            feet_from_wire(PlanarPoint::new(usual.camera[0], usual.camera[1])),
+            Look {
+                yaw: usual.yaw,
+                pitch: usual.pitch,
+            },
+            CLOCK_MS,
+            [WeaponKind::Greatsword; 2],
+            [false; 2],
+            everfall_world::EquipLoad::Fast,
+        ));
+        sessions
+    }
+
+    /// Draw, swing, send `wild` steps in the swing and swing again. "hidden" ones come behind a
+    /// usual newest step, which the server also reads by itself.
+    fn swing_through(what: &str, usual: InputFrame, wild: [InputFrame; 2]) {
+        const DRAWS: u16 = 2;
+        const SWINGS: [u16; 2] = [60, 100];
+        // In the first swing, and right before the second.
+        let is_wild = |step: u16| (64..80).contains(&step) || (84..100).contains(&step);
+        let hidden = what.starts_with("hidden");
+        let player = peer(27_010);
+        let mut sessions = sessions_with_a_greatsword(player, &usual);
+        let mut frames: Vec<InputFrame> = Vec::new();
+        let mut held = None;
+        let mut swings = 0;
+        for step in 1..=140_u16 {
+            let mut two = if !is_wild(step) {
+                [usual; 2]
+            } else if hidden {
+                [wild[usize::from(step % 2)], usual]
+            } else {
+                wild
+            };
+            if step == DRAWS {
+                two[1].actions = InputActions::of(&[InputAction::FirstWeapon]);
+            } else if SWINGS.contains(&step) {
+                two[1].actions = InputActions::of(&[InputAction::AttackPressed]);
+            }
+            for (id, frame) in (step * 2..).zip(two) {
+                frames.insert(0, InputFrame { id, ..frame });
+            }
+            // A message repeats the frames of the ones before it.
+            frames.truncate(5);
+            let refused = frames
+                .iter()
+                .any(|frame| is_wild(frame.id / 2) && (!hidden || frame.id.is_multiple_of(2)));
+            let (at_ms, clock_ms) = (u64::from(step) * 100, CLOCK_MS + u32::from(step) * 100);
+            let datagram = input_datagram(20 + step, &frames);
+            let answered = sessions.on_app_data(player, &datagram, clock_ms);
+            assert!(matches!(answered, Outgoing::Answered { .. }), "{what}");
+            let Outgoing::Answered { answer, .. } = answered else {
+                return;
+            };
+            let input = answer.records.iter().find_map(|got| got.input.as_ref());
+            let is_read = matches!(
+                input,
+                Some(InputObservation::Movement { frames: Ok(read), .. }) if read.len() == frames.len()
+            );
+            assert_eq!(is_read, !refused, "{what}: step {step} {input:?}");
+            sessions.observe_inputs(player, &answer.records, at_ms, clock_ms);
+            let gone = sessions.drain_movement(at_ms, clock_ms).disconnect;
+            assert!(gone.is_empty(), "{what}: step {step}");
+            let body = sessions.by_peer[&player].body.as_ref().expect("a body");
+            let now = (body.feet(), body.height(), body.pose().motion);
+            let swinging = matches!(now.2, Motion::WindUp(_) | Motion::Strike(_));
+            if refused {
+                assert_eq!(held, Some(now), "{what}: step {step}");
+            } else {
+                assert!(swinging || step != 63, "{what}: {now:?}");
+                let began = held.is_none_or(|held| held.2 == Motion::Idle);
+                swings += u8::from(swinging && began);
+                held = Some(now);
+            }
+        }
+        assert_eq!(swings, 2, "{what}: the player goes on");
+        assert_eq!(sessions.by_peer[&player].movement.violations(), 0, "{what}");
+    }
+
+    /// Frames whose bytes are right and whose numbers no client has. Two such yaws in a swing
+    /// used to stop the server.
+    #[test]
+    fn a_datagram_with_a_wild_look_or_place_is_refused_and_the_player_stays() {
+        let (x, y) = a1_claim(0);
+        let usual = InputFrame {
+            id: 0,
+            actions: InputActions::NONE,
+            yaw: 0.5,
+            pitch: 0.1,
+            camera: [x, y, 87.5],
+            velocity: [0.0; 3],
+        };
+        let look = |yaw, pitch| InputFrame {
+            yaw,
+            pitch,
+            ..usual
+        };
+        let camera = |x, y| InputFrame {
+            camera: [x, y, 87.5],
+            ..usual
+        };
+        let yaws = [look(3e38, 0.1), look(-3e38, 0.1)];
+        swing_through("yaw", usual, yaws);
+        swing_through("hidden yaw", usual, yaws);
+        let pitches = [look(0.5, 1e9), look(0.5, f32::NAN)];
+        swing_through("pitch", usual, pitches);
+        let places = [camera(3e38, y), camera(x, -3e38)];
+        swing_through("place", usual, places);
+        swing_through("hidden place", usual, places);
+    }
+
+    /// As a client that sends anything the reader lets through, and what it does not.
+    #[test]
+    fn no_frames_stop_the_sessions_or_leave_a_player_nowhere() {
+        let mut state = 0x2545_f491_u32;
+        let mut random = move || {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state
+        };
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), None);
+        let player = peer(27_010);
+        let (x, y) = a1_claim(0);
+        for step in 0..20_000_u32 {
+            if !sessions.contains_peer(player) {
+                sessions.connect(player).expect("connect");
+            }
+            let mut record = walking_record(x, y);
+            if let Some(InputObservation::Movement {
+                frames: Ok(frames), ..
+            }) = &mut record.input
+            {
+                let mut number = |usual: f32| match random() % 30 {
+                    0 => f32::from_bits(random()),
+                    1 => 3e38,
+                    2 => -3e38,
+                    part => usual + f32::from(part as u8) * 0.1,
+                };
+                let frame = &mut frames[0];
+                (frame.yaw, frame.pitch) = (number(-1.5), number(-1.5));
+                frame.camera = [number(x), number(y), number(87.5)];
+                frame.velocity = [number(0.0), number(0.0), number(0.0)];
+                frame.id = frame.id.wrapping_add((random() % 3) as u16);
+            }
+            let clock_ms = CLOCK_MS.wrapping_add(step * 50);
+            let at_ms = u64::from(step) * 50;
+            sessions.observe_inputs(player, &[record], at_ms, clock_ms);
+            for gone in sessions.drain_movement(at_ms, clock_ms).disconnect {
+                sessions.remove(gone);
+            }
+            if let Some(body) = sessions.by_peer.get(&player).and_then(|s| s.body.as_ref()) {
+                let place = [body.feet().x, body.feet().y, body.height()];
+                assert!(
+                    place.iter().all(|part| part.abs() < 1e5),
+                    "step {step}: {place:?}"
+                );
+            }
         }
     }
 

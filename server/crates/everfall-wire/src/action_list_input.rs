@@ -41,7 +41,7 @@
 //! records with bodies 91/93 and markers 63/65.
 
 use crate::framing::{RECORD_TYPE_MARKER, Reader, WireError};
-use crate::input_frame::{InputFrame, read_input_frames};
+use crate::input_frame::{InputFrame, is_look, read_input_frames};
 use crate::opaque::Opaque;
 use crate::world_height::height_from_wire;
 
@@ -362,11 +362,12 @@ fn read_f32_be(body: &[u8], offset: usize) -> Option<f32> {
 fn read_plausible_pair(body: &[u8], offset: usize) -> Option<InputMovementSample> {
     let x = read_f32_be(body, offset)?;
     let y = read_f32_be(body, offset + 4)?;
-    (is_plausible(x) && is_plausible(y)).then_some(InputMovementSample { x, y })
+    (is_place(x) && is_place(y)).then_some(InputMovementSample { x, y })
 }
 
-/// The measured plausibility window for a wire coordinate.
-fn is_plausible(value: f32) -> bool {
+/// The measured plausibility window for a wire coordinate. It holds the whole world, whose ground
+/// ends at 14,336 m, and the origin, where the camera is while the world loads.
+pub(crate) fn is_place(value: f32) -> bool {
     value.is_finite() && (POSITION_MIN..=POSITION_MAX).contains(&value)
 }
 
@@ -393,10 +394,10 @@ fn parse_movement(body: &[u8]) -> Result<Option<InputMovement>, InputError> {
         });
     }
     let yaw = read_f32_be(body, marker_offset + MOVEMENT_YAW_OFFSET)
-        .filter(|value| value.is_finite())
+        .filter(|&yaw| is_look(yaw, 0.0))
         .ok_or(InputError::InvalidCoordinate { field: "yaw" })?;
     let pitch = read_f32_be(body, marker_offset + MOVEMENT_PITCH_OFFSET)
-        .filter(|value| value.is_finite())
+        .filter(|&pitch| is_look(0.0, pitch))
         .ok_or(InputError::InvalidCoordinate { field: "pitch" })?;
     let newest = read_plausible_pair(body, marker_offset + MOVEMENT_X_OFFSET)
         .ok_or(InputError::InvalidCoordinate { field: "x/y" })?;

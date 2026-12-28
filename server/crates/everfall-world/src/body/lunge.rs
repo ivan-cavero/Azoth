@@ -69,7 +69,7 @@ pub(super) fn ahead(kind: WeaponKind, motion: Motion, since_ms: u32) -> Option<f
         (WeaponKind::Spear, Motion::Heavy(_)) => SPEAR_HEAVY,
         _ => return None,
     };
-    let step = (since_ms + STEP_MS / 2) / STEP_MS;
+    let step = since_ms.saturating_add(STEP_MS / 2) / STEP_MS;
     let millimetres: i16 = path.iter().take(step as usize + 1).sum();
     Some(f32::from(millimetres) / 1000.0)
 }
@@ -95,11 +95,11 @@ impl Lunge {
         let mut left = left_of_run(frame, self.yaw, run);
         let gone = shown.map_or(now, |shown| {
             // The client can begin the swing a step sooner or later than here.
-            let sooner = at(self.since_ms + STEP_MS);
+            let sooner = at(self.since_ms.saturating_add(STEP_MS));
             let later = self.since_ms.checked_sub(STEP_MS).map_or(0.0, at);
             let least = now.min(sooner).min(later);
             let most = now.max(sooner).max(later);
-            let gone = (self.gone + shown - left).clamp(least, most);
+            let gone = (self.gone + shown - left).max(least).min(most);
             left = left.max((self.gone + shown - gone).min(most_left(run)));
             gone
         });

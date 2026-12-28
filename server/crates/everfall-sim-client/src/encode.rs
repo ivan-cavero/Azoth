@@ -59,7 +59,10 @@ const NAMED_ACTIONS: [InputAction; 18] = [
 /// Container: `[crc32 BE][len BE][actor][00 01][prefix-varint 0x635][body]`.
 /// The first frame writes the 0.05 marker, yaw/pitch and camera place; later
 /// frames are deltas against the previous frame in the message (newest first).
-pub(crate) fn encode_action_list_input(
+///
+/// # Errors
+/// Returns a [`WireError`] for no frames, or for more than a message holds.
+pub fn encode_action_list_input(
     actor: [u8; 16],
     frames: &[InputFrame],
 ) -> Result<Vec<u8>, WireError> {

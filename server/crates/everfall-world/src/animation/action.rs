@@ -721,7 +721,7 @@ impl Actions {
                     }
                 }
                 (Phase::ReloadFinish, Some(reload)) => {
-                    self.keep_press(reload, input, elapsed + reload.start.lasts_ms);
+                    self.keep_press(reload, input, elapsed.saturating_add(reload.start.lasts_ms));
                     let over = reload.finish.is_none_or(|(clip, aimed_ms)| {
                         elapsed >= clip.lasts_ms || (input.secondary && elapsed >= aimed_ms)
                     });

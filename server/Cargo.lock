@@ -137,6 +137,7 @@ version = "0.1.0"
 dependencies = [
  "everfall-identity",
  "everfall-net",
+ "everfall-sim-client",
  "everfall-wire",
  "everfall-world",
  "time",

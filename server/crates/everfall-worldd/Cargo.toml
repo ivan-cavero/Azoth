@@ -19,4 +19,5 @@ everfall-world = { path = "../everfall-world" }
 time = { version = "0.3", features = ["formatting"] }
 
 [dev-dependencies]
+everfall-sim-client = { path = "../everfall-sim-client" }
 everfall-wire = { path = "../everfall-wire" }

@@ -6,6 +6,7 @@
 //! head and then up to five frames, newest first. Each frame carries only what differs
 //! from the one before it in the message, and the first one what differs from zero.
 
+use crate::action_list_input::is_place;
 use crate::framing::{Reader, WireError};
 use crate::input_action::InputActions;
 use crate::world_height::height_from_wire;
@@ -28,6 +29,30 @@ pub struct InputFrame {
     pub velocity: [f32; 3],
 }
 
+/// The furthest a client's camera turns: half a circle either way. 7.7 million recorded inputs
+/// go up to 3.1407.
+const YAW_MAX: f32 = 3.2;
+/// The furthest it looks up or down: straight. Recordings go up to 0.4042.
+const PITCH_MAX: f32 = core::f32::consts::FRAC_PI_2;
+
+/// Whether a client's camera can look this way.
+pub(crate) fn is_look(yaw: f32, pitch: f32) -> bool {
+    yaw.abs() <= YAW_MAX && pitch.abs() <= PITCH_MAX
+}
+
+impl InputFrame {
+    /// Whether a client can have sent this. No comparison holds for what is not a number.
+    #[must_use]
+    pub fn is_plausible(&self) -> bool {
+        let [x, y, height] = self.camera;
+        let numbers = [height, self.velocity[0], self.velocity[1], self.velocity[2]];
+        is_look(self.yaw, self.pitch)
+            && is_place(x)
+            && is_place(y)
+            && numbers.iter().all(|number| number.abs() <= HALF_MAX)
+    }
+}
+
 /// The members of a frame that decide which other members follow.
 #[derive(Clone, Copy)]
 struct Previous {
@@ -40,6 +65,8 @@ struct Previous {
 const POSITION: usize = 10;
 /// A 16-byte entity id and the `u64` that goes with it.
 const ENTITY: usize = 24;
+/// The largest half float, and more than any height the wire holds.
+const HALF_MAX: f32 = 65_504.0;
 /// Bytes of one entry in each of the three lists of hits, whose decoders are
 /// `0x142a1b2b0`, `0x142a1b070` and `0x142a1ae00`. The second one is a shot.
 const HIT_LISTS: [usize; 3] = [104, 192, 96];
@@ -140,12 +167,10 @@ fn read_frame(reader: &mut Reader<'_>, previous: Previous) -> Result<Previous, W
         reader.f32be("step_seconds")?;
     }
     if has(6) {
-        now.frame.yaw = finite(reader, "yaw")?;
-        now.frame.pitch = finite(reader, "pitch")?;
+        (now.frame.yaw, now.frame.pitch) = read_look(reader)?;
     }
     if has(7) {
-        let (x, y) = (finite(reader, "camera.x")?, finite(reader, "camera.y")?);
-        now.frame.camera = [x, y, height_from_wire(reader.u16be("camera.z")?)];
+        now.frame.camera = read_camera(reader)?;
     }
     // Three says that this member is absent.
     if reader.u8(FIELD)? != 3 {
@@ -220,6 +245,26 @@ fn read_frame(reader: &mut Reader<'_>, previous: Previous) -> Result<Previous, W
     Ok(now)
 }
 
+/// Numbers no client sends would put the player nowhere, so they make the whole input unreadable.
+fn read_look(reader: &mut Reader<'_>) -> Result<(f32, f32), WireError> {
+    let (yaw, pitch) = (reader.f32be("yaw")?, reader.f32be("pitch")?);
+    if is_look(yaw, pitch) {
+        Ok((yaw, pitch))
+    } else {
+        Err(WireError::Unexpected { field: "look" })
+    }
+}
+
+fn read_camera(reader: &mut Reader<'_>) -> Result<[f32; 3], WireError> {
+    let (x, y) = (reader.f32be("camera.x")?, reader.f32be("camera.y")?);
+    let height = height_from_wire(reader.u16be("camera.z")?);
+    if is_place(x) && is_place(y) {
+        Ok([x, y, height])
+    } else {
+        Err(WireError::Unexpected { field: "camera" })
+    }
+}
+
 fn read_velocity(reader: &mut Reader<'_>) -> Result<[f32; 3], WireError> {
     let mut velocity = [0.0; 3];
     for part in &mut velocity {
@@ -238,15 +283,6 @@ fn half(bits: u16) -> Option<f32> {
         _ => f32::from_bits((u32::from(exponent) + 112) << 23 | u32::from(mantissa) << 13),
     };
     Some(if bits >> 15 == 0 { size } else { -size })
-}
-
-fn finite(reader: &mut Reader<'_>, field: &'static str) -> Result<f32, WireError> {
-    let value = reader.f32be(field)?;
-    if value.is_finite() {
-        Ok(value)
-    } else {
-        Err(WireError::Unexpected { field })
-    }
 }
 
 #[cfg(test)]
@@ -295,6 +331,49 @@ mod tests {
         assert_eq!(bits(older), expected);
         let none = decoded(&frame(None), nothing()).expect("a frame");
         assert_eq!(bits(none), [0; 3]);
+    }
+
+    /// The members of a frame that tells where the camera is and looks.
+    fn seen(view: [f32; 2], camera: [f32; 2]) -> Vec<u8> {
+        let mask: u32 = 1 << 6 | 1 << 7;
+        let mut bytes = mask.to_le_bytes()[..3].to_vec();
+        bytes.extend([0, 7, 0, 0, 0, 0, 0]);
+        bytes.extend(view.into_iter().chain(camera).flat_map(f32::to_be_bytes));
+        bytes.extend([0x2b, 0xc1, 3, 0, 0, 0]);
+        bytes
+    }
+
+    #[test]
+    fn a_look_or_a_place_no_camera_has_is_refused() {
+        // The furthest ones that were recorded, and the corners of the world.
+        for (view, camera) in [
+            ([3.1407, 0.4042], [9_352.57, 2_806.94]),
+            ([-3.1407, -0.4042], [9_335.54, 2_782.5]),
+            ([0.0, 1.5], [0.0, 14_336.0]),
+            // While the world loads.
+            ([0.0, 0.0], [0.0, 0.0]),
+        ] {
+            assert!(decoded(&seen(view, camera), nothing()).is_ok(), "{view:?}");
+        }
+        let (view, camera) = ([0.0; 2], [9_340.0, 2_790.0]);
+        for wild in [
+            3e38,
+            -3e38,
+            1e9,
+            -7.0,
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+        ] {
+            for bytes in [
+                seen([wild, view[1]], camera),
+                seen([view[0], wild], camera),
+                seen(view, [wild, camera[1]]),
+                seen(view, [camera[0], wild]),
+            ] {
+                assert!(decoded(&bytes, nothing()).is_err(), "{wild}");
+            }
+        }
     }
 
     #[test]

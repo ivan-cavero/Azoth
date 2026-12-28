@@ -378,7 +378,7 @@ impl Body {
             };
             // While the world loads the camera has no place yet.
             let placed = frame.camera[0] != 0.0 || frame.camera[1] != 0.0;
-            if steps == 0 || steps > NEWER || !placed {
+            if steps == 0 || steps > NEWER || !placed || !frame.is_plausible() {
                 continue;
             }
             self.frame_id = Some(frame.id);
@@ -717,9 +717,9 @@ impl Body {
         self.going.stays_aside = stays_aside;
         let ahead = if stays_aside && !matches!(pose.motion, Motion::Dodge(_)) {
             // Who cannot go aside may not go back either: that is for the camera to show.
-            shown.clamp(ahead.min(0.0), ahead.max(0.0))
+            shown.max(ahead.min(0.0)).min(ahead.max(0.0))
         } else {
-            shown.clamp(ahead, ahead + owed)
+            shown.max(ahead).min(ahead + owed)
         };
         self.take_distance(ahead, shown, view);
         let told = self.distance;
@@ -891,7 +891,7 @@ impl Body {
         } else {
             furthest
         };
-        self.distance = self.distance.clamp(*DISTANCES.start(), furthest);
+        self.distance = self.distance.min(furthest).max(*DISTANCES.start());
     }
 
     /// The camera shows the feet at `seen`: go there, and pay back a part of what they were off.

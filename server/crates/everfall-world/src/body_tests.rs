@@ -137,7 +137,8 @@ fn frame(id: u16, yaw: f32, distance: f32, actions: &[InputAction]) -> InputFram
     InputFrame {
         id,
         actions: InputActions::of(actions),
-        yaw,
+        // A client's own yaw ends at half a circle.
+        yaw: sin.atan2(cos),
         pitch: 0.0,
         camera: [
             100.0 + distance * sin + RIGHT * cos,
@@ -284,6 +285,106 @@ fn repeated_and_old_frames_count_once_and_time_runs_evenly() {
     }
     for pair in times[20..].windows(2) {
         assert!((45..=55).contains(&(pair[1] - pair[0])), "{pair:?}");
+    }
+}
+
+/// Numbers that are the same in every run.
+struct Random(u32);
+
+impl Random {
+    fn next(&mut self) -> u32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 17;
+        self.0 ^= self.0 << 5;
+        self.0
+    }
+
+    fn below(&mut self, end: u32) -> u32 {
+        (self.next() >> 8) % end
+    }
+
+    /// Mostly one near `usual`, now and then any bits at all.
+    fn number(&mut self, usual: f32, spread: f32) -> f32 {
+        const WILD: [f32; 6] = [3e38, -3e38, f32::NAN, f32::INFINITY, 65_536.0, 0.0];
+        match self.below(40) {
+            0 => WILD[self.below(6) as usize],
+            1 => f32::from_bits(self.next()),
+            _ => usual + spread * (f32::from(self.below(2_001) as u16) / 1_000.0 - 1.0),
+        }
+    }
+}
+
+#[test]
+fn no_frame_makes_the_body_panic_or_puts_the_player_nowhere() {
+    const KEYS: [InputAction; 17] = [
+        InputAction::Forward,
+        InputAction::Back,
+        InputAction::Left,
+        InputAction::Right,
+        InputAction::AttackPressed,
+        InputAction::AttackPressed,
+        InputAction::AttackHeld,
+        InputAction::Block,
+        InputAction::Dodge,
+        InputAction::Jump,
+        InputAction::Crouch,
+        InputAction::Prone,
+        InputAction::ZoomIn,
+        InputAction::ZoomOut,
+        InputAction::FirstWeapon,
+        InputAction::SecondWeapon,
+        InputAction::Sheathe,
+    ];
+    for (seed, kinds) in [
+        [WeaponKind::Greatsword, WeaponKind::Bow],
+        [WeaponKind::GreatAxe, WeaponKind::Musket],
+        [WeaponKind::Spear, WeaponKind::Blunderbuss],
+        [WeaponKind::FireStaff, WeaponKind::Hatchet],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut random = Random(seed as u32 + 1);
+        let mut body = standing_body();
+        body.wear(kinds, [false; 2], EquipLoad::Fast);
+        let (mut id, mut now_ms) = (0_u16, u32::MAX - 100_000);
+        let mut keys = InputActions::NONE;
+        for _ in 0..40_000 {
+            now_ms = now_ms.wrapping_add(match random.below(200) {
+                0 => random.next() >> 8,
+                1..20 => 0,
+                _ => random.below(100),
+            });
+            id = id.wrapping_add(match random.below(200) {
+                0 => random.next() as u16,
+                1..10 => 2,
+                _ => 1,
+            });
+            if random.below(6) == 0 {
+                let count = random.below(4) as usize;
+                let pressed = [(); 3].map(|()| KEYS[random.below(17) as usize]);
+                keys = InputActions::of(&pressed[..count]);
+            }
+            let frame = InputFrame {
+                id,
+                actions: keys,
+                yaw: random.number(0.0, 3.1),
+                pitch: random.number(0.0, 0.5),
+                camera: [
+                    random.number(100.0, 6.0),
+                    random.number(100.0, 6.0),
+                    random.number(52.0, 3.0),
+                ],
+                velocity: [(); 3].map(|()| random.number(0.0, 6.0)),
+            };
+            let ground = (random.below(9) > 0).then_some(50.0);
+            body.observe(&[frame], now_ms, &SequenceTable::default(), |_| ground);
+            let place = [body.feet().x, body.feet().y, body.height()];
+            assert!(
+                place.iter().all(|part| part.abs() < 1e5),
+                "{kinds:?} at {place:?} after {frame:?}"
+            );
+        }
     }
 }
 
