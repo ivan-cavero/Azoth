@@ -706,9 +706,8 @@ fn a_fire_staff_drawn_in_a_crouch_takes_its_own_time() {
 }
 
 #[test]
-fn a_dodge_is_let_through_in_every_part_of_an_aim() {
-    // Recorded from a steady aim only. The user reports that the game lets a player dodge
-    // while aiming; nobody measured the other parts, so none of them refuses the key.
+fn a_dodge_leaves_an_aim_at_once_unless_it_shoots_or_goes_up() {
+    // The recordings of the shot and of a weapon on its way up are in `replay`.
     let aim: &[InputAction] = &[InputAction::Block];
     let shoot: &[InputAction] = &[InputAction::Block, InputAction::AttackPressed];
     for (kind, ready, after_shot) in [
@@ -716,11 +715,8 @@ fn a_dodge_is_let_through_in_every_part_of_an_aim() {
         (WeaponKind::Blunderbuss, 4224, 4247),
         (WeaponKind::Musket, 3543, 887),
     ] {
-        // Raising, aiming, during the aimed shot, after it, and lowering.
         for (part, steps) in [
-            ("raising", vec![(aim, 2)]),
             ("aiming", vec![(aim, 12)]),
-            ("shooting", vec![(aim, 12), (shoot, 1), (aim, 3)]),
             ("after the shot", vec![(aim, 12), (shoot, 1), (aim, 16)]),
             ("lowering", vec![(aim, 12), (&[], 1)]),
         ] {
@@ -748,11 +744,10 @@ fn a_dodge_is_let_through_in_every_part_of_an_aim() {
                 );
                 assert_eq!((pose.upper_body.state, pose.aim), (44, None), "{kind:?}");
                 // The button is still down: 250 ms later the aim is on its way again, or the
-                // empty weapon reloads first.
-                press(&mut animator, &mut now_ms, aim, 5);
-                let empty =
-                    kind == WeaponKind::Musket && matches!(part, "shooting" | "after the shot");
-                let next = if empty { 887 } else { ready };
+                // empty weapon reloads in the last step of the whole dodge.
+                let empty = kind == WeaponKind::Musket && part == "after the shot";
+                let (steps, next) = if empty { (9, 887) } else { (5, ready) };
+                press(&mut animator, &mut now_ms, aim, steps);
                 assert_eq!(upper(&animator).1, Some(next), "{kind:?} {part} {way:?}");
             }
         }

@@ -102,14 +102,15 @@ const fn cast_leaves(dodge_until: Option<u32>, dodge: u32, weapon: u32) -> Leave
 /// A weapon that casts.
 #[derive(Debug, PartialEq, Eq)]
 struct Magic {
-    /// While the button is down, at most [`CHARGE_MS`].
-    windup: u16,
+    /// While the button is down, at most [`CHARGE_MS`], by the place in the chain.
+    windups: &'static [u16],
     /// The light casts, in the order a chain plays them.
     lights: &'static [Clip],
     /// When the next light cast of a chain starts, after a light cast and after a heavy one.
     chain_ms: u32,
     heavy_chain_ms: u32,
-    heavy: Clip,
+    /// The heavy casts, in the same order.
+    heavies: &'static [Clip],
     light_leaves: Leaves,
     heavy_leaves: Leaves,
     /// The right button waits this long into a light cast, and into a heavy one.
@@ -119,16 +120,18 @@ struct Magic {
     channel: Option<(u16, Clip)>,
 }
 
+/// A channel lasts at least this long, however short the button was down.
+const SHORTEST_CHANNEL_MS: u32 = 300;
 /// A press this long into a cast chains the next one. One 50 ms earlier does not.
 /// shortcut: into a heavy cast the earliest press tried was at 300 ms.
 const CHAIN_PRESS_MS: u32 = 250;
 
 const FIRE_STAFF: Magic = Magic {
-    windup: 131,
+    windups: &[131],
     lights: &[clip(3949, 1_200)],
     chain_ms: 950,
     heavy_chain_ms: 850,
-    heavy: clip(3575, 1_100),
+    heavies: &[clip(3575, 1_100)],
     light_leaves: cast_leaves(Some(50), 600, 950),
     heavy_leaves: cast_leaves(None, 450, 900),
     light_right_ms: 950,
@@ -137,11 +140,11 @@ const FIRE_STAFF: Magic = Magic {
 };
 
 const LIFE_STAFF: Magic = Magic {
-    windup: 933,
+    windups: &[933],
     lights: &[clip(139, 1_200)],
     chain_ms: 950,
     heavy_chain_ms: 850,
-    heavy: clip(140, 1_250),
+    heavies: &[clip(140, 1_250)],
     light_leaves: cast_leaves(None, 600, 950),
     heavy_leaves: cast_leaves(None, 600, 900),
     light_right_ms: 950,
@@ -150,11 +153,11 @@ const LIFE_STAFF: Magic = Magic {
 };
 
 const ICE_GAUNTLET: Magic = Magic {
-    windup: 3623,
+    windups: &[3623],
     lights: &[clip(103, 1_350)],
     chain_ms: 900,
     heavy_chain_ms: 800,
-    heavy: clip(2617, 1_050),
+    heavies: &[clip(2617, 1_050)],
     light_leaves: cast_leaves(Some(50), 700, 900),
     heavy_leaves: cast_leaves(None, 700, 800),
     light_right_ms: 900,
@@ -163,11 +166,11 @@ const ICE_GAUNTLET: Magic = Magic {
 };
 
 const VOID_GAUNTLET: Magic = Magic {
-    windup: 115,
+    windups: &[115, 117],
     lights: &[clip(118, 1_650), clip(119, 1_700)],
     chain_ms: 900,
     heavy_chain_ms: 750,
-    heavy: clip(2426, 1_650),
+    heavies: &[clip(2426, 1_650), clip(4937, 1_700)],
     light_leaves: cast_leaves(Some(50), 700, 900),
     heavy_leaves: cast_leaves(Some(150), 600, 800),
     light_right_ms: 750,
@@ -184,6 +187,8 @@ struct Reload {
     /// With the aim held, a press from here on shoots after the reload. Without the aim no
     /// press does, 350 and 450 ms in included.
     press_ms: u32,
+    /// Without the aim, a press shoots at once from here on.
+    leaves_ms: u32,
 }
 
 /// How the bow shoots while aiming: when the button comes up again. Then it takes the next
@@ -206,9 +211,14 @@ struct Ranged {
     /// The whole body, standing, while it aims.
     aim_idle: u16,
     aim_pose: u16,
+    /// The same two while it walks.
+    walk: u16,
+    walk_pose: u16,
     ready: Clip,
     /// A shot asked for before the weapon is up starts here.
     ready_shot_ms: u32,
+    /// And so does a dodge.
+    ready_dodge_ms: u32,
     aim: u16,
     lower: Clip,
     /// Aiming again waits this long. shortcut: measured for the bow only.
@@ -223,6 +233,8 @@ struct Ranged {
     shot_leaves: Leaves,
     /// A shot while aiming.
     aimed_shot: Clip,
+    /// A dodge asked for during it starts here. `None` ignores it.
+    aimed_dodge_ms: Option<u32>,
     nock: Option<Nock>,
     /// From when a press during a shot is known to ask for another, and when that one
     /// starts. `None` ignores the press.
@@ -242,8 +254,11 @@ impl Ranged {
 const MUSKET: Ranged = Ranged {
     aim_idle: 4028,
     aim_pose: 405,
+    walk: 2096,
+    walk_pose: 404,
     ready: clip(3543, 250),
     ready_shot_ms: 250,
+    ready_dodge_ms: 300,
     aim: 4248,
     lower: clip(3526, 1_000),
     lower_leaves_ms: 0,
@@ -257,6 +272,7 @@ const MUSKET: Ranged = Ranged {
         put_away: None,
     },
     aimed_shot: clip(1534, 300),
+    aimed_dodge_ms: None,
     nock: None,
     chain: None,
     reload: Some((
@@ -265,6 +281,7 @@ const MUSKET: Ranged = Ranged {
             start: clip(887, 600),
             finish: Some((clip(1715, 900), 600)),
             press_ms: 200,
+            leaves_ms: u32::MAX,
         },
     )),
 };
@@ -272,8 +289,11 @@ const MUSKET: Ranged = Ranged {
 const BLUNDERBUSS: Ranged = Ranged {
     aim_idle: 4026,
     aim_pose: 407,
+    walk: 1070,
+    walk_pose: 406,
     ready: clip(4224, 150),
     ready_shot_ms: 300,
+    ready_dodge_ms: 0,
     aim: 4247,
     lower: clip(4240, 100),
     lower_leaves_ms: 0,
@@ -287,6 +307,7 @@ const BLUNDERBUSS: Ranged = Ranged {
         put_away: None,
     },
     aimed_shot: clip(93, 750),
+    aimed_dodge_ms: Some(600),
     nock: None,
     chain: None,
     reload: Some((
@@ -295,6 +316,7 @@ const BLUNDERBUSS: Ranged = Ranged {
             start: clip(95, 600),
             finish: None,
             press_ms: 350,
+            leaves_ms: 550,
         },
     )),
 };
@@ -302,8 +324,11 @@ const BLUNDERBUSS: Ranged = Ranged {
 const BOW: Ranged = Ranged {
     aim_idle: 4007,
     aim_pose: 421,
+    walk: 1245,
+    walk_pose: 420,
     ready: clip(2224, 400),
     ready_shot_ms: 350,
+    ready_dodge_ms: 300,
     aim: 3301,
     lower: clip(2957, 800),
     lower_leaves_ms: 400,
@@ -317,6 +342,7 @@ const BOW: Ranged = Ranged {
         put_away: Some(1_000),
     },
     aimed_shot: clip(34, 450),
+    aimed_dodge_ms: Some(450),
     nock: Some(Nock {
         pull: 28,
         clip: clip(2205, 1_150),
@@ -368,7 +394,7 @@ pub(super) const fn guards(kind: WeaponKind) -> bool {
 enum Phase {
     WindUp { place: usize },
     Cast { place: usize },
-    Heavy,
+    Heavy { place: usize },
     Channel,
     ChannelEnd,
     Shot,
@@ -430,6 +456,8 @@ pub(super) enum Hands {
 pub(super) struct ActionOverlay {
     /// Full-body idle sequence while aiming (layer 0 state 30).
     pub(super) idle: Option<u16>,
+    /// Full-body and `AimPose` sequence of a player who walks while aiming (state 26).
+    pub(super) walk: Option<(u16, u16)>,
     /// The arms.
     pub(super) upper: Option<Playing>,
     /// Third layer (`AimPose`, state 45).
@@ -458,7 +486,9 @@ impl Actions {
     /// Whether the right button still has to wait for a heavy cast.
     pub(super) fn holds_secondary(&self, now_ms: u32) -> bool {
         match (self.kind.map(buttons), self.run) {
-            (Some(Buttons::Magic(magic)), Some(run)) if run.phase == Phase::Heavy => {
+            (Some(Buttons::Magic(magic)), Some(run))
+                if matches!(run.phase, Phase::Heavy { .. }) =>
+            {
                 elapsed(run, now_ms) < magic.heavy_right_ms
             }
             (Some(Buttons::Magic(magic)), Some(run)) if matches!(run.phase, Phase::Cast { .. }) => {
@@ -470,24 +500,33 @@ impl Actions {
 
     /// What the arms say to another key. Aiming, channels, windups and reloads let go at once.
     ///
-    /// shortcut: a dodge and a change of weapon were not measured during an aimed shot, the
-    /// nocking, and while the aim goes up or down, so those let go at once too.
+    /// A dodge that has to wait goes where the keys point once it starts, not where they did
+    /// when it was asked for.
+    ///
+    /// shortcut: a change of weapon was not measured during an aimed shot, the nocking, and
+    /// while the aim goes up or down, so those let go at once too.
     pub(super) fn answer(&mut self, wish: Wish, now_ms: u32) -> Answer {
         let (Some(kind), Some(run)) = (self.kind, self.run) else {
             return Answer::Now;
-        };
-        let leaves = match (buttons(kind), run.phase) {
-            (Buttons::Magic(magic), Phase::Cast { .. }) => &magic.light_leaves,
-            (Buttons::Magic(magic), Phase::Heavy) => &magic.heavy_leaves,
-            (Buttons::Ranged(ranged), Phase::Shot) => &ranged.shot_leaves,
-            (_, Phase::AimedShot | Phase::Ready) if wish == Wish::PutAway => return Answer::Never,
-            _ => return Answer::Now,
         };
         let elapsed = elapsed(run, now_ms);
         let from = |from_ms| match from_ms {
             Some(from_ms) if elapsed >= from_ms => Answer::Now,
             Some(_) => Answer::Later,
             None => Answer::Never,
+        };
+        let leaves = match (buttons(kind), run.phase) {
+            (Buttons::Magic(magic), Phase::Cast { .. }) => &magic.light_leaves,
+            (Buttons::Magic(magic), Phase::Heavy { .. }) => &magic.heavy_leaves,
+            (Buttons::Ranged(ranged), Phase::Shot) => &ranged.shot_leaves,
+            (Buttons::Ranged(ranged), Phase::AimedShot) if wish == Wish::Dodge => {
+                return from(ranged.aimed_dodge_ms);
+            }
+            (Buttons::Ranged(ranged), Phase::Ready) if wish == Wish::Dodge => {
+                return from(Some(ranged.ready_dodge_ms));
+            }
+            (_, Phase::AimedShot | Phase::Ready) if wish == Wish::PutAway => return Answer::Never,
+            _ => return Answer::Now,
         };
         match wish {
             Wish::Dodge if leaves.dodge_until.is_some_and(|until| elapsed <= until) => Answer::Now,
@@ -499,6 +538,16 @@ impl Actions {
             Wish::PutAway if from(leaves.put_away) == Answer::Now => Answer::Now,
             Wish::PutAway => Answer::Never,
         }
+    }
+
+    /// Whether the body aims, which walks slowly and brings the camera close.
+    pub(super) const fn aims(&self) -> bool {
+        self.aim.is_some()
+    }
+
+    /// Whether the weapon has to be loaded before it can aim or shoot.
+    pub(super) fn is_empty(&self) -> bool {
+        matches!(self.kind.map(buttons), Some(Buttons::Ranged(ranged)) if ranged.is_empty(self.spent))
     }
 
     /// The weapon leaves the hands for the other one.
@@ -574,25 +623,23 @@ impl Actions {
     fn next_cast(&mut self, magic: &Magic, input: ActionInput, now_ms: u32) -> Option<Run> {
         let start = |phase, sequence| Some(Run::start(phase, SHOOT, sequence, now_ms));
         let light = |place: usize| start(Phase::Cast { place }, magic.lights[place].sequence);
-        let windup = |place| start(Phase::WindUp { place }, magic.windup);
+        let windup = |place| start(Phase::WindUp { place }, magic.windups[place]);
         if let Some(run) = self.run {
             let elapsed = elapsed(run, now_ms);
             match (run.phase, magic.channel) {
                 (Phase::WindUp { place }, _) if !input.button() => return light(place),
-                (Phase::WindUp { .. }, _) if elapsed >= CHARGE_MS => {
-                    return start(Phase::Heavy, magic.heavy.sequence);
+                (Phase::WindUp { place }, _) if elapsed >= CHARGE_MS => {
+                    return start(Phase::Heavy { place }, magic.heavies[place].sequence);
                 }
                 (Phase::WindUp { .. }, _) => return Some(run),
-                (Phase::Cast { .. } | Phase::Heavy, _) => {
-                    let (place, chain_ms, lasts_ms) = match run.phase {
-                        Phase::Cast { place } => {
-                            (place, magic.chain_ms, magic.lights[place].lasts_ms)
-                        }
-                        // A light cast after a heavy one is the second of the chain.
-                        _ => (0, magic.heavy_chain_ms, magic.heavy.lasts_ms),
+                (Phase::Cast { place } | Phase::Heavy { place }, _) => {
+                    let (chain_ms, lasts_ms) = match run.phase {
+                        Phase::Cast { .. } => (magic.chain_ms, magic.lights[place].lasts_ms),
+                        _ => (magic.heavy_chain_ms, magic.heavies[place].lasts_ms),
                     };
+                    let chains = (CHAIN_PRESS_MS..=chain_ms).contains(&elapsed);
+                    self.queued |= input.attack_pressed && !input.secondary && chains;
                     if elapsed < chain_ms && !input.secondary {
-                        self.queued |= input.attack_pressed && elapsed >= CHAIN_PRESS_MS;
                         return Some(run);
                     }
                     if core::mem::take(&mut self.queued) && !input.secondary {
@@ -607,7 +654,10 @@ impl Actions {
                         return Some(run);
                     }
                 }
-                (Phase::Channel, _) if input.secondary => return Some(run),
+                (Phase::Channel, _) if input.attack_pressed => return windup(0),
+                (Phase::Channel, _) if input.secondary || elapsed < SHORTEST_CHANNEL_MS => {
+                    return Some(run);
+                }
                 (Phase::Channel, Some((_, end))) => {
                     return Some(run.follow(Phase::ChannelEnd, end.sequence, now_ms));
                 }
@@ -653,7 +703,8 @@ impl Actions {
                 }
                 (Phase::ReloadStart, Some(reload)) => {
                     self.keep_press(reload, input, elapsed);
-                    if elapsed < reload.start.lasts_ms {
+                    let shoots = input.attack_pressed && !input.secondary;
+                    if elapsed < reload.start.lasts_ms && !(shoots && elapsed >= reload.leaves_ms) {
                         return Some(run);
                     }
                     self.spent = 0;
@@ -840,6 +891,7 @@ impl Actions {
             });
         ActionOverlay {
             idle: self.aim.map(|_| ranged.aim_idle),
+            walk: self.aim.map(|_| (ranged.walk, ranged.walk_pose)),
             upper: self.run.map(|run| run.playing),
             aim: hip.or_else(|| self.aim.map(|since_ms| pose(ranged.aim_pose, since_ms))),
         }

@@ -332,6 +332,49 @@ fn a_dodge_from_an_aim_starts_at_once_and_the_aim_returns() {
     ]);
 }
 
+#[test]
+fn a_dodge_during_an_aimed_shot_waits_as_the_owners_and_goes_where_the_keys_then_point() {
+    plays_as_the_owner(&[
+        "live2/bow-dodge@370",
+        "live2/musket-dodge@375",
+        "live2/blunderbuss-dodge@410",
+    ]);
+}
+
+#[test]
+fn a_dodge_waits_for_a_weapon_on_its_way_up() {
+    plays_as_the_owner(&["live2/bow-dodge@735", "live2/musket-dodge@742"]);
+}
+
+#[test]
+fn an_empty_weapon_is_loaded_after_the_whole_dodge() {
+    plays_as_the_owner(&["live2/blunderbuss-dodge@590"]);
+}
+
+#[test]
+fn a_dodge_early_in_a_swing_leaves_it_as_the_owners_does() {
+    plays_as_the_owner(&[
+        "live2/greatsword-melee@495",
+        "live2/greataxe-melee@494",
+        "live2/spear-melee@496",
+    ]);
+}
+
+#[test]
+fn a_swing_ends_for_the_other_weapon_but_not_to_put_this_one_away() {
+    plays_as_the_owner(&[
+        "live2/greatsword-melee@555",
+        "live2/greataxe-melee@555",
+        "live2/spear-melee@556",
+        "live2/greatsword-melee@659",
+    ]);
+}
+
+#[test]
+fn a_press_at_the_end_of_a_reload_shoots_and_heavy_void_casts_alternate() {
+    plays_as_the_owner(&["live2/blunderbuss-play@210", "live2/void-casts@182"]);
+}
+
 /// Every recording of a run, which is too large for the repository:
 /// `EVERFALL_REPLAY` is the file of scenes, `EVERFALL_REPLAY_SEQUENCES` the server's table.
 /// Both are read when the test is compiled.

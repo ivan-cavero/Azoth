@@ -49,7 +49,7 @@ const STANDING_JUMP_LEAVE_MS: u32 = 950;
 /// `playeractions_sheathe`.
 const WEAPON_KEY_MS: u32 = 2400;
 /// An aim or a channel that is still held ends a dodge here, and a guard at
-/// [`DODGE_AGAIN_MS`].
+/// [`DODGE_AGAIN_MS`]. An empty weapon is loaded first, from the last step of the dodge on.
 const AIM_AFTER_DODGE_MS: u32 = 250;
 /// A cast, a shot or an aim ends a draw from here on. shortcut: the earliest click tried was
 /// at 150 ms, and none in a crouch.
@@ -176,6 +176,11 @@ impl Animator {
         self.arms.is_inventory()
     }
 
+    /// Whether the player aims, which brings their camera close and slows their steps.
+    pub(crate) const fn aims(&self) -> bool {
+        self.actions[weapon_index(self.stance.weapon)].aims()
+    }
+
     /// Take the keys of one input frame that stands for server time `now_ms`.
     pub(crate) fn step(
         &mut self,
@@ -224,7 +229,11 @@ impl Animator {
         let free = matches!(arms, Arms::Free | Arms::GuardDown(_))
             && !motion.is_attack()
             && !matches!(motion, Motion::Dodge(_));
-        let hands = if free { Hands::Free } else { Hands::Busy };
+        let hands = if free || (input.secondary && self.loads_early(motion, now_ms)) {
+            Hands::Free
+        } else {
+            Hands::Busy
+        };
         let overlay = self.held().step(kind, input, hands, now_ms);
         if overlay.upper.is_some() {
             arms = Arms::Free;
@@ -235,6 +244,11 @@ impl Animator {
         {
             sequence = Some(idle);
         }
+        let walk = overlay.walk.filter(|_| motion == Motion::Strafe);
+        if let Some((walk, _)) = walk {
+            sequence = Some(walk);
+        }
+        let aim = self.aim_pose(overlay.aim, walk.map(|(_, pose)| pose), now_ms);
         if motion != self.pose.motion || self.dodged {
             self.pose.full_body.play(motion.state(), sequence, now_ms);
         } else if self.stance != before || sequence != self.pose.full_body.sequence {
@@ -253,7 +267,7 @@ impl Animator {
         } else if sequence != self.pose.upper_body.sequence {
             self.pose.upper_body.sequence = sequence;
         }
-        self.pose.aim = overlay.aim;
+        self.pose.aim = aim;
         self.arms = arms;
         let elapsed = if motion.is_attack() {
             // An attack takes the weapon without waiting for the draw.
@@ -275,6 +289,31 @@ impl Animator {
             let elapsed = now_ms.wrapping_sub(self.pose.upper_body.sequence_since_ms);
             self.pose.yaw = self.turned_from + arms.turn(elapsed);
         }
+    }
+
+    /// Whether the arms already load an empty weapon while the body ends a dodge.
+    fn loads_early(&mut self, motion: Motion, now_ms: u32) -> bool {
+        let elapsed = now_ms.wrapping_sub(self.pose.full_body.sequence_since_ms);
+        matches!(motion, Motion::Dodge(_))
+            && motion == self.pose.motion
+            && elapsed >= DODGE_AGAIN_MS
+            && self.held().is_empty()
+    }
+
+    /// The third layer: `aim`, or `walk` instead for a player who walks while aiming.
+    fn aim_pose(&self, aim: Option<Playing>, walk: Option<u16>, now_ms: u32) -> Option<Playing> {
+        let mut aim = aim?;
+        aim.sequence = walk.or(aim.sequence);
+        if let Some(before) = self.pose.aim
+            && aim.state_since_ms == before.state_since_ms
+        {
+            aim.sequence_since_ms = if aim.sequence == before.sequence {
+                before.sequence_since_ms
+            } else {
+                now_ms
+            };
+        }
+        Some(aim)
     }
 
     /// What a motion does to the posture and to the weapon in the hands.
@@ -346,6 +385,7 @@ impl Animator {
         }
         let weapon = self.stance.weapon;
         if actions.contains(InputAction::Sheathe)
+            && !motion.is_attack()
             && self.held().answer(Wish::PutAway, now_ms) == Answer::Now
         {
             if self.stance.stowed {
@@ -386,6 +426,7 @@ impl Animator {
         let lies_down = self.stance.is_prone() && matches!(motion, Motion::Shift(_));
         let in_hand = self.stance.drawn && !self.stance.stowed && self.stance.weapon == weapon;
         if in_hand
+            || motion.is_attack()
             || matches!(motion, Motion::Jump(_))
             || lies_down
             || self.held().answer(Wish::OtherWeapon, now_ms) != Answer::Now
@@ -458,30 +499,8 @@ impl Animator {
             Motion::WindUp(place) if over => return Motion::Heavy(place),
             Motion::WindUp(_) | Motion::Jump(Some(_)) => return motion,
             Motion::Strike(place) => {
-                if actions.contains(InputAction::Dodge) {
-                    self.queued = Some(Queued::Dodge);
-                }
-                if self.queued == Some(Queued::Dodge)
-                    && elapsed >= self.stance.dodge_from_ms(self.kinds)
-                    && let Some(dodge) = self.dodge(actions, now_ms)
-                {
-                    return dodge;
-                }
-                if let Some(chain) = self.stance.chain(place, self.kinds) {
-                    if pressed && elapsed >= chain.press_from_ms {
-                        self.queued = Some(Queued::Attack);
-                    }
-                    if self.queued == Some(Queued::Attack) && elapsed >= chain.starts_ms {
-                        return if button {
-                            Motion::WindUp(chain.next)
-                        } else {
-                            self.strike(chain.next)
-                        };
-                    }
-                }
-                let leaves = elapsed >= ATTACK_LEAVE_MS && direction(actions).is_some();
-                if !over && !leaves {
-                    return motion;
+                if let Some(next) = self.next_strike(place, actions, input, now_ms) {
+                    return next;
                 }
             }
             Motion::Heavy(_) | Motion::Climb | Motion::FallEnd(Some(_)) if !over => return motion,
@@ -500,7 +519,8 @@ impl Animator {
                 } else {
                     AIM_AFTER_DODGE_MS
                 };
-                if !over && (!input.secondary || elapsed < leaves_ms) {
+                let aims = input.secondary && !self.held().is_empty();
+                if !over && (!aims || elapsed < leaves_ms) {
                     return motion;
                 }
             }
@@ -523,6 +543,59 @@ impl Animator {
             return Motion::Jump(Way::of(actions));
         }
         self.movement(actions, input, elapsed)
+    }
+
+    /// What a light attack goes on with, or `None` once the body is free.
+    fn next_strike(
+        &mut self,
+        place: u8,
+        actions: &InputActions,
+        input: ActionInput,
+        now_ms: u32,
+    ) -> Option<Motion> {
+        let motion = self.pose.motion;
+        let elapsed = now_ms.wrapping_sub(self.pose.full_body.sequence_since_ms);
+        let over = self
+            .stance
+            .duration_ms(motion, self.kinds)
+            .is_some_and(|duration| elapsed >= duration);
+        let leaves = self.stance.strike_leaves(self.kinds);
+        let asked = actions.contains(InputAction::Dodge);
+        if asked {
+            self.queued = Some(Queued::Dodge);
+        }
+        let early = asked && leaves.dodge_until.is_some_and(|until| elapsed <= until);
+        if self.queued == Some(Queued::Dodge)
+            && (early || elapsed >= leaves.dodge)
+            && let Some(dodge) = self.dodge(actions, now_ms)
+        {
+            return Some(dodge);
+        }
+        if let Some(chain) = self.stance.chain(place, self.kinds) {
+            if input.attack_pressed && elapsed >= chain.press_from_ms {
+                self.queued = Some(Queued::Attack);
+            }
+            if self.queued == Some(Queued::Attack) && elapsed >= chain.starts_ms {
+                let button = input.attack_pressed || input.attack_held;
+                return Some(if button {
+                    Motion::WindUp(chain.next)
+                } else {
+                    self.strike(chain.next)
+                });
+            }
+        }
+        let walks = elapsed >= ATTACK_LEAVE_MS && direction(actions).is_some();
+        let changes = elapsed >= leaves.weapon
+            && self
+                .wants_weapon
+                .is_some_and(|(weapon, _)| weapon != self.stance.weapon);
+        if changes && direction(actions).is_none() {
+            return Some(Motion::Idle);
+        }
+        if !over && !walks && !changes {
+            return Some(motion);
+        }
+        None
     }
 
     /// The dodge asked for in this step or during a cast or a shot, once the arms allow it.
@@ -599,7 +672,10 @@ impl Animator {
         if direction.is_some() {
             self.walked = walks || matches!(motion, Motion::Land(Some(_)));
         }
+        let aims = self.aims();
         match (direction, motion) {
+            (Some(_), _) if aims && self.stance.posture == Posture::Stand => Motion::Strafe,
+            (None, Motion::Strafe) if aims => Motion::Idle,
             (Some((_, ahead)), _) if ahead < 0.0 || walks => Motion::Strafe,
             (Some(_), Motion::RunStart) if over => Motion::Run,
             (Some(_), Motion::RunStart | Motion::Run) => motion,

@@ -231,12 +231,24 @@ impl Stance {
         })
     }
 
-    /// From when a light attack gives way to a dodge asked for during it.
-    pub(super) const fn dodge_from_ms(self, kinds: [WeaponKind; 2]) -> u32 {
-        if kinds[weapon_index(self.weapon)].is_two_handed_melee() {
-            850
-        } else {
-            450
+    /// When a light attack gives way to other keys.
+    ///
+    /// shortcut: the early dodge was tried once with each of the greatsword, the spear and the
+    /// great axe, and the other weapon as well. What nobody tried takes the numbers of the
+    /// greatsword or, with one hand, of the spear.
+    pub(super) const fn strike_leaves(self, kinds: [WeaponKind; 2]) -> StrikeLeaves {
+        let kind = kinds[weapon_index(self.weapon)];
+        let (dodge_until, dodge, weapon) = match kind {
+            WeaponKind::Greatsword => (Some(150), 850, 1_200),
+            WeaponKind::GreatAxe => (None, 550, 1_050),
+            WeaponKind::Spear => (Some(200), 850, 700),
+            _ if kind.is_two_handed_melee() => (None, 850, 1_200),
+            _ => (None, 450, 700),
+        };
+        StrikeLeaves {
+            dodge_until,
+            dodge,
+            weapon,
         }
     }
 
@@ -266,6 +278,16 @@ impl Stance {
             next,
         })
     }
+}
+
+/// When a light attack ends for another key, from its start.
+pub(super) struct StrikeLeaves {
+    /// A dodge asked for until here starts at once.
+    pub(super) dodge_until: Option<u32>,
+    /// A later one waits for this.
+    pub(super) dodge: u32,
+    /// The key of the other weapon waits for this.
+    pub(super) weapon: u32,
 }
 
 /// How one light attack leads to the next.
