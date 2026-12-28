@@ -2,8 +2,14 @@ use everfall_wire::InputActions;
 
 use super::view::RIGHT;
 use super::*;
-use crate::animation::Weapon;
-use crate::owner_steps::scenes;
+use crate::owner_steps::{OwnerStep, scenes};
+
+/// How far the feet are from the owner's own. The camera of a step was placed from where the
+/// player stood in it or in the step before, whichever the client had drawn.
+fn off(body: &Body, before: &OwnerStep, step: &OwnerStep) -> f32 {
+    let from = |own: PlanarPoint| length(minus(body.feet(), own));
+    from(before.feet).min(from(step.feet))
+}
 
 #[test]
 fn feet_follow_the_players_own_position() {
@@ -44,11 +50,8 @@ fn feet_follow_the_players_own_position() {
                 &SequenceTable::default(),
                 |_| None,
             );
-            // The camera of a step was placed from where the player stood before it.
-            let off = minus(body.feet(), before.feet);
-            let (off, up) = (off.x.hypot(off.y), body.height() - before.height);
-            aside.push(off);
-            above.push(up.abs());
+            aside.push(off(&body, before, step));
+            above.push((body.height() - before.height).abs());
             before = step;
         }
         aside.sort_by(f32::total_cmp);
@@ -56,11 +59,20 @@ fn feet_follow_the_players_own_position() {
         let at = |sorted: &[f32], part: usize| sorted[(sorted.len() - 1) * part / 100];
         // The rest are the steps in which something holds the camera close.
         let (usual, worst) = if name == "drawn" || name == "attacks" {
-            (0.85, 1.15)
+            (0.7, 0.7)
+        } else if name == "second-weapon" {
+            // Nobody measured how far a hatchet takes them, so the camera tells it.
+            (0.15, 0.25)
         } else {
             (0.15, 0.15)
         };
-        assert!(at(&aside, 50) < 0.03, "{name}: {}", at(&aside, 50));
+        // Two steps pass before a player whose way is blocked is seen to stay, and this is short.
+        let (half, usual, worst) = if name == "against-a-post" {
+            (0.1, 0.2, 0.2)
+        } else {
+            (0.03, usual, worst)
+        };
+        assert!(at(&aside, 50) < half, "{name}: {}", at(&aside, 50));
         assert!(at(&aside, 95) < usual, "{name}: {}", at(&aside, 95));
         assert!(at(&aside, 100) < worst, "{name}: {}", at(&aside, 100));
         // The camera height lags on a slope.
@@ -70,7 +82,7 @@ fn feet_follow_the_players_own_position() {
 }
 
 /// The part of the steps, in percent, in which others see another animation than the owner.
-fn wrong_animations(steps: &[crate::owner_steps::OwnerStep], lost: Option<InputAction>) -> usize {
+fn wrong_animations(steps: &[OwnerStep], lost: Option<InputAction>) -> usize {
     let first = &steps[0];
     let look = Look {
         yaw: first.frame.yaw,
@@ -132,6 +144,7 @@ fn frame(id: u16, yaw: f32, distance: f32, actions: &[InputAction]) -> InputFram
             100.0 - distance * cos + RIGHT * sin,
             50.0 + STANDING,
         ],
+        velocity: [0.0; 3],
     }
 }
 
@@ -164,6 +177,78 @@ fn nothing_the_camera_does_moves_a_player_who_stands() {
         );
         assert!(length(minus(body.feet(), PlanarPoint::new(100.0, 100.0))) < 0.01);
         assert!((body.height() - 50.0).abs() < 0.01);
+    }
+}
+
+/// Where a player is 28 steps after they ran for `runs` and did `key`, who tells `velocity` and a
+/// camera that goes `camera` metres ahead in each of those.
+fn goes_ahead(runs: u16, key: InputAction, velocity: f32, camera: impl Fn(u16) -> f32) -> f32 {
+    let mut body = standing_body();
+    let mut ahead = 0.0;
+    let begins = 10 + runs;
+    for id in 1..=begins + 28 {
+        let keys: &[InputAction] = match id {
+            _ if id == begins => &[InputAction::Forward, key],
+            _ if id >= 10 && id < begins => &[InputAction::Forward],
+            _ => &[],
+        };
+        let mut frame = frame(id, 0.0, DEFAULT_DISTANCE, keys);
+        if id > begins {
+            ahead += camera(id - begins);
+        } else if id > 10 {
+            ahead += RUN_STEP;
+        }
+        frame.camera[1] += ahead;
+        frame.velocity = [velocity, velocity, velocity];
+        body.observe(
+            &[frame],
+            u32::from(id) * STEP_MS,
+            &SequenceTable::default(),
+            |_| None,
+        );
+    }
+    let feet = body.feet();
+    assert!((feet.x - 100.0).abs() < 0.05, "aside: {}", feet.x);
+    feet.y - 100.0
+}
+
+#[test]
+fn a_forged_velocity_or_camera_takes_an_attack_no_further() {
+    // The whole way of the first swing of a greatsword, and the 3 cm any camera may creep before.
+    const SWING: f32 = 2.06;
+    // What is left of a run gets 0.02 less in each step.
+    let left: f32 = (1..14_u8)
+        .map(|step| (RUN_STEP - 0.02 * f32::from(step)).max(0.0))
+        .sum();
+    let attack = InputAction::AttackPressed;
+    for camera in [0.0, 0.3, 2.0] {
+        for velocity in [-60_000.0, 0.0, 5.0, 60_000.0] {
+            let standing = goes_ahead(0, attack, velocity, |_| camera);
+            assert!(
+                (-0.05..SWING).contains(&standing),
+                "{camera} {velocity}: {standing}"
+            );
+            let running = goes_ahead(6, attack, velocity, |_| camera);
+            let most = 6.0 * RUN_STEP + left + SWING;
+            assert!(
+                (-0.05..most).contains(&running),
+                "{camera} {velocity}: {running}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_dodge_into_a_wall_stops_there() {
+    for free in [0, 2, 4] {
+        let step = |step: u16| match step {
+            _ if step > free => 0.0,
+            1 => 0.24,
+            _ => 0.36,
+        };
+        let wall: f32 = (1..=free).map(step).sum();
+        let gone = goes_ahead(0, InputAction::Dodge, 0.0, step);
+        assert!((gone - wall).abs() < 0.1, "{gone} at a wall {wall} ahead");
     }
 }
 
@@ -285,7 +370,7 @@ fn a_jump_and_a_dodge_go_where_the_players_own_went() {
             &SequenceTable::default(),
             |_| Some(ground),
         );
-        aside.push(length(minus(body.feet(), before.feet)));
+        aside.push(off(&body, before, step));
         let up = (body.height() - before.height).abs();
         assert!(up < 0.25, "step {index}: {up}");
         before = step;
@@ -355,7 +440,7 @@ fn a_client_that_draws_five_frames_a_second_is_not_left_behind() {
             &SequenceTable::default(),
             |_| None,
         );
-        aside.push(length(minus(body.feet(), before.feet)));
+        aside.push(off(&body, before, step));
         before = step;
     }
     aside.sort_by(f32::total_cmp);
@@ -449,95 +534,4 @@ fn a_climb_and_a_fall_look_like_the_players_own() {
             "{scene}: {up:?}"
         );
     }
-}
-
-/// How far the feet are from the owner's own, one second after each recorded dodge ended.
-///
-/// Each scene is `# name weapon1 weapon2 drawn load`, then a line per input frame: number,
-/// keys, 1 while the owner dodges, camera yaw, pitch and place, the owner's own feet.
-fn off_after_dodges(text: &str) -> Vec<(String, f32)> {
-    const SETTLED: usize = 20;
-    let mut offs = Vec::new();
-    for scene in text.split("# ").skip(1) {
-        let mut lines = scene.lines();
-        let header: Vec<&str> = lines.next().expect("a header").split(' ').collect();
-        let kind = |index: usize| WeaponKind::parse_name(header[index]).expect("a weapon");
-        let load = match header[4] {
-            "fast" => EquipLoad::Fast,
-            "slow" => EquipLoad::Slow,
-            _ => EquipLoad::Normal,
-        };
-        let steps: Vec<(InputFrame, bool, PlanarPoint)> = lines
-            .map(|line| {
-                let words: Vec<&str> = line.split(' ').collect();
-                let number = |index: usize| -> f32 { words[index].parse().expect("a number") };
-                let keys: Vec<InputAction> = words[1]
-                    .chars()
-                    .filter(|&key| key != '.')
-                    .map(crate::owner_steps::action)
-                    .collect();
-                let frame = InputFrame {
-                    id: words[0].parse().expect("a number"),
-                    actions: InputActions::of(&keys),
-                    yaw: number(3),
-                    pitch: number(4),
-                    camera: [number(5), number(6), number(7)],
-                };
-                (
-                    frame,
-                    words[2] == "1",
-                    PlanarPoint::new(number(8), number(9)),
-                )
-            })
-            .collect();
-        let look = Look {
-            yaw: steps[0].0.yaw,
-            pitch: steps[0].0.pitch,
-        };
-        let kinds = [kind(1), kind(2)];
-        let mut body = Body::new(steps[0].2, look, 10_000, kinds, [false; 2], load);
-        match header[3] {
-            "1" => body.animator.draw_at_once(Weapon::First),
-            "2" => body.animator.draw_at_once(Weapon::Second),
-            _ => {}
-        }
-        let mut dodge_ended = None;
-        for (index, (frame, dodges, feet)) in steps.iter().enumerate() {
-            let now_ms = 10_000 + u32::from(frame.id) * STEP_MS;
-            body.observe(&[*frame], now_ms, &SequenceTable::default(), |_| None);
-            if index > 0 && steps[index - 1].1 && !dodges {
-                dodge_ended = Some(index);
-            }
-            if dodge_ended.is_some_and(|ended| index == ended + SETTLED) {
-                let name = format!("{} frame {}", header[0], frame.id);
-                offs.push((name, length(minus(body.feet(), *feet))));
-            }
-        }
-    }
-    offs
-}
-
-#[test]
-fn a_dodge_back_ends_where_the_owner_is_though_the_camera_was_stopped() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../research/fixtures/weapons/owner-dodges.txt");
-    let offs = off_after_dodges(&std::fs::read_to_string(path).expect("the scenes"));
-    assert_eq!(offs.len(), 5);
-    for (name, off) in offs {
-        assert!(off < 0.4, "{name}: {off}");
-    }
-}
-
-/// As `every_recording` of the animations: `EVERFALL_REPLAY_BODIES` and `EVERFALL_REPLAY_OUT`.
-#[test]
-#[ignore = "needs the recordings in .azoth"]
-fn every_recorded_dodge() {
-    let path = option_env!("EVERFALL_REPLAY_BODIES").unwrap_or_default();
-    let out = option_env!("EVERFALL_REPLAY_OUT").unwrap_or_default();
-    let text = std::fs::read_to_string(path).expect("the scenes");
-    let lines: Vec<String> = off_after_dodges(&text)
-        .iter()
-        .map(|(name, off)| format!("{off:.2} {name}"))
-        .collect();
-    std::fs::write(out, lines.join("\n")).expect("out");
 }

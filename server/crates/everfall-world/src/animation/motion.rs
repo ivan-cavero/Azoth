@@ -39,13 +39,23 @@ impl Way {
         })
     }
 
-    pub(super) const fn ahead(self) -> f32 {
+    pub(crate) const fn ahead(self) -> f32 {
         match self {
             Self::Ahead => 1.0,
             Self::Back => -1.0,
             Self::Left | Self::Right => 0.0,
             Self::AheadLeft | Self::AheadRight => FRAC_1_SQRT_2,
             Self::BackLeft | Self::BackRight => -FRAC_1_SQRT_2,
+        }
+    }
+
+    pub(crate) const fn aside(self) -> f32 {
+        match self {
+            Self::Ahead | Self::Back => 0.0,
+            Self::Left => -1.0,
+            Self::Right => 1.0,
+            Self::AheadLeft | Self::BackLeft => -FRAC_1_SQRT_2,
+            Self::AheadRight | Self::BackRight => FRAC_1_SQRT_2,
         }
     }
 
@@ -59,7 +69,7 @@ impl Way {
         }
     }
 
-    pub(super) const fn is_back(self) -> bool {
+    pub(crate) const fn is_back(self) -> bool {
         matches!(self, Self::Back | Self::BackLeft | Self::BackRight)
     }
 }
@@ -169,10 +179,23 @@ impl Motion {
                 return Some(way.map_or(0.0, Way::ahead) * STANDING_JUMP);
             }
             Self::Jump(Some(way)) | Self::Land(Some(way)) => {
-                return Some(way.ahead().max(-JUMP_BACK));
+                let pace = if way.is_back() { JUMP_BACK } else { 1.0 };
+                return Some(way.ahead() * pace);
             }
             _ => {}
         }
+        let ((_, ahead), pace) = self.pace(posture, actions)?;
+        Some(ahead * pace)
+    }
+
+    /// Where the keys take a player who walks or runs, as (right, ahead), and at which part of a
+    /// run. `None` when they do not move the player.
+    #[must_use]
+    pub(crate) fn pace(
+        self,
+        posture: Posture,
+        actions: &InputActions,
+    ) -> Option<((f32, f32), f32)> {
         if !self.is_moving() {
             return None;
         }
@@ -187,7 +210,8 @@ impl Motion {
             (_, Posture::Prone) => 0.22,
         };
         let (side, ahead) = direction(actions)?;
-        Some(ahead / side.hypot(ahead) * pace)
+        let length = side.hypot(ahead);
+        Some(((side / length, ahead / length), pace))
     }
 
     /// Which side the keys take a player who walks or runs to: 1 to the right, -1 to the left.

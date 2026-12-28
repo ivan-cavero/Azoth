@@ -273,6 +273,47 @@ mod tests {
         assert_eq!(sessions.by_peer[&shooter].movement.violations(), 0);
     }
 
+    /// The body knows how fast a player runs and takes the rest for the camera's own movement.
+    /// That must not hide a client that claims to be faster, or elsewhere.
+    #[test]
+    fn a_forged_run_and_a_forged_leap_are_refused() {
+        const FASTEST: f32 = 12.0;
+        const STEP_S: f32 = 0.05;
+        // The camera looks along y with a yaw of 0, and the key is the one ahead.
+        for (what, (east, north), leaps) in [
+            ("fast ahead", (0.0, 1.5), false),
+            ("fast aside", (1.5, 0.0), false),
+            ("leap ahead", (0.0, 60.0), true),
+            ("leap aside", (60.0, 0.0), true),
+        ] {
+            let mut sessions = sessions_with_single_ladder(TrialConfig::default(), None);
+            let cheat = peer(27_010);
+            sessions.connect(cheat).expect("connect");
+            let (x, y) = a1_claim(0);
+            let mut start = None;
+            for step in 0..=60_u16 {
+                let gone = match (step, leaps) {
+                    (0..=20, _) => 0.0,
+                    (_, true) => 1.0,
+                    (_, false) => f32::from(step - 20),
+                };
+                let record = walking_record(x + east * gone, y + north * gone);
+                let at_ms = u64::from(step) * 50;
+                let clock_ms = CLOCK_MS + u32::from(step) * 50;
+                sessions.observe_inputs(cheat, &[record], at_ms, clock_ms);
+                sessions.drain_movement(at_ms, clock_ms);
+                let movement = &sessions.by_peer[&cheat].movement;
+                let place = movement.position().expect("a place");
+                let first = *start.get_or_insert(place);
+                let went = (place.x - first.x).hypot(place.y - first.y);
+                let most = FASTEST * STEP_S * f32::from(step) + 1.0;
+                assert!(went <= most, "{what}: {went} after {step} steps");
+            }
+            let movement = &sessions.by_peer[&cheat].movement;
+            assert!(movement.violations() > 0, "{what}");
+        }
+    }
+
     #[test]
     fn two_peers_keep_independent_movement_state_and_remove_isolates() {
         let mut sessions = sessions_with_single_ladder(TrialConfig::default(), None);

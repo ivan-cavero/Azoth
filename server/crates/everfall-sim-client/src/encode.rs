@@ -86,6 +86,7 @@ pub(crate) fn encode_action_list_input(
         yaw: 0.0,
         pitch: 0.0,
         camera: [0.0; 3],
+        velocity: [0.0; 3],
     };
     for (index, frame) in frames.iter().enumerate() {
         let mut mask = 0_u32;
@@ -249,6 +250,7 @@ mod tests {
                 yaw: 0.0,
                 pitch: 0.0,
                 camera: [9_344.142, 2_783.732_7 + f32::from(index) * 0.1, 87.5],
+                velocity: [0.0; 3],
             })
             .collect();
         let payload = encode_action_list_input(actor, &frames).expect("encode");

@@ -152,9 +152,12 @@ impl Animator {
         self.stance.drawn = true;
     }
 
-    /// The load class of the last dodge.
-    pub(crate) const fn dodge_load(&self) -> Option<EquipLoad> {
-        self.dodge_load
+    /// The load class that tells how fast the player goes: a dodge keeps the one it began with.
+    pub(crate) fn load(&self) -> EquipLoad {
+        match self.pose.motion {
+            Motion::Dodge(_) => self.dodge_load.unwrap_or(self.load),
+            _ => self.load,
+        }
     }
 
     pub(crate) const fn pose(&self) -> Pose {
@@ -441,7 +444,7 @@ impl Animator {
     }
 
     /// The kind of the weapon in the hands or last in them.
-    const fn worn(&self) -> WeaponKind {
+    pub(crate) const fn worn(&self) -> WeaponKind {
         self.kinds[weapon_index(self.stance.weapon)]
     }
 

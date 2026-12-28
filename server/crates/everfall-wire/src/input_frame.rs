@@ -23,6 +23,9 @@ pub struct InputFrame {
     pub pitch: f32,
     /// World position of the camera, not of the player.
     pub camera: [f32; 3],
+    /// Metres per second that are left of a run into a melee attack; zero at all other times.
+    /// What the attack or a dodge itself adds is not in it (`field.input.velocity`).
+    pub velocity: [f32; 3],
 }
 
 /// The members of a frame that decide which other members follow.
@@ -76,6 +79,7 @@ pub(crate) fn read_input_frames(body: &[u8]) -> Result<Vec<InputFrame>, WireErro
             yaw: 0.0,
             pitch: 0.0,
             camera: [0.0; 3],
+            velocity: [0.0; 3],
         },
     };
     let mut frames = Vec::new();
@@ -196,7 +200,7 @@ fn read_frame(reader: &mut Reader<'_>, previous: Previous) -> Result<Previous, W
         reader.take(FIELD, POSITION)?;
     }
     if presence.take() {
-        reader.take(FIELD, 6)?;
+        now.frame.velocity = read_velocity(reader)?;
     }
     if option(16) {
         reader.take(FIELD, 8)?;
@@ -216,11 +220,87 @@ fn read_frame(reader: &mut Reader<'_>, previous: Previous) -> Result<Previous, W
     Ok(now)
 }
 
+fn read_velocity(reader: &mut Reader<'_>) -> Result<[f32; 3], WireError> {
+    let mut velocity = [0.0; 3];
+    for part in &mut velocity {
+        let bits = reader.u16be("velocity")?;
+        *part = half(bits).ok_or(WireError::Unexpected { field: "velocity" })?;
+    }
+    Ok(velocity)
+}
+
+/// An IEEE half as the client's `0x1408774e0` writes it, or `None` if it is not a number.
+fn half(bits: u16) -> Option<f32> {
+    let (exponent, mantissa) = (bits >> 10 & 0x1f, bits & 0x3ff);
+    let size = match exponent {
+        0 => f32::from(mantissa) / 16_777_216.0,
+        0x1f => return None,
+        _ => f32::from_bits((u32::from(exponent) + 112) << 23 | u32::from(mantissa) << 13),
+    };
+    Some(if bits >> 15 == 0 { size } else { -size })
+}
+
 fn finite(reader: &mut Reader<'_>, field: &'static str) -> Result<f32, WireError> {
     let value = reader.f32be(field)?;
     if value.is_finite() {
         Ok(value)
     } else {
         Err(WireError::Unexpected { field })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A frame that tells nothing but, if any, a velocity.
+    fn frame(velocity: Option<[u16; 3]>) -> Vec<u8> {
+        // The bit before it is that of the target.
+        let mask: u32 = velocity.map_or(0, |_| 1 << (Presence::FIRST + 1));
+        let mut bytes = mask.to_le_bytes()[..3].to_vec();
+        bytes.extend([0, 7, 0, 0, 0, 0, 0, 3, 0, 0, 0]);
+        bytes.extend(velocity.into_iter().flatten().flat_map(u16::to_be_bytes));
+        bytes
+    }
+
+    fn decoded(bytes: &[u8], previous: Previous) -> Result<Previous, WireError> {
+        let mut reader = Reader::new(bytes);
+        let now = read_frame(&mut reader, previous)?;
+        reader.finish()?;
+        Ok(now)
+    }
+
+    fn nothing() -> Previous {
+        Previous {
+            options: 0,
+            has_target: false,
+            frame: InputFrame {
+                id: 0,
+                actions: InputActions::of(&[]),
+                yaw: 0.0,
+                pitch: 0.0,
+                camera: [0.0; 3],
+                velocity: [0.0; 3],
+            },
+        }
+    }
+
+    #[test]
+    fn a_velocity_is_three_halves_and_stays_until_another_comes() {
+        let bits = |frame: Previous| frame.frame.velocity.map(f32::to_bits);
+        let told = decoded(&frame(Some([0x4500, 0xbe00, 0x0001])), nothing()).expect("a frame");
+        let expected = [5.0, -1.5, 1.0 / 16_777_216.0].map(f32::to_bits);
+        assert_eq!(bits(told), expected);
+        let older = decoded(&frame(None), told).expect("a frame");
+        assert_eq!(bits(older), expected);
+        let none = decoded(&frame(None), nothing()).expect("a frame");
+        assert_eq!(bits(none), [0; 3]);
+    }
+
+    #[test]
+    fn a_velocity_that_is_not_a_number_is_refused() {
+        for bits in [0x7c00, 0xfc00, 0x7e00] {
+            assert!(decoded(&frame(Some([0, bits, 0])), nothing()).is_err());
+        }
     }
 }

@@ -1031,6 +1031,7 @@ fn build_input_frame(path: PathMode, step: u32, id: u16, script: &[ActionStep]) 
         yaw,
         pitch,
         camera,
+        velocity: [0.0; 3],
     }
 }
 

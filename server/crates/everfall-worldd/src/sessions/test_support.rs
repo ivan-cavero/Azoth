@@ -122,6 +122,7 @@ pub(crate) fn walking_record(x: f32, y: f32) -> ReceivedRecord {
             yaw: *yaw,
             pitch: *pitch,
             camera: [x, y, *height],
+            velocity: [0.0; 3],
         }]);
     }
     record
@@ -139,6 +140,20 @@ pub(crate) fn movement_record(x: f32, y: f32) -> ReceivedRecord {
         input: Some(movement_observation(x, y)),
         input_payload: None,
     }
+}
+
+/// As `walking_record`, for a player who presses nothing.
+pub(crate) fn standing_record(x: f32, y: f32) -> ReceivedRecord {
+    let mut record = walking_record(x, y);
+    if let Some(InputObservation::Movement {
+        frames: Ok(frames), ..
+    }) = &mut record.input
+    {
+        for frame in frames {
+            frame.actions = InputActions::of(&[]);
+        }
+    }
+    record
 }
 
 pub(crate) fn a1_claim(index: u32) -> (f32, f32) {

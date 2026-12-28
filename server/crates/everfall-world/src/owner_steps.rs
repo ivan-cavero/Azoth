@@ -77,6 +77,7 @@ pub(crate) fn scenes() -> Vec<(String, Vec<OwnerStep>)> {
                 yaw: number(0),
                 pitch: number(1),
                 camera: [number(2), number(3), number(4)],
+                velocity: [0.0; 3],
             },
             feet: PlanarPoint::new(number(5), number(6)),
             height: number(7),
