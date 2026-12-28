@@ -9,8 +9,8 @@ builds: [97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c]
 wires: [0x635, 0x8]
 functions: []
 cards: [field.input.velocity, msg.action-list-receive-input-from-client, codec.alc-replicated-state]
-runs: [run-20261228-weapon-observer-live, run-20261228-weapon-observer-live2]
-source: offline replay of 253 recorded scenes on 2026-12-28 (2 clients, 2 runs); no client or server ran
+runs: [run-20261228-weapon-observer-live, run-20261228-weapon-observer-live2, run-20261228-movement-live]
+source: offline replay of 253 recorded scenes on 2026-12-28 (2 clients, 2 runs) and the movement run, plus offline tests; no client or server ran for these changes
 ---
 
 ## Question
@@ -117,6 +117,28 @@ First run: 226 of 7,295, was 237.
 `body.rs` with `body/pace.rs` and `body/lunge.rs`. In CI `body/replay.rs` plays `research/fixtures/weapons/owner-moves.txt`. All scenes:
 `cargo test -p everfall-world every_recorded_step -- --ignored` with `EVERFALL_REPLAY_BODIES`, `EVERFALL_REPLAY_GROUND` and
 `EVERFALL_REPLAY_OUT`; the scenes are in `.azoth/logs/runs/run-20261228-weapon-observer-live2/replay2/`.
+
+## Changes from the movement run (offline only)
+
+Three faults recorded in [the movement run](../runs/run-20261228-movement-live.md) were fixed in the server:
+all tests pass offline, and **none of these changes has been seen live** yet.
+
+- **A roll during a great axe or spear swing** now leaves the swing at the owner's time (`animation/stance.rs`,
+  `strike_leaves`): the great axe takes a dodge from 150 ms into the swing (was none), and the spear waits 500 ms
+  (was 850). The recording replays in `body/replay.rs` force it: scenes `live3/greataxe-lunge@560` and
+  `live3/spear-lunge@620` fail when either timing is put back. The same table now has the greatsword's 250 ms
+  early dodge, its second swing, and the other light melee weapon at the owner's measured times.
+- **A dodge with no direction key** goes back from where the body faces, not the camera, and keeps the body facing
+  (`animation.rs`, `animation/motion.rs` `Way::rolls`, `body.rs`, `body/pace.rs`). Scene
+  `live3/fire-wall-no-wall@25` fails when either the facing rule or the body-relative distance is put back.
+- **Putting the weapon away late in a greatsword or great axe attack** now counts: a sheathe pressed during an
+  attack is remembered for 500 ms, and a charged attack gives way from 2,100 ms when leaving the weapon
+  (`animation.rs`, `PUT_AWAY_KEY_MS`, `HEAVY_LEAVE_MS`). `a_weapon_is_put_away_once_an_attack_lets_go_of_it`
+  fails when the key is not kept or the charged attack does not yield.
+
+Fixtures grew for these rules: `owner-moves.txt` now carries the owner's body facing in its last column and adds
+the three movement scenes above; `owner-actions.txt` adds the greatsword, great axe and `session-6-misdressed`
+scenes; `sequences.tsv` adds great axe `strike_1`, `heavy_0` and `sheathe`.
 
 ## Not measured
 
