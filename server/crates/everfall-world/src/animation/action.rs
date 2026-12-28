@@ -223,6 +223,8 @@ struct Ranged {
     lower: Clip,
     /// Aiming again waits this long. shortcut: measured for the bow only.
     lower_leaves_ms: u32,
+    /// A dodge asked for as the weapon begins to come down starts here.
+    lower_dodge_ms: u32,
     /// A shot from the hip.
     shot: Clip,
     /// The shot that empties the weapon ends here, for the reload.
@@ -262,6 +264,7 @@ const MUSKET: Ranged = Ranged {
     aim: 4248,
     lower: clip(3526, 1_000),
     lower_leaves_ms: 0,
+    lower_dodge_ms: 100,
     shot: clip(73, 1_100),
     last_shot_ms: 1_100,
     shot_pose: (415, 100, 1_100),
@@ -297,6 +300,7 @@ const BLUNDERBUSS: Ranged = Ranged {
     aim: 4247,
     lower: clip(4240, 100),
     lower_leaves_ms: 0,
+    lower_dodge_ms: 0,
     shot: clip(96, 900),
     last_shot_ms: 800,
     shot_pose: (415, 0, 900),
@@ -332,6 +336,7 @@ const BOW: Ranged = Ranged {
     aim: 3301,
     lower: clip(2957, 800),
     lower_leaves_ms: 400,
+    lower_dodge_ms: 100,
     shot: clip(4719, 1_600),
     last_shot_ms: 1_600,
     shot_pose: (4169, 50, 950),
@@ -524,6 +529,9 @@ impl Actions {
             }
             (Buttons::Ranged(ranged), Phase::Ready) if wish == Wish::Dodge => {
                 return from(Some(ranged.ready_dodge_ms));
+            }
+            (Buttons::Ranged(ranged), Phase::Lower) if wish == Wish::Dodge => {
+                return from(Some(ranged.lower_dodge_ms));
             }
             (_, Phase::AimedShot | Phase::Ready) if wish == Wish::PutAway => return Answer::Never,
             _ => return Answer::Now,

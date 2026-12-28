@@ -734,9 +734,18 @@ fn a_dodge_leaves_an_aim_at_once_unless_it_shoots_or_goes_up() {
                 if part == "after the shot" {
                     assert_eq!(upper(&animator).1, Some(after_shot), "{kind:?}");
                 }
-                let mut keys = vec![InputAction::Block, InputAction::Dodge];
+                let mut keys = vec![InputAction::Dodge];
                 keys.extend(way);
+                if part != "lowering" {
+                    keys.push(InputAction::Block);
+                }
                 press(&mut animator, &mut now_ms, &keys, 1);
+                if part == "lowering" && kind != WeaponKind::Blunderbuss {
+                    // It comes down for 100 ms first.
+                    let motion = animator.pose().motion;
+                    assert!(!matches!(motion, Motion::Dodge(_)), "{kind:?} {way:?}");
+                    press(&mut animator, &mut now_ms, &[], 2);
+                }
                 let pose = animator.pose();
                 assert!(
                     matches!(pose.motion, Motion::Dodge(_)),

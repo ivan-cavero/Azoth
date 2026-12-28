@@ -40,10 +40,10 @@ use crate::weapon::WeaponKind;
 
 /// A run stopped before this, also one that goes on from a jump, ends with a short step.
 const SHORT_RUN_MS: u32 = 250;
-/// From here on a movement key ends an attack. Measured on light attacks only.
-const ATTACK_LEAVE_MS: u32 = 1250;
 /// A dodge asked for during another one starts here, and so does the guard.
 const DODGE_AGAIN_MS: u32 = 450;
+/// A press this long after a first charged swing charges the second one. Nobody tried sooner.
+const HEAVY_CHAIN_MS: u32 = 1600;
 const STANDING_JUMP_LEAVE_MS: u32 = 950;
 /// A weapon key counts this long after it was pressed: `BackTicks` of the client's script
 /// `playeractions_sheathe`.
@@ -503,6 +503,12 @@ impl Animator {
                     return next;
                 }
             }
+            Motion::Heavy(0)
+                if pressed && elapsed >= HEAVY_CHAIN_MS && self.worn().is_two_handed_melee() =>
+            {
+                // The spear has one charged swing, the others two.
+                return Motion::WindUp(u8::from(self.worn() != WeaponKind::Spear));
+            }
             Motion::Heavy(_) | Motion::Climb | Motion::FallEnd(Some(_)) if !over => return motion,
             Motion::Dodge(_) => {
                 if actions.contains(InputAction::Dodge) {
@@ -559,7 +565,7 @@ impl Animator {
             .stance
             .duration_ms(motion, self.kinds)
             .is_some_and(|duration| elapsed >= duration);
-        let leaves = self.stance.strike_leaves(self.kinds);
+        let leaves = self.stance.strike_leaves(place, self.kinds);
         let asked = actions.contains(InputAction::Dodge);
         if asked {
             self.queued = Some(Queued::Dodge);
@@ -572,7 +578,8 @@ impl Animator {
             return Some(dodge);
         }
         if let Some(chain) = self.stance.chain(place, self.kinds) {
-            if input.attack_pressed && elapsed >= chain.press_from_ms {
+            let in_time = (chain.press_from_ms..=chain.press_until_ms).contains(&elapsed);
+            if input.attack_pressed && in_time {
                 self.queued = Some(Queued::Attack);
             }
             if self.queued == Some(Queued::Attack) && elapsed >= chain.starts_ms {
@@ -584,7 +591,7 @@ impl Animator {
                 });
             }
         }
-        let walks = elapsed >= ATTACK_LEAVE_MS && direction(actions).is_some();
+        let walks = elapsed >= leaves.walk && direction(actions).is_some();
         let changes = elapsed >= leaves.weapon
             && self
                 .wants_weapon

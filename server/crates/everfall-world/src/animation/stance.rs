@@ -191,11 +191,13 @@ impl Stance {
 
     /// How long a motion lasts by itself, or `None` if only a key ends it.
     ///
-    /// shortcut: measured only for the greatsword and the hatchet; every two-handed
-    /// melee weapon borrows the greatsword's, every other weapon the hatchet's --
+    /// shortcut: measured only for the greatsword and the hatchet, and the attacks of the great
+    /// axe and the spear; every other two-handed melee weapon borrows the greatsword's, every
+    /// other weapon the hatchet's --
     /// [`WeaponKind::is_two_handed_melee`].
     pub(super) const fn duration_ms(self, motion: Motion, kinds: [WeaponKind; 2]) -> Option<u32> {
-        let two_handed = kinds[weapon_index(self.weapon)].is_two_handed_melee();
+        let kind = kinds[weapon_index(self.weapon)];
+        let two_handed = kind.is_two_handed_melee();
         Some(match motion {
             Motion::Idle
             | Motion::Run
@@ -221,6 +223,10 @@ impl Stance {
             Motion::Land(Some(_)) => LAND_MS,
             Motion::Land(None) | Motion::FallEnd(None) => LAND_STILL_MS,
             Motion::WindUp(_) => CHARGE_MS,
+            Motion::Strike(0) if matches!(kind, WeaponKind::GreatAxe) => 1650,
+            Motion::Strike(0) if matches!(kind, WeaponKind::Spear) => 1150,
+            Motion::Heavy(_) if matches!(kind, WeaponKind::Spear) => 1800,
+            Motion::Heavy(1) if matches!(kind, WeaponKind::GreatAxe) => 2250,
             Motion::Strike(0) if two_handed => 2000,
             Motion::Strike(1) if two_handed => 2050,
             Motion::Strike(_) if two_handed => 1750,
@@ -236,7 +242,7 @@ impl Stance {
     /// shortcut: the early dodge was tried once with each of the greatsword, the spear and the
     /// great axe, and the other weapon as well. What nobody tried takes the numbers of the
     /// greatsword or, with one hand, of the spear.
-    pub(super) const fn strike_leaves(self, kinds: [WeaponKind; 2]) -> StrikeLeaves {
+    pub(super) const fn strike_leaves(self, place: u8, kinds: [WeaponKind; 2]) -> StrikeLeaves {
         let kind = kinds[weapon_index(self.weapon)];
         let (dodge_until, dodge, weapon) = match kind {
             WeaponKind::Greatsword => (Some(150), 850, 1_200),
@@ -245,10 +251,18 @@ impl Stance {
             _ if kind.is_two_handed_melee() => (None, 850, 1_200),
             _ => (None, 450, 700),
         };
+        // The clips' own `CanTransition`, which the walks of the greatsword and the spear confirm.
+        let walk = match (kind, place) {
+            (WeaponKind::GreatAxe, _) => 1_200,
+            (WeaponKind::Spear, 0) => 800,
+            (WeaponKind::Spear, _) => 900,
+            _ => 1_250,
+        };
         StrikeLeaves {
             dodge_until,
             dodge,
             weapon,
+            walk,
         }
     }
 
@@ -263,17 +277,28 @@ impl Stance {
 
     /// What follows a light attack if the button is pressed again in time.
     pub(super) const fn chain(self, place: u8, kinds: [WeaponKind; 2]) -> Option<Chain> {
-        let two_handed = kinds[weapon_index(self.weapon)].is_two_handed_melee();
-        let (press_from_ms, starts_ms, next) = match (two_handed, place) {
-            (true, 0 | 1) => (350, 650, place + 1),
-            (true, _) => return None,
-            (false, 0) => (100, 450, 1),
-            (false, 1) => (100, 250, 2),
-            (false, 2) => (100, 350, 3),
-            (false, _) => (100, 500, 0),
+        let kind = kinds[weapon_index(self.weapon)];
+        // Seen once: a second swing of the spear did not take a press 550 ms in.
+        let press_until_ms = match (kind, place) {
+            (WeaponKind::Spear, 1) => 500,
+            _ => u32::MAX,
+        };
+        let (press_from_ms, starts_ms, next) = match (kind, place) {
+            // These two swing one way and the other, and begin again.
+            (WeaponKind::GreatAxe, 0) => (350, 550, 1),
+            (WeaponKind::GreatAxe, _) => (350, 1_100, 0),
+            (WeaponKind::Spear, 0) => (350, 500, 1),
+            (WeaponKind::Spear, _) => (350, 850, 0),
+            (_, 0 | 1) if kind.is_two_handed_melee() => (350, 650, place + 1),
+            _ if kind.is_two_handed_melee() => return None,
+            (_, 0) => (100, 450, 1),
+            (_, 1) => (100, 250, 2),
+            (_, 2) => (100, 350, 3),
+            _ => (100, 500, 0),
         };
         Some(Chain {
             press_from_ms,
+            press_until_ms,
             starts_ms,
             next,
         })
@@ -288,12 +313,16 @@ pub(super) struct StrikeLeaves {
     pub(super) dodge: u32,
     /// The key of the other weapon waits for this.
     pub(super) weapon: u32,
+    /// So does walking.
+    pub(super) walk: u32,
 }
 
 /// How one light attack leads to the next.
 pub(super) struct Chain {
     /// A press before this does not count.
     pub(super) press_from_ms: u32,
+    /// Nor does one after this.
+    pub(super) press_until_ms: u32,
     /// The next attack does not start before this.
     pub(super) starts_ms: u32,
     /// Its place in the chain.
