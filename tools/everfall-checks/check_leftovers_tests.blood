@@ -1,0 +1,37 @@
+namespace everfall_checks;
+
+test "check-leftovers warns about linked worktrees and large target folders without failing" {
+    let trees: Vec<str> = ["C:/worktrees/a", "C:/worktrees/b"]
+    let targets: Vec<(str, u64)> = [("server/target", 2_147_483_648), ("small/target", 100)]
+    let outcome: Outcome = leftovers_outcome(trees, targets, 1_073_741_824)
+    assert outcome.passed
+    assert outcome.stdout.len() == 5
+    assert outcome.stdout[0] == "check-leftovers: WARN: 2 linked worktree(s) (close each after its merge):"
+    assert outcome.stdout[1] == "  worktree C:/worktrees/a"
+    assert outcome.stdout[2] == "  worktree C:/worktrees/b"
+    assert outcome.stdout[3] == "check-leftovers: WARN: target folders over 1024 MB:"
+    assert outcome.stdout[4] == "  server/target 2048 MB"
+}
+
+test "check-leftovers says ok with no leftovers" {
+    let trees: Vec<str> = []
+    let targets: Vec<(str, u64)> = []
+    let outcome: Outcome = leftovers_outcome(trees, targets, 1_073_741_824)
+    assert outcome.passed
+    assert outcome.stdout.len() == 1 && outcome.stdout[0] == "check-leftovers: ok"
+}
+
+test "check-leftovers measures a workspace target folder" {
+    provide { std.sys.Host } {
+        let t = std.test.TempDir.with_prefix("checks-leftovers")?
+        defer std.test.TempDir.close_quiet(move t)
+        let root: str = std.test.TempDir.path(t)
+        put(root, "server/target/debug/a.bin", "0123456789")?
+        put(root, ".azoth/build/checks-1/ir/a.ll", "0123456789")?
+        let outcome: Outcome = check_leftovers_at(root, 5)
+        assert outcome.passed
+        let joined: str = std.text.join(outcome.stdout.clone(), "\n")
+        assert joined.contains("server/target")
+        assert joined.contains(".azoth/build/checks-1")
+    }
+}

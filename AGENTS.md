@@ -99,6 +99,14 @@ This is not optional and does not wait for the end of a task:
 5. Correct first, then fast. The world tick has 20 ms.
 6. Match the file you edit. Do not reformat what you did not change.
 
+## Builds and worktrees
+
+- Work in the project itself. A worktree only when two agents change the same part at once.
+- Whoever opens a worktree closes it: merge, check, then remove the worktree, its branch and its target folder; the task is not done before that.
+- Debug by default; release only to measure performance or publish. Do not build the same thing twice.
+- Keep one `target/` per workspace; a shared target folder makes parallel agents wait on cargo's lock.
+- `tools\blood.ps1 checks check-leftovers` warns about linked worktrees and target folders over 1 GB; it deletes nothing.
+
 ## Skills
 
 | Load | When |

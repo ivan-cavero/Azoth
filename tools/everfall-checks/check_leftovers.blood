@@ -1,0 +1,131 @@
+namespace everfall_checks;
+
+/// 1 GiB: a clean development target is under this; warn and delete nothing.
+const LEFTOVER_TARGET_BYTES: u64 = 1_073_741_824
+
+pub fn leftovers_outcome(worktrees: Vec<str>, targets: Vec<(str, u64)>, threshold_bytes: u64) -> Outcome {
+    let lines: Vec<str> = []
+    if worktrees.len() > 0 {
+        lines.push("check-leftovers: WARN: ${worktrees.len()} linked worktree(s) (close each after its merge):")
+        for tree in worktrees {
+            lines.push("  worktree ${tree}")
+        }
+    }
+    let over: Vec<(str, u64)> = []
+    for target in targets {
+        if target.1 >= threshold_bytes {
+            over.push((target.0.clone(), target.1))
+        }
+    }
+    if over.len() > 0 {
+        lines.push("check-leftovers: WARN: target folders over ${threshold_bytes / 1_048_576} MB:")
+        for (name, bytes) in over {
+            lines.push("  ${name} ${bytes / 1_048_576} MB")
+        }
+    }
+    if lines.len() == 0 { return outcome_ok("check-leftovers: ok") }
+    let empty: Vec<str> = []
+    Outcome { passed: true, stdout: lines, stderr: empty }
+}
+
+pub fn dir_size(path: str) -> u64 needs { std.sys.Fs } {
+    let total: u64 = 0
+    let entries: Vec<std.sys.DirEntry> = try {
+        std.sys.Fs.list(path)?
+    } catch {
+        std.sys.IoError { .. } => Vec.new<std.sys.DirEntry>(),
+    }
+    for entry in entries {
+        let child: str = join_path(path, entry.name.clone())
+        if entry.kind is std.sys.FileKind.Dir {
+            total += dir_size(child)
+        } else if entry.kind is std.sys.FileKind.File {
+            let size: u64 = try {
+                let st: std.sys.Stat = std.sys.Fs.stat(child)?
+                st.len
+            } catch {
+                std.sys.IoError { .. } => 0,
+            }
+            total += size
+        }
+    }
+    total
+}
+
+pub fn workspace_targets(root: str) -> Vec<(str, u64)> needs { std.sys.Fs } {
+    let workspaces: Vec<str> = []
+    workspaces.push("server")
+    workspaces.push("platform/client-manager")
+    workspaces.push("platform/intranet")
+    workspaces.push("platform/navigation")
+    workspaces.push("reverse/everfall-capture")
+    workspaces.push("reverse/everfall-ghidra")
+    workspaces.push("reverse/everfall-pak")
+    workspaces.push("reverse/everfall-probe")
+    workspaces.push("reverse/everfall-re")
+    let out: Vec<(str, u64)> = []
+    for rel in workspaces {
+        let target: str = join_path(path_of(root, rel), "target")
+        if is_dir(target) {
+            out.push(("${rel}/target", dir_size(target)))
+        }
+    }
+    let build: str = path_of(root, ".azoth/build")
+    if is_dir(build) {
+        let entries: Vec<std.sys.DirEntry> = try {
+            std.sys.Fs.list(build)?
+        } catch {
+            std.sys.IoError { .. } => Vec.new<std.sys.DirEntry>(),
+        }
+        let names: Vec<str> = []
+        for entry in entries {
+            if entry.kind is std.sys.FileKind.Dir {
+                names.push(entry.name.clone())
+            }
+        }
+        names.sort()
+        for name in names {
+            let dir: str = join_path(build, name)
+            let bytes: u64 = dir_size(dir)
+            if bytes > 0 {
+                out.push((".azoth/build/${name}", bytes))
+            }
+        }
+    }
+    out
+}
+
+pub fn linked_worktrees(root: str) -> Vec<str> needs { std.sys.Process } {
+    let out: Vec<str> = []
+    let cmd: std.sys.Command = std.sys.command("git")
+    std.sys.arg(mut cmd, "worktree")
+    std.sys.arg(mut cmd, "list")
+    std.sys.arg(mut cmd, "--porcelain")
+    std.sys.in_dir(mut cmd, root)
+    let output: std.sys.Output = try {
+        std.sys.Process.run_status(cmd)?
+    } catch {
+        std.sys.IoError { .. } => return out,
+    }
+    let ok: bool = if output.status is std.sys.Exit.Code { code } { code == 0 } else { false }
+    if !ok { return out }
+    let first: bool = true
+    for line in output.stdout.lines() {
+        if line.starts_with("worktree ") {
+            if first {
+                first = false
+            } else {
+                out.push(line[9..].clone())
+            }
+        }
+    }
+    out
+}
+
+pub fn check_leftovers_at(root: str, threshold_bytes: u64) -> Outcome needs { std.sys.Fs, std.sys.Process } {
+    leftovers_outcome(linked_worktrees(root), workspace_targets(root), threshold_bytes)
+}
+
+pub fn check_leftovers(root: str) -> Outcome needs { std.sys.Fs, std.sys.Process } {
+    check_leftovers_at(root, LEFTOVER_TARGET_BYTES)
+}

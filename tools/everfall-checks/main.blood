@@ -1,6 +1,6 @@
 namespace everfall_checks;
 
-const USAGE: str = "usage: everfall-checks all | check-docs | check-paths | check-builds | check-atlas | check-ports | check-rust-boundaries | index-atlas [--check] | ontology-validate | ontology-gen [options] | gen-openapi [options]"
+const USAGE: str = "usage: everfall-checks all | check-docs | check-paths | check-builds | check-atlas | check-ports | check-rust-boundaries | check-leftovers | index-atlas [--check] | ontology-validate | ontology-gen [options] | gen-openapi [options]"
 
 pub fn repository_root() -> str needs { std.sys.Fs, std.sys.Process } fails { Failure } {
     let self_path: str = try {
@@ -117,6 +117,10 @@ priv fn run(arguments: Vec<str>) -> Outcome needs { std.sys.Fs, std.sys.Process,
         if rest.len() != 0 { fail Failure { message: USAGE } }
         return check_rust_boundaries(root)
     }
+    if command == "check-leftovers" {
+        if rest.len() != 0 { fail Failure { message: USAGE } }
+        return check_leftovers(root)
+    }
     if command == "index-atlas" {
         let check_only: bool = if rest.len() == 0 {
             false
@@ -151,6 +155,9 @@ priv fn run(arguments: Vec<str>) -> Outcome needs { std.sys.Fs, std.sys.Process,
         let o7: Outcome = check_index_atlas(root, true)
         if !o7.passed { failed = true }
         print_outcome(o7)?
+        let o8: Outcome = check_leftovers(root)
+        if !o8.passed { failed = true }
+        print_outcome(o8)?
         return Outcome { passed: !failed, stdout: [], stderr: [] }
     }
     fail Failure { message: USAGE }
