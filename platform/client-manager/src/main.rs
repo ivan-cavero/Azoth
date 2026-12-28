@@ -9,6 +9,7 @@ mod compare;
 mod control;
 mod demo;
 mod font;
+mod history;
 mod image;
 mod input;
 mod install;
@@ -363,6 +364,9 @@ fn cli(args: &[String]) -> client::Result<()> {
             if code != 0 {
                 std::process::exit(code);
             }
+        }
+        ["keep", ref rest @ ..] => {
+            println!("{}", history::keep_cli(rest)?);
         }
         ["compare", out, ref rest @ ..] => {
             let (options, rows) = parse_compare_args(rest)?;
