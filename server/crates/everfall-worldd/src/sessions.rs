@@ -1760,4 +1760,69 @@ mod tests {
         assert!(sessions.remove(second));
         sessions.connect(third).expect("freed slot admits third");
     }
+    #[test]
+    fn delayed_connect_batch_answers_all_and_registers_once() {
+        use everfall_wire::{
+            Compression, DEFAULT_WELCOME, Datagram, Envelope, MessageRecord, SM_CONNECT_REQUEST,
+            SYSTEM_CHANNEL,
+        };
+        let ladder = post_v3_ladder(None).expect("ladder");
+        let mut sessions = sessions_with_single_ladder(TrialConfig::default(), Some(ladder));
+        let address = peer(27_100);
+        sessions.connect(address).expect("connect");
+        let generation = sessions.peer_generation(address).expect("generation");
+        for offset in 0..10_u16 {
+            let mut payload = DEFAULT_WELCOME.to_vec();
+            payload.resize(4 + usize::from(offset), 1);
+            payload.push(SM_CONNECT_REQUEST);
+            let record = MessageRecord::new(SYSTEM_CHANNEL, payload)
+                .with_connecting()
+                .with_sequence(0)
+                .with_reliable_sequence(0xFFFF);
+            let datagram = Datagram::new(
+                Envelope::new(2 + offset, Compression::Plaintext),
+                vec![record],
+            )
+            .encode()
+            .expect("connect datagram");
+            let outgoing = sessions.on_app_data(address, &datagram, CLOCK_MS);
+            assert!(matches!(outgoing, Outgoing::Answered { .. }));
+            let Outgoing::Answered {
+                answer,
+                v3_answered_now,
+                ..
+            } = outgoing
+            else {
+                return;
+            };
+            assert_eq!(answer.replies.len(), 1);
+            assert!(!v3_answered_now);
+            assert_eq!(sessions.peer_generation(address), Some(generation));
+            assert!(sessions.peer_registration(address).is_none());
+        }
+        let outgoing = sessions.on_app_data(address, &hex_bytes(V3_REGISTRATION), CLOCK_MS + 100);
+        assert!(matches!(outgoing, Outgoing::Answered { .. }));
+        let Outgoing::Answered {
+            answer,
+            v3_answered_now,
+            ..
+        } = outgoing
+        else {
+            return;
+        };
+        assert!(v3_answered_now);
+        assert_eq!(answer.replies.len(), 2);
+        let first = sessions.peer_registration(address).expect("registration");
+        assert_eq!(sessions.peer_generation(address), Some(generation));
+        let outgoing = sessions.on_app_data(address, &hex_bytes(V3_REGISTRATION), CLOCK_MS + 200);
+        assert!(matches!(outgoing, Outgoing::Answered { .. }));
+        let Outgoing::Answered {
+            v3_answered_now, ..
+        } = outgoing
+        else {
+            return;
+        };
+        assert!(!v3_answered_now, "V3 answers once");
+        assert_eq!(sessions.peer_registration(address), Some(first));
+    }
 }

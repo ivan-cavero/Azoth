@@ -17,10 +17,13 @@
 //! registration body's 32-byte token: the client's session uuid without dashes
 //! (`17148200ab8f402099426fcc87cbf9f4`), read from the request's `client_signature`.
 
-use everfall_wire::Datagram;
+use everfall_wire::{
+    Compression, DEFAULT_WELCOME, Datagram, Envelope, MessageRecord, SM_CONNECT_REQUEST,
+    SYSTEM_CHANNEL,
+};
 use everfall_world::{
-    CONNECT_REPLY_COOLDOWN_MS, ConnectReply, REGISTRATION_REQUEST_WIRE_ID, RepRequest, RepSession,
-    SERVER_VERSION, handle_app_data,
+    CONNECT_REPLY_COOLDOWN_MS, ConnectReply, MAX_CONNECT_REPLIES_BEFORE_V3,
+    REGISTRATION_REQUEST_WIRE_ID, RepRequest, RepSession, SERVER_VERSION, handle_app_data,
 };
 
 /// The real `SM_CONNECT_REQUEST` datagram, envelope sequence 2.
@@ -53,6 +56,23 @@ fn hex_bytes(hex: &str) -> Vec<u8> {
             u8::from_str_radix(&hex[index * 2..index * 2 + 2], 16).expect("hex digit pair")
         })
         .collect()
+}
+
+fn connect_request_datagram(envelope_sequence: u16, payload_len: usize) -> Vec<u8> {
+    assert!(payload_len >= 5, "welcome plus id");
+    let mut payload = DEFAULT_WELCOME.to_vec();
+    payload.resize(payload_len - 1, 1);
+    payload.push(SM_CONNECT_REQUEST);
+    let record = MessageRecord::new(SYSTEM_CHANNEL, payload)
+        .with_connecting()
+        .with_sequence(0)
+        .with_reliable_sequence(0xFFFF);
+    Datagram::new(
+        Envelope::new(envelope_sequence, Compression::Plaintext),
+        vec![record],
+    )
+    .encode()
+    .expect("connect datagram encodes")
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -208,6 +228,14 @@ fn a_live_session_answers_a_repeated_connect_request_once_per_cooldown() {
     let first = session.on_app_data(&app, CLOCK_MS).expect("flight builds");
     assert_eq!(first.len(), 1);
     assert_eq!(session.connect_replies(), 1);
+    let registration = session
+        .on_app_data(&hex_bytes(V3_REGISTRATION), CLOCK_MS + 100)
+        .expect("registration builds");
+    assert!(
+        registration
+            .iter()
+            .any(|reply| hex(reply) == EXPECTED_REGISTRATION)
+    );
 
     let inside = session
         .on_app_data(&app, CLOCK_MS + CONNECT_REPLY_COOLDOWN_MS - 1)
@@ -248,6 +276,211 @@ fn a_live_session_answers_a_repeated_connect_request_once_per_cooldown() {
 }
 
 #[test]
+fn delayed_handshake_batch_is_fully_answered_and_registers_once() {
+    // Shape of the captured 1 s delayed-handshake batch: 10 connect requests
+    // with growing payloads, each in its own envelope, flushed together.
+    let mut session = RepSession::new();
+    for (offset, payload_len) in (5..=14).enumerate() {
+        let envelope = 2 + u16::try_from(offset).expect("envelope offset");
+        let datagram = connect_request_datagram(envelope, payload_len);
+        let replies = session
+            .on_app_data(&datagram, CLOCK_MS)
+            .expect("acceptance flight builds");
+        assert_eq!(replies.len(), 1, "connect request in envelope {envelope}");
+        let flight = Datagram::decode(&replies[0]).expect("acceptance is Carrier framing");
+        assert_eq!(
+            flight.envelope().sequence(),
+            envelope,
+            "reply matches the request envelope"
+        );
+    }
+
+    let v3 = hex_bytes(V3_REGISTRATION);
+    let first = session
+        .on_app_data(&v3, CLOCK_MS + 100)
+        .expect("registration builds");
+    assert_eq!(first.len(), 2, "registration answer and its ACK");
+    assert_eq!(hex(&first[0]), EXPECTED_REGISTRATION);
+    let second = session
+        .on_app_data(&v3, CLOCK_MS + 200)
+        .expect("repeat registration is harmless");
+    let registrations = first
+        .iter()
+        .chain(second.iter())
+        .filter(|reply| hex(reply) == EXPECTED_REGISTRATION)
+        .count();
+    assert_eq!(registrations, 1, "V3 registers exactly once");
+    assert!(session.v3_responded());
+    assert_eq!(session.character_id(), Some([0x11; 16]));
+    assert!(session.session_uuid().is_some());
+    assert_eq!(session.connect_replies(), 10);
+}
+
+#[test]
+fn normal_entry_replies_are_byte_identical() {
+    let mut session = RepSession::new();
+    let flight = session
+        .on_app_data(&hex_bytes(CONNECT_REQUEST), CLOCK_MS)
+        .expect("flight builds");
+    assert_eq!(flight.len(), 1);
+    assert_eq!(hex(&flight[0]), EXPECTED_FLIGHT);
+
+    let registration = session
+        .on_app_data(&hex_bytes(V3_REGISTRATION), CLOCK_MS + 100)
+        .expect("registration builds");
+    assert_eq!(registration.len(), 2);
+    assert_eq!(hex(&registration[0]), EXPECTED_REGISTRATION);
+    assert_eq!(
+        hex(&registration[1]),
+        "80010005200006030000ffff400005000406",
+        "session ACK covers the two inbound envelopes (2 and 5)"
+    );
+}
+
+#[test]
+fn pre_registration_connect_replies_fall_back_to_one_per_second() {
+    let mut session = RepSession::new();
+    let burst = usize::try_from(MAX_CONNECT_REPLIES_BEFORE_V3).expect("bound");
+    let mut answered = 0;
+    for index in 0..burst + 8 {
+        let envelope = 1000 + u16::try_from(index).expect("offset");
+        let datagram = connect_request_datagram(envelope, 5 + index % 10);
+        answered += session
+            .on_app_data(&datagram, CLOCK_MS)
+            .expect("connect request")
+            .len();
+    }
+    assert_eq!(answered, burst, "pre-registration burst is bounded");
+    assert_eq!(session.connect_replies(), MAX_CONNECT_REPLIES_BEFORE_V3);
+
+    // After the burst it falls back to one reply per second, not permanent silence.
+    let extra = session
+        .on_app_data(&connect_request_datagram(2000, 5), CLOCK_MS)
+        .expect("request at the burst bound");
+    assert!(extra.is_empty(), "fallback cooldown starts after the burst");
+    let next = session
+        .on_app_data(
+            &connect_request_datagram(2001, 5),
+            CLOCK_MS + CONNECT_REPLY_COOLDOWN_MS,
+        )
+        .expect("fallback reply after one second");
+    assert_eq!(next.len(), 1, "one fallback reply after one second");
+    assert_eq!(session.connect_replies(), MAX_CONNECT_REPLIES_BEFORE_V3 + 1);
+    let inside = session
+        .on_app_data(
+            &connect_request_datagram(2002, 5),
+            CLOCK_MS + CONNECT_REPLY_COOLDOWN_MS * 2 - 1,
+        )
+        .expect("inside fallback cooldown");
+    assert!(inside.is_empty(), "fallback stays one reply per second");
+    let next_second = session
+        .on_app_data(
+            &connect_request_datagram(2003, 5),
+            CLOCK_MS + CONNECT_REPLY_COOLDOWN_MS * 2,
+        )
+        .expect("second fallback reply");
+    assert_eq!(next_second.len(), 1);
+    assert_eq!(session.connect_replies(), MAX_CONNECT_REPLIES_BEFORE_V3 + 2);
+
+    let registration = session
+        .on_app_data(
+            &hex_bytes(V3_REGISTRATION),
+            CLOCK_MS + CONNECT_REPLY_COOLDOWN_MS * 2 + 100,
+        )
+        .expect("registration still builds");
+    assert!(
+        registration
+            .iter()
+            .any(|reply| hex(reply) == EXPECTED_REGISTRATION)
+    );
+    assert!(session.v3_responded());
+}
+
+#[test]
+fn repeated_connect_request_after_registration_changes_nothing() {
+    let mut session = RepSession::new();
+    let first = session
+        .on_app_data(&hex_bytes(CONNECT_REQUEST), CLOCK_MS)
+        .expect("flight builds");
+    assert_eq!(first.len(), 1);
+    let registration = session
+        .on_app_data(&hex_bytes(V3_REGISTRATION), CLOCK_MS + 100)
+        .expect("registration builds");
+    assert!(
+        registration
+            .iter()
+            .any(|reply| hex(reply) == EXPECTED_REGISTRATION)
+    );
+    let before = (
+        session.handshake_done(),
+        session.v3_responded(),
+        session.connect_replies(),
+        session.character_id(),
+        session.session_uuid(),
+        session.world_id(),
+    );
+
+    let inside = session
+        .on_app_data(
+            &hex_bytes(CONNECT_REQUEST),
+            CLOCK_MS + CONNECT_REPLY_COOLDOWN_MS - 1,
+        )
+        .expect("cooldown request");
+    assert!(inside.is_empty(), "inside the cooldown stays silent");
+    let after = session
+        .on_app_data(
+            &hex_bytes(CONNECT_REQUEST),
+            CLOCK_MS + CONNECT_REPLY_COOLDOWN_MS,
+        )
+        .expect("repeat after cooldown");
+    assert_eq!(after.len(), 1, "today's answer after the cooldown");
+    assert_eq!(
+        (
+            session.handshake_done(),
+            session.v3_responded(),
+            session.character_id(),
+            session.session_uuid(),
+            session.world_id(),
+        ),
+        (before.0, before.1, before.3, before.4, before.5),
+        "repeated request changes no connection or registration state"
+    );
+    assert_eq!(session.connect_replies(), before.2 + 1);
+}
+
+#[test]
+fn retransmitted_pre_registration_request_keeps_one_connection_state() {
+    let mut session = RepSession::new();
+    let app = hex_bytes(CONNECT_REQUEST);
+    let first = session.on_app_data(&app, CLOCK_MS).expect("first flight");
+    let second = session
+        .on_app_data(&app, CLOCK_MS + 1)
+        .expect("retransmitted flight");
+    assert_eq!(first.len(), 1);
+    assert_eq!(second.len(), 1);
+    assert_eq!(
+        session.connect_replies(),
+        2,
+        "one counted reply per datagram"
+    );
+    assert!(session.handshake_done());
+    assert!(!session.v3_responded());
+    assert_eq!(session.character_id(), None);
+    assert_eq!(session.session_uuid(), None);
+    assert_eq!(session.world_id(), None);
+
+    let registration = session
+        .on_app_data(&hex_bytes(V3_REGISTRATION), CLOCK_MS + 100)
+        .expect("registration builds");
+    assert!(
+        registration
+            .iter()
+            .any(|reply| hex(reply) == EXPECTED_REGISTRATION)
+    );
+    assert_eq!(session.character_id(), Some([0x11; 16]));
+}
+
+#[test]
 fn the_registration_type_is_the_uncarded_request_the_card_aliases() {
     assert_eq!(REGISTRATION_REQUEST_WIRE_ID, 0x13);
 }
@@ -268,4 +501,54 @@ fn a_session_answers_the_flight_then_the_registration() {
         .expect("registration builds");
     assert_eq!(registration.len(), 2);
     assert!(session.v3_responded());
+}
+
+#[test]
+fn two_connect_requests_in_one_datagram_count_as_one_reply() {
+    let mut session = RepSession::new();
+    let replies = session
+        .on_app_data(&hex_bytes(CONNECT_REQUEST), CLOCK_MS)
+        .expect("two requests in one datagram");
+    assert_eq!(
+        replies.len(),
+        1,
+        "only the first request of a datagram is answered"
+    );
+    assert_eq!(
+        session.connect_replies(),
+        1,
+        "one reply counted for the datagram"
+    );
+    let registration = session
+        .on_app_data(&hex_bytes(V3_REGISTRATION), CLOCK_MS + 100)
+        .expect("registration builds");
+    assert!(
+        registration
+            .iter()
+            .any(|reply| hex(reply) == EXPECTED_REGISTRATION)
+    );
+}
+
+#[test]
+fn one_connect_request_per_second_before_v3_is_never_locked_out() {
+    let mut session = RepSession::new();
+    for step in 0..20_u32 {
+        let at = CLOCK_MS + step * CONNECT_REPLY_COOLDOWN_MS;
+        let replies = session
+            .on_app_data(&connect_request_datagram(100 + step as u16, 5), at)
+            .expect("slow pre-registration request");
+        assert_eq!(replies.len(), 1, "answer at second {step}");
+    }
+    assert_eq!(session.connect_replies(), 20);
+    let registration = session
+        .on_app_data(
+            &hex_bytes(V3_REGISTRATION),
+            CLOCK_MS + 20 * CONNECT_REPLY_COOLDOWN_MS + 100,
+        )
+        .expect("registration builds");
+    assert!(
+        registration
+            .iter()
+            .any(|reply| hex(reply) == EXPECTED_REGISTRATION)
+    );
 }

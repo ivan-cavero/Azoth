@@ -58,10 +58,10 @@ pub use crate::remote::{
     RemoteActorTemplate, RemoteActorUpdate, RemotePlayer, client_remove_entry_record,
 };
 pub use crate::rep::{
-    CONNECT_REPLY_COOLDOWN_MS, ConnectReply, InputObservation, RECORD_HEAD_BYTES,
-    REGISTRATION_REQUEST_WIRE_ID, REMOTE_ACTOR_LIMIT, ReceivedRecord, ReceivedVerdict, RepAnswer,
-    RepError, RepParseError, RepRequest, RepSession, SERVER_VERSION, ack_window_first,
-    handle_app_data, handle_app_data_reported,
+    CONNECT_REPLY_COOLDOWN_MS, ConnectReply, InputObservation, MAX_CONNECT_REPLIES_BEFORE_V3,
+    RECORD_HEAD_BYTES, REGISTRATION_REQUEST_WIRE_ID, REMOTE_ACTOR_LIMIT, ReceivedRecord,
+    ReceivedVerdict, RepAnswer, RepError, RepParseError, RepRequest, RepSession, SERVER_VERSION,
+    ack_window_first, handle_app_data, handle_app_data_reported,
 };
 pub use crate::weapon::WeaponKind;
 pub use everfall_sim::{

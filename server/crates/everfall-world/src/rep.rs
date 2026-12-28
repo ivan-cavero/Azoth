@@ -67,8 +67,8 @@ use self::stream::{SentRemote, state_stream_start_ms};
 pub use everfall_wire::REGISTRATION_REQUEST_WIRE_ID;
 
 pub use self::exchange::{
-    CONNECT_REPLY_COOLDOWN_MS, ConnectReply, RepError, RepRequest, ack_window_first,
-    handle_app_data, handle_app_data_reported,
+    CONNECT_REPLY_COOLDOWN_MS, ConnectReply, MAX_CONNECT_REPLIES_BEFORE_V3, RepError, RepRequest,
+    ack_window_first, handle_app_data, handle_app_data_reported,
 };
 pub use self::registration::SERVER_VERSION;
 pub use self::reliable::{
@@ -131,6 +131,8 @@ pub struct RepSession {
     next_keepalive_at_ms: Option<u32>,
     next_connect_reply_ms: Option<u32>,
     connect_replies: u32,
+    /// Connect replies sent before the V3 answer, against the pre-registration bound.
+    pre_v3_connect_replies: u32,
     in_flight: Vec<InFlight>,
     /// Time of the last inbound decrypted datagram from this peer.
     last_inbound_at_ms: Option<u32>,
@@ -226,6 +228,7 @@ impl RepSession {
             next_keepalive_at_ms: None,
             next_connect_reply_ms: None,
             connect_replies: 0,
+            pre_v3_connect_replies: 0,
             in_flight: Vec::new(),
             last_inbound_at_ms: None,
             silent_probe_at_ms: None,
@@ -351,10 +354,16 @@ impl RepSession {
             self.last_ack_ms = Some(clock_ms);
         }
         let ack_first = ack_window_first(sequence, self.inbound_count, self.ack_window);
-        let connect_reply = if self
+        let connect_due = self
             .next_connect_reply_ms
-            .is_none_or(|due| clock_ms.wrapping_sub(due).cast_signed() >= 0)
-        {
+            .is_none_or(|due| clock_ms.wrapping_sub(due).cast_signed() >= 0);
+        let connect_reply = if !self.v3_responded {
+            if self.pre_v3_connect_replies < MAX_CONNECT_REPLIES_BEFORE_V3 || connect_due {
+                ConnectReply::Allowed
+            } else {
+                ConnectReply::Bound
+            }
+        } else if connect_due {
             ConnectReply::Allowed
         } else {
             ConnectReply::Cooldown
@@ -413,6 +422,9 @@ impl RepSession {
         if outcome.had_connect_request {
             self.handshake_done = true;
             self.connect_replies = self.connect_replies.saturating_add(1);
+            if !self.v3_responded {
+                self.pre_v3_connect_replies = self.pre_v3_connect_replies.saturating_add(1);
+            }
             self.next_connect_reply_ms = Some(clock_ms.wrapping_add(CONNECT_REPLY_COOLDOWN_MS));
         }
         if outcome.answered_v3 {

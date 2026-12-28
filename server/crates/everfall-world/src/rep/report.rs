@@ -67,8 +67,10 @@ pub enum ReceivedVerdict {
     AnsweredRegistration,
     /// Acknowledged at the transport level with `SM_CT_ACKS`.
     Acknowledged,
-    /// The client asked for a connection again inside its own retransmit cooldown.
+    /// The client asked for a connection again inside its own post-registration cooldown.
     ConnectRequestCooldown,
+    /// The pre-registration burst was used and the fallback cooldown is active.
+    ConnectRequestBound,
     /// A second connect request in the same datagram; only the first is answered.
     ConnectRequestAfterFirst,
     /// The registration response already went out; this retry needs no answer.
@@ -89,6 +91,9 @@ impl ReceivedVerdict {
             Self::Acknowledged => "answered: SM_CT_ACKS",
             Self::ConnectRequestCooldown => {
                 "ignored: connect request inside the retransmit cooldown"
+            }
+            Self::ConnectRequestBound => {
+                "ignored: pre-registration connect reply fallback cooldown"
             }
             Self::ConnectRequestAfterFirst => {
                 "ignored: only the first connect request of a datagram is answered"
@@ -244,10 +249,10 @@ impl Answered {
             return ReceivedVerdict::Acknowledged;
         }
         if is_connect_request(record) {
-            return if self.connect_reply.is_allowed() {
-                ReceivedVerdict::ConnectRequestAfterFirst
-            } else {
-                ReceivedVerdict::ConnectRequestCooldown
+            return match self.connect_reply {
+                ConnectReply::Allowed => ReceivedVerdict::ConnectRequestAfterFirst,
+                ConnectReply::Cooldown => ReceivedVerdict::ConnectRequestCooldown,
+                ConnectReply::Bound => ReceivedVerdict::ConnectRequestBound,
             };
         }
         ReceivedVerdict::NoAnswerNeeded

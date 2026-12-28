@@ -17,15 +17,28 @@ use super::registration::{answer_registration, is_registration_request};
 use super::report::{Answered, ReceivedRecord, RepAnswer, RepParseError, report_records};
 use super::time::time_sync_facet;
 
-/// How long a session waits before it answers another `SM_CONNECT_REQUEST`.
+/// How long a session waits before it answers another `SM_CONNECT_REQUEST`
+/// after V3, and between answers once the pre-V3 burst is used.
 ///
-/// The client's Carrier resends its request until one of our datagrams is
-/// acknowledged, and it gives up on a lost datagram after 1000 ms
-/// (`DefaultTrafficControl`'s lost-packet timeout, quoted by the reference at
-/// `PeerSession.on_app_data` and by [`acceptance_flight`]'s own note). One answer
-/// per second is therefore one answer per request the client actually makes: it
-/// re-answers a late handshake without ever flooding a client that repeats itself.
+/// The cooldown exists so a late Carrier connection request after registration is
+/// answered without every repeated request producing another flight: one answer
+/// per second is the client's own lost-packet retransmit cadence
+/// (`DefaultTrafficControl`'s 1000 ms timeout, quoted by the reference at
+/// `PeerSession.on_app_data` and by [`acceptance_flight`]'s own note). Before
+/// V3 the first [`MAX_CONNECT_REPLIES_BEFORE_V3`] answers are not coalesced: the
+/// client queues several requests while a delayed DTLS handshake finishes and
+/// needs each new request answered. After that burst the cooldown bounds the
+/// remaining pre-V3 replies too.
 pub const CONNECT_REPLY_COOLDOWN_MS: u32 = 1000;
+
+/// Maximum pre-registration connect requests answered without the cooldown.
+///
+/// A delayed DTLS handshake makes the client queue 8-12 connect requests
+/// (measured 10 at 1 s and 12 at 4 s). 16 covers the measured maximum with
+/// headroom for longer waits while bounding a pre-registration burst to 16
+/// acceptance flights; after that, a slow or retransmitting client falls back
+/// to one answer per [`CONNECT_REPLY_COOLDOWN_MS`] until V3.
+pub const MAX_CONNECT_REPLIES_BEFORE_V3: u32 = 16;
 
 /// Whether a `SM_CONNECT_REQUEST` in this datagram may be answered now.
 ///
@@ -33,10 +46,14 @@ pub const CONNECT_REPLY_COOLDOWN_MS: u32 = 1000;
 /// decision rather than a flag: the caller has already compared the cooldown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConnectReply {
-    /// Answer the request: this is the first one, or the cooldown has elapsed.
+    /// Answer the request: in the pre-V3 burst, after the pre-V3 fallback
+    /// cooldown, or after the post-registration cooldown.
     Allowed,
-    /// Stay silent: the client asked again inside its own retransmit cooldown.
+    /// Stay silent: the client asked again inside its post-registration cooldown.
     Cooldown,
+    /// Stay silent: the pre-registration burst was used and its one-second
+    /// fallback cooldown has not elapsed yet.
+    Bound,
 }
 
 impl ConnectReply {
@@ -56,9 +73,10 @@ pub struct RepRequest<'a> {
     pub client_env_seq: u16,
     /// Whether the acceptance flight has already gone out.
     pub handshake_done: bool,
-    /// Whether a `SM_CONNECT_REQUEST` in this datagram may be answered now. The
-    /// caller coalesces this with [`CONNECT_REPLY_COOLDOWN_MS`], so a client that
-    /// keeps asking is answered once per retransmit rather than once per datagram.
+    /// Whether a `SM_CONNECT_REQUEST` in this datagram may be answered now.
+    /// Before registration the caller allows each request up to
+    /// [`MAX_CONNECT_REPLIES_BEFORE_V3`]; after registration it coalesces repeats
+    /// with [`CONNECT_REPLY_COOLDOWN_MS`].
     pub connect_reply: ConnectReply,
     /// Whether the registration response has already gone out.
     pub v3_done: bool,
@@ -279,18 +297,10 @@ pub(super) fn process(
     // "the facet target ID couldn't be found".
     outcome.time_facet = records.iter().find_map(time_sync_facet);
 
-    // A `SM_CONNECT_REQUEST` is answered every time the cooldown allows it, not
-    // only the first time.
-    //
-    // GridMate puts a Carrier connection in state 2 on the CONNECT_ACK path
-    // (`conn->m_state = CST_CONNECTED`, quoted by the reference's own
-    // `carrier_state_datagram`), and the client's Carrier resends the request until
-    // one of our datagrams is acknowledged. A session that answers only the first
-    // request goes silent for every later handshake on the same transport, which is
-    // what a second, late Carrier connection attempt looks like on the wire. The
-    // cooldown in [`CONNECT_REPLY_COOLDOWN_MS`] is the client's own retransmit
-    // cadence, so this re-answers a request the client made without ever answering
-    // twice for one datagram burst.
+    // A `SM_CONNECT_REQUEST` is answered when the caller allows it: every new
+    // request before registration, and one per post-registration cooldown. The
+    // caller bounds the pre-registration answers with
+    // [`MAX_CONNECT_REPLIES_BEFORE_V3`].
     if let Some(first) = connect_requests.first()
         && request.connect_reply.is_allowed()
     {
