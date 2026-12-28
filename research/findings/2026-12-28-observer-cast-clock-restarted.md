@@ -64,7 +64,7 @@ repeat gave the same count of samples.
 
 - The windup lasts while the button is down. Up before 650 ms is a light cast, also when the client reports
   `AttackHeld` for one step. At 650 ms it is the heavy one.
-- A press 400 ms or more into a cast chains the next one. With the button up it follows without a windup; with
+- A press 200 ms or more into a cast chains the next one (400 was the earliest seen here at first). With the button up it follows without a windup; with
   the button down it draws back again. A press 50 ms in does nothing.
 - The second void cast of a chain is 119. After a cast that was not chained in time it is 118 again.
 - The right button of the void gauntlet is no guard: 32:120 while held (300 and 1300), then 32:127 for 1350 ×2.
@@ -80,7 +80,8 @@ repeat gave the same count of samples.
 
 - The musket's shot, reload and total agree with the server's older numbers. The reload starts 1100 ms after the shot;
   887 lasts 600, not 550.
-- A press during a musket or blunderbuss shot, or during the musket's reload, does nothing. The server used to shoot again.
+- A press during a musket or blunderbuss shot does nothing, and neither does one during a reload without the aim. With the aim held a
+  press in the reload is kept ([rules](2026-12-28-owner-action-rules.md)). The server used to shoot again.
 - Aiming cuts 1715 but not 95. A button still down when the weapon is up shoots (35:1534, 300 ms).
 - The body stops aiming 100 ms after the button is up, or as an aimed shot ends.
 - In every one of these the body (layer 0) keeps its idle. `9:488` is `attack_primary_strike3`, the bare-handed punch
@@ -101,25 +102,11 @@ begins state 9 again for a swing after its windup, and the server does not, so t
 
 ## Not tested
 
-- **No live client has shown this fix.** It rests on tests that replay the buttons above.
-- No probe of an observer exists for a magic weapon.
+- `run-20261228-weapon-observer-live` showed uncut casts, hip shots and reloads right on the other client, and other faults: see below.
+- Before that run no probe of an observer existed for a magic weapon.
 
-## Not measured, and what the server does there
+## Answered since
 
-| Case | Now |
-| --- | --- |
-| Natural end of void 118 | 1450, the longest seen |
-| A press between 50 and 400 ms into a cast (50 and 500 for the bow) | ignored |
-| The third cast of a chain with fire, life or ice | the same cast again |
-| The third cast of a chain with void | starts over at 118 |
-| Aimed shot of the bow, and how long 35:93 of the blunderbuss lasts | the shot from the hip |
-| Guard during a light cast | at once |
-| Dodge, sheathe or another weapon during a cast | ends it at once; the moment the client allows it is unknown |
-| Dodge during a shot or a reload | it goes on afterwards |
-| A press during a heavy cast or the void channel | ignored |
-| Walking pace with the void channel | that of an ordinary walk |
-| Ready of a blunderbuss that aimed during its reload | 150; the one seen took 300 |
-| First click with a staff, gauntlet or gun put away | a bare-handed punch, as before |
-| Reload with R before the weapon is empty | not seen, so the count of the blunderbuss can be one off |
-| Another weapon, or none, after a shot and before its reload | the count starts again: a blunderbuss that shot once shoots twice more, and a musket that shot comes back loaded, without a reload |
-| A click while the weapon is still being drawn | ignored ([draw times](2026-12-28-draw-and-sheathe-times.md)) |
+The cases this page listed as not measured (the end of void 118, chains, aimed shots of bow and blunderbuss, and every key during a cast,
+a shot, a reload or a draw) were measured on 2026-12-28. The rules, and what is still open, are in
+[what the owner's client does with a key](2026-12-28-owner-action-rules.md).

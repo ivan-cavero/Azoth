@@ -31,6 +31,7 @@ Milliseconds. The server used the time of the slot: 1500 or 850 to draw, 800 or 
 
 | Weapon | Sequence | Owner | Slot and times seen | Server before: slot 1, slot 2 |
 | --- | --- | ---: | --- | --- |
+| fire staff | 2573 | 500 | run-20261228-weapon-observer-live | 1500, 850 |
 | life staff | 3125 | 500 | 2 ×2 | 1500, 850 |
 | bow | 2309 | 550 | 2 ×1 | 1500, 850 |
 | musket | 3172 | 700 | 2 ×4 | 1500, 850 |
@@ -53,7 +54,7 @@ Milliseconds. The server used the time of the slot: 1500 or 850 to draw, 800 or 
 ### Draw in a crouch
 
 Greatsword 3187: 1500. Hatchet 3233: 1050. **Fire staff 3128: 1250 ×1** (slot 2, `r2-A`). The body played
-`idle_magicstaff_crouch` all through it, so this is not the standing draw 2573, which no probe holds.
+`idle_magicstaff_crouch` all through it, so this is not the standing draw 2573.
 
 ### Sheathe, standing still
 
@@ -79,15 +80,14 @@ whole body and ends a draw at once, so melee lost no click; only the end of its 
 
 These keep the time of the slot:
 
-- draw standing: fire staff, sword and flail without a shield;
+- draw standing: sword and flail without a shield;
 - draw in a crouch: all but greatsword, hatchet and fire staff; rising from lying down: all but greatsword and hatchet;
-- sheathe: sword, rapier, sword or flail with a shield, spear, war hammer, great axe, bow.
+- sheathe: sword, rapier, sword or flail with a shield, spear, war hammer, great axe. The bow takes 1000 ms (2026-12-28).
 
 Also not known:
 
-- **Whether the owner can cast or shoot during a draw.** No probe has a click in one. The game's files mark
-  `CanTransition_UpperBody` earlier than the measured end (0.367 s for the staffs, 0.667 s for ice and void, 0.433 s for the blunderbuss),
-  so it may. The server still drops that click.
+- Whether a click before 150 ms of a draw counts, and one in a crouched draw. From 150 ms on it does, and the server now takes it
+  ([rules](2026-12-28-owner-action-rules.md)).
 - When the weapon reaches the hands: the server keeps 533 ms in slot 1 and 167 ms in slot 2, and the files give each weapon its own.
 - The owner drew a sword with a shield with 3081 and a flail with a shield with 3098; the server's table has 3217 and 2084.
 - No live client has shown this change.

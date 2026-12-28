@@ -112,3 +112,6 @@ and read `MaxLoadedAmmo`, `AutoReloadAmmoSeconds` and `RangedAttackProfile` of e
 - 2026-12-28: the animation now counts shots as the owner's client shows them: musket reloads after 1, blunderbuss after 2, bow
   never ([finding](../findings/2026-12-28-observer-cast-clock-restarted.md)). It is only for the picture: no shot is refused and
   nothing is hit yet.
+- 2026-12-28: the animation now keeps the magazine through a change of weapon and a put-away, loads a gun that was away for 1.75 s, and ignores R
+  with a partly used magazine ([rules](../findings/2026-12-28-owner-action-rules.md)). Still only for the picture. **Others see no arrow or bullet
+  leave**: the server sends no projectile, and that belongs here, not to the animation.

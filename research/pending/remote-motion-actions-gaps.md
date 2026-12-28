@@ -120,3 +120,11 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
 - 2026-12-28 (code and tests, **not seen live**): draws and sheathes take the owner's time for each weapon
   ([finding](../findings/2026-12-28-draw-and-sheathe-times.md)); a click after a short draw was lost before. Left: fire staff standing,
   a click during the draw, when the weapon reaches the hands, and the draws with a shield (3081 and 3098, the table has 3217 and 2084).
+- 2026-12-28 (code and tests, **not seen live**): the faults of [the live run](../runs/run-20261228-weapon-observer-live.md) are fixed
+  ([rules](../findings/2026-12-28-owner-action-rules.md)): put-aways, aimed shots and nocking, presses in a reload, clicks in a draw, dodge or
+  change of weapon in a cast or shot, magazine, void chain, and the place after a dodge back. Replayed recordings differ in 140 of 6,615 sequences,
+  were 4,625. **Next, live, 12 minutes of scenes:** the kit in `.azoth/logs/runs/run-20261228-weapon-observer-live2/` (README there).
+  It also measures what nobody has: a dodge in an aimed shot, reload, nocking, raising and lowering, and how far melee attacks go forward.
+- Left for the magic weapons: a cast with the right button already down, and a tap of it. The owner keeps the guard or the channel for a minimum
+  time and the server does not.
+- After a dodge out of an aim the place can be up to 0.7 m off: the aim moves the camera to one side.

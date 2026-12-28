@@ -93,9 +93,11 @@
         "run:run-20261227-weapon-parade-verdicts",
         "finding:finding-2026-12-28-observer-cast-clock-restarted",
         "finding:finding-2026-12-28-draw-and-sheathe-times",
+        "finding:finding-2026-12-28-owner-action-rules",
+        "run:run-20261228-weapon-observer-live",
         "server/crates/everfall-world/src/animation/action.rs"
       ],
-      "missing": "Swimming, hard landings and some climbs. The dodge does not follow the load, and the aimed shot of the bow and the blunderbuss is not measured. Casts, aim, shots and reloads are sent on three layers with the owner's durations since 2026-12-28, by tests only: no live client has shown that fix."
+      "missing": "Swimming, hard landings and some climbs. The dodge does not follow the load, and no arrow or bullet is seen. Uncut casts, hip shots and reloads matched live on 2026-12-28; aimed shots, put-aways, changes, dodges in an action and clicks in a draw did not and are fixed by replayed recordings only: no live client has shown those fixes."
     },
     {
       "id": "nameplate",
