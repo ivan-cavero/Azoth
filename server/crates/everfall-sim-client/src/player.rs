@@ -16,7 +16,7 @@ use everfall_wire::{
 
 use crate::ack::{AckSet, ack_datagram};
 use crate::client::{DtlsClient, NetError, Received, Traffic};
-use crate::config::{Ending, PathMode, RunConfig};
+use crate::config::{ActionStep, Ending, PathMode, RunConfig};
 use crate::encode::{encode_action_list_input, encode_registration_request};
 
 /// One input frame is 50 ms on the measured 20 Hz client step.
@@ -824,7 +824,12 @@ impl Session {
     }
 
     fn send_input(&mut self) -> Result<(), ClientError> {
-        let frame = build_input_frame(self.config.path, self.input_steps, self.next_frame_id);
+        let frame = build_input_frame(
+            self.config.path,
+            self.input_steps,
+            self.next_frame_id,
+            &self.config.actions,
+        );
         self.initial_yaw.get_or_insert(frame.yaw);
         self.initial_pitch.get_or_insert(frame.pitch);
         let camera = [frame.camera[0], frame.camera[1]];
@@ -965,8 +970,34 @@ fn entry_timed_out(phase: Phase, elapsed: Duration) -> bool {
     !matches!(phase, Phase::Entered) && elapsed >= ENTRY_TIMEOUT
 }
 
+/// Add one step's scripted action bits to `keys`.
+fn scripted_keys(keys: &mut Vec<InputAction>, script: &[ActionStep], step: u32) {
+    const PERIOD_MS: u128 = 50;
+    let elapsed = u128::from(step) * PERIOD_MS;
+    let mut start = 0_u128;
+    for item in script {
+        let hold = item.hold.as_millis().max(1);
+        if elapsed >= start && elapsed < start + hold {
+            let phase = elapsed - start;
+            if item.secondary {
+                keys.push(InputAction::Block);
+            }
+            if item.hold_attack {
+                if phase < PERIOD_MS {
+                    keys.push(InputAction::AttackPressed);
+                }
+                keys.push(InputAction::AttackHeld);
+            } else if item.press && phase < PERIOD_MS {
+                keys.push(InputAction::AttackPressed);
+            }
+            return;
+        }
+        start += hold;
+    }
+}
+
 /// Build one input frame at `step` with zero initial camera angles.
-fn build_input_frame(path: PathMode, step: u32, id: u16) -> InputFrame {
+fn build_input_frame(path: PathMode, step: u32, id: u16, script: &[ActionStep]) -> InputFrame {
     let elapsed = INPUT_PERIOD.saturating_mul(step).as_secs_f64();
     let offset = if path == PathMode::Walk {
         (WALK_SPEED * elapsed) as f32
@@ -984,10 +1015,15 @@ fn build_input_frame(path: PathMode, step: u32, id: u16) -> InputFrame {
         feet_y - CAMERA_DISTANCE * pitch.cos() * forward.1 + CAMERA_RIGHT * right.1,
         CAMERA_HEIGHT,
     ];
-    let actions = if path == PathMode::Walk {
-        InputActions::of(&[InputAction::Forward])
-    } else {
+    let mut keys = Vec::new();
+    if path == PathMode::Walk {
+        keys.push(InputAction::Forward);
+    }
+    scripted_keys(&mut keys, script, step);
+    let actions = if keys.is_empty() {
         InputActions::NONE
+    } else {
+        InputActions::of(&keys)
     };
     InputFrame {
         id,
@@ -1228,16 +1264,87 @@ mod tests {
 
     #[test]
     fn initial_input_angles_are_zero_and_walking_moves_along_y() {
-        let first = build_input_frame(PathMode::Walk, 0, 0);
+        let first = build_input_frame(PathMode::Walk, 0, 0, &[]);
         assert_eq!(first.yaw.to_bits(), 0.0_f32.to_bits());
         assert_eq!(first.pitch.to_bits(), 0.0_f32.to_bits());
-        let later = build_input_frame(PathMode::Walk, 1, 1);
+        let later = build_input_frame(PathMode::Walk, 1, 1, &[]);
         assert_eq!(later.camera[0], first.camera[0]);
         assert!(later.camera[1] > first.camera[1]);
-        let still = build_input_frame(PathMode::Stand, 5, 0);
+        let still = build_input_frame(PathMode::Stand, 5, 0, &[]);
         assert_eq!(still.camera[0], first.camera[0]);
         assert_eq!(still.camera[1], first.camera[1]);
         assert_eq!(still.actions, InputActions::NONE);
+    }
+
+    #[test]
+    fn scripted_actions_send_the_measured_bits_and_edges() {
+        assert_eq!(scripted_keys_now(&[], 0), InputActions::NONE);
+        let light = ActionStep {
+            press: true,
+            hold_attack: false,
+            secondary: false,
+            hold: Duration::from_millis(100),
+        };
+        assert_eq!(
+            scripted_keys_now(&[light], 0),
+            InputActions::of(&[InputAction::AttackPressed])
+        );
+        assert_eq!(scripted_keys_now(&[light], 1), InputActions::NONE);
+        let heavy = ActionStep {
+            press: true,
+            hold_attack: true,
+            secondary: false,
+            hold: Duration::from_millis(300),
+        };
+        assert_eq!(
+            scripted_keys_now(&[heavy], 0),
+            InputActions::of(&[InputAction::AttackPressed, InputAction::AttackHeld])
+        );
+        assert_eq!(
+            scripted_keys_now(&[heavy], 1),
+            InputActions::of(&[InputAction::AttackHeld])
+        );
+        let aim_shot = ActionStep {
+            press: true,
+            hold_attack: false,
+            secondary: true,
+            hold: Duration::from_millis(100),
+        };
+        assert_eq!(
+            scripted_keys_now(&[aim_shot], 0),
+            InputActions::of(&[InputAction::Block, InputAction::AttackPressed])
+        );
+        assert_eq!(
+            scripted_keys_now(&[aim_shot], 1),
+            InputActions::of(&[InputAction::Block])
+        );
+        let block = ActionStep {
+            press: false,
+            hold_attack: false,
+            secondary: true,
+            hold: Duration::from_millis(100),
+        };
+        assert_eq!(
+            scripted_keys_now(&[block], 0),
+            InputActions::of(&[InputAction::Block])
+        );
+        let reload = ActionStep {
+            press: false,
+            hold_attack: false,
+            secondary: false,
+            hold: Duration::from_millis(1600),
+        };
+        assert_eq!(scripted_keys_now(&[reload], 0), InputActions::NONE);
+    }
+
+    fn scripted_keys_now(script: &[ActionStep], step: u32) -> InputActions {
+        let mut keys = Vec::new();
+        scripted_keys(&mut keys, script, step);
+        if keys.is_empty() {
+            InputActions::NONE
+        } else {
+            InputActions::of(&keys)
+        }
     }
 
     #[test]

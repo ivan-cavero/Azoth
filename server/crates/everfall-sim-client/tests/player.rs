@@ -11,8 +11,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use everfall_sim_client::{
-    Ending, FreezeOptions, PathMode, PresenceKind, RunConfig, SessionReport, run_session,
-    run_with_reconnect,
+    ActionStep, Ending, FreezeOptions, PathMode, PresenceKind, RunConfig, SessionReport,
+    run_session, run_with_reconnect,
 };
 use everfall_wire::SPAWN_BASELINE_EXTENTS;
 
@@ -167,6 +167,7 @@ impl WorldServer {
             world_id: RunConfig::default().world_id,
             path,
             run_for,
+            actions: Vec::new(),
             ending,
             trusted_certificate_pem: self.certificate_pem.clone(),
             freeze: None,
@@ -696,5 +697,58 @@ fn freeze_drain_after_leave_and_return_recovers_and_prints_counts() {
     assert!(
         count_line(&lines, "resent:") > 0,
         "freeze produced repeated copies: {log}"
+    );
+}
+
+#[test]
+fn scripted_weapon_actions_enter_and_are_parsed() {
+    let server = WorldServer::start(&[ACTOR_A]);
+    let address = server.address();
+    let mut config = server.config(
+        PathMode::Stand,
+        Duration::from_millis(2_000),
+        Ending::CleanLeave,
+    );
+    config.actions = vec![
+        ActionStep {
+            press: true,
+            hold_attack: false,
+            secondary: false,
+            hold: Duration::from_millis(300),
+        },
+        ActionStep {
+            press: true,
+            hold_attack: true,
+            secondary: false,
+            hold: Duration::from_millis(800),
+        },
+        ActionStep {
+            press: false,
+            hold_attack: false,
+            secondary: true,
+            hold: Duration::from_millis(600),
+        },
+        ActionStep {
+            press: true,
+            hold_attack: false,
+            secondary: true,
+            hold: Duration::from_millis(100),
+        },
+        ActionStep {
+            press: false,
+            hold_attack: false,
+            secondary: false,
+            hold: Duration::from_millis(1_600),
+        },
+    ];
+    let report = run_session(address, &config).expect("action session");
+    assert!(report.entered, "{report:?}");
+    assert!(report.input_packets_sent > 0);
+    let log = server.lines().join("\n");
+    assert_eq!(count_line(&server.lines(), "NOT PARSED"), 0, "{log}");
+    assert_eq!(
+        count_line(&server.lines(), "inbound datagram NOT PARSED"),
+        0,
+        "{log}"
     );
 }

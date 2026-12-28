@@ -12,7 +12,7 @@ mod encode;
 mod player;
 
 pub use crate::client::NetError;
-pub use crate::config::{Cli, Ending, FreezeOptions, PathMode, RunConfig};
+pub use crate::config::{ActionStep, Cli, Ending, FreezeOptions, PathMode, RunConfig};
 pub use crate::player::{
     ClientError, FreezeReport, PresenceEvent, PresenceKind, SessionReport, run_session,
     run_with_reconnect,
