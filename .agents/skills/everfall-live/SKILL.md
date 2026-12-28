@@ -40,6 +40,8 @@ Do not repeat a failed run without a new reason.
 
 Prefer a log line or a counter to a picture. A picture only answers visual questions.
 
+Offline scene checks: `efm verdict DIR [--actor A|B]` compares the owner and other recording (exit 0 PASS, 1 FAIL, 2 cannot judge), and `efm show DIR FROM_MS TO_MS` prints at most 20 state changes in a window. Use these instead of writing comparison scripts for animations, direction, place, height and weapon state.
+
 ## Several clients at once
 
 `efm` runs up to four clients, A to D, each on its own desktop. Use them for:

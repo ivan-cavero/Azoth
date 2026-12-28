@@ -13,11 +13,13 @@ mod image;
 mod input;
 mod install;
 mod metrics;
+mod pair;
 mod ports;
 mod probe;
 mod profile;
 mod progress;
 mod raw;
+mod scene;
 mod segments;
 mod server;
 mod services;
@@ -84,6 +86,8 @@ const USAGE: &str = "Usage: efm COMMAND
                                    LABEL|LEFT|RIGHT|X,Y,W,H|X,Y,W,H); splits into OUT-2.png etc.
   compare-now OUT.png LABEL        captures clients A and B at the same moment and writes
                                    a one-row sheet; no client reservation, like capture
+  verdict DIR [--actor A|B]        offline: decide the other body and check animations, place and height
+  show DIR FROM_MS TO_MS           offline: changes in the recorded window, at most 20 rows
   probe CLIENT -- PROGRAM ARGS...  runs a measuring program with EVERFALL_CLIENT_PID set; the client
                                    stays reserved until it ends, and `efm` returns its exit code
   lock CLIENT SECONDS | unlock CLIENT   (commands reserve the client for 2 minutes by themselves)
@@ -324,6 +328,35 @@ fn cli(args: &[String]) -> client::Result<()> {
                 control::acquire(slot, None, 0)?;
                 print(json!({"result": result}));
             }
+        }
+        ["verdict", dir, ref rest @ ..] => {
+            let actor = match rest[..] {
+                [] => None,
+                ["--actor", who] => {
+                    if !who.eq_ignore_ascii_case("A") && !who.eq_ignore_ascii_case("B") {
+                        return Err(format!("--actor must be A or B, got {who}").into());
+                    }
+                    Some(who)
+                }
+                _ => return Err("Usage: efm verdict DIR [--actor A|B]".into()),
+            };
+            let (text, fail) = match pair::verdict(std::path::Path::new(dir), actor)? {
+                pair::Outcome::Pass(text) => (text, false),
+                pair::Outcome::Fail(text) => (text, true),
+                pair::Outcome::Unclear => {
+                    println!("{}", pair::unclear_text());
+                    std::process::exit(2);
+                }
+            };
+            println!("{text}");
+            if fail {
+                std::process::exit(1);
+            }
+        }
+        ["show", dir, from, to] => {
+            let from: i64 = from.parse()?;
+            let to: i64 = to.parse()?;
+            pair::show(std::path::Path::new(dir), from, to)?;
         }
         ["probe", slot, "--", program, ref rest @ ..] => {
             let code = probe::run(slot.parse()?, program, rest)?;

@@ -128,6 +128,11 @@ splits into `OUT-2.png`, `OUT-3.png` and so on rather than growing past about 24
 `efm compare-now OUT.png LABEL` captures clients A and B at the same moment (in parallel) and
 writes a one-row sheet of the result, with no reservation beyond what `capture` already uses.
 
+
+## Offline recording checks
+
+`efm verdict DIR [--actor A|B]` compares `actor.json` and `watcher.json` of a scene folder (plus `steps.csv` and `identity.json`); it decides the other body, reports the delay, and checks animations, direction, place, height and weapon state. `efm show DIR FROM_MS TO_MS` prints the state changes in a window. Use these instead of writing comparison scripts.
+
 ## For people
 
 Take control shows the client's own desktop. The bar at the top, or Ctrl+F12, brings you back.
