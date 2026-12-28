@@ -12,12 +12,12 @@ findings: []
 
 ## Question
 
-Does another client now show what the owner's client does, after `42508e22` (keys during casts, shots and aims) and
-`1d4e6c43` (a dodge straight back with a stopped camera)?
+Does another client now show what the owner's client does, after `de3959f7` (keys during casts, shots and aims) and
+`53e3a7b4` (a dodge straight back with a stopped camera)?
 
 ## Setup
 
-- Server: release build of `local/weapons` `1d4e6c43`. The two commits after it touch tests and documents only.
+- Server: release build of `local/weapons` `53e3a7b4` (`1d4e6c43` then: only a test table differs since the branch was rewritten). The two commits after it touch tests and documents only.
 - One pair of clients, no restart, 14 scenes. Clients open 19.6 minutes. A acts with musket, fire staff, void gauntlet and
   great axe; B with bow, blunderbuss, greatsword and spear. The other one watches.
 - Both clients sampled every 50 ms: layers, place, height. Pictures of both at the same moment, at most 31 ms apart in those
@@ -105,13 +105,13 @@ distance (`body.rs:601`), so it puts the player too far ahead. At rest, "whateve
 
 A copy that is off stays off until the owner moves, and often after that.
 
-### Did `1d4e6c43` cause it?
+### Did `53e3a7b4` cause it?
 
 No. The replay of all 14 scenes, each from the right place:
 
 | Code | At rest more than 0.5 m off | Jumps back over 0.15 m | Worst blunderbuss | Worst height |
 | --- | --- | --- | --- | --- |
-| Before `1d4e6c43` | 24 % of the time | 2 in 81 moves | 4.90 m | 0.55 m |
+| Before `53e3a7b4` | 24 % of the time | 2 in 81 moves | 4.90 m | 0.55 m |
 | With it | 20 % | 0 in 81 | 3.90 m | 0.53 m |
 | With the trial fix below | 7 % | 9 in 81 | 3.00 m | -0.38 m |
 

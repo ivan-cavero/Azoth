@@ -132,3 +132,6 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
   a swing. **Next, live:** the same kit and scenes, then `replay2` for the numbers. Look first at the blunderbuss dodge, the great axe
   after its last swing and the spear dodge to the left.
 - Left in replay: musket dodges 23 of 144 sequences, fire casts 9 of 44, bow play 7 of 47, void casts 4 of 44, great axe 3 of 30.
+- 2026-12-28 (code and tests, **not seen live**): moves are timed by the client's own steps, so jitter no longer changes where they end
+  ([finding](../findings/2026-12-28-moves-last-client-steps.md)). **Next, live, 8.8 minutes of scenes:** the kit in
+  `.azoth/logs/runs/run-20261228-movement-live/` (README there). It replaces the repeat of the older kit.

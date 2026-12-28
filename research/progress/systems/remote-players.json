@@ -49,6 +49,7 @@
         "server/crates/everfall-world/src/body.rs",
         "finding:finding-2026-12-24-others-play-a-player-late",
         "finding:finding-2026-12-28-owner-path-in-moves",
+        "finding:finding-2026-12-28-moves-last-client-steps",
         "run:run-20261228-weapon-observer-live2",
         "run:run-20261224-input-timeline"
       ],

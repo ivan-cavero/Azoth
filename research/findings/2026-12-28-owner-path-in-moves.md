@@ -63,12 +63,12 @@ The hatchet is up to 0.21 m off for a few steps.
 The server has no walls. It sees one only because the camera stops, so:
 
 - A dodge whose camera stops ends there, and an attack that hits something stops within a step.
-- A run into something goes on for up to two steps.
+- A run into something is shown up to four steps too far, 0.28 m each and 1.12 m in all at full speed, and then comes back in one.
 - **A dodge straight back with the camera held by a wall is not checked**: nothing in the input tells whether the player hits it.
 
 ## Replay, before and after
 
-Before is `7f6e0de4`. Each scene from the right place, then in brackets one scene after another as in the game. "Off" is over
+Before is `0c50ddde`. Each scene from the right place, then in brackets one scene after another as in the game. "Off" is over
 0.5 m from the owner while the owner stands. Height is the worst while the owner stands.
 
 | Recording | Off before | Off now | Worst now | Height now | Jumps back before, now |
@@ -79,7 +79,8 @@ Before is `7f6e0de4`. Each scene from the right place, then in brackets one scen
 | run 2, client B | 15.1 % (57.2) | 0.2 % (0.2) | 0.54 m | 0.11 m | 0, 0 |
 
 Client B was held back from the choice of thresholds. **That does not hold for its melee scenes**: the attack paths and the chain times
-of greatsword and spear, and the wait of a dodge in an aimed shot of bow and blunderbuss, were measured there, so they are no independent check.
+of greatsword and spear, and the wait of a dodge in an aimed shot of bow and blunderbuss, were measured there, so they are no independent check. **The paths of the spear
+and the great axe have none at all**: every play of them that was recorded went into the tables.
 
 In the 32 recorded swings the server ends within 0.05 m of the owner in 27 and within 0.16 m in 31. The other is a spear swing cut short,
 0.35 m, gone in the next one.
@@ -91,6 +92,8 @@ In the 32 recorded swings the server ends within 0.05 m of the owner in 27 and w
 | `session-2/A-2-ice-edges-dodge` | 502-532, 570-687 | 0.60, 0.63 | a wall held the camera at 0.2 m, and to one side |
 | `session-3/A-1-ice-edges-dodge` | 505-535, 573-688 | 0.63, 0.65 | the same |
 | `live2/blunderbuss-dodge` | 781-791 | 0.54 | camera held at 0.8 m |
+
+In an older recording of a player who crouches and lies down (`set-low`) the place is now 0.20 to 0.31 m off for most of the scene.
 
 One step of a great axe swing is 0.18 m longer than any of the owner's: it catches up with a camera that came late.
 
