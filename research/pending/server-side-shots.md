@@ -109,3 +109,6 @@ and read `MaxLoadedAmmo`, `AutoReloadAmmoSeconds` and `RangedAttackProfile` of e
   third AimPose layer; other client sees musket aim (35:4248/45:405), aimed shot (35:1534/45:405) and
   reload (38:887/1715). Server does not yet read list 2 shot fields and owns no ammo/ray; next: parse
   list 2 per new frame id and add server ammo/reload/cooldown rules.
+- 2026-12-28: the animation now counts shots as the owner's client shows them: musket reloads after 1, blunderbuss after 2, bow
+  never ([finding](../findings/2026-12-28-observer-cast-clock-restarted.md)). It is only for the picture: no shot is refused and
+  nothing is hit yet.

@@ -104,8 +104,16 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
   one input-bit path with per-weapon `ActionData` rows. Only proven rows are filled: sword+shield
   (Block/Light/Heavy via existing motion/arms) and musket (aim 35:4248 / 30:4028 / 45:405, aimed shot
   35:1534 300 ms, hip 32:73 1100 ms, auto reload 38:887/1715 600+900 ms). Bow/blunderbuss/fire staff wait for
-  the contract in `pending/character-identity`? no: wait in this pending item; no guessed ids. R reload bit,
+  measured rows; no guessed ids. R reload bit,
   list 2 shot/ammo and relay decision still open. Guard: invalid action falls back neutral and counts
   (`Actions::invalid_count`, `RepSession::invalid_action_poses`, worldd invalid-action line). Simulator
   `--actions` performs light/heavy/block/aim/shoot/reload with measured bits (reload waits auto). See
   `finding-2026-12-27-weapon-action-path`.
+- 2026-12-28 (code and tests, **not seen live**): the observer's clip never got past 0.14 s because the server began it
+  again each step, and the recovered source had no magic rows. Fixed, with the owner's durations for the four magic
+  weapons, musket, blunderbuss and bow ([finding](../findings/2026-12-28-observer-cast-clock-restarted.md)). The code comes from a
+  git index of 2026-12-27 15:01; the source of the parade's build (`6e1b8143`) is lost.
+  Next, live with two real clients: probe **both** at once while B casts light, three in a chain, and heavy with each magic
+  weapon, then shoots and reloads. Done when A's layer 1 has B's sequences, its clock runs to the end within one
+  sample, and pictures of both at the same moment agree. In the same run measure what the finding lists as not measured.
+- Melee: the owner begins state 9 again for the swing after a windup, the server does not. No visible effect is known.

@@ -88,9 +88,13 @@
         "server/crates/everfall-world/src/animation/sequences.rs",
         "server/crates/everfall-worldd/src/sequences.rs",
         "reverse/everfall-pak/src/weaponanims.rs",
-        "finding:finding-2026-12-26-ranged-aim-shoot-reload-static"
+        "finding:finding-2026-12-26-ranged-aim-shoot-reload-static",
+        "run:run-20261226-ranged-live",
+        "run:run-20261227-weapon-parade-verdicts",
+        "finding:finding-2026-12-28-observer-cast-clock-restarted",
+        "server/crates/everfall-world/src/animation/action.rs"
       ],
-      "missing": "Swimming, hard landings and some climbs. The dodge does not follow the load, and the aim, shot and reload of ranged and magic weapons are not shown: the client uses three layers (full body aim-tagged idle, action state 32 shoot / 35 aim / 38 reload, AimPose layer 2 state 45) and named sequence ids while the server sends only two layers and treats bit 126 as Guard."
+      "missing": "Swimming, hard landings and some climbs. The dodge does not follow the load, and the aimed shot of the bow and the blunderbuss is not measured. Casts, aim, shots and reloads are sent on three layers with the owner's durations since 2026-12-28, by tests only: no live client has shown that fix."
     },
     {
       "id": "nameplate",

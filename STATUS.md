@@ -22,7 +22,7 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 
 ## What does not
 
-- Others do not see a player swim, aim, shoot or reload, and every dodge looks like that of a medium load: [remote-motion-actions-gaps](research/pending/remote-motion-actions-gaps.md).
+- Others do not see a player swim, and every dodge looks like that of a medium load. Casts, aim, shots and reloads are written and tested, not seen live yet: [remote-motion-actions-gaps](research/pending/remote-motion-actions-gaps.md).
 - With the camera held close by a wall the place is about 1 u off until the player stops ([camera-distance](research/pending/camera-distance.md)). Buildings have no height data.
 - Known limit: after a 30 s cut the client gives up before the network is back and does not return ([long-cut](research/pending/long-cut-reconnect.md)).
 - A player who returns starts at the spawn point ([position](research/pending/reentry-position-not-kept.md)); items are not kept, and all players have the same face and level.
@@ -34,7 +34,7 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 One complete server, system by system. Every goal, in order and with checks: [ROADMAP](research/ROADMAP.md).
 
 ## Next step, in this order (updated 2026-12-28)
-1. Magic attacks look cut short to the other player: make the observer's animation last as long as the owner's ([gaps](research/pending/remote-motion-actions-gaps.md)); then stop before saved position (user's decision).
+1. Magic attacks looked cut short to the other player. The [cause](research/findings/2026-12-28-observer-cast-clock-restarted.md) is fixed: confirm it live with two clients ([gaps](research/pending/remote-motion-actions-gaps.md)); then stop before saved position (user's decision).
 2. Beside it, faster research and tests: tooling, scenarios, inspector, one simulated client checked against a real one.
 3. Entering and coming back without getting stuck ([loading-stuck](research/pending/loading-stuck.md)), then movement and equipment ([movement-set](research/pending/movement-set.md), [gaps](research/pending/remote-motion-actions-gaps.md)).
 4. A zone with a test creature ([zone-test-mob](research/pending/zone-test-mob.md)).

@@ -2,7 +2,7 @@
 id: finding-2026-12-27-weapon-action-path
 date: 2026-12-27
 title: One weapon action path carries the measured musket aim/shoot/reload and keeps sword+shield actions; other weapon rows wait for the contract
-status: current
+status: corrected
 replaced_by:
 evidence: [static-data, inference]
 builds: []
@@ -87,3 +87,10 @@ source: e0d8c631 brought onto origin/main da0a10af; source and tests in this wor
   do not add more guessed sequence ids or durations first. A live two-client
   picture run with the real client watching the simulator doing these actions is
   still needed (musket pictures and bow/blunderbuss live rows remain open).
+
+## Correction
+
+2026-12-28, [observer cast clock](2026-12-28-observer-cast-clock-restarted.md): the musket's numbers hold, but its clips
+were begun again on every step, so the other client never played past 0.14 s. A press during a shot or a reload does
+nothing in the owner's client; the server no longer shoots again. Aim starts with 250 ms of 3543. Magic weapons, blunderbuss and
+bow now have rows, and `Actions::invalid_count` is gone: `Pose::checked_action` alone guards what is sent.
