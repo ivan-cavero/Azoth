@@ -119,22 +119,6 @@ impl WeaponKind {
         )
     }
 
-    /// Whether this weapon is aimed and fired rather than swung, so a melee strike or
-    /// heavy attack must not play for it.
-    #[must_use]
-    pub(crate) const fn is_ranged_or_magic(self) -> bool {
-        matches!(
-            self,
-            Self::Bow
-                | Self::Musket
-                | Self::Blunderbuss
-                | Self::FireStaff
-                | Self::LifeStaff
-                | Self::IceGauntlet
-                | Self::VoidGauntlet
-        )
-    }
-
     /// Parse the item table's `weapon_tag` column: comma-separated Mannequin tags, such
     /// as `1H_Melee,Sword` or `2H_Ranged,Rifle`. Case varies in the table. An item whose
     /// tag names none of the sixteen weapons this server animates (a tool, an instrument,
@@ -231,14 +215,10 @@ mod tests {
     }
 
     #[test]
-    fn two_handed_and_ranged_classification_matches_the_timing_shortcut() {
+    fn two_handed_classification_matches_the_timing_shortcut() {
         assert!(WeaponKind::Greatsword.is_two_handed_melee());
         assert!(WeaponKind::Spear.is_two_handed_melee());
         assert!(!WeaponKind::Hatchet.is_two_handed_melee());
         assert!(!WeaponKind::Bow.is_two_handed_melee());
-        assert!(WeaponKind::Bow.is_ranged_or_magic());
-        assert!(WeaponKind::VoidGauntlet.is_ranged_or_magic());
-        assert!(!WeaponKind::Greatsword.is_ranged_or_magic());
-        assert!(!WeaponKind::Hatchet.is_ranged_or_magic());
     }
 }

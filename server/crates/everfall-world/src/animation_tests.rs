@@ -366,16 +366,26 @@ fn a_musket_aims_shoots_and_reloads_on_the_three_client_layers() {
     assert_eq!(pose.full_body.sequence, Some(4028));
     assert_eq!(
         (pose.upper_body.state, pose.upper_body.sequence),
-        (35, Some(4248))
+        (35, Some(3543))
     );
     let aim = pose.aim.expect("AimPose layer");
     assert_eq!((aim.state, aim.sequence), (45, Some(405)));
+    for now_ms in (1_100..=1_300).step_by(50) {
+        animator.step(
+            &InputActions::of(&[InputAction::Block]),
+            look,
+            Support::Ground,
+            now_ms,
+            &table,
+        );
+    }
+    assert_eq!(animator.pose().upper_body.sequence, Some(4248));
     // Fire and then let the auto reload run.
     animator.step(
         &InputActions::of(&[InputAction::Block, InputAction::AttackPressed]),
         look,
         Support::Ground,
-        1_100,
+        1_350,
         &table,
     );
     let pose = animator.pose();
@@ -384,7 +394,7 @@ fn a_musket_aims_shoots_and_reloads_on_the_three_client_layers() {
         (35, Some(1534))
     );
     assert_eq!(pose.aim.expect("aimed shot AimPose").sequence, Some(405));
-    for now_ms in (1_150..=1_450).step_by(50) {
+    for now_ms in (1_400..=1_700).step_by(50) {
         animator.step(
             &InputActions::of(&[]),
             look,
@@ -398,7 +408,7 @@ fn a_musket_aims_shoots_and_reloads_on_the_three_client_layers() {
         (pose.upper_body.state, pose.upper_body.sequence),
         (38, Some(887))
     );
-    for now_ms in (1_500..=3_200).step_by(50) {
+    for now_ms in (1_750..=3_450).step_by(50) {
         animator.step(
             &InputActions::of(&[]),
             look,
@@ -466,7 +476,6 @@ fn sword_and_shield_block_light_and_heavy_use_the_action_bits() {
     }
     assert!(matches!(animator.pose().motion, Motion::Heavy(0)));
     assert_eq!(animator.pose().aim, None);
-    assert_eq!(animator.invalid_actions(), 0);
 }
 
 #[test]
@@ -502,4 +511,103 @@ fn unknown_action_states_fall_back_to_the_neutral_pose() {
     assert!(invalid);
     assert_eq!(fixed.upper_body.state, 44);
     assert_eq!(fixed.aim, None);
+}
+
+/// A player with this weapon drawn in the first slot, and the time of the last step.
+fn armed(kind: WeaponKind) -> (Animator, u32) {
+    let look = Look {
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    let kinds = [kind, WeaponKind::Hatchet];
+    let mut animator = Animator::new(look, 0, kinds, [false; 2], EquipLoad::Normal);
+    let mut now_ms = 0;
+    press(&mut animator, &mut now_ms, &[InputAction::FirstWeapon], 1);
+    press(&mut animator, &mut now_ms, &[], 40);
+    assert_eq!(animator.pose().upper_body.state, 44, "the draw is over");
+    (animator, now_ms)
+}
+
+fn press(animator: &mut Animator, now_ms: &mut u32, keys: &[InputAction], steps: u32) {
+    let look = animator.pose().look;
+    for _ in 0..steps {
+        *now_ms += STEP_MS;
+        animator.step(
+            &InputActions::of(keys),
+            look,
+            Support::Ground,
+            *now_ms,
+            &SequenceTable::default(),
+        );
+    }
+}
+
+fn upper(animator: &Animator) -> (u16, Option<u16>) {
+    let playing = animator.pose().upper_body;
+    (playing.state, playing.sequence)
+}
+
+#[test]
+fn an_action_keeps_the_time_it_began() {
+    // The observer's client held every shot, aim and reload at 0.04 to 0.14 s while the
+    // server began them again each step (`live2-B-sees-musket.json`).
+    let (mut animator, mut now_ms) = armed(WeaponKind::Musket);
+    press(&mut animator, &mut now_ms, &[InputAction::AttackPressed], 1);
+    let shot_ms = now_ms;
+    for _ in 0..20 {
+        press(&mut animator, &mut now_ms, &[], 1);
+        assert_eq!(upper(&animator), (32, Some(73)));
+        assert_eq!(animator.pose().upper_body.sequence_since_ms, shot_ms);
+    }
+}
+
+#[test]
+fn a_cast_plays_on_the_arms_until_its_end() {
+    let (mut animator, mut now_ms) = armed(WeaponKind::FireStaff);
+    press(&mut animator, &mut now_ms, &[InputAction::AttackPressed], 1);
+    assert_eq!(upper(&animator), (32, Some(131)));
+    press(&mut animator, &mut now_ms, &[], 24);
+    assert_eq!(upper(&animator), (32, Some(3949)), "1,150 ms in");
+    assert_eq!(animator.pose().motion, Motion::Idle, "the body stands");
+    press(&mut animator, &mut now_ms, &[], 1);
+    assert_eq!(upper(&animator), (44, None));
+}
+
+#[test]
+fn a_dodge_a_sheathe_and_another_weapon_end_a_cast() {
+    for (keys, state) in [
+        (InputAction::Dodge, 44),
+        (InputAction::Sheathe, 43),
+        (InputAction::SecondWeapon, 43),
+    ] {
+        let (mut animator, mut now_ms) = armed(WeaponKind::IceGauntlet);
+        press(&mut animator, &mut now_ms, &[InputAction::AttackPressed], 1);
+        press(&mut animator, &mut now_ms, &[], 4);
+        assert_eq!(upper(&animator), (32, Some(103)));
+        press(&mut animator, &mut now_ms, &[keys], 1);
+        assert_eq!(upper(&animator).0, state, "{keys:?}");
+        for _ in 0..60 {
+            press(&mut animator, &mut now_ms, &[], 1);
+            assert_ne!(upper(&animator).0, 32, "{keys:?}: the cast came back");
+        }
+    }
+}
+
+#[test]
+fn a_guard_cuts_a_windup_at_once_and_a_heavy_cast_after_its_time() {
+    let guard: &[InputAction] = &[InputAction::Block];
+    let (mut animator, mut now_ms) = armed(WeaponKind::FireStaff);
+    press(&mut animator, &mut now_ms, &[InputAction::AttackPressed], 1);
+    let both = [InputAction::AttackHeld, InputAction::Block];
+    press(&mut animator, &mut now_ms, &both, 1);
+    assert_eq!(upper(&animator).0, 36);
+
+    let (mut animator, mut now_ms) = armed(WeaponKind::FireStaff);
+    press(&mut animator, &mut now_ms, &[InputAction::AttackPressed], 1);
+    press(&mut animator, &mut now_ms, &[InputAction::AttackHeld], 13);
+    assert_eq!(upper(&animator), (32, Some(3575)));
+    press(&mut animator, &mut now_ms, guard, 17);
+    assert_eq!(upper(&animator), (32, Some(3575)), "850 ms in");
+    press(&mut animator, &mut now_ms, guard, 1);
+    assert_eq!(upper(&animator).0, 36);
 }

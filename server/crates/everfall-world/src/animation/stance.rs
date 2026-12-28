@@ -14,7 +14,7 @@ const LOW_SHIFT_MS: u32 = 900;
 const CLIMB_MS: u32 = 1000;
 const FALL_END_MS: u32 = 100;
 /// The button held this long makes a heavy attack.
-const CHARGE_MS: u32 = 650;
+pub(super) const CHARGE_MS: u32 = 650;
 const DODGE_MS: u32 = 500;
 /// A jump from standing, landing included, and from where on a movement key ends it.
 const STANDING_JUMP_MS: u32 = 1750;
