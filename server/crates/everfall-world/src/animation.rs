@@ -12,6 +12,7 @@
 //! a weapon's row is missing, this falls back to the numbers measured for the two
 //! weapons every player spawns with: the greatsword and the hatchet.
 
+mod action;
 mod arms;
 mod hands;
 mod motion;
@@ -24,6 +25,7 @@ use core::f32::consts::{PI, TAU};
 pub use everfall_wire::WeaponSlot as Weapon;
 use everfall_wire::{InputAction, InputActions};
 
+use self::action::{ActionData, ActionId, ActionInput, ActionOverlay, Actions, action_data};
 use self::arms::Arms;
 use self::hands::weapon_in_hand;
 pub(crate) use self::motion::Support;
@@ -78,6 +80,8 @@ pub(crate) struct Animator {
     load: EquipLoad,
     /// Class picked when the current dodge began, so a gear change mid-roll waits.
     dodge_load: Option<EquipLoad>,
+    /// Aim, shoot and reload of the drawn weapon (musket today; data per weapon).
+    actions: Actions,
     /// What was asked for during an attack or a dodge and follows it.
     queued: Option<Queued>,
     /// The weapon whose key was pressed and not used yet, and when. The hands of a player
@@ -111,6 +115,7 @@ impl Animator {
             shields,
             load,
             dodge_load: None,
+            actions: Actions::default(),
             queued: None,
             wants_weapon: None,
             jumped: false,
@@ -136,6 +141,18 @@ impl Animator {
 
     pub(crate) const fn pose(&self) -> Pose {
         self.pose
+    }
+
+    /// Invalid/unknown action ids seen and replaced by the neutral pose.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "action contract guard count, read by operator tests"
+        )
+    )]
+    pub(crate) const fn invalid_actions(&self) -> u64 {
+        self.actions.invalid_actions()
     }
 
     /// Turn the body of a player whose keys do not tell where they face.
@@ -164,9 +181,11 @@ impl Animator {
     ) {
         let before = self.stance;
         self.dodged = false;
-        let motion = self.next_motion(actions, support, now_ms);
+        let input = ActionInput::read(actions);
+        let profile = *action_data(self.stance.kind(self.kinds));
+        let motion = self.next_motion(actions, input, &profile, support, now_ms);
         let arms = self
-            .next_arms(actions, motion, now_ms)
+            .next_arms(actions, input, motion, now_ms)
             .with_motion(self.arms, motion);
         let arms = self.follow_stance(motion, arms, now_ms);
         self.stance.tired = self.stamina.is_exhausted(now_ms);
@@ -176,23 +195,61 @@ impl Animator {
         } else {
             self.load
         };
-        let sequence = Some(self.stance.sequence(motion, self.kinds, sequences, load));
+        let drawn = self.stance.drawn && !self.stance.stowed;
+        let kind = drawn.then(|| self.stance.kind(self.kinds));
+        let overlay = self.actions.step(kind, input, now_ms);
+        let overlay = if arms == Arms::Free {
+            overlay
+        } else {
+            ActionOverlay::default()
+        };
+        let mut sequence = Some(self.stance.sequence(motion, self.kinds, sequences, load));
+        if arms == Arms::Free
+            && matches!(motion, Motion::Idle)
+            && let Some(idle) = overlay.idle
+        {
+            sequence = Some(idle);
+        }
         if motion != self.pose.motion || self.dodged {
             self.pose.full_body.play(motion.state(), sequence, now_ms);
-        } else if self.stance != before {
+        } else if self.stance != before || sequence != self.pose.full_body.sequence {
             // The same motion in another stance goes on where it was.
             self.pose.full_body.sequence = sequence;
         }
-        let (state, sequence) = arms.script(motion, self.kinds, sequences);
-        if arms != self.arms {
-            if arms == Arms::OpenInventory {
+        let (state, sequence, action_active) = if let Some(clip) = overlay.upper {
+            (clip.state, Some(clip.sequence), true)
+        } else {
+            let (state, sequence) = arms.script(motion, self.kinds, sequences);
+            (state, sequence, false)
+        };
+        if action_active || arms != self.arms || state != self.pose.upper_body.state {
+            if arms == Arms::OpenInventory && !action_active {
                 self.pose.yaw = look.yaw;
             }
-            self.turned_from = self.pose.yaw;
+            if !action_active && arms != self.arms {
+                self.turned_from = self.pose.yaw;
+            }
             self.pose.upper_body.play(state, sequence, now_ms);
         } else if sequence != self.pose.upper_body.sequence {
             self.pose.upper_body.sequence = sequence;
         }
+        self.pose.aim = overlay.aim.map(|clip| {
+            let prior = self.pose.aim;
+            let state_since_ms = prior
+                .filter(|playing| playing.state == clip.state)
+                .map_or(now_ms, |playing| playing.state_since_ms);
+            let sequence_since_ms = prior
+                .filter(|playing| {
+                    playing.state == clip.state && playing.sequence == Some(clip.sequence)
+                })
+                .map_or(now_ms, |playing| playing.sequence_since_ms);
+            Playing {
+                state: clip.state,
+                state_since_ms,
+                sequence: Some(clip.sequence),
+                sequence_since_ms,
+            }
+        });
         self.arms = arms;
         let elapsed = if motion.is_attack() {
             // An attack takes the weapon without waiting for the draw.
@@ -257,7 +314,13 @@ impl Animator {
     }
 
     /// Follow the keys that change what the arms do.
-    fn next_arms(&mut self, actions: &InputActions, motion: Motion, now_ms: u32) -> Arms {
+    fn next_arms(
+        &mut self,
+        actions: &InputActions,
+        input: ActionInput,
+        motion: Motion,
+        now_ms: u32,
+    ) -> Arms {
         if actions.contains(InputAction::Inventory) {
             return if self.in_inventory() {
                 Arms::CloseInventory
@@ -290,7 +353,7 @@ impl Animator {
             };
         }
         let guarding = matches!(self.arms, Arms::GuardUp(_) | Arms::Guard(_));
-        match (actions.contains(InputAction::Block), guarding) {
+        match (input.secondary, guarding) {
             (true, false) if matches!(motion, Motion::Guard | Motion::GuardWalk) => {
                 self.stance.drawn = true;
                 return Arms::GuardUp(weapon);
@@ -335,15 +398,22 @@ impl Animator {
         }
     }
 
-    fn next_motion(&mut self, actions: &InputActions, support: Support, now_ms: u32) -> Motion {
+    fn next_motion(
+        &mut self,
+        actions: &InputActions,
+        input: ActionInput,
+        profile: &ActionData,
+        support: Support,
+        now_ms: u32,
+    ) -> Motion {
         let motion = self.pose.motion;
         let elapsed = now_ms.wrapping_sub(self.pose.full_body.sequence_since_ms);
         let over = self
             .stance
             .duration_ms(motion, self.kinds)
             .is_some_and(|duration| elapsed >= duration);
-        let pressed = actions.contains(InputAction::AttackPressed);
-        let button = pressed || actions.contains(InputAction::AttackHeld);
+        let pressed = input.attack_pressed;
+        let button = pressed || input.attack_held;
         match (motion, support) {
             (Motion::Jump(_) | Motion::Fall(_), Support::Ledge) => return Motion::Climb,
             (Motion::Fall(_), Support::Ground) => {
@@ -401,7 +471,7 @@ impl Animator {
                 {
                     return next;
                 }
-                let guards = actions.contains(InputAction::Block) && elapsed >= DODGE_AGAIN_MS;
+                let guards = input.secondary && elapsed >= DODGE_AGAIN_MS;
                 if !over && !guards {
                     return motion;
                 }
@@ -413,10 +483,7 @@ impl Animator {
                 }
             }
             Motion::Land(_) | Motion::FallEnd(None) if elapsed < LAND_MS => return motion,
-            // A weapon that is aimed and fired, not swung, has no melee windup yet: the
-            // button leaves the player standing by, until its own aim/shoot sequences are
-            // wired in (`research/pending/`).
-            _ if pressed && !self.stance.kind(self.kinds).is_ranged_or_magic() => {
+            _ if pressed && profile.attack == ActionId::LightAttack => {
                 return Motion::WindUp(0);
             }
             _ => {}
@@ -429,7 +496,7 @@ impl Animator {
         if actions.contains(InputAction::Jump) && self.load != EquipLoad::Overburdened {
             return Motion::Jump(Way::of(actions));
         }
-        self.movement(actions, elapsed)
+        self.movement(actions, input, profile, elapsed)
     }
 
     /// A dodge, unless the player is too tired or carrying too much for one.
@@ -451,14 +518,21 @@ impl Animator {
     }
 
     /// The motion of a player who does not attack.
-    fn movement(&mut self, actions: &InputActions, elapsed: u32) -> Motion {
+    fn movement(
+        &mut self,
+        actions: &InputActions,
+        input: ActionInput,
+        profile: &ActionData,
+        elapsed: u32,
+    ) -> Motion {
         let motion = self.pose.motion;
         let over = self
             .stance
             .duration_ms(motion, self.kinds)
             .is_some_and(|duration| elapsed >= duration);
         let direction = direction(actions);
-        if actions.contains(InputAction::Block) && !self.stance.is_prone() {
+        let aimed = profile.secondary == ActionId::Aim;
+        if input.secondary && !self.stance.is_prone() && !aimed {
             return if direction.is_some() {
                 Motion::GuardWalk
             } else {

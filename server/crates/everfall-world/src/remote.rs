@@ -98,8 +98,8 @@ pub struct RemoteActorUpdate {
     pub pose: Pose,
     /// How many states of this actor the observer was sent before this one.
     pub index: u16,
-    /// The layers of `pose`: the full body and the upper body.
-    pub layers: [LayerProgress; 2],
+    /// The layers of `pose`: the full body, the upper body and the aim pose.
+    pub layers: [LayerProgress; 3],
     /// When this was so, in microseconds on the observer's own world clock. The client drops
     /// a state whose time is too far behind that clock.
     pub world_time_us: u64,
@@ -246,7 +246,7 @@ impl RemoteActorTemplate {
                 alc.set_position(position.x, position.y, update.height);
                 let first_id = alc.state_id();
                 alc.set_state_id(first_id.wrapping_add(update.index));
-                let pose = &update.pose;
+                let pose = update.pose.checked_action().0;
                 alc.set_rotation(PackedQuaternion::from_yaw(pose.yaw));
                 alc.set_look_dir(PackedQuaternion::from_direction(pose.look.direction()));
                 let layer = |playing: Playing, progress: LayerProgress| {
@@ -259,11 +259,34 @@ impl RemoteActorTemplate {
                         SequenceTime::from_seconds(progress.seconds),
                     )
                 };
-                let [full_body, upper_body] = update.layers;
+                let [full_body, upper_body, aim] = update.layers;
                 let (full_body, time) = layer(pose.full_body, full_body);
                 alc.set_full_body(full_body, time);
                 let (upper_body, time) = layer(pose.upper_body, upper_body);
                 alc.set_upper_body(upper_body, time);
+                if let Some(Playing {
+                    state, sequence, ..
+                }) = pose.aim
+                {
+                    let (aim_layer, time) = layer(
+                        Playing {
+                            state,
+                            sequence,
+                            ..pose.upper_body
+                        },
+                        aim,
+                    );
+                    alc.set_aim(aim_layer, time);
+                } else {
+                    alc.set_aim(
+                        SlayerLayer {
+                            state: None,
+                            started: 0,
+                            sequence: None,
+                        },
+                        SequenceTime::from_seconds(0.0),
+                    );
+                }
                 alc.set_world_time_us(update.world_time_us);
                 has_movement = true;
             }

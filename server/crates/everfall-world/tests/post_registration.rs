@@ -39,7 +39,7 @@ use everfall_world::ladder::{
 use everfall_world::rep::{RepParseError, RepSession};
 use everfall_world::{
     CAPTURED_CHANGE, Decision, Inventory, ItemStack, LayerProgress, Look, Outfit, PlanarPoint,
-    Pose, RemoteActorChange, RemoteActorTemplate, RemoteActorUpdate, RemotePlayer, Stored,
+    Playing, Pose, RemoteActorChange, RemoteActorTemplate, RemoteActorUpdate, RemotePlayer, Stored,
     Wardrobe, WeaponKind,
 };
 
@@ -1100,7 +1100,7 @@ fn a_remote_players_outfit_renders_into_its_own_paperdoll() {
         layers: [LayerProgress {
             state_began_index: 0,
             seconds: 0.0,
-        }; 2],
+        }; 3],
         world_time_us: 0,
     };
     let rendered = remote
@@ -4802,4 +4802,121 @@ fn remote_presence_waits_for_a_slot_and_removes_only_shown_actors() {
         "freed slot goes to the waiting actor"
     );
     assert!(!shown.contains(&freed));
+}
+
+#[test]
+fn remote_aim_layer_is_sent_and_invalid_action_falls_back_neutral() {
+    let remote =
+        RemoteActorTemplate::from_captured(&bundle_body("0x8a_T0x8_R.bin"), &spawn_baseline())
+            .expect("remote fixture");
+    let look = Look {
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    let mut pose = Pose::standing(look, 100);
+    pose.upper_body = Playing {
+        state: 35,
+        state_since_ms: 100,
+        sequence: Some(4248),
+        sequence_since_ms: 100,
+    };
+    pose.aim = Some(Playing {
+        state: 45,
+        state_since_ms: 100,
+        sequence: Some(405),
+        sequence_since_ms: 100,
+    });
+    let update = RemoteActorUpdate {
+        actor: [0x5a_u8; 16],
+        interest_id: 90,
+        player: player(),
+        position: PlanarPoint::new(9342.75, 2787.5),
+        height: 87.5,
+        pose,
+        index: 0,
+        layers: [LayerProgress {
+            state_began_index: 0,
+            seconds: 0.0,
+        }; 3],
+        world_time_us: 0,
+    };
+    let rendered = remote.render(&update, 1).expect("aim render");
+    let alc = rendered
+        .components()
+        .find_map(RemoteActorState::alc)
+        .expect("movement");
+    let (aim, _) = alc.aim();
+    let state = aim.state;
+    let sequence = aim.sequence;
+    assert_eq!(state, Some(45));
+    assert_eq!(sequence, Some(405));
+
+    let clock = 0x9947_9CB9;
+    let mut session = armed_session(clock);
+    let last_offset = ladder()
+        .records()
+        .last()
+        .map(everfall_world::PlannedRecord::offset_ms)
+        .expect("plan records");
+    for elapsed in 0..=last_offset {
+        tick_with_talking_peer(&mut session, clock + elapsed).expect("drain plan");
+    }
+    let actor = [0x5b; 16];
+    let now = clock + last_offset + 10;
+    let mut bad = standing(clock);
+    bad.upper_body.state = 99;
+    session.queue_remote_change(RemoteActorChange::Present {
+        actor,
+        player: player(),
+        position: PlanarPoint::new(9342.75, 2787.5),
+        height: 87.5,
+        pose: bad,
+        at_ms: now,
+    });
+    let _ = tick_with_talking_peer(&mut session, now).expect("add");
+    let _ = session.tick(now + CHUNK_GAP_MS).expect("bad pose tick");
+    assert_eq!(session.invalid_action_poses(), 1);
+    assert_eq!(session.pending_remote_len(), 0);
+}
+
+#[test]
+fn idle_remote_actor_keeps_the_captured_empty_aim_layer() {
+    let body = bundle_body("0x8a_T0x8_R.bin");
+    let captured = Bundle::<RemoteActorState>::decode(&body, &RemoteActorState::EXTENTS)
+        .expect("captured remote state");
+    let captured_aim = captured
+        .components()
+        .find_map(RemoteActorState::alc)
+        .expect("captured movement")
+        .aim();
+    let remote = RemoteActorTemplate::from_captured(&body, &spawn_baseline()).expect("template");
+    let update = RemoteActorUpdate {
+        actor: [0x5a_u8; 16],
+        interest_id: 90,
+        player: player(),
+        position: PlanarPoint::new(9342.75, 2787.5),
+        height: 87.5,
+        pose: standing(0),
+        index: 0,
+        layers: [LayerProgress {
+            state_began_index: 0,
+            seconds: 0.0,
+        }; 3],
+        world_time_us: 0,
+    };
+    let rendered = remote.render(&update, 1).expect("idle render");
+    let aim = rendered
+        .components()
+        .find_map(RemoteActorState::alc)
+        .expect("movement")
+        .aim();
+    assert_eq!(aim.0.state, captured_aim.0.state);
+    assert_eq!(aim.0.started, captured_aim.0.started);
+    assert_eq!(aim.0.sequence, captured_aim.0.sequence);
+    assert_eq!(
+        aim.1.seconds().to_bits(),
+        captured_aim.1.seconds().to_bits()
+    );
+    assert_eq!(aim.0.state, None);
+    assert_eq!(aim.1.seconds(), 0.0);
 }

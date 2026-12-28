@@ -49,7 +49,7 @@ pub(super) struct SentRemote {
     height: f32,
     pose: Pose,
     /// Which of the states sent began the script state of each layer of `pose`.
-    state_began: [u16; 2],
+    state_began: [u16; 3],
     updates: u16,
     /// When the state was sent, and the time it was given.
     at_ms: u32,
@@ -81,9 +81,23 @@ fn seconds_since(since_ms: u32, at_ms: u32) -> f32 {
     Duration::from_millis(elapsed.unsigned_abs().into()).as_secs_f32()
 }
 
+/// The third layer as sent: an empty playing when the player does not aim.
+fn aim_layer(pose: &Pose) -> Playing {
+    pose.aim.unwrap_or(Playing {
+        state: 0,
+        state_since_ms: 0,
+        sequence: None,
+        sequence_since_ms: 0,
+    })
+}
+
 impl SentRemote {
-    const fn layers(&self) -> [Playing; 2] {
-        [self.pose.full_body, self.pose.upper_body]
+    fn layers(&self) -> [Playing; 3] {
+        [
+            self.pose.full_body,
+            self.pose.upper_body,
+            aim_layer(&self.pose),
+        ]
     }
 }
 
@@ -295,7 +309,13 @@ impl RepSession {
                 height,
                 pose,
                 at_ms,
-            } => (actor, player, position, height, pose, at_ms),
+            } => {
+                let (pose, invalid) = pose.checked_action();
+                if invalid {
+                    self.invalid_action_poses = self.invalid_action_poses.saturating_add(1);
+                }
+                (actor, player, position, height, pose, at_ms)
+            }
         };
         let sent = self.registered_remote.get(&actor);
         let Some(interest_id) = sent
@@ -323,8 +343,12 @@ impl RepSession {
             Some(_) => index,
             None => index.wrapping_sub(states_since(playing.state_since_ms, state_ms)),
         };
-        let playing = [pose.full_body, pose.upper_body];
-        let state_began = [state_began(0, playing[0]), state_began(1, playing[1])];
+        let playing = [pose.full_body, pose.upper_body, aim_layer(&pose)];
+        let state_began = [
+            state_began(0, playing[0]),
+            state_began(1, playing[1]),
+            state_began(2, playing[2]),
+        ];
         let progress = |layer: usize| LayerProgress {
             state_began_index: state_began[layer],
             seconds: seconds_since(playing[layer].sequence_since_ms, state_ms),
@@ -352,7 +376,7 @@ impl RepSession {
                     height,
                     pose,
                     index,
-                    layers: [progress(0), progress(1)],
+                    layers: [progress(0), progress(1), progress(2)],
                     world_time_us: world_time_us.saturating_sub(age_us),
                 })?
                 .into_iter()

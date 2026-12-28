@@ -171,6 +171,9 @@ pub struct RepSession {
     /// decided. The resend is unreliable like the rest of the state stream, so
     /// it repeats a few times rather than once.
     pending_inventory_resends: u8,
+    /// Remote actor poses whose action ids were unknown/invalid and fell back
+    /// to neutral.
+    invalid_action_poses: u64,
 }
 
 impl fmt::Debug for RepSession {
@@ -245,6 +248,7 @@ impl RepSession {
             state_burst_at_ms: None,
             player_state_paused: false,
             pending_inventory_resends: 0,
+            invalid_action_poses: 0,
         }
     }
 
@@ -283,6 +287,12 @@ impl RepSession {
     #[must_use]
     pub const fn last_inbound_at_ms(&self) -> Option<u32> {
         self.last_inbound_at_ms
+    }
+
+    /// How many remote actor poses fell back to neutral on an invalid action id.
+    #[must_use]
+    pub const fn invalid_action_poses(&self) -> u64 {
+        self.invalid_action_poses
     }
 
     /// The `level_context_key` this session's `0x663` ladder carries, once armed.

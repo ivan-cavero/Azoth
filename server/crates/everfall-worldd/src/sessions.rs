@@ -67,6 +67,8 @@ struct PeerState {
     own_character_logged: BTreeSet<[u8; 16]>,
     /// Whether the observer's full-actor log line has been emitted for this crowd.
     remote_full_logged: bool,
+    /// Remote poses whose action id was invalid and fell back to neutral.
+    invalid_action_poses: u64,
     changes: RemoteChanges,
     /// When a step of this player last went out ahead of the world tick.
     shared_at_ms: Option<u64>,
@@ -626,6 +628,7 @@ impl Sessions {
             own_character_skips: 0,
             own_character_logged: BTreeSet::new(),
             remote_full_logged: false,
+            invalid_action_poses: 0,
             shared_at_ms: None,
             changes: RemoteChanges::default(),
         };

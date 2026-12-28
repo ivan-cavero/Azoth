@@ -1237,6 +1237,18 @@ impl RemoteAlcState {
         self.slayer_seq_times[1] = time;
     }
 
+    /// The third layer (`AimPose`), and how long its sequence has played.
+    #[must_use]
+    pub const fn aim(&self) -> (SlayerLayer, SequenceTime) {
+        (self.slayer_layers[2], self.slayer_seq_times[2])
+    }
+
+    /// Replace the third layer; `state: None` when the player does not aim.
+    pub const fn set_aim(&mut self, layer: SlayerLayer, time: SequenceTime) {
+        self.slayer_layers[2] = layer;
+        self.slayer_seq_times[2] = time;
+    }
+
     /// The number of this state; the client expects each one to be the previous plus one.
     #[must_use]
     pub const fn state_id(&self) -> u16 {

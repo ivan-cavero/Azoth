@@ -64,12 +64,23 @@ impl PeerState {
         {
             return Vec::new();
         }
+        let (pose, invalid) = view.pose.checked_action();
+        let mut action_lines = Vec::new();
+        if invalid {
+            self.invalid_action_poses = self.invalid_action_poses.saturating_add(1);
+            action_lines.push(format!(
+                "remote-actor invalid-action actor={} count={}",
+                actor_hex(actor),
+                self.invalid_action_poses
+            ));
+        }
+        let view = RemoteView { pose, ..view };
         let previous = self.remote_views.insert(actor, view);
         // Each step of the player goes out, also of one who stands still: the client
         // plays others later the slower their states come, so a pause would change
         // how late the next movement is seen.
         if previous == Some(view) {
-            return Vec::new();
+            return action_lines;
         }
         let RemoteView {
             position,
@@ -92,7 +103,7 @@ impl PeerState {
             let rejoined = !self.seen_actors.insert(actor);
             let actor = actor_hex(actor);
             let name = &player.name;
-            let mut lines = Vec::new();
+            let mut lines = action_lines;
             if rejoined {
                 lines.push(format!("remote-actor rejoin actor={actor}"));
             }
@@ -102,7 +113,7 @@ impl PeerState {
             return lines;
         };
         let actor = actor_hex(actor);
-        let mut lines = Vec::new();
+        let mut lines = action_lines;
         if (previous.position, previous.height) != (position, height) {
             self.changes.moved += 1;
             lines.push(format!("remote-actor move actor={actor} {place}"));

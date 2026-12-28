@@ -316,3 +316,190 @@ fn the_normal_and_slow_loads_still_dodge_and_jump() {
         );
     }
 }
+
+#[test]
+fn a_musket_aims_shoots_and_reloads_on_the_three_client_layers() {
+    let look = Look {
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    let table = SequenceTable::parse("musket\tidle\t604\n");
+    let mut animator = Animator::new(
+        look,
+        0,
+        [WeaponKind::Sword, WeaponKind::Musket],
+        [false; 2],
+        EquipLoad::Fast,
+    );
+    // Key 2 draws the musket; wait past the draw so the arms are free.
+    animator.step(
+        &InputActions::of(&[InputAction::SecondWeapon]),
+        look,
+        Support::Ground,
+        50,
+        &table,
+    );
+    for now_ms in (100..=1_000).step_by(50) {
+        animator.step(
+            &InputActions::of(&[]),
+            look,
+            Support::Ground,
+            now_ms,
+            &table,
+        );
+    }
+    assert!(animator.pose().weapon.drawn);
+    // Hold the right button: aim on the whole body, arms and AimPose layer.
+    animator.step(
+        &InputActions::of(&[InputAction::Block]),
+        look,
+        Support::Ground,
+        1_050,
+        &table,
+    );
+    let pose = animator.pose();
+    assert_ne!(
+        pose.motion,
+        Motion::Guard,
+        "a musket aims, it does not guard"
+    );
+    assert_eq!(pose.full_body.sequence, Some(4028));
+    assert_eq!(
+        (pose.upper_body.state, pose.upper_body.sequence),
+        (35, Some(4248))
+    );
+    let aim = pose.aim.expect("AimPose layer");
+    assert_eq!((aim.state, aim.sequence), (45, Some(405)));
+    // Fire and then let the auto reload run.
+    animator.step(
+        &InputActions::of(&[InputAction::Block, InputAction::AttackPressed]),
+        look,
+        Support::Ground,
+        1_100,
+        &table,
+    );
+    let pose = animator.pose();
+    assert_eq!(
+        (pose.upper_body.state, pose.upper_body.sequence),
+        (35, Some(1534))
+    );
+    assert_eq!(pose.aim.expect("aimed shot AimPose").sequence, Some(405));
+    for now_ms in (1_150..=1_450).step_by(50) {
+        animator.step(
+            &InputActions::of(&[]),
+            look,
+            Support::Ground,
+            now_ms,
+            &table,
+        );
+    }
+    let pose = animator.pose();
+    assert_eq!(
+        (pose.upper_body.state, pose.upper_body.sequence),
+        (38, Some(887))
+    );
+    for now_ms in (1_500..=3_200).step_by(50) {
+        animator.step(
+            &InputActions::of(&[]),
+            look,
+            Support::Ground,
+            now_ms,
+            &table,
+        );
+    }
+    assert_eq!(
+        animator.pose().upper_body.state,
+        44,
+        "back to Free after reload"
+    );
+}
+
+#[test]
+fn sword_and_shield_block_light_and_heavy_use_the_action_bits() {
+    let look = Look {
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    let table = SequenceTable::default();
+    let mut animator = Animator::new(
+        look,
+        0,
+        [WeaponKind::SwordShield, WeaponKind::Musket],
+        [true, false],
+        EquipLoad::Normal,
+    );
+    animator.step(
+        &InputActions::of(&[InputAction::FirstWeapon]),
+        look,
+        Support::Ground,
+        50,
+        &table,
+    );
+    for now in (100..=700).step_by(50) {
+        animator.step(&InputActions::of(&[]), look, Support::Ground, now, &table);
+    }
+    assert!(animator.pose().weapon.drawn);
+    animator.step(
+        &InputActions::of(&[InputAction::Block]),
+        look,
+        Support::Ground,
+        750,
+        &table,
+    );
+    assert_eq!(animator.pose().motion, Motion::Guard);
+    animator.step(
+        &InputActions::of(&[InputAction::AttackPressed]),
+        look,
+        Support::Ground,
+        800,
+        &table,
+    );
+    assert!(matches!(animator.pose().motion, Motion::WindUp(0)));
+    for now in (850..=1_700).step_by(50) {
+        animator.step(
+            &InputActions::of(&[InputAction::AttackHeld]),
+            look,
+            Support::Ground,
+            now,
+            &table,
+        );
+    }
+    assert!(matches!(animator.pose().motion, Motion::Heavy(0)));
+    assert_eq!(animator.pose().aim, None);
+    assert_eq!(animator.invalid_actions(), 0);
+}
+
+#[test]
+fn unknown_action_states_fall_back_to_the_neutral_pose() {
+    let look = Look {
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    let good = Pose::standing(look, 100);
+    let (same, invalid) = good.checked_action();
+    assert!(!invalid);
+    assert_eq!(same, good);
+    let mut bad = good;
+    bad.upper_body = Playing {
+        state: 99,
+        state_since_ms: 100,
+        sequence: Some(123),
+        sequence_since_ms: 100,
+    };
+    let (fixed, invalid) = bad.checked_action();
+    assert!(invalid);
+    assert_eq!(fixed.upper_body.state, 44);
+    assert_eq!(fixed.upper_body.sequence, None);
+    assert_eq!(fixed.aim, None);
+    let mut bad_aim = good;
+    bad_aim.aim = Some(Playing {
+        state: 45,
+        state_since_ms: 100,
+        sequence: None,
+        sequence_since_ms: 100,
+    });
+    let (fixed, invalid) = bad_aim.checked_action();
+    assert!(invalid);
+    assert_eq!(fixed.upper_body.state, 44);
+    assert_eq!(fixed.aim, None);
+}
