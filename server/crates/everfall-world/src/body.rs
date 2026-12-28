@@ -10,17 +10,19 @@
 use everfall_sim::PlanarPoint;
 use everfall_wire::{InputAction, InputFrame};
 
-use crate::animation::{Animator, Look, Motion, Pose, SequenceTable, Support};
+use crate::animation::{Animator, Look, Motion, Pose, SequenceTable, Support, Way};
 use crate::equip_load::EquipLoad;
 use crate::weapon::WeaponKind;
 
 mod leap;
 mod posture;
+mod roll;
 mod support;
 mod view;
 
 use self::leap::Leap;
 use self::posture::{Unconfirmed, Verdict};
+use self::roll::Roll;
 use self::support::Rise;
 use self::view::{View, dot, length, minus};
 
@@ -108,6 +110,8 @@ pub struct Body {
     /// The player fell from something after coming to rest.
     fell: bool,
     leap: Option<Leap>,
+    /// A dodge straight back that is not over yet.
+    roll: Option<Roll>,
     rise: Rise,
     /// The ground under the feet in the last step.
     ground: Option<f32>,
@@ -173,6 +177,7 @@ impl Body {
             on_top: 0.0,
             fell: false,
             leap: None,
+            roll: None,
             rise: Rise::NONE,
             ground: None,
             above: STANDING,
@@ -307,6 +312,7 @@ impl Body {
         } else {
             self.drawn = Some((frame.camera, self.look));
             self.unseen = Unseen::default();
+            self.roll = None;
             self.stand(frame, &view);
         }
     }
@@ -500,8 +506,52 @@ impl Body {
         self.wheel_steps = WHEEL_STEPS;
     }
 
+    /// Follow a dodge straight back once something holds the camera behind it.
+    fn roll_back(&mut self, frame: &InputFrame, view: &View) -> bool {
+        let pose = self.animator.pose();
+        let step = match (pose.motion, self.animator.dodge_load()) {
+            (Motion::Dodge(Way::Back), Some(load)) => Roll::path(load).map(|(first, other)| {
+                if pose.full_body.sequence_since_ms == self.at_ms {
+                    first
+                } else {
+                    other
+                }
+            }),
+            _ => None,
+        };
+        let camera = PlanarPoint::new(frame.camera[0], frame.camera[1]);
+        let mut roll = match (self.roll, step) {
+            (None, None) => return false,
+            (None, Some(_)) => Roll::new(camera, frame.yaw, self.distance),
+            (Some(roll), _) => roll,
+        };
+        // The first picture after a pause may be an old one.
+        let paused = (1..LONGEST_UNSEEN).contains(&self.unseen.steps);
+        let same = self.drawn == Some((frame.camera, self.look));
+        roll.next(camera, view, step.unwrap_or(0.0));
+        if !paused && (!same || self.unseen.steps >= LONGEST_UNSEEN) {
+            roll.look();
+        }
+        let distance = roll.distance(view);
+        self.roll = (!roll.is_over() && !roll.turned(frame.yaw)).then_some(roll);
+        let Some(distance) = distance.filter(|_| !roll.turned(frame.yaw)) else {
+            return false;
+        };
+        self.distance = distance.clamp(*DISTANCES.start(), *DISTANCES.end());
+        self.drawn = Some((frame.camera, self.look));
+        self.unseen = Unseen::default();
+        self.pace = PlanarPoint::new(0.0, 0.0);
+        self.seen = view.feet(frame, self.distance);
+        self.blend = PlanarPoint::new(self.blend.x * BLEND, self.blend.y * BLEND);
+        self.feet = PlanarPoint::new(self.seen.x + self.blend.x, self.seen.y + self.blend.y);
+        true
+    }
+
     /// The player moves: the camera carries the feet along.
     fn follow_camera(&mut self, frame: &InputFrame, view: &View) {
+        if self.roll_back(frame, view) {
+            return;
+        }
         if self.wheel_steps > 0 {
             self.distance += (self.set_distance - self.distance) * WHEEL_SPEED;
         }

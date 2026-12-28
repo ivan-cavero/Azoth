@@ -2,6 +2,7 @@ use everfall_wire::InputActions;
 
 use super::view::RIGHT;
 use super::*;
+use crate::animation::Weapon;
 use crate::owner_steps::scenes;
 
 #[test]
@@ -448,4 +449,94 @@ fn a_climb_and_a_fall_look_like_the_players_own() {
             "{scene}: {up:?}"
         );
     }
+}
+
+/// How far the feet are from the owner's own, one second after each recorded dodge ended.
+///
+/// Each scene is `# name weapon1 weapon2 drawn load`, then a line per input frame: number,
+/// keys, 1 while the owner dodges, camera yaw, pitch and place, the owner's own feet.
+fn off_after_dodges(text: &str) -> Vec<(String, f32)> {
+    const SETTLED: usize = 20;
+    let mut offs = Vec::new();
+    for scene in text.split("# ").skip(1) {
+        let mut lines = scene.lines();
+        let header: Vec<&str> = lines.next().expect("a header").split(' ').collect();
+        let kind = |index: usize| WeaponKind::parse_name(header[index]).expect("a weapon");
+        let load = match header[4] {
+            "fast" => EquipLoad::Fast,
+            "slow" => EquipLoad::Slow,
+            _ => EquipLoad::Normal,
+        };
+        let steps: Vec<(InputFrame, bool, PlanarPoint)> = lines
+            .map(|line| {
+                let words: Vec<&str> = line.split(' ').collect();
+                let number = |index: usize| -> f32 { words[index].parse().expect("a number") };
+                let keys: Vec<InputAction> = words[1]
+                    .chars()
+                    .filter(|&key| key != '.')
+                    .map(crate::owner_steps::action)
+                    .collect();
+                let frame = InputFrame {
+                    id: words[0].parse().expect("a number"),
+                    actions: InputActions::of(&keys),
+                    yaw: number(3),
+                    pitch: number(4),
+                    camera: [number(5), number(6), number(7)],
+                };
+                (
+                    frame,
+                    words[2] == "1",
+                    PlanarPoint::new(number(8), number(9)),
+                )
+            })
+            .collect();
+        let look = Look {
+            yaw: steps[0].0.yaw,
+            pitch: steps[0].0.pitch,
+        };
+        let kinds = [kind(1), kind(2)];
+        let mut body = Body::new(steps[0].2, look, 10_000, kinds, [false; 2], load);
+        match header[3] {
+            "1" => body.animator.draw_at_once(Weapon::First),
+            "2" => body.animator.draw_at_once(Weapon::Second),
+            _ => {}
+        }
+        let mut dodge_ended = None;
+        for (index, (frame, dodges, feet)) in steps.iter().enumerate() {
+            let now_ms = 10_000 + u32::from(frame.id) * STEP_MS;
+            body.observe(&[*frame], now_ms, &SequenceTable::default(), |_| None);
+            if index > 0 && steps[index - 1].1 && !dodges {
+                dodge_ended = Some(index);
+            }
+            if dodge_ended.is_some_and(|ended| index == ended + SETTLED) {
+                let name = format!("{} frame {}", header[0], frame.id);
+                offs.push((name, length(minus(body.feet(), *feet))));
+            }
+        }
+    }
+    offs
+}
+
+#[test]
+fn a_dodge_back_ends_where_the_owner_is_though_the_camera_was_stopped() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../research/fixtures/weapons/owner-dodges.txt");
+    let offs = off_after_dodges(&std::fs::read_to_string(path).expect("the scenes"));
+    assert_eq!(offs.len(), 5);
+    for (name, off) in offs {
+        assert!(off < 0.4, "{name}: {off}");
+    }
+}
+
+/// As `every_recording` of the animations: `EVERFALL_REPLAY_BODIES` and `EVERFALL_REPLAY_OUT`.
+#[test]
+#[ignore = "needs the recordings in .azoth"]
+fn every_recorded_dodge() {
+    let name = |name| std::env::var(name).expect(name);
+    let text = std::fs::read_to_string(name("EVERFALL_REPLAY_BODIES")).expect("the scenes");
+    let lines: Vec<String> = off_after_dodges(&text)
+        .iter()
+        .map(|(name, off)| format!("{off:.2} {name}"))
+        .collect();
+    std::fs::write(name("EVERFALL_REPLAY_OUT"), lines.join("\n")).expect("out");
 }

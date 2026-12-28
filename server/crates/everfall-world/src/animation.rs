@@ -152,6 +152,11 @@ impl Animator {
         self.stance.drawn = true;
     }
 
+    /// The load class of the last dodge.
+    pub(crate) const fn dodge_load(&self) -> Option<EquipLoad> {
+        self.dodge_load
+    }
+
     pub(crate) const fn pose(&self) -> Pose {
         self.pose
     }
