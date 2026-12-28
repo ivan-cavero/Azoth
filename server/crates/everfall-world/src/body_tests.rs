@@ -532,11 +532,12 @@ fn a_dodge_back_ends_where_the_owner_is_though_the_camera_was_stopped() {
 #[test]
 #[ignore = "needs the recordings in .azoth"]
 fn every_recorded_dodge() {
-    let name = |name| std::env::var(name).expect(name);
-    let text = std::fs::read_to_string(name("EVERFALL_REPLAY_BODIES")).expect("the scenes");
+    let path = option_env!("EVERFALL_REPLAY_BODIES").unwrap_or_default();
+    let out = option_env!("EVERFALL_REPLAY_OUT").unwrap_or_default();
+    let text = std::fs::read_to_string(path).expect("the scenes");
     let lines: Vec<String> = off_after_dodges(&text)
         .iter()
         .map(|(name, off)| format!("{off:.2} {name}"))
         .collect();
-    std::fs::write(name("EVERFALL_REPLAY_OUT"), lines.join("\n")).expect("out");
+    std::fs::write(out, lines.join("\n")).expect("out");
 }

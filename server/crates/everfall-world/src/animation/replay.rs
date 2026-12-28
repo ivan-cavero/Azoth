@@ -334,13 +334,16 @@ fn a_dodge_from_an_aim_starts_at_once_and_the_aim_returns() {
 
 /// Every recording of a run, which is too large for the repository:
 /// `EVERFALL_REPLAY` is the file of scenes, `EVERFALL_REPLAY_SEQUENCES` the server's table.
+/// Both are read when the test is compiled.
 #[test]
 #[ignore = "needs the recordings in .azoth"]
 fn every_recording() {
-    let read = |name| std::fs::read_to_string(std::env::var(name).expect(name)).expect(name);
-    let table = SequenceTable::parse(&read("EVERFALL_REPLAY_SEQUENCES"));
+    let read = |path: Option<&str>| {
+        std::fs::read_to_string(path.expect("a path when compiling")).expect("the file")
+    };
+    let table = SequenceTable::parse(&read(option_env!("EVERFALL_REPLAY_SEQUENCES")));
     let mut text = String::new();
-    for scene in parse(&read("EVERFALL_REPLAY")) {
+    for scene in parse(&read(option_env!("EVERFALL_REPLAY"))) {
         let difference = compare(&scene, &table);
         let (name, played, off) = (&scene.name, difference.played, difference.lines.len());
         let _ = writeln!(text, "# {name} played {played} off {off}");
@@ -348,5 +351,5 @@ fn every_recording() {
             let _ = writeln!(text, "{line}");
         }
     }
-    std::fs::write(std::env::var("EVERFALL_REPLAY_OUT").expect("out"), text).expect("out");
+    std::fs::write(option_env!("EVERFALL_REPLAY_OUT").unwrap_or_default(), text).expect("out");
 }
