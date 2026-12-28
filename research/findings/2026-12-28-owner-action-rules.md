@@ -84,7 +84,8 @@ Measured from a steady aim, straight back, with the right button still down: mus
 
 The camera is behind the player, so a wall stops it before it stops them, and a dodge straight back then looked short to a server
 that follows the camera. A dodge back is 4.01 m with a fast load and 3.46 m with a normal one, always at the same speed. Once
-the camera is proven held, `body/roll.rs` follows that path. Speed and teleport checks are as they were.
+the camera is proven held, the server follows that path. Speed and teleport checks are as they were. Since then every dodge, run and
+measured attack follows its path: [owner's path](2026-12-28-owner-path-in-moves.md), which replaces the numbers below.
 
 | Apart 1 s after a dodge, 115 dodges | Median | 9 of 10 under | Worst | Over 0.5 m |
 | --- | ---: | ---: | ---: | ---: |

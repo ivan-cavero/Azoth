@@ -127,4 +127,8 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
   It also measures what nobody has: a dodge in an aimed shot, reload, nocking, raising and lowering, and how far melee attacks go forward.
 - Left for the magic weapons: a cast with the right button already down, and a tap of it. The owner keeps the guard or the channel for a minimum
   time and the server does not.
-- After a dodge out of an aim the place can be up to 0.7 m off: the aim moves the camera to one side.
+- 2026-12-28 (code and tests, **not seen live**): the faults of [the second live run](../runs/run-20261228-weapon-observer-live2.md) are fixed in replay:
+  place and height ([path](../findings/2026-12-28-owner-path-in-moves.md)), dodges during a swing, an aimed shot or a reload, and put-away and weapon keys in
+  a swing. **Next, live:** the same kit and scenes, then `replay2` for the numbers. Look first at the blunderbuss dodge, the great axe
+  after its last swing and the spear dodge to the left.
+- Left in replay: musket dodges 23 of 144 sequences, fire casts 9 of 44, bow play 7 of 47, void casts 4 of 44, great axe 3 of 30.

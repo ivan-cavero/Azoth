@@ -48,9 +48,11 @@
         "server/crates/everfall-world/tests/post_registration.rs",
         "server/crates/everfall-world/src/body.rs",
         "finding:finding-2026-12-24-others-play-a-player-late",
+        "finding:finding-2026-12-28-owner-path-in-moves",
+        "run:run-20261228-weapon-observer-live2",
         "run:run-20261224-input-timeline"
       ],
-      "missing": "A player whose camera something holds close while they attack or back into a wall is about 1 unit off until they stop."
+      "missing": "Dodges, runs and the attacks of three weapons now follow the owner's measured path: over 0.5 m off at rest at most 0.4 % of the time in replayed recordings, was 25 %. No live client has shown it. The other melee weapons follow the camera, and the server has no walls."
     },
     {
       "id": "remote-body-visible",

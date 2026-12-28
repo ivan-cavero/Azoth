@@ -45,3 +45,7 @@ Finished when a player who runs with the camera close to a wall or another body 
   Next: capture per peer with `0x635` and `0x140c9d600` against a wall and with inventory open.
 
 - 2026-12-26, delta-frame decode (`finding-2026-12-26-delta-frame-fields-camera-only`): all 119 logged `0x635` payloads parse with the measured 0x490-element writer/reader (mask + fields): 55 peer 27000, 64 peer 27001, 109 marker bodies, 575 frames, 109/109 newest x/y/yaw/pitch match the verbose lines. In the seven stationary camera rows only the camera yaw/pitch, x/y and height move; fixed fields are flags 0x020404f0, 0x08=15, 0x0c=1, 0x2c=167 (0.02548), axes 128/128/128/128, 0x35c=1, 0x470=1, 19 action words toggling bits. Walking changes x/y, 0x2c (254..335) and the action words; the rest is identical. The 0x110 subobject is empty (0x03) in every frame, the three vectors are empty, and mask bit8 (0x140) never appears, so no feet position or boom distance is in the observed wire fields; untouched fields remain possible. The existing "movement buffer" is the x/y of the five delta frames, not a separate track. Still no wall/inventory capture; do not change `CameraToFeet`.
+
+- 2026-12-28 (code and tests, **not seen live**): the server knows how far each step goes and takes the camera distance from that
+  ([finding](../findings/2026-12-28-owner-path-in-moves.md)). In 253 replayed scenes a standing player is over 0.5 m off at most 0.4 % of the
+  time. Left: three scenes in which a wall holds the camera to one side, up to 0.65 m.
