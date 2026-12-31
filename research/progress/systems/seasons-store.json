@@ -32,9 +32,10 @@
       "server": "partial",
       "evidence": [
         "card:codec.entitlement-replicated-state",
-        "server/crates/everfall-wire/tests/state_bundle.rs"
+        "server/crates/everfall-wire/tests/state_bundle.rs",
+        "finding:finding-2026-12-28-expansion-entitlement-bitset"
       ],
-      "missing": "Meanings of entries and balances, plus an ownership store."
+      "missing": "Entitlements bitset is indexed by EntitlementIndex; captured state gives bit 1484 Rise of the Angry Earth to every player; balances meanings and an ownership store remain."
     },
     {
       "id": "store-purchase",

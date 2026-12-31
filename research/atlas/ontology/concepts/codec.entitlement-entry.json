@@ -6,7 +6,7 @@
     "entitlements element",
     "one-byte element of the entitlements run"
   ],
-  "summary": "One element of the `entitlements` byte run: a single raw byte. The client reads and writes it through its raw one-byte stream slot, so the element is one u8 with no structure of its own.",
+  "summary": "One element of the `entitlements` byte run: a single raw byte. The client reads and writes it through its raw one-byte stream slot, so the element is one u8; the run is a little-endian bitset over javelindata_entitlements EntitlementIndex (bit i = byte i/8, mask 1 << (i & 7)).",
   "purpose": "Give the `entitlements` run a named element card so the container is counted(nested(...)) and the generated struct never declares a bare Vec<u8>.",
   "authority": "server",
   "wire": {
@@ -15,11 +15,11 @@
   "fields": [
     {
       "name": "entitlement",
-      "meaning": "layout-only",
+      "meaning": "known",
       "where": "wire",
       "type": "u8",
       "evidence": "measured",
-      "note": "Read and written with the client's raw one-byte stream slot (writer vtable +0x40, reader 0x14087a330), inside the 0x14279ec10 element loop. The value's meaning is unnamed: the run is 423 bytes whose content no field boundary explains."
+      "note": "Read and written with the client's raw one-byte stream slot (writer vtable +0x40, reader 0x14087a330), inside the 0x14279ec10 element loop. It is one byte of the owned-entitlement bitset over EntitlementIndex: bit i is byte i/8, mask 1 << (i & 7); bit i set means the account holds EntitlementIndex i. All 638 set bits of the 423-byte measured run map to rows of javelindata_entitlements; bit 1484 is Ent_Xpack_RiseOfTheAngryEarth_Owner."
     }
   ],
   "relations": [
@@ -28,7 +28,7 @@
       "to": "codec.entitlement-entitlements"
     }
   ],
-  "confidence": "layout",
+  "confidence": "semantics",
   "status": "verified",
   "evidence": [
     {
@@ -38,6 +38,10 @@
     {
       "type": "decompile",
       "ref": "0x14279ec10 reads each element with the raw one-byte reader (build 30fe6461)."
+    },
+    {
+      "type": "capture",
+      "ref": "research/findings/finding-2026-12-28-expansion-entitlement-bitset.md"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

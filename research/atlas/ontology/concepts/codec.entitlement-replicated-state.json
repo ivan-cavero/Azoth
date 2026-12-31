@@ -8,7 +8,7 @@
     "state-fragment:key19"
   ],
   "summary": "The payload carried by state fragment type index 3133 (key 19) in the local-player record: a two-level presence mask over the three registered entitlement-state members, then the members it selects. PROVEN LAYOUT, NOT PROVEN MEANINGS. The identity is resolved: the dispatcher FUN_146af38c0 reads the type index, maps it to the AZ id feafabe8-6219-4c4a-9269-261d1e76878e through the registry, takes the descriptor's +0x48 facet and calls its +8 slot (0x143017b40), which is the only code that constructs the class at vtable 0x148175aa0 (ctor 0x14302d5f0). The dispatcher therefore calls THAT class's +0x88 writer (0x141728b30) and +0x90 reader (0x1417b5080). The real 3892-byte body parses field by field under those readers and re-encodes byte-exactly.",
-  "purpose": "Carry the player's entitlement state to the client: the entitlement byte run the account holds, the per-entitlement balance counters, and whether the entitlement set has been received. The one measured body carries all three members.",
+  "purpose": "Carry the player's entitlement state to the client: the entitlement byte run the account holds, the per-entitlement balance counters, and whether the entitlement set has been received. The one measured body carries all three members. The `entitlements` run is a bitset over EntitlementIndex (see codec.entitlement-entitlements); the measured body has 638 bits set, including bit 1484 Ent_Xpack_RiseOfTheAngryEarth_Owner, so every replayed session carries the expansion entitlement.",
   "authority": "server",
   "wire": {
     "transport": "rep"
@@ -99,6 +99,10 @@
     {
       "type": "atlas",
       "ref": "research/findings/2026-11-03-types-3133-5691-parse.md 'Type 3133 (EntitlementComponentReplicatedState) parses field by field'; research/atlas/client-functions.json entitlement_replicated_state_codec_20261103"
+    },
+    {
+      "type": "capture",
+      "ref": "research/findings/finding-2026-12-28-expansion-entitlement-bitset.md"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",

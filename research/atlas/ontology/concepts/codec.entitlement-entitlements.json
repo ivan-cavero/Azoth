@@ -6,7 +6,7 @@
     "entitlements member body",
     "vtable 0x148175960 reader +0x30"
   ],
-  "summary": "The `entitlements` member body of the Entitlement replicated state: a prefix-varint delta count, the client's delta-count-zero branch (a strict zero-or-one presence flag and, when it is one, a prefix varint), then a prefix-varint element count and that many one-byte elements. Only the delta-count 0 branch has an instance in the recorded bundles, so the card pins the count to 0 and a non-zero count is refused rather than guessed.",
+  "summary": "The `entitlements` member body of the Entitlement replicated state: a prefix-varint delta count, the client's delta-count-zero branch (a strict zero-or-one presence flag and, when it is one, a prefix varint), then a prefix-varint element count and that many one-byte elements. The 423 bytes are a little-endian bitset over javelindata_entitlements EntitlementIndex: bit i is byte i/8, mask 1 << (i & 7); the captured body has 638 bits set, including bit 1484 Ent_Xpack_RiseOfTheAngryEarth_Owner. Only the delta-count 0 branch has an instance in the recorded bundles, so the card pins the count to 0 and a non-zero count is refused rather than guessed.",
   "purpose": "Name the member layout that the two-level presence mask selects (group 0 member 0 of codec.entitlement-replicated-state), so the mask card references a record instead of carrying the container's layout itself.",
   "authority": "server",
   "wire": {
@@ -32,11 +32,11 @@
     },
     {
       "name": "elements",
-      "meaning": "layout-only",
+      "meaning": "known",
       "where": "wire",
       "type": "counted(nested(codec.entitlement-entry))",
       "evidence": "measured",
-      "note": "The prefix-varint element count and that many one-byte elements. 423 in the measured body. The client reads each element with the raw one-byte reader, so the element is a card of one u8 rather than a bare byte run; that keeps the generated struct free of an unnamed Vec<u8>."
+      "note": "The prefix-varint element count and that many one-byte elements (423 in the measured body). Each byte is one slice of the little-endian bitset over EntitlementIndex: bit i is byte i/8, mask 1 << (i & 7); bit i set means the account holds EntitlementIndex i in javelindata_entitlements. All 638 set bits in the measured body map to a row; bit 1484 is Ent_Xpack_RiseOfTheAngryEarth_Owner. The client reads each element with the raw one-byte reader, so the element is a card of one u8 rather than a bare byte run; that keeps the generated struct free of an unnamed Vec<u8>."
     }
   ],
   "relations": [
@@ -49,7 +49,7 @@
       "to": "codec.entitlement-entry"
     }
   ],
-  "confidence": "layout",
+  "confidence": "semantics",
   "status": "verified",
   "evidence": [
     {
@@ -59,6 +59,10 @@
     {
       "type": "decompile",
       "ref": "Member reader 0x14279ec10 and its delta-count-zero branch 0x143051a70 (build 30fe6461)."
+    },
+    {
+      "type": "capture",
+      "ref": "research/findings/finding-2026-12-28-expansion-entitlement-bitset.md"
     }
   ],
   "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
