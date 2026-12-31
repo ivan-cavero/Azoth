@@ -340,6 +340,40 @@ impl Body {
         self.animator.wear(kinds, shields, load);
     }
 
+    /// Move the body to `feet` on the next control order, dropping a move in progress.
+    ///
+    /// This is for local test control: the owner's client is not told, so its next
+    /// camera frame may move the feet again unless the client agrees with the server.
+    pub fn place(&mut self, feet: PlanarPoint, look: Look, now_ms: u32, ground: Option<f32>) {
+        self.clock = Clock::new(now_ms);
+        self.feet = feet;
+        self.seen = feet;
+        self.blend = PlanarPoint::new(0.0, 0.0);
+        self.height = ground.unwrap_or(self.height);
+        self.ground = ground;
+        self.late_ground = ground;
+        self.on_top = 0.0;
+        self.fell = false;
+        self.leap = None;
+        self.going = Going::REST;
+        self.doubt = Doubt {
+            set_is_known: false,
+            guessed: true,
+            lunged: false,
+        };
+        self.settling = Settling::default();
+        self.sighting = None;
+        self.heading = None;
+        self.drawn = None;
+        self.unseen = Unseen::default();
+        self.idle_steps = SETTLE_STEPS + 1;
+        self.moving_steps = 0;
+        self.wheel_steps = WHEEL_STEPS;
+        self.look = look;
+        self.unconfirmed = None;
+        self.recovering = false;
+    }
+
     /// Where the player stands.
     #[must_use]
     pub const fn feet(&self) -> PlanarPoint {
@@ -362,6 +396,12 @@ impl Body {
     #[must_use]
     pub const fn pose(&self) -> Pose {
         self.animator.pose()
+    }
+
+    /// Whether the body's whole-body motion is one that moves the player.
+    #[must_use]
+    pub fn is_moving(&self) -> bool {
+        self.animator.pose().motion.is_moving()
     }
 
     /// Take the frames of one message, newest first, received at `now_ms`. A message

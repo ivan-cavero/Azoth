@@ -20,7 +20,7 @@ use everfall_net::Server;
 use crate::config::world_control_enabled;
 use crate::input_log::InputLog;
 use crate::log;
-use crate::sessions::{CloseOutcome, PortLookup, Sessions};
+use crate::sessions::{CloseOutcome, PlaceOutcome, PortLookup, Sessions};
 
 const MAX_REQUEST_BYTES: usize = 256;
 const MAX_TOKEN_BYTES: usize = 64;
@@ -152,7 +152,36 @@ pub(crate) fn answer_line(
                 }
             })
         }
-        ["session" | "close" | "error", token, ..] => {
+        ["place", token, instance, generation, x, y] => {
+            let token = control_token(token)?;
+            let (Some(instance), Some(generation)) =
+                (canonical_u64(instance), canonical_u64(generation))
+            else {
+                return Some(error(token, "invalid"));
+            };
+            let (Some(x), Some(y)) = (canonical_f32(x), canonical_f32(y)) else {
+                return Some(error(token, "invalid"));
+            };
+            Some(
+                match sessions.place_generation(instance, generation, x, y) {
+                    PlaceOutcome::Placed { peer } => {
+                        log::log_peer(
+                            peer,
+                            format_args!("control place generation={generation} x={x:.3} y={y:.3}"),
+                        );
+                        reply(token, format!("place {token} placed {generation}"))
+                    }
+                    PlaceOutcome::Rejected(reason) => {
+                        log::log(format_args!(
+                            "control: rejected place instance={instance} generation={generation} reason={}",
+                            reason.as_str()
+                        ));
+                        reply(token, format!("place {token} rejected {}", reason.as_str()))
+                    }
+                },
+            )
+        }
+        ["session" | "close" | "place" | "error", token, ..] => {
             let token = control_token(token)?;
             Some(error(token, "invalid"))
         }
@@ -171,6 +200,14 @@ fn control_token(text: &str) -> Option<&str> {
 
 fn canonical_u16(text: &str) -> Option<u16> {
     canonical_u64(text).and_then(|value| u16::try_from(value).ok())
+}
+
+fn canonical_f32(text: &str) -> Option<f32> {
+    if text.is_empty() || text.len() > 32 {
+        return None;
+    }
+    let value: f32 = text.parse().ok()?;
+    (value.is_finite() && value.abs() <= 100_000.0).then_some(value)
 }
 
 fn canonical_u64(text: &str) -> Option<u64> {
@@ -479,6 +516,49 @@ mod tests {
             ),
             "error q ambiguous"
         );
+    }
+
+    #[test]
+    fn control_place_moves_only_the_named_generation() {
+        let (mut sessions, a, b) = connect_two_visible();
+        let mut server = test_server();
+        let mut input_logs = HashMap::from([
+            (a, InputLog::new(InputVerbosity::Summary)),
+            (b, InputLog::new(InputVerbosity::Summary)),
+        ]);
+        let placed = answer(
+            &mut sessions,
+            &mut server,
+            &mut input_logs,
+            "place p1 4369 1 1.5 0.5",
+        );
+        assert_eq!(placed, "place p1 placed 1");
+        let lines = sessions.refresh_remote_actors(10.0);
+        assert!(
+            lines.iter().any(|(peer, line)| *peer == b
+                && line.contains("remote-actor move")
+                && line.contains("x=1.500 y=0.500")),
+            "B should see A at the placed point: {lines:?}"
+        );
+        assert_eq!(
+            answer(
+                &mut sessions,
+                &mut server,
+                &mut input_logs,
+                "place p2 4369 9 3 4"
+            ),
+            "place p2 rejected unknown-generation"
+        );
+        assert_eq!(
+            answer(
+                &mut sessions,
+                &mut server,
+                &mut input_logs,
+                "place p3 4369 1 nan 4"
+            ),
+            "error p3 invalid"
+        );
+        assert!(sessions.contains_peer(a) && sessions.contains_peer(b));
     }
 
     #[test]

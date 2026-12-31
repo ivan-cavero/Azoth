@@ -119,6 +119,13 @@ impl PeerMovement {
         }
     }
 
+    /// Move the server's place for a local control order, clearing queued claims.
+    pub fn place(&mut self, position_wire: PlanarPoint) {
+        self.simulator.seed(position_wire);
+        self.tracker.rebaseline();
+        self.pending.clear();
+    }
+
     /// Feed one decoded `0x635` observation. Idle and malformed records only
     /// feed the load gate; a movement sample with a strictly newer timestamp is
     /// queued for the next tick. A repeated or older timestamp is dropped and
@@ -1047,5 +1054,17 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn placing_replaces_the_simulator_place_and_drops_queued_claims() {
+        let mut peer = PeerMovement::new();
+        peer.observe_input(&movement(0.0, 0.0), 0);
+        peer.drain(0);
+        peer.observe_input(&movement(1.0, 0.0), 100);
+        assert_eq!(peer.pending_len(), 1);
+        peer.place(PlanarPoint::new(10.0, 20.0));
+        assert_eq!(peer.pending_len(), 0);
+        assert_eq!(peer.position(), Some(PlanarPoint::new(10.0, 20.0)));
     }
 }

@@ -16,8 +16,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use everfall_world::Decision;
 use everfall_world::rep::ReliableStall;
 use everfall_world::{
-    Body, InventoryDecision, PeerId, PeerMovement, PlanarPoint, PostV3Ladder, RemotePlayer,
-    RepAnswer, RepError, RepSession, SequenceTable, Wardrobe, WorldState,
+    Body, EquipLoad, InventoryDecision, Look, PeerId, PeerMovement, PlanarPoint, PostV3Ladder,
+    RemotePlayer, RepAnswer, RepError, RepSession, SequenceTable, Wardrobe, WeaponKind, WorldState,
 };
 
 pub(crate) use self::remote::RemoteChanges;
@@ -72,6 +72,10 @@ struct PeerState {
     changes: RemoteChanges,
     /// When a step of this player last went out ahead of the world tick.
     shared_at_ms: Option<u64>,
+    /// Last actual body place written to the world log, as float bits and moving flag.
+    reported_place: Option<([u32; 5], bool)>,
+    /// When that line was last written, so a standing body stays fresh in the log.
+    reported_at_ms: u64,
 }
 
 /// The movement policy keeps every place this far from the feet: it is where the camera
@@ -223,6 +227,15 @@ pub(crate) enum CloseOutcome {
     /// The matching session was removed from `Sessions`; transport cleanup follows.
     Closed { peer: SocketAddr },
     /// Nothing was removed.
+    Rejected(CloseRejection),
+}
+
+/// Result of a generation-conditional control place order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlaceOutcome {
+    /// The matching session's server actor was placed at the point.
+    Placed { peer: SocketAddr },
+    /// Nothing was moved.
     Rejected(CloseRejection),
 }
 
@@ -464,6 +477,65 @@ impl Sessions {
         CloseOutcome::Closed { peer }
     }
 
+    /// Put the single live session of `generation` in `instance` at server feet `x,y`.
+    ///
+    /// The world log's next tick sees the new body and movement seed; the owner's client
+    /// is not sent a correction, so its own next camera frame may move the feet again.
+    pub(crate) fn place_generation(
+        &mut self,
+        instance: u64,
+        generation: u64,
+        x: f32,
+        y: f32,
+    ) -> PlaceOutcome {
+        if instance != self.instance {
+            return PlaceOutcome::Rejected(CloseRejection::ForeignInstance);
+        }
+        let mut matches = self
+            .by_peer
+            .iter()
+            .filter(|(_, state)| state.generation == generation)
+            .map(|(peer, _)| *peer);
+        let Some(peer) = matches.next() else {
+            return PlaceOutcome::Rejected(CloseRejection::UnknownGeneration);
+        };
+        if matches.next().is_some() {
+            return PlaceOutcome::Rejected(CloseRejection::Ambiguous);
+        }
+        let feet = PlanarPoint::new(x, y);
+        let ground = self.ground.height(feet);
+        let Some(state) = self.by_peer.get_mut(&peer) else {
+            return PlaceOutcome::Rejected(CloseRejection::UnknownGeneration);
+        };
+        let look = state.body.as_ref().map_or(
+            Look {
+                yaw: 0.0,
+                pitch: 0.0,
+            },
+            |body| body.pose().look,
+        );
+        let now_ms = state.body.as_ref().map_or(0, Body::at_ms);
+        let (kinds, shields, load) = state
+            .player
+            .as_ref()
+            .and_then(|player| player.outfit.as_ref())
+            .map_or(
+                ([WeaponKind::Unarmed; 2], [false; 2], EquipLoad::Fast),
+                |outfit| (outfit.weapon_kinds, outfit.takes_shield, outfit.equip_load),
+            );
+        if let Some(body) = &mut state.body {
+            body.place(feet, look, now_ms, ground);
+        } else {
+            let mut body = Body::new(feet, look, now_ms, kinds, shields, load);
+            body.place(feet, look, now_ms, ground);
+            state.body = Some(body);
+        }
+        state.movement.place(wire_from_feet(feet));
+        state.spawn = Some(feet);
+        self.world.record(state.id, state.movement.view());
+        PlaceOutcome::Placed { peer }
+    }
+
     /// The same sessions, with this live-session limit.
     pub(crate) fn with_max_sessions(mut self, limit: usize) -> Self {
         self.session_limit = limit;
@@ -630,6 +702,8 @@ impl Sessions {
             remote_full_logged: false,
             invalid_action_poses: 0,
             shared_at_ms: None,
+            reported_place: None,
+            reported_at_ms: 0,
             changes: RemoteChanges::default(),
         };
         self.by_peer.insert(peer, state);

@@ -219,13 +219,43 @@ impl Sessions {
         let Some(state) = self.by_peer.get_mut(&peer) else {
             return Vec::new();
         };
-        let lines = state.movement.drain(now_ms);
+        let mut lines = state.movement.drain(now_ms);
         let flowing = state.movement.stream_should_flow();
         if state.stream_flowing != flowing {
             state.session.set_player_state_flowing(flowing, clock_ms);
             state.stream_flowing = flowing;
         }
         self.world.record(state.id, state.movement.view());
+        if let Some(body) = &state.body {
+            let feet = body.feet();
+            let pose = body.pose();
+            let moving = body.is_moving();
+            let key = (
+                [
+                    feet.x.to_bits(),
+                    feet.y.to_bits(),
+                    body.height().to_bits(),
+                    pose.look.yaw.to_bits(),
+                    pose.look.pitch.to_bits(),
+                ],
+                moving,
+            );
+            if state.reported_place != Some(key)
+                || now_ms.saturating_sub(state.reported_at_ms) >= 1_500
+            {
+                state.reported_place = Some(key);
+                state.reported_at_ms = now_ms;
+                lines.push(format!(
+                    "movement-place: x={:.4} y={:.4} z={:.3} yaw={:.4} pitch={:.4} state={}",
+                    feet.x,
+                    feet.y,
+                    body.height(),
+                    pose.look.yaw,
+                    pose.look.pitch,
+                    if moving { "moving" } else { "idle" }
+                ));
+            }
+        }
         lines
     }
 }
