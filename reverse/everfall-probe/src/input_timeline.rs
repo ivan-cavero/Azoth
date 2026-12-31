@@ -26,6 +26,7 @@ pub(crate) fn run(args: &mut Args) -> Result<()> {
         .map(|text| parse_pid(&text))
         .transpose()?;
     let seconds = args.float("seconds", DEFAULT_SECONDS)?;
+    let stop_file = args.option("stop-file")?.map(PathBuf::from);
     let out = match args.option("out")? {
         Some(path) => PathBuf::from(path),
         None => probe::probe_capture(&format!("{PROBE}.json"))?,
@@ -60,13 +61,26 @@ pub(crate) fn run(args: &mut Args) -> Result<()> {
         )?;
         let window = Duration::from_secs_f64(seconds.max(0.0));
         let started = Instant::now();
-        while started.elapsed() < window {
-            thread::sleep(Duration::from_secs(1));
+        let mut next_take = started + Duration::from_secs(1);
+        let mut drain = |frames: &mut Vec<Value>| -> Result<()> {
             let mut taken = client.call("take", &json!([]), Duration::from_secs(10))?;
             if let Some(rows) = taken.as_array_mut() {
                 frames.append(rows);
             }
+            Ok(())
+        };
+        while started.elapsed() < window {
+            if stop_file.as_ref().is_some_and(|path| path.exists()) {
+                break;
+            }
+            let left = window.saturating_sub(started.elapsed());
+            thread::sleep(left.min(Duration::from_millis(100)));
+            if Instant::now() >= next_take {
+                drain(&mut frames)?;
+                next_take += Duration::from_secs(1);
+            }
         }
+        drain(&mut frames)?;
         Ok(())
     })();
     let lost = client.is_detached();

@@ -31,9 +31,10 @@ orderly when `--stop-file` appears, so a long live session can be stopped withou
 one with `VA@1`, and reports what they returned. `--fields` reads that object too: `1cd3:1` is one byte at +0x1cd3, `8>20` follows the
 pointer at +8. `--every 60` reads those fields every 60 ms, for a timeline. Use it to compare the local body with a remote one.
 
-`input-timeline --seconds 60 --out FILE` notes, for each input frame the client builds, the
+`input-timeline --seconds 60 [--stop-file FILE] [--out FILE]` notes, for each input frame the client builds, the
 actions, the camera, the player's real place, the animation layers, and the place of the other
-bodies. Run it on two clients at once to compare what one does with what the other shows.
+bodies. Run it on two clients at once to compare what one does with what the other shows. It stops
+orderly when `--stop-file` appears and writes the frames taken so far.
 
 `watch-write` sets a Frida hardware write watchpoint on every client thread (and on new
 threads every 400 ms) for one word: `--target local|remote` resolves the CCCharInstance helper
