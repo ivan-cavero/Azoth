@@ -46,6 +46,15 @@ pub enum InputAction {
     ZoomIn = 237,
     /// The wheel moved the camera away.
     ZoomOut = 219,
+    /// Ability slot 1 (key q) pressed. Measured bit 402
+    /// (`research/findings/2026-12-26-ability-input-bits-live.md`).
+    Ability1 = 402,
+    /// Ability slot 2 (key r) pressed. Measured bit 115 (also the `reload/attack_special3` key).
+    Ability2 = 115,
+    /// Ability slot 3 (key f) pressed. Measured bit 139.
+    Ability3 = 139,
+    /// Rune ability (key g) pressed. Measured bit 450.
+    RuneAbility = 450,
 }
 
 const WORDS: usize = 19;
@@ -107,5 +116,25 @@ impl InputActions {
             }
         }
         Ok(Self(words))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_measured_ability_bits_are_in_the_action_words() {
+        let actions = InputActions::of(&[
+            InputAction::Ability1,
+            InputAction::Ability2,
+            InputAction::Ability3,
+            InputAction::RuneAbility,
+        ]);
+        assert!(actions.contains(InputAction::Ability1));
+        assert!(actions.contains(InputAction::Ability2));
+        assert!(actions.contains(InputAction::Ability3));
+        assert!(actions.contains(InputAction::RuneAbility));
+        assert!(!actions.contains(InputAction::Block));
     }
 }

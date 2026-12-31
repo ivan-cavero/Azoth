@@ -20,6 +20,7 @@
 //! and paced as the capture and the reference send them. It, too, opens no
 //! socket.
 
+mod abilities;
 mod animation;
 mod body;
 mod dispatcher;
@@ -36,6 +37,9 @@ pub mod rep;
 mod stamina;
 mod weapon;
 
+pub use crate::abilities::{
+    AbilityState, AbilityTable, ActiveAction, CooldownRow, MasteryRank, MasteryTable, Refusal,
+};
 pub use crate::animation::{Look, Motion, Playing, Pose, SequenceTable, Way, Weapon};
 pub use crate::body::Body;
 pub use crate::dispatcher::{
