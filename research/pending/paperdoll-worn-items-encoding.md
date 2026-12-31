@@ -2,8 +2,8 @@
 id: pending-paperdoll-worn-items-encoding
 title: Name the remaining full-item fields, trace perk/item numbering and confirm a single-item edit live
 area: inventory
-priority: normal
-state: open
+priority: later
+state: dropped
 blocked_by:
 system: inventory-equipment
 sources: [research/findings/2026-12-24-paperdoll-private-group-and-worn-items.md]
@@ -20,3 +20,7 @@ Live tooltips on 2026-12-24 (client A, build 1.460.6033.6024067) resolved the 20
 **Solved, 2026-12-24**: points 1 and 2, the perk and item numbers, by reading the client's own lists
 ([finding](../findings/2026-12-24-item-and-perk-numbers.md)). Left: read the perk list after another start to see that
 its order holds, and points 3 and 5.
+
+## Closed
+
+- 2026-12-30: deferred backlog in pending triage (priority later); not obsolete. Reopen when its phase starts.

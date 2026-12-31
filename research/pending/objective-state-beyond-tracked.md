@@ -2,8 +2,8 @@
 id: pending-objective-state-beyond-tracked
 title: Update more objective state than the tracked list
 area: objectives
-priority: normal
-state: open
+priority: later
+state: dropped
 blocked_by:
 system:
 sources: [docs/archive/logs/status.md:63, research/findings/2026-11-02-type-3857-body-parses.md, research/findings/2026-11-03-tracked-completed-objective-layouts.md]
@@ -19,3 +19,7 @@ Finished when the server sends an update that changes the number of entries, and
 - Open question from `finding-2026-11-03-tracked-completed-objective-layouts`: How does the optional member counter progress during tracked full replacement?
 - Open question from `finding-2026-11-03-tracked-completed-objective-layouts`: Whether the readiness check and rendered result hold on stock (unverified on stock)?
 - Open question from `finding-2026-11-03-tracked-completed-objective-layouts`: What maps completed objectives, if anything (no completed-objective mapping is implied)?
+
+## Closed
+
+- 2026-12-30: deferred backlog in pending triage (priority later); not obsolete. Reopen when its phase starts.

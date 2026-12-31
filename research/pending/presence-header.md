@@ -2,8 +2,8 @@
 id: pending-presence-header
 title: Decode the 16-byte header and the tail of the presence message
 area: protocol
-priority: normal
-state: open
+priority: later
+state: dropped
 blocked_by:
 system:
 sources: [docs/archive/logs/status.md:63, research/atlas/meanings.md:86, research/UNNAMED.md, research/findings/2026-10-25-presence-addactor-type-121.md]
@@ -18,3 +18,7 @@ Finished when both have named fields, and the Rust server can write the message.
 - Open question from `research/UNNAMED.md`: The `count_payload` and tail semantics of the presence payload remain unknown.
 - Open question from `finding-2026-10-25-presence-addactor-type-121`: Are the leading 16 bytes of the presence message an ActorGuid? The facet "never interprets those bytes" and no 16-byte comparison exists in an actor context.
 - Open question from `finding-2026-10-25-presence-addactor-type-121`: What are the remaining fields of the add-actor message beyond the fixed 16-byte head?
+
+## Closed
+
+- 2026-12-30: deferred backlog in pending triage (priority later); not obsolete. Reopen when its phase starts.

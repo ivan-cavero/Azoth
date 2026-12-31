@@ -3,7 +3,7 @@ id: pending-remote-state-rate
 title: Keep 20 states per second for each player in sight affordable with many players
 area: replication
 priority: later
-state: open
+state: dropped
 blocked_by:
 system: scale-soak
 sources: [finding-2026-12-24-others-play-a-player-late]
@@ -27,3 +27,7 @@ the rate either stays or drops without changing how late a client shows others.
   135 MB/s. Next: fewer states for players far away, smaller states, and no full pass in each tick.
 - 2026-12-24: each step of a player goes to every observer, also at rest. With 4 states per second
   at rest the client showed others 200 to 420 ms late, and the change made a run look uneven.
+
+## Closed
+
+- 2026-12-30: deferred backlog in pending triage (priority later); not obsolete. Reopen when its phase starts.

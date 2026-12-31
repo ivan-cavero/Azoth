@@ -2,8 +2,8 @@
 id: pending-client-phase-maps
 title: Finish the map of each screen, from launch to the world
 area: reverse
-priority: normal
-state: open
+priority: later
+state: dropped
 blocked_by:
 system:
 sources: [research/docs/DECOMP-PLAN.md:45, research/docs/DECOMP-PLAN.md:47, research/docs/DECOMP-PLAN.md:48, research/docs/DECOMP-PLAN.md:49, research/docs/DECOMP-PLAN.md:52]
@@ -18,3 +18,7 @@ Finished when each of the five phases has its messages, transitions and function
 - Server list request and response, and the selection commit. State when collected: The atlas says worlds/list has no captured body; no completion mark was found. (`research/docs/DECOMP-PLAN.md:48`)
 - List, create, delete and appearance data. State when collected: The atlas says the characters list, create and validator bodies are uncaptured. (`research/docs/DECOMP-PLAN.md:49`)
 - Movement and physics authority, interaction, menus and zoning. State when collected: Movement validation exists, but interaction and zoning remain partial. (`research/docs/DECOMP-PLAN.md:52`)
+
+## Closed
+
+- 2026-12-30: deferred backlog in pending triage (priority later); not obsolete. Reopen when its phase starts.

@@ -3,7 +3,7 @@ id: pending-body-module-split
 title: Split body.rs, which holds how a player goes, stands and is seen in one file
 area: server-core
 priority: later
-state: open
+state: dropped
 blocked_by:
 system: remote-players
 sources: [finding-2026-12-28-owner-path-in-moves]
@@ -16,3 +16,7 @@ camera shows, and one who stands.
 Finished when each of them can be read and tested alone, and the replay of all scenes gives the same bytes as before.
 
 Left alone on purpose on 2026-12-28: a split beside changes of behavior would hide them.
+
+## Closed
+
+- 2026-12-30: deferred backlog in pending triage (priority later); not obsolete. Reopen when its phase starts.

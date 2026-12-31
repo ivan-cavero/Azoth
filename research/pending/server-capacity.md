@@ -3,7 +3,7 @@ id: pending-server-capacity
 title: Measure 2,500 active players, then work toward 10,000
 area: server-core
 priority: later
-state: open
+state: dropped
 blocked_by:
 system:
 sources: [docs/archive/logs/roadmap.md:332]
@@ -34,3 +34,7 @@ Finished when a sustained load has a run with hardware, latency, tick times and 
 - Order: map cells and a receive that touches one connection (limits 2 and 3), then smaller and fewer states
   (limit 1), then [zones and layers](server-zones-layers.md). Measure before and after each with
   [simulated clients](simulated-clients.md) already checked against a real one.
+
+## Closed
+
+- 2026-12-30: deferred backlog in pending triage (priority later); not obsolete. Reopen when its phase starts.

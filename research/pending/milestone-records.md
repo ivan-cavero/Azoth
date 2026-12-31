@@ -3,7 +3,7 @@ id: pending-milestone-records
 title: Record the milestones instead of computing them
 area: docs
 priority: later
-state: open
+state: dropped
 blocked_by:
 system:
 sources: [platform/intranet/README.md]
@@ -20,3 +20,7 @@ Activity shows those files.
 
 - A possible format: `research/progress/milestones/<date>-<slug>.md` with `id`, `date`, `title`, `state` (`reached` or `planned`) and `runs`, which must be confirmed when it is reached.
 - `research/KNOWLEDGE.md`, `tools/everfall-knowledge` and `platform/intranet/src/record.rs` have to change together.
+
+## Closed
+
+- 2026-12-30: deferred backlog in pending triage (priority later); not obsolete. Reopen when its phase starts.

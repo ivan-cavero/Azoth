@@ -3,7 +3,7 @@ id: pending-intranet-stability-fields
 title: Record a crash marker and dates for pending state changes
 area: docs
 priority: later
-state: open
+state: dropped
 blocked_by:
 system:
 sources: [platform/intranet/README.md]
@@ -24,3 +24,7 @@ became blocked or closed, validated by `tools\blood.ps1 records check` and read 
 - A minimal record change could add an optional `crash: true` to findings or runs and optional
   dated entries in pending; both readers and the records tool would have to change together.
 - Do not add a parallel structured file: keep one fact in one record (KNOWLEDGE.md).
+
+## Closed
+
+- 2026-12-30: deferred backlog in pending triage (priority later); not obsolete. Reopen when its phase starts.

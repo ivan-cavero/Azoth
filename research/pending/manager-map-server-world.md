@@ -3,7 +3,7 @@ id: pending-manager-map-server-world
 title: Turn the Everfall Console map into a live server-world map
 area: client-manager
 priority: later
-state: open
+state: dropped
 blocked_by:
 system:
 sources: [platform/client-manager/README.md, platform/client-manager/src/view/map.rs, platform/client-manager/src/chart.rs, platform/client-manager/src/server.rs]
@@ -68,3 +68,7 @@ Clicking a mark must only ever select or ask; it must not send a write by itself
    and stale rule apply unchanged.
 3. Only after a kind's data is verified live, its readable actions are added through the guarded
    endpoint.
+
+## Closed
+
+- 2026-12-30: deferred backlog in pending triage (priority later); not obsolete. Reopen when its phase starts.
