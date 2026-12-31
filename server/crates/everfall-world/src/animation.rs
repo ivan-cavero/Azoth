@@ -42,6 +42,9 @@ use crate::weapon::WeaponKind;
 const SHORT_RUN_MS: u32 = 250;
 /// A dodge asked for during another one starts here, and so does the guard.
 const DODGE_AGAIN_MS: u32 = 450;
+/// After a dodge the client plays its recovery idle for this long; a run key inside it
+/// starts the run without the start clip (bow-rolls 2026-12-31).
+const DODGE_RECOVERY_MS: u32 = 300;
 /// A press this long after a first charged swing charges the second one. Nobody tried sooner.
 const HEAVY_CHAIN_MS: u32 = 1600;
 const STANDING_JUMP_LEAVE_MS: u32 = 950;
@@ -108,6 +111,8 @@ pub(crate) struct Animator {
     walked: bool,
     /// A dodge began in this step, maybe the same as the one before.
     dodged: bool,
+    /// When the last dodge ended, for the recovery idle after it.
+    dodge_ended_ms: Option<u32>,
     stamina: Stamina,
     /// Where the body faced when the arms began their sequence.
     turned_from: f32,
@@ -136,6 +141,7 @@ impl Animator {
             jumped: false,
             walked: false,
             dodged: false,
+            dodge_ended_ms: None,
             stamina: Stamina::full(now_ms),
             turned_from: look.yaw,
             pose: Pose::standing(look, now_ms),
@@ -159,6 +165,13 @@ impl Animator {
     pub(crate) const fn draw_at_once(&mut self, weapon: Weapon) {
         self.stance.weapon = weapon;
         self.stance.drawn = true;
+    }
+
+    /// Notes when a dodge finished so the recovery idle can tell a run key after it.
+    fn remember_dodge_end(&mut self, motion: Motion, now_ms: u32) {
+        if matches!(self.pose.motion, Motion::Dodge(_)) && !matches!(motion, Motion::Dodge(_)) {
+            self.dodge_ended_ms = Some(now_ms);
+        }
     }
 
     /// The load class that tells how fast the player goes: a dodge keeps the one it began with.
@@ -217,6 +230,7 @@ impl Animator {
         }
         self.note_hand_keys(actions, now_ms);
         let motion = self.next_motion(actions, input, support, now_ms);
+        self.remember_dodge_end(motion, now_ms);
         let arms = self
             .next_arms(actions, input, motion, now_ms)
             .with_motion(self.arms, motion);
@@ -261,7 +275,11 @@ impl Animator {
         if let Some((walk, _)) = walk {
             sequence = Some(walk);
         }
-        let aim = self.aim_pose(overlay.aim, walk.map(|(_, pose)| pose), now_ms);
+        let walk_pose = overlay
+            .walk
+            .filter(|_| matches!(motion, Motion::Strafe | Motion::RunStart))
+            .map(|(_, pose)| pose);
+        let aim = self.aim_pose(overlay.aim, walk_pose, now_ms);
         if motion != self.pose.motion || self.dodged {
             self.pose.full_body.play(motion.state(), sequence, now_ms);
         } else if self.stance != before || sequence != self.pose.full_body.sequence {
@@ -593,7 +611,7 @@ impl Animator {
         if actions.contains(InputAction::Jump) && self.load != EquipLoad::Overburdened {
             return Motion::Jump(Way::of(actions));
         }
-        self.movement(actions, input, elapsed)
+        self.movement(actions, input, elapsed, now_ms)
     }
 
     /// What a light attack goes on with, or `None` once the body is free.
@@ -622,6 +640,10 @@ impl Animator {
         {
             return Some(dodge);
         }
+        let walks = elapsed >= leaves.walk && direction(actions).is_some();
+        if walks {
+            return None;
+        }
         if let Some(chain) = self.stance.chain(place, self.kinds) {
             let in_time = (chain.press_from_ms..=chain.press_until_ms).contains(&elapsed);
             if input.attack_pressed && in_time {
@@ -636,7 +658,6 @@ impl Animator {
                 });
             }
         }
-        let walks = elapsed >= leaves.walk && direction(actions).is_some();
         let changes = elapsed >= leaves.weapon && self.leaves_weapon();
         if changes && direction(actions).is_none() {
             return Some(Motion::Idle);
@@ -679,7 +700,13 @@ impl Animator {
     }
 
     /// The motion of a player who does not attack.
-    fn movement(&mut self, actions: &InputActions, input: ActionInput, elapsed: u32) -> Motion {
+    fn movement(
+        &mut self,
+        actions: &InputActions,
+        input: ActionInput,
+        elapsed: u32,
+        now_ms: u32,
+    ) -> Motion {
         let motion = self.pose.motion;
         let over = self
             .stance
@@ -736,6 +763,13 @@ impl Animator {
             (Some(_), _) if self.stance.posture != Posture::Stand => Motion::Run,
             // The script passes one step through its walking state.
             (Some(_), Motion::RunStop | Motion::StepStop | Motion::StrafeStop) => Motion::Strafe,
+            (Some(_), Motion::Idle)
+                if self
+                    .dodge_ended_ms
+                    .is_some_and(|at| now_ms.wrapping_sub(at) <= DODGE_RECOVERY_MS) =>
+            {
+                Motion::Run
+            }
             (Some(_), _) => Motion::RunStart,
             (None, Motion::RunStart) if elapsed < SHORT_RUN_MS => Motion::StepStop,
             (None, Motion::Run) if self.jumped && elapsed < SHORT_RUN_MS => Motion::StepStop,

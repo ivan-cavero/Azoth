@@ -168,6 +168,119 @@ fn an_attack_is_not_a_run_even_with_a_movement_key() {
 }
 
 #[test]
+fn a_run_key_after_a_dodge_skips_the_run_start() {
+    let look = Look {
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    let mut animator = Animator::new(
+        look,
+        0,
+        [WeaponKind::Unarmed; 2],
+        [false; 2],
+        EquipLoad::Normal,
+    );
+    let mut now = 0;
+    now += STEP_MS;
+    animator.step(
+        &InputActions::of(&[InputAction::Dodge]),
+        look,
+        Support::Ground,
+        now,
+        &SequenceTable::default(),
+    );
+    for _ in 0..40 {
+        now += STEP_MS;
+        animator.step(
+            &InputActions::of(&[]),
+            look,
+            Support::Ground,
+            now,
+            &SequenceTable::default(),
+        );
+        if !matches!(animator.pose().motion, Motion::Dodge(_)) {
+            break;
+        }
+    }
+    assert!(!matches!(animator.pose().motion, Motion::Dodge(_)));
+    now += STEP_MS;
+    animator.step(
+        &InputActions::of(&[InputAction::Forward]),
+        look,
+        Support::Ground,
+        now,
+        &SequenceTable::default(),
+    );
+    assert_eq!(animator.pose().motion, Motion::Run);
+}
+
+#[test]
+fn an_aim_pressed_on_the_first_run_step_uses_the_walking_aim_pose() {
+    let look = Look {
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    let mut animator = Animator::new(
+        look,
+        0,
+        [WeaponKind::Blunderbuss, WeaponKind::Blunderbuss],
+        [false; 2],
+        EquipLoad::Normal,
+    );
+    animator.draw_at_once(Weapon::First);
+    animator.step(
+        &InputActions::of(&[InputAction::Forward, InputAction::Block]),
+        look,
+        Support::Ground,
+        STEP_MS,
+        &SequenceTable::default(),
+    );
+    let pose = animator.pose();
+    assert_eq!(pose.full_body.state, 25);
+    assert_eq!(pose.aim.and_then(|aim| aim.sequence), Some(406));
+}
+
+#[test]
+fn walking_leaves_the_spear_swing_before_the_next_chain_attack() {
+    let look = Look {
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    let mut animator = Animator::new(
+        look,
+        0,
+        [WeaponKind::Spear, WeaponKind::Spear],
+        [false; 2],
+        EquipLoad::Normal,
+    );
+    animator.draw_at_once(Weapon::First);
+    let mut seen = Vec::new();
+    for now in (STEP_MS..=2_450).step_by(STEP_MS as usize) {
+        let press = matches!(now, 50 | 550 | 1_150);
+        let mut actions = vec![InputAction::Forward];
+        if press {
+            actions.push(InputAction::AttackPressed);
+        }
+        animator.step(
+            &InputActions::of(&actions),
+            look,
+            Support::Ground,
+            now,
+            &SequenceTable::default(),
+        );
+        let motion = animator.pose().motion;
+        if seen.last() != Some(&motion) {
+            seen.push(motion);
+        }
+    }
+    assert!(
+        seen.windows(2)
+            .any(|pair| pair == [Motion::Strike(1), Motion::RunStart]),
+        "{seen:?}"
+    );
+}
+
+#[test]
 fn dodges_chain_until_the_player_is_tired() {
     let dodge: &[InputAction] = &[InputAction::Dodge];
     let row = [(dodge, 1), (&[][..], 14)];
