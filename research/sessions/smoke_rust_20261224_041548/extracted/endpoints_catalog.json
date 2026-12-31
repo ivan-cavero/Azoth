@@ -1,0 +1,11 @@
+{
+  "utc": "2026-12-24T03:15:58.874Z",
+  "channelName": null,
+  "count": 0,
+  "endpoints": [],
+  "notes": [
+    "HTTPS: mock these hosts (hosts file + CA) for private login.",
+    "UDP/DTLS: the queue ticket RepAddress must point at OUR socket.",
+    "Omni CreateSession still wants a local Steam ticket; Steam open, Amazon not."
+  ]
+}
