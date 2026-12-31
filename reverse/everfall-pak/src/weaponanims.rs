@@ -596,7 +596,7 @@ const CELLS: &[Cell] = &[
     },
     Cell {
         name: "heavy_1",
-        fragment: "Attack_Heavy_Charged",
+        fragment: "Attack_Heavy_Charged_C2",
         extra: &[],
     },
     Cell {
