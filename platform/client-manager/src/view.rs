@@ -1,6 +1,7 @@
 //! The window: the bar with the pages, the open page and the line that says what happened.
 //!
 //! It follows DESIGN.md. Every page has its own file and `kit` has what they share.
+mod arsenal;
 mod client;
 mod clients;
 mod kit;
@@ -14,28 +15,29 @@ use crate::{
     control::Holder,
 };
 use kit::{
-    BRASS_300, BRASS_400, CAPTION, CONTROL, INK_700, INK_800, INK_900, INK_950, LACRE, Look, Mark,
-    VELLUM_100, VELLUM_300, VELLUM_500, body, button, c, caption, hairline, headline, label, mark,
-    nav, segments, wordmark,
+    BRASS_300, BRASS_400, CAPTION, CONTROL, INK_700, INK_800, INK_850, INK_900, INK_950, LACRE,
+    Look, Mark, VELLUM_100, VELLUM_300, VELLUM_500, body, button, c, caption, hairline, headline,
+    label, mark, nav, segments, wordmark,
 };
 use rune::{Cx, El, HelpLook, Icon, Key, KeyEvent, LiveRegion, Tx, col, el, icon, row, spacer};
 use std::sync::atomic::Ordering::Relaxed;
 
 pub(super) const TITLE_HEIGHT: f32 = 56.;
 const STATUS_HEIGHT: f32 = 40.;
-const MARGIN: f32 = 20.;
+const MARGIN: f32 = 24.;
 static SEAL: Icon = Icon::svg(
     "everfall-seal",
     include_str!("../../../docs/design/assets/everfall-seal.svg"),
 );
 
 /// The pages in the bar, opened with Ctrl and their place.
-const PAGES: [(Page, &str, &str); 5] = [
+const PAGES: [(Page, &str, &str); 6] = [
     (Page::Clients, "page-clients", "Clients"),
     (Page::Preview, "page-preview", "Preview"),
     (Page::Map, "page-map", "Map"),
     (Page::Server, "page-server", "Server"),
     (Page::Sessions, "page-sessions", "Sessions"),
+    (Page::Arsenal, "page-arsenal", "Arsenal"),
 ];
 
 pub(super) fn on_key(s: &mut State, event: &KeyEvent, _: &mut Tx) -> bool {
@@ -67,10 +69,11 @@ fn tabs(s: &State) -> El {
             .checked(is_open)
             .focusable(true)
             .help(format!("Ctrl+{number}"))
-            .h(TITLE_HEIGHT)
-            .px(14.)
+            .h(TITLE_HEIGHT - 1.)
+            .px(12.)
+            .mx(2.)
             .center()
-            .hover_fill(c(INK_800))
+            .hover_fill(c(INK_850))
             .on_press(move |s: &mut State| app::go(s, page))
             .child(nav(name, ink))
             .children(is_open.then(|| {
@@ -117,15 +120,17 @@ fn services(s: &State) -> El {
         .label(format!("{text}. Open the server page"))
         .focusable(true)
         .h(CONTROL)
-        .px(12.)
+        .px(11.)
         .gap(8.)
         .center_y()
         .radius(6.)
+        .fill(c(INK_850))
+        .border(1., hairline())
         .hover_fill(c(INK_800))
         .press_fill(c(INK_700))
         .on_press(|s: &mut State| app::go(s, Page::Server))
         .child(mark(sign))
-        .child(label(text, VELLUM_300))
+        .child(label(text, VELLUM_100))
 }
 
 fn top(s: &State, cx: &Cx<State>) -> El {
@@ -133,12 +138,13 @@ fn top(s: &State, cx: &Cx<State>) -> El {
     let brand = row()
         .h_full()
         .pl(MARGIN + insets.leading)
-        .pr(24.)
+        .pr(22.)
         .gap(10.)
         .center_y()
         .window_drag()
-        .child(icon(&SEAL, 26.).color(c(VELLUM_100)).a11y_hidden())
+        .child(icon(&SEAL, 24.).color(c(BRASS_300)).a11y_hidden())
         .child(wordmark("Everfall"))
+        .child(el().w(1.).h(16.).fill(hairline()))
         .child(caption("Console", VELLUM_500));
     row()
         .w_full()
@@ -149,7 +155,7 @@ fn top(s: &State, cx: &Cx<State>) -> El {
         .child(tabs(s))
         .child(row().grow(1.).h_full().window_drag())
         .child(services(s))
-        .child(el().w(insets.trailing + 12.))
+        .child(el().w(insets.trailing + 14.))
 }
 
 fn status(s: &State) -> El {
@@ -289,6 +295,7 @@ pub(super) fn root(s: &State, cx: &mut Cx<State>) -> El {
         Page::Map => ("map", map::page(s)),
         Page::Server => ("server", server::page(s)),
         Page::Sessions => ("sessions", sessions::page(s, area)),
+        Page::Arsenal => ("arsenal", arsenal::page(s, area)),
     };
     let line = || el().w_full().h(1.).fill(hairline());
     col()

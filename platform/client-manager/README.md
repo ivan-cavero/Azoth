@@ -25,7 +25,7 @@ target/release/efm.exe status     # any command; prints one JSON object per line
 | Server | Gateway, world server and Caddy: state, start, stop, restart, logs, host names and certificate. |
 | Sessions | Every launch, with its pictures and what was logged about it. |
 
-Ctrl+1 to Ctrl+5 open the pages (Clients, Preview, Map, Server, Sessions), and Escape leaves a client.
+Ctrl+1 to Ctrl+6 open the pages (Clients, Preview, Map, Server, Sessions, Arsenal), and Escape leaves a client.
 On the map, drag or use the arrow keys to move, the wheel or `+` and `-` to zoom, and Home to see
 everybody. A button that waits says why. The Preview grid takes any number of running clients from the
 sample; today Everfall Console launches the four slots A to D.
@@ -132,6 +132,29 @@ writes a one-row sheet of the result, with no reservation beyond what `capture` 
 ## Offline recording checks
 
 `efm verdict DIR [--actor A|B]` compares `actor.json` and `watcher.json` of a scene folder (plus `steps.csv` and `identity.json`); it decides the other body, reports the delay, and checks animations, direction, place, height and weapon state. `efm show DIR FROM_MS TO_MS` prints the state changes in a window. Use these instead of writing comparison scripts.
+
+## Live arsenal
+
+```text
+efm places                                     named places from places.json
+efm ensure A [B...]                            start/enter and reuse clients already in the world
+efm go A 9345 2786 [--tol 0.45] [--timeout 20] closed-loop walk with screen hints, jump/detour/backtrack
+efm face A B | efm face A 9345 2786            turn towards the other client or a point
+efm meet A B --at ramp --distance 3            bring both around a place, facing each other
+efm place A 9345 2787                          move the server actor through local world control
+efm scenarios                                  list scenario JSON files
+efm run wall [--out DIR] [--both-ways]        run a scenario; records and writes result.json/verdict.txt
+efm go A spawn --route wall-return             walk through a named route from places.json
+```
+
+Scenarios live in `platform/client-manager/scenarios/*.json`. Steps can be `wait`, `key`, `look`,
+`face`, `go`, `button`, `click`, `move`, `wheel`, `dodge`, `wear` or `picture`. With `record` true the runner
+spawns `everfall-probe input-timeline` for actor and watcher, writes `result.json`, `steps.csv` and
+`verdict.txt`, and calibrates identity with a jump unless `verify_identity` is off.
+
+`go` reads the server's `movement-place` body line and a small screen summary from `capture::preview`;
+it turns with measured mouse counts, walks in short steps, and records blocked, jump, detour and backtrack
+counts. `place` moves the server actor only for now: the owner client's next camera frame can take it back.
 
 ## For people
 

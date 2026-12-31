@@ -1,7 +1,7 @@
 //! Every launch of every client, with its pictures and what was logged about it.
 use super::kit::{
     self, CONTROL, Entry, GAP, Look, Mark, PAD, SIDE, VELLUM_100, VELLUM_300, VELLUM_500, act,
-    body, caption, card, clock, day_and_time, empty, headline, label, title,
+    body, caption, card, clock, day_and_time, empty, label, page_header, title,
 };
 use crate::{
     app::{self, Action, CAPTURES, Run, State},
@@ -73,9 +73,7 @@ pub(super) fn page(s: &State, [w, _]: [f32; 2]) -> El {
                 .h(CONTROL)
                 .gap(GAP)
                 .center_y()
-                .child(headline("Sessions"))
-                .child(label(text, VELLUM_300))
-                .child(spacer())
+                .child(page_header("Sessions", &text).grow(1.).min_w(0.))
                 .child(folder),
         )
         .child(shown)

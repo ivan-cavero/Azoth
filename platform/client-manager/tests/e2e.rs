@@ -362,6 +362,7 @@ fn the_keyboard_reaches_every_page() {
         ("3", "Map"),
         ("4", "Server"),
         ("5", "Sessions"),
+        ("6", "Arsenal"),
     ] {
         let screen = scratch.screen("demo", &[page(0.1, digit)]);
         assert_eq!(screen.page(), name);
@@ -405,6 +406,8 @@ fn every_page_fits_the_smallest_window() {
         ("demo", vec!["open-A", "show-C"]),
         ("demo", vec!["open-A", "show-D"]),
         ("demo", vec!["page-preview"]),
+        ("demo", vec!["page-arsenal"]),
+        ("demo", vec!["page-arsenal", "arsenal-run-1"]),
         ("demo", vec!["page-map", "map-paths", "map-views"]),
         ("idle", vec!["page-preview"]),
         ("quiet", vec!["page-preview"]),

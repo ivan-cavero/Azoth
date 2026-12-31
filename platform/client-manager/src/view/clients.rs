@@ -1,8 +1,8 @@
 //! All clients at once: what they show, who has them and what happened last.
 use super::kit::{
-    self, CONTROL, Entry, GAP, INK_950, LACRE, Look, Mark, PAD, VELLUM_100, VELLUM_300, VELLUM_500,
-    act, body, button, c, caption, card, empty, graph, hairline, headline, label, mark, memory,
-    meta, percent, segments, title,
+    self, CONTROL, Entry, GAP, INK_900, INK_950, LACRE, Look, Mark, PAD, VELLUM_100, VELLUM_300,
+    VELLUM_500, act, body, button, c, caption, card, empty, graph, hairline, mark, memory, meta,
+    monogram, page_header, percent, segments, title,
 };
 use crate::{
     app::{self, Action, Detail, Page, State, index, offers},
@@ -16,7 +16,7 @@ use rune::{El, SurfaceFit, col, el, row, spacer};
 use std::sync::atomic::Ordering::Relaxed;
 
 /// Everything of a card except its picture: the name, the holder, the figures and the buttons.
-const CARD: f32 = PAD + 40. + GAP + GAP + 16. + GAP + CONTROL + PAD;
+const CARD: f32 = PAD + 48. + GAP + GAP + 46. + GAP + CONTROL + PAD;
 /// The buttons of a card need this much.
 const NARROWEST: f32 = 320.;
 /// A client that does not run.
@@ -45,15 +45,7 @@ pub(super) fn page(s: &State, [w, h]: [f32; 2]) -> El {
         .w_full()
         .h_full()
         .gap(GAP)
-        .child(
-            row()
-                .w_full()
-                .h(CONTROL)
-                .gap(GAP)
-                .center_y()
-                .child(headline("Clients"))
-                .child(label(text, VELLUM_300)),
-        )
+        .child(page_header("Clients", &text).w_full())
         .child(
             row()
                 .w_full()
@@ -227,19 +219,21 @@ pub(super) fn live_picture(s: &State, client: &Client) -> El {
 }
 
 /// The name of a client and how it is, with one more line about it.
-fn heading(slot: Slot, sign: Mark, text: String, more: String) -> El {
+pub(super) fn heading(slot: Slot, sign: Mark, text: String, more: String) -> El {
     let ink = if sign == Mark::Bad { LACRE } else { VELLUM_300 };
     col()
         .w_full()
+        .gap(4.)
         .child(
             row()
                 .w_full()
-                .h(20.)
-                .gap(8.)
+                .h(28.)
+                .gap(10.)
                 .center_y()
-                .child(mark(sign))
+                .child(monogram(&slot.to_string()))
                 .child(title(format!("Client {slot}")))
                 .child(spacer())
+                .child(mark(sign))
                 .child(
                     caption(text.clone(), ink)
                         .truncate()
@@ -271,13 +265,7 @@ fn client_card(s: &State, client: &Client, picture: f32) -> El {
         ("GPU", percent(usage.gpu_percent)),
         ("RAM", memory(usage.ram_mib)),
     ];
-    let figures = figures.map(|(name, value)| {
-        row()
-            .gap(6.)
-            .center_y()
-            .child(caption(name, VELLUM_500))
-            .child(meta(value, VELLUM_100))
-    });
+    let figures = figures.map(|(name, value)| kit::statistic(name, value));
     // The client's page has every button and says what the others wait for.
     let is_lost = sign == Mark::Bad;
     let now = offers(client).into_iter().filter(|offer| {
@@ -295,7 +283,17 @@ fn client_card(s: &State, client: &Client, picture: f32) -> El {
         .min_w(0.)
         .child(heading(slot, sign, text, who))
         .child(live_picture(s, client).h(picture).on_press(open))
-        .child(row().w_full().justify_between().children(figures))
+        .child(
+            row()
+                .w_full()
+                .justify_between()
+                .py(4.)
+                .px(10.)
+                .radius(4.)
+                .fill(c(INK_900))
+                .border(1., hairline())
+                .children(figures),
+        )
         .child(
             row()
                 .w_full()
@@ -357,6 +355,7 @@ fn stopped_row(s: &State, slot: Slot) -> El {
         .h(STOPPED)
         .gap(8.)
         .center_y()
+        .child(monogram(&slot.to_string()))
         .child(mark(Mark::Off))
         .child(title(format!("Client {slot}")))
         .child(

@@ -1,9 +1,9 @@
 //! All running clients side by side: a live picture, where each one is and who has it.
 use super::{
-    clients::{holder, live_picture, state},
+    clients::{heading, holder, live_picture, state},
     kit::{
-        CONTROL, GAP, LACRE, Look, Mark, PAD, VELLUM_100, VELLUM_300, VELLUM_500, body, button,
-        caption, card, empty, headline, label, mark, meta, point, title,
+        GAP, INK_900, Look, Mark, PAD, VELLUM_100, VELLUM_300, VELLUM_500, body, button, c,
+        caption, card, empty, hairline, label, mark, meta, page_header, point,
     },
     map::whereabouts,
 };
@@ -41,13 +41,7 @@ pub(super) fn page(s: &State, [w, _]: [f32; 2]) -> El {
         (false, 1) => "1 client is running".to_owned(),
         (false, n) => format!("{n} clients are running"),
     };
-    let header = row()
-        .w_full()
-        .h(CONTROL)
-        .gap(GAP)
-        .center_y()
-        .child(headline("Preview"))
-        .child(label(text, VELLUM_300));
+    let header = page_header("Preview", &text).w_full();
     let shown = match &s.sample {
         None => empty(
             Mark::Unknown,
@@ -87,7 +81,7 @@ fn detail(name: &str, value: El, height: f32) -> El {
         .h(height)
         .gap(GAP)
         .center_y()
-        .child(row().w(84.).child(caption(name, VELLUM_500)))
+        .child(row().w(70.).child(caption(name, VELLUM_500)))
         .child(row().grow(1.).min_w(0.).gap(8.).center_y().child(value))
 }
 
@@ -128,7 +122,6 @@ fn position(s: &State, client: &Client) -> El {
 fn client_card(s: &State, client: &Client, width: f32) -> El {
     let slot = client.slot;
     let (sign, words) = state(client);
-    let ink = if sign == Mark::Bad { LACRE } else { VELLUM_300 };
     let mut who = holder(&client.holder);
     if let Some(probe) = &client.probe {
         who = format!("{who} · probe {}", probe.label);
@@ -138,29 +131,21 @@ fn client_card(s: &State, client: &Client, width: f32) -> El {
     let picture = (inner * 9. / 16.).floor().max(72.);
     let held = label("Held by", VELLUM_500);
     let full_who = who.clone();
-    let value_width = (width - 2. * PAD - 2. - 84. - GAP).max(80.);
+    let value_width = (width - 2. * PAD - 2. - 18. - 70. - GAP).max(80.);
     card()
         .key(format!("preview-{slot}"))
         .w(width)
-        .child(
-            row()
-                .w_full()
-                .gap(8.)
-                .center_y()
-                .child(mark(sign))
-                .child(title(format!("Client {slot}")))
-                .child(spacer())
-                .child(
-                    caption(words.clone(), ink)
-                        .truncate()
-                        .help_when_truncated(words),
-                ),
-        )
+        .child(heading(slot, sign, words, who.clone()))
         .child(live_picture(s, client).h(picture).on_press(open))
         .child(
             col()
                 .w_full()
-                .gap(4.)
+                .gap(6.)
+                .py(6.)
+                .px(8.)
+                .radius(4.)
+                .fill(c(INK_900))
+                .border(1., hairline())
                 .child(detail("Position", position(s, client), 24.))
                 .child(
                     row()
@@ -169,7 +154,7 @@ fn client_card(s: &State, client: &Client, width: f32) -> El {
                         .h(40.)
                         .gap(GAP)
                         .center_y()
-                        .child(row().w(84.).child(held))
+                        .child(row().w(70.).child(held))
                         .child(
                             body(who, VELLUM_100)
                                 .w(value_width)

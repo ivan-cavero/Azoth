@@ -1,5 +1,6 @@
 //! The window's state: what the threads report, which page is open and what its buttons do.
 use crate::{
+    arsenal::{self, Arsenal},
     as_agent, capture,
     chart::{EntityId, Map},
     client::{self, SLOTS, Slot},
@@ -39,6 +40,7 @@ pub(crate) enum Page {
     Map,
     Server,
     Sessions,
+    Arsenal,
 }
 
 /// What a client's page shows beside its picture.
@@ -262,6 +264,7 @@ pub(crate) enum Update {
     World(Box<Result<World, String>>),
     Checks(Box<Checks>),
     Runs(Vec<Run>),
+    Arsenal(Box<Result<Arsenal, String>>),
     Picture(PathBuf, Option<capture::Frame>),
     FirstFrame,
     /// A finished action: what it worked on and what to tell the user.
@@ -298,6 +301,10 @@ pub(crate) struct State {
     pub checks: Option<Checks>,
     /// None until they were read once.
     pub runs: Option<Vec<Run>>,
+    /// Places, routes, scenarios and recent results for the Arsenal page.
+    pub arsenal: Option<Result<Arsenal, String>>,
+    /// Which recent result is open.
+    pub arsenal_run: usize,
     pub pictures: HashMap<PathBuf, Picture>,
 
     pub page: Page,
@@ -425,6 +432,7 @@ pub(crate) fn go(s: &mut State, page: Page) {
             s.later(|| Update::Checks(Box::new(Checks::make())));
         }
         Page::Sessions => s.later(|| Update::Runs(read_runs())),
+        Page::Arsenal => s.later(|| Update::Arsenal(Box::new(arsenal::read()))),
         Page::Clients | Page::Preview | Page::Client(_) | Page::Map => {}
     }
     read_pictures(s);
@@ -467,6 +475,10 @@ fn read_runs() -> Vec<Run> {
 pub(crate) fn open_run(s: &mut State, at: usize) {
     s.run = at;
     read_pictures(s);
+}
+
+pub(crate) fn open_arsenal(s: &mut State, at: usize) {
+    s.arsenal_run = at;
 }
 
 pub(crate) fn open_tab(s: &mut State, tab: Tab) {
@@ -770,6 +782,8 @@ pub(crate) fn init() -> State {
         world: None,
         checks: None,
         runs: None,
+        arsenal: None,
+        arsenal_run: 0,
         pictures: HashMap::new(),
         page: Page::Clients,
         tab: Tab::Activity,
@@ -839,6 +853,7 @@ pub(crate) fn poll(s: &mut State, _: f64, _: &mut rune::Tx) -> bool {
                 s.runs = Some(runs);
                 read_pictures(s);
             }
+            Update::Arsenal(arsenal) => s.arsenal = Some(*arsenal),
             Update::Picture(path, frame) => {
                 // Only if it is still on screen.
                 if let Some(picture) = s.pictures.get_mut(&path) {

@@ -84,6 +84,9 @@ pub(crate) struct Place {
     pub yaw: f32,
     pub pitch: f32,
     pub moving: bool,
+    /// True when the line is the server body's feet, not the input camera approximation.
+    #[serde(skip)]
+    pub from_body: bool,
 }
 
 impl Place {
@@ -92,16 +95,22 @@ impl Place {
         now.saturating_sub(self.at_ms) > FRESH_MS
     }
 
-    /// Reads an `input: verbose` line.
+    /// Reads an `input: verbose` camera or a `movement-place` body line.
     fn read(line: &str, at_ms: u64) -> Option<Self> {
         let number = |name| field(line, name)?.parse::<f32>().ok();
         let (yaw, pitch) = (number(" yaw=")?, number(" pitch=")?);
+        let position = if line.contains("movement-place: ") {
+            [number(" x=")?, number(" y=")?]
+        } else {
+            feet([number(" x=")?, number(" y=")?], yaw, pitch)
+        };
         Some(Self {
             at_ms,
-            position: feet([number(" x=")?, number(" y=")?], yaw, pitch),
+            position,
             yaw,
             pitch,
             moving: field(line, " state=")? == "moving",
+            from_body: line.contains("movement-place: "),
         })
     }
 }
@@ -359,14 +368,25 @@ pub(crate) fn place(port: u16, now: u64) -> Option<Place> {
 
 fn newest(text: &str, port: u16, now: u64) -> Option<Place> {
     let peer = format!("(peer 127.0.0.1:{port})");
-    let line = text
+    let read = |line: &str| -> Option<(u64, Place)> {
+        let at = parse_time(line.strip_prefix('[')?)?;
+        (now.abs_diff(at) < FRESH_MS)
+            .then(|| Place::read(line, at))
+            .flatten()
+            .map(|place| (at, place))
+    };
+    // The body's own place wins over the camera approximation while it is fresh.
+    let body = text
         .lines()
         .rev()
-        .find(|l| l.ends_with(&peer) && l.contains(" yaw="))?;
-    let at = parse_time(line.strip_prefix('[')?)?;
-    (now.abs_diff(at) < FRESH_MS)
-        .then(|| Place::read(line, at))
-        .flatten()
+        .filter(|l| l.ends_with(&peer) && l.contains("movement-place: "))
+        .find_map(read);
+    body.map(|(_, place)| place).or_else(|| {
+        text.lines()
+            .rev()
+            .filter(|l| l.ends_with(&peer) && l.contains(" yaw="))
+            .find_map(|line| read(line).map(|(_, place)| place))
+    })
 }
 
 /// Follows the log, reading only what was added since the last call.
@@ -492,12 +512,20 @@ impl Follower {
         reason = "one branch per family of world log lines"
     )]
     fn hear(&mut self, port: u16, at_ms: u64, body: &str) -> Option<String> {
-        if body.starts_with("input: verbose") {
+        if body.starts_with("input: verbose") || body.starts_with("movement-place: ") {
             let place = Place::read(body, at_ms)?;
             let player = self.players.entry(port).or_insert_with(|| Player {
                 port,
                 ..Player::default()
             });
+            // Once the body line is fresh, the camera approximation must not overwrite it.
+            if !place.from_body
+                && player.place.is_some_and(|before| {
+                    before.from_body && at_ms.saturating_sub(before.at_ms) < 2_500
+                })
+            {
+                return None;
+            }
             let was_moving = player.place.is_some_and(|before| before.moving);
             player.stand(place);
             let verb = if place.moving {
@@ -690,6 +718,20 @@ mod tests {
         let camera = [9341.871, 2789.203];
         assert!(close(feet(camera, -2.6885, 0.), [9343.634, 2786.725]));
         assert!(close(feet([0.5, -3.], 0., 0.), [0., 0.]));
+    }
+
+    #[test]
+    fn a_movement_place_line_is_already_the_body_not_the_camera() {
+        let text = said(
+            27000,
+            15,
+            "movement-place: x=10.2500 y=20.5000 z=87.500 yaw=0.5000 pitch=0.0000 state=idle",
+        );
+        let now = 1_797_973_095_000;
+        let place = newest(&text, 27000, now).expect("a fresh place");
+        assert!(close(place.position, [10.25, 20.5]));
+        assert!(!place.moving);
+        assert!((place.yaw - 0.5).abs() < 1e-5);
     }
 
     #[test]

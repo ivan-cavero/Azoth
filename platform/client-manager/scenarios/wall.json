@@ -1,0 +1,52 @@
+{
+  "name": "wall",
+  "description": "Walk to the recorded wall with go, return through the wall-return route, and record the verdict.",
+  "clients": [
+    "A",
+    "B"
+  ],
+  "actor": "A",
+  "setup": {
+    "meet": {
+      "at": "spawn",
+      "distance": 3,
+      "tol": 0.5,
+      "timeout": 20
+    }
+  },
+  "steps": [
+    {
+      "do": "go",
+      "client": "A",
+      "at": "wall",
+      "tol": 0.7,
+      "timeout": 10
+    },
+    {
+      "do": "wait",
+      "ms": 500
+    },
+    {
+      "do": "picture",
+      "label": "at-wall"
+    },
+    {
+      "do": "go",
+      "client": "A",
+      "at": "spawn",
+      "route": "wall-return",
+      "tol": 0.7,
+      "timeout": 14
+    },
+    {
+      "do": "wait",
+      "ms": 400
+    },
+    {
+      "do": "picture",
+      "label": "back"
+    }
+  ],
+  "record": true,
+  "record_seconds": 35
+}

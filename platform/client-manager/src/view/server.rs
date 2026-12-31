@@ -1,7 +1,7 @@
 //! The services every client needs: how they are, what can be done with them and what they wrote.
 use super::kit::{
     self, CONTROL, Entry, GAP, LACRE, Look, Mark, SIDE, VELLUM_100, VELLUM_300, VELLUM_500, act,
-    body, caption, card, duration, fact, headline, label, mark, memory, meta, percent, segments,
+    body, caption, card, duration, fact, label, mark, memory, meta, page_header, percent, segments,
     title,
 };
 use crate::{
@@ -66,14 +66,7 @@ fn head(s: &State) -> El {
         .min_h(CONTROL)
         .gap(8.)
         .center_y()
-        .child(headline("Server"))
-        .child(
-            row()
-                .grow(1.)
-                .min_w(0.)
-                .pl(4.)
-                .child(label(text, VELLUM_300).max_lines(2)),
-        )
+        .child(page_header("Server", &text).grow(1.).min_w(0.))
         .child(all(
             "start-all",
             "Start what is missing",

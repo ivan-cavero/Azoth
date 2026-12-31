@@ -57,6 +57,7 @@ pub(crate) fn idle(s: &mut State) {
         },
     });
     s.runs = Some(Vec::new());
+    s.arsenal = Some(Ok(crate::arsenal::Arsenal::default()));
 }
 
 /// The services run and nobody uses them.
@@ -155,6 +156,7 @@ pub(crate) fn fill(s: &mut State) {
         .collect();
     s.written.captures[0].clone_from(&runs[1].captures);
     s.runs = Some(runs);
+    s.arsenal = Some(Ok(crate::arsenal::sample()));
 }
 
 /// A sky over some land, so a picture is told from an empty place.
@@ -318,6 +320,7 @@ fn walker(port: u16, slot: Option<Slot>, name: Option<&str>, from: [f32; 2], ben
             yaw: bend / 6.,
             pitch: 0.,
             moving: bend > 0.,
+            from_body: false,
         }),
         height: Some(87.489),
         motion: Some(if bend > 0. {

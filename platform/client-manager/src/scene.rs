@@ -59,6 +59,24 @@ impl Recording {
             .iter()
             .any(|frame| frame.others.contains_key(body))
     }
+
+    /// Body keys present in the animation layers.
+    pub(crate) fn body_keys(&self) -> Vec<String> {
+        let mut keys = std::collections::BTreeSet::new();
+        for frame in &self.frames {
+            keys.extend(frame.layers.keys().cloned());
+        }
+        keys.into_iter().collect()
+    }
+
+    /// Body keys present in the other-player positions.
+    pub(crate) fn other_keys(&self) -> Vec<String> {
+        let mut keys = std::collections::BTreeSet::new();
+        for frame in &self.frames {
+            keys.extend(frame.others.keys().cloned());
+        }
+        keys.into_iter().collect()
+    }
 }
 
 /// One row of `steps.csv`.

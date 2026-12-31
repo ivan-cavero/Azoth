@@ -5,7 +5,7 @@
 use super::kit::{
     self, BRASS_300, BRASS_400, CONTROL, GAP, INK_850, INK_950, LACRE, Look, Mark, PAD, SIDE,
     Switch, VELLUM_100, VELLUM_300, VELLUM_500, VERDIGRIS, ago, body, button, c, caption, card,
-    clock, draw_mark, empty, fact, hairline, headline, label, mark, meta, point, title, toggle,
+    clock, draw_mark, empty, fact, hairline, label, mark, meta, page_header, point, title, toggle,
 };
 use crate::{
     app::{self, Page, State},
@@ -79,13 +79,11 @@ pub(super) fn page(s: &State) -> El {
         .h_full()
         .gap(GAP)
         .child(
-            row()
-                .w_full()
-                .h(CONTROL)
-                .gap(GAP)
-                .center_y()
-                .child(headline("Map"))
-                .children(count.map(|count: String| label(count, VELLUM_300))),
+            page_header(
+                "Map",
+                &count.unwrap_or_else(|| "Where every connected player stands".into()),
+            )
+            .w_full(),
         )
         .child(
             row()
@@ -1011,6 +1009,7 @@ fn the_inspector_shows_the_values_the_world_log_gave() {
             yaw: 0.,
             pitch: 0.,
             moving: true,
+            from_body: false,
         }),
         height: Some(87.489),
         remote_at_ms: Some(9_000),
@@ -1041,6 +1040,7 @@ fn the_inspector_shows_the_values_the_world_log_gave() {
             yaw: 0.,
             pitch: 0.,
             moving: false,
+            from_body: false,
         }),
         ..Player::default()
     };

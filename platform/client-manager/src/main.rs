@@ -1,15 +1,19 @@
 //! `efm`: runs up to four private New World clients for agents and people.
 mod app;
+mod arsenal;
 mod bar;
 mod capture;
 mod character;
 mod chart;
+mod cli;
 mod client;
 mod compare;
 mod control;
 mod demo;
 mod font;
+mod guide;
 mod history;
+mod identity;
 mod image;
 mod input;
 mod install;
@@ -20,6 +24,7 @@ mod probe;
 mod profile;
 mod progress;
 mod raw;
+mod scenario;
 mod scene;
 mod segments;
 mod server;
@@ -28,34 +33,14 @@ mod snapshot;
 mod trust;
 mod turn;
 mod view;
+mod vision;
 mod world_control;
+use cli::{as_agent, as_agent_pair, parse_f32, parse_meet_args, parse_move_options};
 use client::{SLOTS, Slot};
 use control::Owner;
 use metrics::Query;
 use rune::AppSpec;
 use std::{thread, time::Duration};
-
-/// Runs an agent command while holding the client, then leaves it reserved for a short while.
-fn as_agent<T>(
-    slot: Slot,
-    doing: &str,
-    seconds: u64,
-    run: impl FnOnce() -> client::Result<T>,
-) -> client::Result<T> {
-    control::acquire(slot, Some(doing), seconds)?;
-    let me = control::agent();
-    control::log(slot, &format!("{me}: {doing}"))?;
-    let result = run();
-    if let Err(e) = &result {
-        // The rest of the message tells the agent what to do next.
-        let why = e.to_string();
-        let why = why.split(". Look at").next().unwrap_or_default();
-        control::log(slot, &format!("{me}: {doing} (stopped) {why}"))?;
-    }
-    // A person may have taken over meanwhile; then there is nothing to keep.
-    let _ = control::acquire(slot, None, 0);
-    result
-}
 
 fn restart(slot: Slot) -> client::Result<String> {
     as_agent(slot, "Relaunch and enter the world", 600, || {
@@ -66,10 +51,18 @@ fn restart(slot: Slot) -> client::Result<String> {
 
 const USAGE: &str = "Usage: efm COMMAND
   status [CLIENT] | events [COUNT] | logs CLIENT [COUNT] | server [COUNT] | metrics | doctor | controllers [SECONDS]
-  start CLIENT... | enter CLIENT | close CLIENT | capture CLIENT | fit CLIENT | focus CLIENT | changes CLIENT
+  start CLIENT... | enter CLIENT | ensure CLIENT... | scenarios | run NAME [--out DIR] | close CLIENT | capture CLIENT | fit CLIENT | focus CLIENT | changes CLIENT
   key CLIENT NAME|0xSCAN MS | text CLIENT STRING | button CLIENT left|right|middle MS
   look CLIENT DX DY | wheel CLIENT STEPS
   click|rclick|move CLIENT X Y     pixels of the `capture` picture
+  places                            named test places from platform/client-manager/places.json
+  routes                            named routes from places.json
+  scenarios                        list declarative scenarios
+  run NAME [--out DIR] [--both-ways] run a scenario, writing result.json and optional recording/verdict
+  go CLIENT X Y [--route NAME] [--tol M] [--timeout SECONDS]   closed-loop walk, optionally by a named route
+  face CLIENT OTHER|X Y            turn towards a client or a coordinate
+  meet A B --at PLACE [--distance M] [--tol M] [--timeout SECONDS]   bring both to a place, facing each other
+  place CLIENT X Y                 put a player's server actor at a point (local world control)
   restart CLIENT                   closes it, launches it again and enters the world
   segments CLIENT PLAN [OUT] [CORPUS]   drive a labelled input plan and write segments.json
   snapshot CLIENT                  snapshot Game.log, world log slice and gateway traffic
@@ -321,6 +314,135 @@ fn cli(args: &[String]) -> client::Result<()> {
                 value["note"] = json!(note);
             }
             print(value);
+        }
+        ["places"] => {
+            guide::places_json()?.into_iter().for_each(print);
+        }
+        ["routes"] => {
+            guide::routes_json()?.into_iter().for_each(print);
+        }
+        ["ensure", ref slots @ ..] if !slots.is_empty() => {
+            let mut parsed = Vec::with_capacity(slots.len());
+            for slot in slots {
+                parsed.push(slot.parse::<Slot>()?);
+            }
+            for value in guide::ensure_many(&parsed)? {
+                print(value);
+            }
+        }
+        ["scenarios"] => {
+            for name in scenario::names()? {
+                print(json!(name));
+            }
+        }
+        ["run", name, ref rest @ ..] => {
+            let mut out = None;
+            let mut both_ways = false;
+            let mut words = rest.iter();
+            while let Some(word) = words.next() {
+                match *word {
+                    "--out" => {
+                        out = Some((*words.next().ok_or("--out needs a directory")?).to_owned());
+                    }
+                    "--both-ways" => both_ways = true,
+                    other => return Err(format!("Unknown option {other}").into()),
+                }
+            }
+            let scenario = scenario::load(name)?;
+            let a: Slot = scenario.clients[0].parse()?;
+            let b: Slot = scenario.clients[1].parse()?;
+            let value = as_agent_pair(
+                a,
+                b,
+                &format!("Run scenario {}", scenario.name),
+                600,
+                || {
+                    scenario::run(
+                        &scenario,
+                        out.as_deref(),
+                        if both_ways {
+                            scenario::Ways::Both
+                        } else {
+                            scenario::Ways::One
+                        },
+                    )
+                },
+            )?;
+            print(value.clone());
+            if value["ok"].as_bool() == Some(false) {
+                std::process::exit(1);
+            }
+        }
+        ["go", slot, x, y, ref rest @ ..] => {
+            let slot: Slot = slot.parse()?;
+            let target = [parse_f32(x)?, parse_f32(y)?];
+            let options = parse_move_options(rest)?;
+            let value = as_agent(slot, "Go to point", options.timeout.as_secs() + 30, || {
+                guide::go_via(
+                    slot,
+                    target,
+                    options.route.as_deref(),
+                    options.tolerance,
+                    options.timeout,
+                )
+            })?;
+            print(value.clone());
+            if value["ok"].as_bool() == Some(false) {
+                std::process::exit(1);
+            }
+        }
+        ["face", slot, other] => {
+            let slot: Slot = slot.parse()?;
+            let other: Slot = other.parse()?;
+            let value = as_agent(slot, "Face client", 15, || guide::face_slot(slot, other))?;
+            print(value.clone());
+            if value["ok"].as_bool() == Some(false) {
+                std::process::exit(1);
+            }
+        }
+        ["face", slot, x, y] => {
+            let slot: Slot = slot.parse()?;
+            let target = [parse_f32(x)?, parse_f32(y)?];
+            let value = as_agent(slot, "Face point", 15, || guide::face(slot, target))?;
+            print(value.clone());
+            if value["ok"].as_bool() == Some(false) {
+                std::process::exit(1);
+            }
+        }
+        ["meet", a, b, ref rest @ ..] => {
+            let a: Slot = a.parse()?;
+            let b: Slot = b.parse()?;
+            let options = parse_meet_args(rest)?;
+            let value = as_agent_pair(
+                a,
+                b,
+                "Meet at a place",
+                options.timeout.as_secs() * 2 + 30,
+                || {
+                    guide::meet(
+                        a,
+                        b,
+                        &options.mark,
+                        options.distance,
+                        options.tolerance,
+                        options.timeout,
+                    )
+                },
+            )?;
+            print(value.clone());
+            if value["ok"].as_bool() == Some(false) {
+                std::process::exit(1);
+            }
+        }
+        ["place", slot, x, y] => {
+            let slot: Slot = slot.parse()?;
+            let value = as_agent(slot, "Place player", 10, || {
+                guide::place_on_server(slot, parse_f32(x)?, parse_f32(y)?)
+            })?;
+            print(value.clone());
+            if value["ok"].as_bool() == Some(false) {
+                std::process::exit(1);
+            }
         }
         ["start", ref slots @ ..] if !slots.is_empty() => {
             for slot in slots {

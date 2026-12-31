@@ -2,9 +2,10 @@
 use super::{
     clients::{holder, launch_buttons, live_picture, state},
     kit::{
-        self, CONTROL, Entry, GAP, INK_700, LACRE, Look, Mark, PAD, VELLUM_100, VELLUM_300,
-        VELLUM_500, VERDIGRIS, act, ago, amount, body, button, c, caption, card, duration, empty,
-        fact, graph, headline, label, mark, meta, percent, point, segments, title,
+        self, BRASS_400, CONTROL, Entry, GAP, INK_700, LACRE, Look, Mark, PAD, VELLUM_100,
+        VELLUM_300, VELLUM_500, VERDIGRIS, act, ago, amount, body, button, c, caption, card,
+        duration, empty, fact, graph, headline, label, mark, meta, monogram, percent, point,
+        segments, title,
     },
 };
 use crate::{
@@ -77,6 +78,8 @@ fn head(slot: Slot, client: Option<&Client>) -> El {
         .h(HEAD)
         .gap(GAP)
         .center_y()
+        .child(el().w(3.).h(22.).radius(1.5).fill(c(BRASS_400)))
+        .child(monogram(&slot.to_string()))
         .child(headline(format!("Client {slot}")))
         .child(mark(sign))
         .child(label(text, ink))

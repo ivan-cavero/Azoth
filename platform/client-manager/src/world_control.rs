@@ -55,6 +55,15 @@ pub(crate) enum CloseOutcome {
     Rejected(String),
 }
 
+/// The answer to a generation-conditional place request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PlaceOutcome {
+    /// Worldd placed the exact session generation at the point.
+    Placed,
+    /// Worldd refused the order; the session is unchanged.
+    Rejected(String),
+}
+
 /// The inherited stdin mailslot for a worldd started by efm.
 #[derive(Debug)]
 pub(crate) struct Inbound {
@@ -174,6 +183,49 @@ fn parse_session(line: &str, token: &str) -> Option<Session> {
 /// Ask worldd to close exactly `session`, never a reused port or a different generation.
 pub(crate) fn close_session(session: Session) -> Option<CloseOutcome> {
     close_at(INBOUND_NAME, session)
+}
+
+/// Ask worldd to put the exact `session` at server coordinates `x,y`.
+pub(crate) fn place_session(session: Session, x: f32, y: f32) -> Option<PlaceOutcome> {
+    place_at(INBOUND_NAME, session, x, y)
+}
+
+#[cfg(test)]
+pub(crate) fn place_session_at(
+    inbound: &str,
+    session: Session,
+    x: f32,
+    y: f32,
+) -> Option<PlaceOutcome> {
+    place_at(inbound, session, x, y)
+}
+
+fn place_at(inbound: &str, session: Session, x: f32, y: f32) -> Option<PlaceOutcome> {
+    if !x.is_finite() || !y.is_finite() {
+        return None;
+    }
+    let token = new_token();
+    let request = format!(
+        "place {token} {} {} {x} {y}",
+        session.instance, session.generation
+    );
+    let response = exchange_at(inbound, &token, &request)?;
+    parse_place(&response, &token, session.generation)
+}
+
+fn parse_place(line: &str, token: &str, expected_generation: u64) -> Option<PlaceOutcome> {
+    let fields: Vec<&str> = line.split(' ').collect();
+    match fields.as_slice() {
+        ["place", got, "placed", generation]
+            if *got == token && canonical_u64(generation) == Some(expected_generation) =>
+        {
+            Some(PlaceOutcome::Placed)
+        }
+        ["place", got, "rejected", reason] if *got == token && valid_reason(reason) => {
+            Some(PlaceOutcome::Rejected((*reason).to_owned()))
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -390,5 +442,52 @@ mod tests {
             None
         );
         server.join().expect("fake worldd");
+    }
+
+    #[test]
+    fn place_round_trip_requires_matching_token_and_generation() {
+        let name = test_name("place");
+        let server = spawn_reply_server(&name, |request| {
+            assert_eq!(request.split(' ').next(), Some("place"));
+            assert_eq!(request.split(' ').nth(2), Some("55"));
+            assert_eq!(request.split(' ').nth(3), Some("7"));
+            assert_eq!(request.split(' ').nth(4), Some("9335.5"));
+            assert_eq!(request.split(' ').nth(5), Some("2779.25"));
+            let token = request.split(' ').nth(1).expect("token");
+            format!("place {token} placed 7")
+        });
+        let outcome = place_session_at(
+            &name,
+            Session {
+                instance: 55,
+                generation: 7,
+            },
+            9335.5,
+            2779.25,
+        )
+        .expect("place answer");
+        server.join().expect("fake worldd");
+        assert_eq!(outcome, PlaceOutcome::Placed);
+
+        let rejected_name = test_name("place-rejected");
+        let rejected = spawn_reply_server(&rejected_name, |request| {
+            let token = request.split(' ').nth(1).expect("token");
+            format!("place {token} rejected unknown-generation")
+        });
+        let outcome = place_session_at(
+            &rejected_name,
+            Session {
+                instance: 55,
+                generation: 8,
+            },
+            10.0,
+            20.0,
+        )
+        .expect("rejected answer");
+        rejected.join().expect("fake worldd");
+        assert_eq!(
+            outcome,
+            PlaceOutcome::Rejected("unknown-generation".to_owned())
+        );
     }
 }

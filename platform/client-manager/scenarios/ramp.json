@@ -1,0 +1,77 @@
+{
+  "name": "ramp",
+  "description": "Walk to the ramp by the recorded route, dodge forward with A, change B to a blunderbuss and aim it.",
+  "clients": [
+    "A",
+    "B"
+  ],
+  "actor": "A",
+  "setup": {
+    "meet": {
+      "at": "spawn",
+      "distance": 3,
+      "tol": 0.5,
+      "timeout": 20
+    }
+  },
+  "steps": [
+    {
+      "do": "go",
+      "client": "A",
+      "at": "ramp",
+      "route": "ramp-walk",
+      "tol": 0.7,
+      "timeout": 18
+    },
+    {
+      "do": "dodge",
+      "client": "A",
+      "dir": "forward"
+    },
+    {
+      "do": "wait",
+      "ms": 900
+    },
+    {
+      "do": "picture",
+      "label": "dodge"
+    },
+    {
+      "do": "wear",
+      "client": "B",
+      "item": "blunderbuss",
+      "cell": 1
+    },
+    {
+      "do": "wait",
+      "ms": 600
+    },
+    {
+      "do": "aim",
+      "client": "B",
+      "ms": 700
+    },
+    {
+      "do": "wait",
+      "ms": 250
+    },
+    {
+      "do": "picture",
+      "label": "aim"
+    },
+    {
+      "do": "dodge",
+      "client": "B",
+      "dir": "back"
+    },
+    {
+      "do": "wait",
+      "ms": 900
+    },
+    {
+      "do": "picture",
+      "label": "end"
+    }
+  ],
+  "record": false
+}

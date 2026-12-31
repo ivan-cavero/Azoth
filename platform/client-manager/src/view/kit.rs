@@ -142,6 +142,43 @@ pub(super) fn mark(mark: Mark) -> El {
         .a11y_hidden()
 }
 
+/// A serif initial inside the design system's brass-ringed monogram.
+pub(super) fn monogram(letter: &str) -> El {
+    el().size(28., 28.)
+        .center()
+        .radius(14.)
+        .fill(c(INK_800))
+        .border(1., c(BRASS_400).alpha(0.72))
+        .a11y_hidden()
+        .child(styled(
+            letter.to_owned(),
+            TextStyle::new(15., 500.).lh(18.).family(SERIF),
+            VELLUM_100,
+        ))
+}
+
+/// A page title with the small brass rule that marks every section.
+pub(super) fn page_header(title: &str, summary: &str) -> El {
+    row()
+        .w_full()
+        .min_h(CONTROL)
+        .gap(12.)
+        .center_y()
+        .child(el().w(3.).h(22.).radius(1.5).fill(c(BRASS_500)))
+        .child(headline(title))
+        .child(label(summary.to_owned(), VELLUM_300))
+}
+
+/// One measured figure, label over monospaced value.
+pub(super) fn statistic(name: &str, value: impl Into<String>) -> El {
+    col()
+        .grow(1.)
+        .min_w(0.)
+        .gap(2.)
+        .child(caption(name, VELLUM_500))
+        .child(meta(value, VELLUM_100))
+}
+
 pub(super) fn card() -> El {
     col()
         .fill(c(INK_850))
