@@ -135,3 +135,11 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
 - 2026-12-28 (code and tests, **not seen live**): moves are timed by the client's own steps, so jitter no longer changes where they end
   ([finding](../findings/2026-12-28-moves-last-client-steps.md)). **Next, live, 8.8 minutes of scenes:** the kit in
   `.azoth/logs/runs/run-20261228-movement-live/` (README there). It replaces the repeat of the older kit.
+- 2026-12-31 live ([movement-live](../runs/run-20261231-movement-live.md)): the owner-path fixes of 2026-12-28 seen with the
+  movement kit. Runs, aims and great axe/greatsword lunges follow within 0.5 m at rest (great axe
+  was 3.70 m, now 0.21 m worst 0.34; bow aim 0.69 m to 0.02 m; greatsword 0.38 m to 0.01 m),
+  all scenes pass the animation sequence check except bow-rolls/bow-armed (one phantom/nevershown
+  pair, no arm action). Left live: \`spear-lunge\` still ends 1.07 m apart (worst 1.08, put-away
+  drifts 0.61 m; old 2.79 m roll-in-swing jump gone), one NEVERSHOWN 26:3246; one layer sequence
+  nevershown in blunderbuss 45:406 and greataxe swing 9:2991; fire-wall still met no wall.
+  Pictures not judged full size.
