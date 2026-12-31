@@ -51,9 +51,13 @@
         "finding:finding-2026-12-28-owner-path-in-moves",
         "finding:finding-2026-12-28-moves-last-client-steps",
         "run:run-20261228-weapon-observer-live2",
-        "run:run-20261224-input-timeline"
+        "run:run-20261224-input-timeline",
+        "run:run-20261231-movement-fix",
+        "run:run-20261231-movement-fix2",
+        "run:run-20261231-movement-fix3",
+        "finding:finding-2026-12-31-movement-kit-live-rules"
       ],
-      "missing": "Dodges, runs and the attacks of three weapons now follow the owner's measured path: over 0.5 m off at rest at most 0.4 % of the time in replayed recordings, was 25 %. No live client has shown it. The other melee weapons follow the camera, and the server has no walls."
+      "missing": "Live movement kit 2026-12-31: aims, great axe, greatsword and spear lunges follow the owner within 0.5 m at rest (spear 0.01 final / 0.40 worst, great axe 0.18 / 0.25, bow-armed 0.45; bow-rolls 0.42 final / 0.77 worst on an obstacle; blunderbuss aim 0.60 / 0.70 known dodge-out-of-aim edge). Other melee weapons follow the camera, and the server has no walls."
     },
     {
       "id": "remote-body-visible",
@@ -98,9 +102,13 @@
         "finding:finding-2026-12-28-draw-and-sheathe-times",
         "finding:finding-2026-12-28-owner-action-rules",
         "run:run-20261228-weapon-observer-live",
-        "server/crates/everfall-world/src/animation/action.rs"
+        "server/crates/everfall-world/src/animation/action.rs",
+        "run:run-20261231-movement-fix",
+        "run:run-20261231-movement-fix2",
+        "run:run-20261231-movement-fix3",
+        "finding:finding-2026-12-31-movement-kit-live-rules"
       ],
-      "missing": "Swimming, hard landings and some climbs. The dodge does not follow the load, and no arrow or bullet is seen. Uncut casts, hip shots and reloads matched live on 2026-12-28; aimed shots, put-aways, changes, dodges in an action and clicks in a draw did not and are fixed by replayed recordings only: no live client has shown those fixes."
+      "missing": "Swimming, hard landings and some climbs. The dodge does not follow the load, and no arrow or bullet is seen. Uncut casts, hip shots and reloads matched live on 2026-12-28; aimed shots, put-aways, changes, dodges in an action and clicks in a draw were fixed and then seen live in the movement kit on 2026-12-31 for spear chain/walk, great-axe charged heavy, dodge recovery and blunderbuss aim (pictures not judged full size)."
     },
     {
       "id": "nameplate",

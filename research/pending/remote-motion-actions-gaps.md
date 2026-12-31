@@ -143,3 +143,10 @@ attack, with no visible flicker or vertical drift, measured by a recorded run an
   drifts 0.61 m; old 2.79 m roll-in-swing jump gone), one NEVERSHOWN 26:3246; one layer sequence
   nevershown in blunderbuss 45:406 and greataxe swing 9:2991; fire-wall still met no wall.
   Pictures not judged full size.
+- 2026-12-31 fixes live ([fix](../runs/run-20261231-movement-fix.md), [fix2](../runs/run-20261231-movement-fix2.md),
+  [fix3](../runs/run-20261231-movement-fix3.md), [rules](../findings/2026-12-31-movement-kit-live-rules.md)):
+  walking leaves a spear swing before the chain (spear-lunge 1.07 -> 0.01 final, 0.40 worst, no
+  NEVERSHOWN); heavy_1 is the C2 clip (great axe 2991, greataxe-lunge clean 0.18/0.25); 300 ms
+  dodge recovery skips run_start (bow-armed 0.45 clean, bow-rolls animations clean, place worst
+  0.77 from a test-spot obstacle); blunderbuss aim walk pose 406 on RunStart (aim clean, place
+  0.60/0.70 known dodge-out-of-aim edge).

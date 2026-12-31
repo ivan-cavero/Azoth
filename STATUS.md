@@ -35,7 +35,7 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 One complete server, system by system. Every goal, in order and with checks: [ROADMAP](research/ROADMAP.md).
 
 ## Next step, in this order (updated 2026-12-31)
-1. Weapon actions follow [the owner's rules](research/findings/2026-12-28-owner-action-rules.md) and [path](research/findings/2026-12-28-owner-path-in-moves.md) in replayed recordings: live with the movement kit [run](research/runs/run-20261231-movement-live.md) most scenes within 0.5 m; spear-lunge still drifts 1.1 m ([gaps](research/pending/remote-motion-actions-gaps.md)); stop before saved position (user's decision).
+1. Weapon actions follow [the owner's rules](research/findings/2026-12-28-owner-action-rules.md) and [path](research/findings/2026-12-28-owner-path-in-moves.md) live with the movement kit: [run](research/runs/run-20261231-movement-fix.md), [fix2](research/runs/run-20261231-movement-fix2.md), [fix3](research/runs/run-20261231-movement-fix3.md), [rules](research/findings/2026-12-31-movement-kit-live-rules.md); stop before saved position (user's decision).
 2. Beside it, faster research and tests: tooling, scenarios, inspector, one simulated client checked against a real one.
 3. Entering and coming back without getting stuck ([loading-stuck](research/pending/loading-stuck.md)), then movement and equipment ([movement-set](research/pending/movement-set.md), [gaps](research/pending/remote-motion-actions-gaps.md)).
 4. A zone with a test creature ([zone-test-mob](research/pending/zone-test-mob.md)).
