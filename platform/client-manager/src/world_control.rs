@@ -64,6 +64,15 @@ pub(crate) enum PlaceOutcome {
     Rejected(String),
 }
 
+/// The answer to a reset of the server-owned test creature.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum CreatureOutcome {
+    /// Worldd put the test creature back at its origin.
+    Reset,
+    /// Worldd refused or had no test creature.
+    Rejected(String),
+}
+
 /// The inherited stdin mailslot for a worldd started by efm.
 #[derive(Debug)]
 pub(crate) struct Inbound {
@@ -188,6 +197,25 @@ pub(crate) fn close_session(session: Session) -> Option<CloseOutcome> {
 /// Ask worldd to put the exact `session` at server coordinates `x,y`.
 pub(crate) fn place_session(session: Session, x: f32, y: f32) -> Option<PlaceOutcome> {
     place_at(INBOUND_NAME, session, x, y)
+}
+
+/// Ask worldd to reset its server-owned test creature to the zone origin.
+pub(crate) fn creature_reset() -> Option<CreatureOutcome> {
+    let token = new_token();
+    let request = format!("creature {token} reset");
+    let response = exchange_at(INBOUND_NAME, &token, &request)?;
+    parse_creature(&response, &token)
+}
+
+fn parse_creature(line: &str, token: &str) -> Option<CreatureOutcome> {
+    let fields: Vec<&str> = line.split(' ').collect();
+    match fields.as_slice() {
+        ["creature", got, "reset"] if *got == token => Some(CreatureOutcome::Reset),
+        ["creature", got, "rejected", reason] if *got == token && valid_reason(reason) => {
+            Some(CreatureOutcome::Rejected((*reason).to_owned()))
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]

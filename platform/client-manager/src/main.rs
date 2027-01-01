@@ -63,6 +63,7 @@ const USAGE: &str = "Usage: efm COMMAND
   face CLIENT OTHER|X Y            turn towards a client or a coordinate
   meet A B --at PLACE [--distance M] [--tol M] [--timeout SECONDS]   bring both to a place, facing each other
   place CLIENT X Y                 put a player's server actor at a point (local world control)
+  creature reset                   put the server-owned test creature back at its origin
   restart CLIENT                   closes it, launches it again and enters the world
   segments CLIENT PLAN [OUT] [CORPUS]   drive a labelled input plan and write segments.json
   snapshot CLIENT                  snapshot Game.log, world log slice and gateway traffic
@@ -434,6 +435,15 @@ fn cli(args: &[String]) -> client::Result<()> {
                 std::process::exit(1);
             }
         }
+        ["creature", "reset"] => match world_control::creature_reset() {
+            Some(world_control::CreatureOutcome::Reset) => {
+                print(json!({"result": "Test creature reset"}));
+            }
+            Some(world_control::CreatureOutcome::Rejected(reason)) => {
+                return Err(format!("creature reset rejected: {reason}").into());
+            }
+            None => return Err("creature reset: local world control is unavailable".into()),
+        },
         ["place", slot, x, y] => {
             let slot: Slot = slot.parse()?;
             let value = as_agent(slot, "Place player", 10, || {
