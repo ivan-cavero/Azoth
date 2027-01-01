@@ -17,6 +17,7 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 - **A player changes its gear while it plays**, from a small backpack of its own with perks we choose, and the other sees it ([run](research/runs/run-20261225-change-gear.md)).
 - **A player who leaves disappears from the other screen**, and comes back once ([run](research/runs/run-20261226-live-stop-removal.md)).
 - **A player sent to the menu for inactivity, or who loses the network, enters again** without restarting the game ([idle](research/runs/run-20261226-idle-reentry.md)). After a 15 s cut it comes back by itself and can walk about 5 s later ([run](research/runs/run-20261228-slow-network-entry-live.md)).
+- **A server-owned test creature stands in the spawn zone**, walks a fixed route, keeps one actor across leave/re-enter and resets with `efm creature reset` ([run](research/runs/run-20261231-creature-live.md)); body is the remote-player slice placeholder.
 - **Everfall Console** (`efm`): Clients, Preview (all clients), Map, Server, Sessions and Arsenal (places, routes, scenarios, recent results); service control.
 - **Internal web** (`platform/intranet/`): progress, stability/error-rate and server-health charts (peak players, tick latency), dictionary, records, search and JSON endpoints for AI.
 - The gateway and world list come from the Rust gateway; no Python service is needed.
@@ -34,11 +35,11 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 
 One complete server, system by system. Every goal, in order and with checks: [ROADMAP](research/ROADMAP.md).
 
-## Next step, in this order (updated 2026-12-31)
+## Next step, in this order (updated 2027-01-01)
 1. Weapon actions follow [the owner's rules](research/findings/2026-12-28-owner-action-rules.md) and [path](research/findings/2026-12-28-owner-path-in-moves.md) live with the movement kit: [run](research/runs/run-20261231-movement-fix.md), [fix2](research/runs/run-20261231-movement-fix2.md), [fix3](research/runs/run-20261231-movement-fix3.md), [rules](research/findings/2026-12-31-movement-kit-live-rules.md); stop before saved position (user's decision).
 2. Beside it, faster research and tests: tooling, scenarios, inspector, one simulated client checked against a real one.
 3. Entering and coming back without getting stuck ([loading-stuck](research/pending/loading-stuck.md)), then movement and equipment ([movement-set](research/pending/movement-set.md), [gaps](research/pending/remote-motion-actions-gaps.md)).
-4. A zone with a test creature ([zone-test-mob](research/pending/zone-test-mob.md)).
+4. A zone with a test creature ([zone-test-mob](research/pending/zone-test-mob.md)): done; real creature slice remains open.
 5. Only then real combat ([server-side-hits](research/pending/server-side-hits.md)).
 Later: load tests, zones and layers, Linux, our own launcher.
 

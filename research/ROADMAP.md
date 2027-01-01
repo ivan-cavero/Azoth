@@ -70,10 +70,10 @@ Una hipótesis o una prueba simulada no cierran una comprobación visual.
 
 ## P3 · Una zona con entidades, antes del combate
 
-- [ ] [Entidades del mundo](pending/world-entities.md): identidad estable, posición, aparición
-  y retirada por proximidad, con dos observadores.
-- [ ] [Movimiento de NPC](pending/npc-movement.md) y [primera criatura de prueba](pending/zone-test-mob.md):
-  quieta y después en movimiento, reproducible, con reinicio independiente del daño.
+- [x] [Entidades del mundo](pending/world-entities.md): identidad estable, posición, aparición
+  y retirada por proximidad, con dos observadores ([run](runs/run-20261231-creature-live.md)).
+- [x] [Movimiento de NPC](pending/npc-movement.md) y [primera criatura de prueba](pending/zone-test-mob.md):
+  quieta y después en movimiento, reproducible, con reinicio independiente del daño ([run](runs/run-20261231-creature-live.md), [finding](findings/2026-12-31-test-creature-zone.md)).
 - [ ] Preparar un segundo jugador como objetivo controlado. Comparar ambos puntos de vista
   y el estado del servidor.
 

@@ -6,13 +6,18 @@
     {
       "id": "npc-presence",
       "title": "NPCs stand in their places",
-      "knowledge": "identified",
-      "server": "none",
+      "knowledge": "decoded",
+      "server": "partial",
       "evidence": [
         "research/atlas/az-type-registry.json",
-        "research/docs/sim-blueprint/DATASHEETS.md"
+        "research/docs/sim-blueprint/DATASHEETS.md",
+        "finding:finding-2026-12-31-test-creature-zone",
+        "run:run-20261231-creature-live",
+        "server/crates/everfall-sim/src/creature.rs",
+        "server/crates/everfall-worldd/src/creature.rs",
+        "server/crates/everfall-worldd/src/sessions/remote.rs"
       ],
-      "missing": "NPC entity state, a placement-slice reader and server spawning."
+      "missing": "One fixed test creature in the spawn zone is server-owned and replicated live (stands, walks a fixed route, resets; two clients agree within ~0.1 m). Body reuses the remoteplayer slice; placement-slice reader, real creature slices/models and varied NPC placement remain open."
     },
     {
       "id": "npc-dialogue",

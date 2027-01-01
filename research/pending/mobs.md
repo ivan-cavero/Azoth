@@ -3,8 +3,8 @@ id: pending-mobs
 title: Show creatures that live in the world
 area: world-content
 priority: later
-state: blocked
-blocked_by: pending-world-entities and pending-npc-movement
+state: open
+blocked_by:
 system:
 sources: [user request 2026-12-22]
 ---
