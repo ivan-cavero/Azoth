@@ -31,3 +31,10 @@ Finished when two clients see the same creature appear, walk, react, die and com
   ActionList/ALC component is key 2 (record-90 ALC is key 16), and its PositionInTheWorld state
   is not present; sending record-90 keys crashes the client. Next for this item: more creature
   slices and their keys, then damage, death and respawn.
+
+- 2027-01-01 vitals live ([finding](../findings/2027-01-01-mob-vitals-name-level.md), [test10](../runs/run-20270101-turkey-test10.md), [test11](../runs/run-20270101-turkey-test11.md), [test12](../runs/run-20270101-turkey-test12.md)):
+  the turkey's nameplate and health bar come from Vitals group 0 on component key 5. The
+  localized name follows `vitalsId` (CRC32 of the lowercase row id; turkey_11 -> "Pavo"),
+  health follows HealthAmount/maxHealth + healthChangeFlags bit 0, and level/category are sent
+  in the same state. The test creature now shows PAVO and a health bar; check whether the
+  creature level badge appears on target/hover, then wire health deltas and death.

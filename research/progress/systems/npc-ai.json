@@ -13,13 +13,15 @@
         "research/docs/sim-blueprint/DATASHEETS.md",
         "finding:finding-2026-12-31-test-creature-zone",
         "finding:finding-2027-01-01-mob-body-slice-and-state",
+        "finding:finding-2027-01-01-mob-vitals-name-level",
         "run:run-20261231-creature-live",
         "run:run-20270101-turkey-test9",
+        "run:run-20270101-turkey-test12",
         "server/crates/everfall-sim/src/creature.rs",
         "server/crates/everfall-worldd/src/creature.rs",
         "server/crates/everfall-worldd/src/sessions/remote.rs"
       ],
-      "missing": "One fixed test creature in the spawn zone is server-owned and replicated live with the real turkey slice (stands, walks a fixed route, resets; two clients see it). Placement-slice reader, per-slice component keys for more creatures and varied NPC placement remain open."
+      "missing": "One fixed test creature in the spawn zone is server-owned and replicated live with the real turkey slice, nameplate PAVO and a health bar from Vitals (stands, walks a fixed route, resets; two clients see it). Placement-slice reader, per-slice component keys for more creatures, level badge behavior, damage and varied NPC placement remain open."
     },
     {
       "id": "npc-dialogue",

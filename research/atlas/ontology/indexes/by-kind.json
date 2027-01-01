@@ -49,6 +49,7 @@
    "codec.transmog-appearance-map",
    "codec.transmog-inventory-ready",
    "codec.transmog-replicated-state",
+   "codec.vitals-component-replicated-state",
    "codec.worn-item",
    "codec.worn-item-list",
    "codec.worn-item-visual",

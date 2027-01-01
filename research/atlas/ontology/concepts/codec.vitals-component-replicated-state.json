@@ -1,0 +1,171 @@
+{
+  "uid": "codec.vitals-component-replicated-state",
+  "kind": "codec",
+  "name": "VitalsComponentReplicatedState",
+  "aliases": [
+    "wire-type:15",
+    "state-fragment:key41 of record 90",
+    "state-fragment:key5 of turkey"
+  ],
+  "summary": "Health, stamina, vitals identity and level for players and creatures: type 15 group 0 with two-level masks. Health fields, vitalsId (row CRC32), vitalsCategoryId and vitalsLevel.",
+  "purpose": "Drive the nameplate, health bar and creature level, and select the localized VitalsName by row CRC32.",
+  "authority": "server",
+  "envelope": "Fragment framing only: [varint key][varint type 15][group mask][field masks and selected fields], with no length.",
+  "fields": [
+    {
+      "name": "group_mask",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "0x01 group 0 (health, stamina, ids); 0x02 is the mana group; the local player can carry 0x03."
+    },
+    {
+      "name": "first_field_mask",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "7 bits per byte; bit 7 continues in a later mask byte. 0xff selects fields 0..6."
+    },
+    {
+      "name": "HealthAmount",
+      "meaning": "known",
+      "where": "wire",
+      "type": "f32be",
+      "evidence": "measured",
+      "note": "Current health; the bar is ceil(health) / maxHealth."
+    },
+    {
+      "name": "StaminaAmount",
+      "meaning": "known",
+      "where": "wire",
+      "type": "f32be",
+      "evidence": "measured",
+      "note": "Current stamina."
+    },
+    {
+      "name": "vitalsData",
+      "meaning": "known",
+      "where": "wire",
+      "type": "structured",
+      "evidence": "measured",
+      "note": "18 bytes: flags (bit 0 dead, bit 1 Death's Door), u64 clock, u64 second, tail 0xff."
+    },
+    {
+      "name": "healthChangeFlags",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "Bit 0 tells the client to update the health bar over the character's head; bit 1 marks a heal."
+    },
+    {
+      "name": "HealthMax",
+      "meaning": "known",
+      "where": "wire",
+      "type": "f32be",
+      "evidence": "measured",
+      "note": "Base maximum health."
+    },
+    {
+      "name": "HealthTickRate",
+      "meaning": "known",
+      "where": "wire",
+      "type": "f16be",
+      "evidence": "measured",
+      "note": "Health regeneration rate from the vitals row."
+    },
+    {
+      "name": "StaminaMax",
+      "meaning": "known",
+      "where": "wire",
+      "type": "f32be",
+      "evidence": "measured",
+      "note": "Maximum stamina."
+    },
+    {
+      "name": "StaminaTickRate",
+      "meaning": "known",
+      "where": "wire",
+      "type": "f16be",
+      "evidence": "measured",
+      "note": "Stamina regeneration rate."
+    },
+    {
+      "name": "vitalsId",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u32be",
+      "evidence": "measured",
+      "note": "CRC32 of the lowercase vitals row id; selects the row and its localized <row>_VitalsName (player = 0x98197a65, turkey_11 = 0x01b45e36)."
+    },
+    {
+      "name": "vitalsCategoryId",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u32be",
+      "evidence": "measured",
+      "note": "CRC32 of the lowercase vitals category id; sent for creatures (turkey = 0xa4a49b67)."
+    },
+    {
+      "name": "vitalsLevel",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u32be",
+      "evidence": "measured",
+      "note": "Character level; sent for creatures."
+    },
+    {
+      "name": "invulnerability",
+      "meaning": "known",
+      "where": "wire",
+      "type": "bool",
+      "evidence": "measured",
+      "note": "Invulnerability flag."
+    },
+    {
+      "name": "displayImmuneWhenInvulnerable",
+      "meaning": "known",
+      "where": "wire",
+      "type": "bool",
+      "evidence": "measured",
+      "note": "Whether to show immune text while invulnerable."
+    },
+    {
+      "name": "maxHealth",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u16be",
+      "evidence": "measured",
+      "note": "Real maximum health rounded up; the health bar divisor. Sent with HealthAmount."
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "flow.presence"
+    }
+  ],
+  "confidence": "layout",
+  "status": "verified",
+  "evidence": [
+    {
+      "type": "capture",
+      "ref": "research/fixtures/wire/wire-fixtures.json, 0x8a_T0x8_R.bin record 90 key 41 payload 01 ff ... 43: fields 0..6 and 7,8,13 parse exactly."
+    },
+    {
+      "type": "decompile",
+      "ref": "client constructor 0x14671f310 registers the field order and offsets; field names from field-tables 0x14671f310."
+    },
+    {
+      "type": "live",
+      "ref": "run-20270101-turkey-test10/11/12: vitalsId selects JUGADOR/PAVO, health 80/100 draws the red bar."
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": "everfall-wire",
+    "module": null
+  }
+}
