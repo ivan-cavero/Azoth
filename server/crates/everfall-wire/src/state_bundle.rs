@@ -473,6 +473,22 @@ impl<T: StateComponent> Bundle<T> {
         }
     }
 
+    /// Replace the opaque body of one unrecovered state type in every record.
+    pub fn set_run_of_type(&mut self, type_index: u64, bytes: &[u8]) {
+        for record in &mut self.records {
+            for fragment in &mut record.fragments {
+                if let FragmentPayload::Unrecovered {
+                    type_index: found,
+                    run,
+                } = &mut fragment.payload
+                    && *found == type_index
+                {
+                    run.replace(bytes.to_vec());
+                }
+            }
+        }
+    }
+
     /// Every typed component the bundle carries, in wire order.
     pub fn components(&self) -> impl Iterator<Item = &T> + '_ {
         self.records

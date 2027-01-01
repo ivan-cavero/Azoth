@@ -332,6 +332,31 @@ pub fn client_remove_entry_record(actor: [u8; 16]) -> Result<Vec<u8>, WireError>
     typed_record(CLIENT_REMOVE_ENTRY_WIRE_ID, &actor)
 }
 
+/// Group 0 of `VitalsComponentReplicatedState` for the test creature: health, stamina,
+/// vitals ids and level. Uses the `turkey_11` vitals row (name "Turkey"), the `turkey`
+/// category row and level 11 with 80/100 health.
+fn vitals_payload() -> Vec<u8> {
+    let max = 100_u16;
+    let mut out = Vec::with_capacity(56);
+    out.extend_from_slice(&[0x01, 0xff]);
+    out.extend_from_slice(&80.0_f32.to_be_bytes());
+    out.extend_from_slice(&100.0_f32.to_be_bytes());
+    out.extend_from_slice(&[
+        0, 0x0b, 0x88, 0x8b, 0xd0, 0x77, 0x74, 0x63, 0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0xff,
+    ]);
+    out.push(1);
+    out.extend_from_slice(&f32::from(max).to_be_bytes());
+    out.extend_from_slice(&0_u16.to_be_bytes());
+    out.extend_from_slice(&100.0_f32.to_be_bytes());
+    out.push(0x4f);
+    out.extend_from_slice(&0x5100_u16.to_be_bytes());
+    out.extend_from_slice(&0x01b4_5e36_u32.to_be_bytes());
+    out.extend_from_slice(&0xa4a4_9b67_u32.to_be_bytes());
+    out.extend_from_slice(&11_u32.to_be_bytes());
+    out.extend_from_slice(&max.to_be_bytes());
+    out
+}
+
 /// Keep the slice and ALC state for a creature slice, on the slice's `ActionList` key.
 ///
 /// The turkey slice's `ActionList` is key 2; the captured remote-player record has it at key 16.
@@ -341,8 +366,10 @@ fn prepare_custom_slice(
 ) -> bool {
     let custom_slice = slice_guid.is_some();
     if custom_slice {
-        bundle.retain_types(&[10, 11]);
+        bundle.retain_types(&[10, 11, 15]);
         bundle.set_key_of_type(11, 2);
+        bundle.set_key_of_type(15, 5);
+        bundle.set_run_of_type(15, &vitals_payload());
     }
     custom_slice
 }

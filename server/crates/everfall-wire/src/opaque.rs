@@ -57,4 +57,9 @@ impl Opaque {
     pub(crate) fn copy_into(&mut self, offset: usize, bytes: &[u8]) {
         self.bytes[offset..offset + bytes.len()].copy_from_slice(bytes);
     }
+
+    /// Replace the whole run with the same field id.
+    pub(crate) fn replace(&mut self, bytes: Vec<u8>) {
+        self.bytes = bytes;
+    }
 }
