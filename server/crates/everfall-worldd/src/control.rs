@@ -181,7 +181,20 @@ pub(crate) fn answer_line(
                 },
             )
         }
-        ["session" | "close" | "place" | "error", token, ..] => {
+        ["creature", token, "reset"] => {
+            let token = control_token(token)?;
+            Some(if sessions.reset_test_creature() {
+                log::log(format_args!("test-creature reset"));
+                reply(token, format!("creature {token} reset"))
+            } else {
+                reply(token, format!("creature {token} rejected no-creature"))
+            })
+        }
+        [
+            "session" | "close" | "place" | "creature" | "error",
+            token,
+            ..,
+        ] => {
             let token = control_token(token)?;
             Some(error(token, "invalid"))
         }

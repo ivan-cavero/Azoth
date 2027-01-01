@@ -33,6 +33,7 @@ use everfall_net::{RsaIdentity, Server};
 mod config;
 mod control;
 mod corpus;
+mod creature;
 mod identity;
 mod inbound;
 mod input_log;
@@ -183,6 +184,7 @@ fn main() -> ExitCode {
     let mut sessions = Sessions::new(trial, ladders)
         .with_max_sessions(max_sessions)
         .on_ground(ground)
+        .with_test_creature()
         .dressed_from(outfits)
         .animated_with(sequences::from_env());
     let mut input_logs: HashMap<SocketAddr, InputLog> = HashMap::new();

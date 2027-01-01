@@ -15,12 +15,17 @@
 
 mod client_state;
 mod clock;
+mod creature;
 mod movement;
 mod objectives;
 mod world_state;
 
 pub use crate::client_state::{ClientState, ScreenId};
 pub use crate::clock::{CAPTURED_ORIGIN_NS, WorldClock};
+pub use crate::creature::{
+    TEST_CREATURE_SPEED_MPS, TEST_CREATURE_STAND_AGAIN_MS, TEST_CREATURE_STAND_MS,
+    TEST_CREATURE_ZONE_RADIUS, TestCreature,
+};
 pub use crate::movement::{
     Authority, ConfigError, CorrectionAction, CorrectionDecision, CorrectionLimits,
     CorrectionPolicy, DesyncLimits, DesyncReport, DesyncTracker, LoadGate, LoadSignal,

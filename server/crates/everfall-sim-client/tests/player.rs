@@ -680,9 +680,13 @@ fn freeze_drain_after_leave_and_return_recovers_and_prints_counts() {
         freeze_ends_with_leave || a_report.remote_left_actors.last() == Some(&b_actor),
         "presence ends with B leave, during the drain or after wake: freeze={freeze:?} report={a_report:?}"
     );
+    let creature = *b"TESTCREATURE0001";
     assert!(
-        a_report.remote_present_actors.is_empty(),
-        "no remote actor remains: {a_report:?}"
+        a_report
+            .remote_present_actors
+            .iter()
+            .all(|actor| *actor == creature),
+        "only the server-owned test creature remains: {a_report:?}"
     );
     assert!(
         a_report.remote_left_actors.contains(&b_actor),

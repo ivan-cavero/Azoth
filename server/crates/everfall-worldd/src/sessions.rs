@@ -168,6 +168,8 @@ pub(crate) struct Sessions {
     /// Whether the force lever was engaged on any peer; lets the off path skip
     /// sorting and allocating peer work every tick.
     force_engaged: bool,
+    /// Optional server-owned test creature in the spawn zone.
+    creature: Option<crate::creature::TestCreatureState>,
 }
 
 /// The V3 identity fields kept for one peer, once its registration answered.
@@ -331,6 +333,7 @@ impl Sessions {
             verified_cache: VerifiedCache::new(),
             forced_peers: BTreeSet::new(),
             force_engaged: false,
+            creature: None,
         }
     }
 
@@ -545,6 +548,32 @@ impl Sessions {
     /// The same sessions, with players who stand on this ground.
     pub(crate) fn on_ground(self, ground: Terrain) -> Self {
         Self { ground, ..self }
+    }
+
+    /// The same sessions, with the server-owned test creature standing in its zone.
+    pub(crate) fn with_test_creature(mut self) -> Self {
+        let mut creature = crate::creature::TestCreatureState::new();
+        if let Some(height) = self.ground.height(creature.creature.position()) {
+            creature.height = height;
+        }
+        self.creature = Some(creature);
+        self
+    }
+
+    /// Advance the test creature by one world tick, if it exists.
+    pub(crate) fn advance_test_creature(&mut self, now_ms: u64, clock_ms: u32) {
+        if let Some(creature) = &mut self.creature {
+            creature.step(now_ms, clock_ms, &mut self.ground);
+        }
+    }
+
+    /// Reset the test creature to its origin behind its first stand; same identity.
+    pub(crate) fn reset_test_creature(&mut self) -> bool {
+        let Some(creature) = &mut self.creature else {
+            return false;
+        };
+        creature.reset(&mut self.ground);
+        true
     }
 
     /// The same sessions, with players who wear these outfits.

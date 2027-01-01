@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use crate::creature::TEST_CREATURE_ACTOR;
 use everfall_world::{
     PeerId, PlanarPoint, Pose, REMOTE_ACTOR_LIMIT, RemoteActorChange, RemotePlayer,
 };
@@ -189,7 +190,19 @@ impl Sessions {
     /// self is never a remote source.
     pub(crate) fn refresh_remote_actors(&mut self, radius: f64) -> Vec<(SocketAddr, String)> {
         let mut queued_lines = Vec::new();
-        let (sources, players) = self.remote_sources();
+        let (sources, mut players) = self.remote_sources();
+        let creature = self.creature.as_ref().map(|creature| {
+            let view = RemoteView {
+                position: creature.creature.position(),
+                height: creature.height,
+                pose: creature.pose,
+                at_ms: creature.at_ms,
+            };
+            (TEST_CREATURE_ACTOR, view, Arc::clone(&creature.player))
+        });
+        if let Some((actor, _, player)) = &creature {
+            players.insert(*actor, Arc::clone(player));
+        }
         let mut desired = Vec::with_capacity(self.by_peer.len());
         for (&peer, state) in &self.by_peer {
             let mut views = BTreeMap::new();
@@ -205,6 +218,20 @@ impl Sessions {
                         views.insert(actor, view);
                     }
                 }
+            }
+            if let Some((actor, view, _)) = &creature
+                && state.has_live_position()
+                && self
+                    .world
+                    .peer(state.id)
+                    .and_then(|view| view.position)
+                    .is_some_and(|wire| {
+                        self.creature
+                            .as_ref()
+                            .is_some_and(|c| c.in_zone(feet_from_wire(wire), radius))
+                    })
+            {
+                views.insert(*actor, *view);
             }
             desired.push((peer, views));
         }
@@ -1000,6 +1027,100 @@ mod tests {
                 .iter()
                 .any(|(peer, line)| *peer == observer && line.contains(&waiting_hex)),
             "unseen actor has no leave line: {lines:?}"
+        );
+    }
+
+    #[test]
+    fn test_creature_enters_leaves_and_resets_as_one_actor() {
+        let mut sessions = Sessions::new(TrialConfig::default(), Vec::new()).with_test_creature();
+        let observer = peer(27001);
+        sessions.connect(observer).expect("connect");
+        let (offset_x, offset_y) = everfall_world::MOVEMENT_FRAME_OFFSET;
+        let wire = |x: f32, y: f32| (x + offset_x, y + offset_y);
+        let (near_x, near_y) = wire(9343.6, 2789.3);
+        sessions.observe_inputs(observer, &[walking_record(near_x, near_y)], 0, CLOCK_MS);
+        sessions.drain_movement(0, CLOCK_MS);
+        register_review_peer(&mut sessions, observer, 1);
+        let lines = sessions.refresh_remote_actors(50.0);
+        assert!(
+            lines.iter().any(|(peer_addr, line)| {
+                *peer_addr == observer
+                    && line.starts_with("remote-actor enter ")
+                    && line.contains("Test Creature")
+            }),
+            "{lines:?}"
+        );
+        assert!(
+            sessions.by_peer[&observer]
+                .remote_views
+                .contains_key(&TEST_CREATURE_ACTOR)
+        );
+        assert_eq!(
+            sessions.by_peer[&observer]
+                .session
+                .shown_remote_actors()
+                .count(),
+            0,
+            "chunk pump has not applied the view yet"
+        );
+
+        // After its stand the creature moves; an observer still sees the same actor.
+        for tick in 1..=200_u64 {
+            let now = tick * 20;
+            sessions.advance_test_creature(now, now as u32);
+        }
+        let moved = sessions
+            .creature
+            .as_ref()
+            .expect("creature")
+            .creature
+            .position();
+        assert_ne!(moved, PlanarPoint::new(9343.6, 2789.3));
+        sessions.refresh_remote_actors(50.0);
+        assert!(
+            sessions.by_peer[&observer]
+                .remote_views
+                .contains_key(&TEST_CREATURE_ACTOR)
+        );
+
+        // Reset keeps the identity and puts it back at the origin, standing.
+        assert!(sessions.reset_test_creature());
+        assert_eq!(
+            sessions
+                .creature
+                .as_ref()
+                .expect("creature")
+                .creature
+                .position(),
+            PlanarPoint::new(9343.6, 2789.3)
+        );
+        sessions.refresh_remote_actors(50.0);
+        assert_eq!(sessions.by_peer[&observer].changes.entered, 1);
+        assert_eq!(sessions.by_peer[&observer].changes.left, 0);
+
+        // Leaving the zone removes it; coming back shows the same actor GUID once.
+        let generation = sessions.peer_generation(observer).expect("generation");
+        let instance = sessions.instance();
+        let _ = sessions.place_generation(instance, generation, 9700.0, 2789.3);
+        sessions.refresh_remote_actors(50.0);
+        assert!(
+            !sessions.by_peer[&observer]
+                .remote_views
+                .contains_key(&TEST_CREATURE_ACTOR)
+        );
+        assert_eq!(sessions.by_peer[&observer].changes.left, 1);
+        let _ = sessions.place_generation(instance, generation, 9343.6, 2789.3);
+        let lines = sessions.refresh_remote_actors(50.0);
+        assert!(
+            sessions.by_peer[&observer]
+                .remote_views
+                .contains_key(&TEST_CREATURE_ACTOR)
+        );
+        assert_eq!(sessions.by_peer[&observer].changes.entered, 2);
+        assert!(
+            lines.iter().any(|(_, line)| line
+                .starts_with("remote-actor rejoin actor=54455354435245415455524530303031")),
+            "{lines:?}"
         );
     }
 }

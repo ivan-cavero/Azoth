@@ -156,6 +156,7 @@ pub(crate) fn world_tick(
         }
     }
     const TRIAL_RADIUS: f64 = 50.0;
+    sessions.advance_test_creature(now_ms, clock_ms);
     for (peer, line) in sessions.refresh_remote_actors(TRIAL_RADIUS) {
         log::log_peer(peer, format_args!("{line}"));
     }

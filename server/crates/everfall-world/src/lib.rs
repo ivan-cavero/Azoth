@@ -69,7 +69,8 @@ pub use crate::rep::{
 };
 pub use crate::weapon::WeaponKind;
 pub use everfall_sim::{
-    Authority, CorrectionAction, Decision, PeerId, PeerView, PlanarPoint, WorldClock, WorldState,
+    Authority, CorrectionAction, Decision, PeerId, PeerView, PlanarPoint,
+    TEST_CREATURE_ZONE_RADIUS, TestCreature, WorldClock, WorldState,
 };
 pub use everfall_wire::{
     ACTION_LIST_INPUT_WIRE_ID, InputAction, InputActions, InputError, InputFrame, Item, ItemStack,

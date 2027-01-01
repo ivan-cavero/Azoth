@@ -1,0 +1,147 @@
+//! The server-owned test creature: one fixed actor in the spawn zone, driven by the world tick.
+
+use std::sync::Arc;
+
+use everfall_world::{
+    Look, Motion, PlanarPoint, Playing, Pose, RemotePlayer, TEST_CREATURE_ZONE_RADIUS, TestCreature,
+};
+
+use crate::terrain::Terrain;
+
+/// Fixed actor GUID of the test creature; the same for every observer and every reset.
+pub(crate) const TEST_CREATURE_ACTOR: [u8; 16] = *b"TESTCREATURE0001";
+/// Fixed character UUID used by the remote-actor record; not a player character.
+pub(crate) const TEST_CREATURE_CHARACTER: [u8; 16] = *b"TESTCREATURE_CH1";
+/// Ground height used when the terrain files do not cover the zone.
+const FALLBACK_HEIGHT: f32 = 87.487;
+/// Open ground measured in the 2026-12-31 movement kit at spawn.
+const ZONE_ROUTE: [PlanarPoint; 2] = [
+    PlanarPoint::new(9343.6, 2789.3),
+    PlanarPoint::new(9347.5, 2789.5),
+];
+
+/// One test creature as the server sees it: simulation, identity, height and pose.
+#[derive(Debug)]
+pub(crate) struct TestCreatureState {
+    pub(crate) creature: TestCreature,
+    pub(crate) player: Arc<RemotePlayer>,
+    pub(crate) height: f32,
+    pub(crate) pose: Pose,
+    pub(crate) at_ms: u32,
+    look: Look,
+    moving: bool,
+    last_position: PlanarPoint,
+    last_now_ms: Option<u64>,
+    last_clock_ms: u32,
+}
+
+impl TestCreatureState {
+    /// Build the creature at the origin, standing still.
+    pub(crate) fn new() -> Self {
+        let creature = TestCreature::new(ZONE_ROUTE.to_vec());
+        let look = Look {
+            yaw: 0.0,
+            pitch: 0.0,
+        };
+        let position = creature.position();
+        Self {
+            creature,
+            player: Arc::new(RemotePlayer {
+                character_id: TEST_CREATURE_CHARACTER,
+                name: "Test Creature".to_owned(),
+                outfit: None,
+            }),
+            height: FALLBACK_HEIGHT,
+            pose: standing_pose(look, 0),
+            at_ms: 0,
+            look,
+            moving: false,
+            last_position: position,
+            last_now_ms: None,
+            last_clock_ms: 0,
+        }
+    }
+
+    /// How far an observer still sees the creature; the zone is centred on its origin.
+    #[must_use]
+    pub(crate) fn in_zone(&self, feet: PlanarPoint, radius: f64) -> bool {
+        let center = self.creature.zone_center();
+        let dx = f64::from(feet.x - center.x);
+        let dy = f64::from(feet.y - center.y);
+        dx.hypot(dy) <= radius.min(TEST_CREATURE_ZONE_RADIUS)
+    }
+
+    /// Put it back at the origin, standing, with the same identity and no damage.
+    pub(crate) fn reset(&mut self, ground: &mut Terrain) {
+        self.creature.reset();
+        let position = self.creature.position();
+        self.height = ground.height(position).unwrap_or(FALLBACK_HEIGHT);
+        self.moving = false;
+        self.pose = standing_pose(self.look, self.last_clock_ms);
+        self.at_ms = self.last_clock_ms;
+        self.last_position = position;
+    }
+
+    /// Advance one world tick and keep height, facing and pose in step with the route.
+    pub(crate) fn step(&mut self, now_ms: u64, clock_ms: u32, ground: &mut Terrain) {
+        self.last_clock_ms = clock_ms;
+        let dt = match self.last_now_ms {
+            Some(previous) => now_ms.saturating_sub(previous).min(250) as u32,
+            None => 0,
+        };
+        let first = self.last_now_ms.is_none();
+        self.last_now_ms = Some(now_ms);
+        if dt > 0 {
+            self.creature.step(dt);
+        }
+        let position = self.creature.position();
+        let moved = position != self.last_position;
+        if moved {
+            let dx = position.x - self.last_position.x;
+            let dy = position.y - self.last_position.y;
+            if dx.hypot(dy) > 1e-4 {
+                self.look.yaw = (-dx).atan2(dy);
+            }
+            docs_height(self, position, ground);
+            self.last_position = position;
+        } else if first {
+            docs_height(self, position, ground);
+        }
+        let moving = self.creature.is_moving();
+        if first || moving != self.moving {
+            self.pose = if moving {
+                moving_pose(self.look, clock_ms)
+            } else {
+                standing_pose(self.look, clock_ms)
+            };
+            self.moving = moving;
+            self.at_ms = clock_ms;
+        } else if moving || moved {
+            self.pose.yaw = self.look.yaw;
+            self.pose.look = self.look;
+            self.at_ms = clock_ms;
+        }
+    }
+}
+
+fn docs_height(state: &mut TestCreatureState, position: PlanarPoint, ground: &mut Terrain) {
+    if let Some(height) = ground.height(position) {
+        state.height = height;
+    }
+}
+
+fn standing_pose(look: Look, now_ms: u32) -> Pose {
+    Pose::standing(look, now_ms)
+}
+
+fn moving_pose(look: Look, now_ms: u32) -> Pose {
+    let mut pose = Pose::standing(look, now_ms);
+    pose.motion = Motion::Run;
+    pose.full_body = Playing {
+        state: 25,
+        state_since_ms: now_ms,
+        sequence: Some(3049),
+        sequence_since_ms: now_ms,
+    };
+    pose
+}
