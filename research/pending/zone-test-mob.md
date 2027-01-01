@@ -35,3 +35,4 @@ This comes before hits. Death and respawn stay in [mobs](mobs.md).
 - 2026-12-31: fixed server-owned Test Creature in the spawn zone; two clients agree, leave/re-enter
   keeps the same actor GUID, `efm creature reset` resets it without damage ([run](../runs/run-20261231-creature-live.md)).
   Body is a remote-player-slice placeholder; real creature slice/model and combat remain open.
+- 2027-01-01: real-mob slice analysis in [finding](../findings/2027-01-01-mob-body-slice-and-state.md); the placeholder remains, and the turkey slice needs a creature state record before it can replace record 90.
