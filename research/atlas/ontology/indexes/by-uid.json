@@ -29,6 +29,7 @@
   "codec.paperdoll-u32-list",
   "codec.player-account-in-probation",
   "codec.player-component-replicated-state",
+  "codec.position-in-the-world-replicated-state",
   "codec.remote-player-identity",
   "codec.remote-player-level",
   "codec.remote-player-paperdoll",

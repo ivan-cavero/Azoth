@@ -1,0 +1,78 @@
+{
+  "uid": "codec.position-in-the-world-replicated-state",
+  "kind": "codec",
+  "name": "PositionInTheWorldReplicatedState",
+  "aliases": [
+    "wire-type:13",
+    "state-fragment:key1 of record 70"
+  ],
+  "summary": "The replicated world position, rotation and scale of a root world object: fragment type 13, group mask 01, field mask 03 (position and rotation) in record 70.",
+  "purpose": "Place a static world object from the server; the slice's root PositionInTheWorld component owns it.",
+  "authority": "server",
+  "envelope": "Fragment framing only: [varint key 1][varint type 13][group mask 01][field mask][fields], with no length.",
+  "fields": [
+    {
+      "name": "group_mask",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "0x01: group 0 holds position, rotation and scale."
+    },
+    {
+      "name": "field_mask",
+      "meaning": "known",
+      "where": "wire",
+      "type": "u8",
+      "evidence": "measured",
+      "note": "Bit 0 position, bit 1 rotation, bit 2 scale. Record 70 sends 0x03."
+    },
+    {
+      "name": "position",
+      "meaning": "known",
+      "where": "wire",
+      "type": "structured",
+      "evidence": "measured",
+      "note": "x and y are f32be metres; height is u16be z = value / 65535 * 2100 - 100 over -100..2000 m."
+    },
+    {
+      "name": "rotation",
+      "meaning": "known",
+      "where": "wire",
+      "type": "structured",
+      "evidence": "measured",
+      "note": "One flag byte: bits 0..2 mark x/y/z exactly 0, bits 3..5 mark them exactly 1, bit 6 marks negative w. Unflagged parts follow as u16be in x, y, z order, part = n * 2 / 65535 - 1; w is derived."
+    },
+    {
+      "name": "scale",
+      "meaning": "known",
+      "where": "wire",
+      "type": "structured",
+      "evidence": "measured",
+      "note": "Tag byte: 0 normal, 1 one half-float for all axes, 2 three half-floats x/y/z. Absent in record 70."
+    }
+  ],
+  "relations": [
+    {
+      "op": "part_of",
+      "to": "flow.presence"
+    }
+  ],
+  "confidence": "layout",
+  "status": "verified",
+  "evidence": [
+    {
+      "type": "capture",
+      "ref": "research/fixtures/replay/messages-redacted.txt seq 0xb0 record 70, key 1 type 13 payload 01 03 46 12 7e 2a 45 25 fc 22 16 43 03 72 9e."
+    },
+    {
+      "type": "decompile",
+      "ref": "client constructor 0x145bb3900 registers position +0x7c0, rotation +0x810, scale +0x860; Project Azoth /t/13 field table."
+    }
+  ],
+  "build": "30fe6461f929ba44178376a72f0765dc5da28ccba20e5006a60a229babd74033",
+  "owners": {
+    "crate": "everfall-wire",
+    "module": null
+  }
+}

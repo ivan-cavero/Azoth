@@ -12,12 +12,14 @@
         "research/atlas/az-type-registry.json",
         "research/docs/sim-blueprint/DATASHEETS.md",
         "finding:finding-2026-12-31-test-creature-zone",
+        "finding:finding-2027-01-01-mob-body-slice-and-state",
         "run:run-20261231-creature-live",
+        "run:run-20270101-turkey-test9",
         "server/crates/everfall-sim/src/creature.rs",
         "server/crates/everfall-worldd/src/creature.rs",
         "server/crates/everfall-worldd/src/sessions/remote.rs"
       ],
-      "missing": "One fixed test creature in the spawn zone is server-owned and replicated live (stands, walks a fixed route, resets; two clients agree within ~0.1 m). Body reuses the remoteplayer slice; placement-slice reader, real creature slices/models and varied NPC placement remain open."
+      "missing": "One fixed test creature in the spawn zone is server-owned and replicated live with the real turkey slice (stands, walks a fixed route, resets; two clients see it). Placement-slice reader, per-slice component keys for more creatures and varied NPC placement remain open."
     },
     {
       "id": "npc-dialogue",

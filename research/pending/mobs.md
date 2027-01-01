@@ -24,3 +24,10 @@ Finished when two clients see the same creature appear, walk, react, die and com
   the world with no visible turkey. A real mob needs the creature's own replicated component
   state record and position source, not just the slice GUID;
   next: capture/decode a real creature state bundle or hook its slice.
+
+- 2027-01-01 live ([run](../runs/run-20270101-turkey-test9.md)): the spawn test creature now uses
+  the real `slices/characters/turkey.dynamicslice` body and is visible on both clients, walks
+  and resets. A custom slice's state record uses that slice's component keys: the turkey
+  ActionList/ALC component is key 2 (record-90 ALC is key 16), and its PositionInTheWorld state
+  is not present; sending record-90 keys crashes the client. Next for this item: more creature
+  slices and their keys, then damage, death and respawn.
