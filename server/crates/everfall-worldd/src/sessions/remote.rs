@@ -440,6 +440,7 @@ mod tests {
             character_id: own,
             name: "Observer".to_owned(),
             outfit: None,
+            slice_guid: None,
         });
         let view = RemoteView {
             position: PlanarPoint::new(9343.642, 2786.733),

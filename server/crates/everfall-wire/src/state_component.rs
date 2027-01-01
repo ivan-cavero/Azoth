@@ -1106,6 +1106,11 @@ impl SpawnGdeMetadata {
         self.actor_id = actor_id;
     }
 
+    /// Replace the 16-byte slice GUID at payload offsets 2..18.
+    pub fn set_slice_guid(&mut self, slice_guid: [u8; GUID16_LEN]) {
+        self.prefix.copy_into(2, &slice_guid);
+    }
+
     fn read_from(reader: &mut Reader<'_>) -> Result<Self, WireError> {
         let prefix = reader.opaque("gde_metadata_prefix", SPAWN_GDE_PREFIX_ID, Self::PREFIX_LEN)?;
         let actor_id = reader.guid16("actor_id")?;

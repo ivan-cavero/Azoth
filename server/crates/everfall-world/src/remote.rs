@@ -34,6 +34,8 @@ pub struct RemotePlayer {
     pub name: String,
     /// What it wears, or `None` for the captured clothes.
     pub outfit: Option<Outfit>,
+    /// Body slice GUID, or `None` for the captured remote-player slice.
+    pub slice_guid: Option<[u8; 16]>,
 }
 
 /// One presence change an observer needs from the authoritative world state.
@@ -211,12 +213,16 @@ impl RemoteActorTemplate {
         }
         let mut bundle = self.bundle.clone().with_replication_seq(replication_seq);
         bundle.set_record_id(u64::from(update.interest_id));
+        let custom_slice = prepare_custom_slice(&mut bundle, update.player.slice_guid);
         let mut has_actor = false;
         let mut has_player = false;
         let mut has_movement = false;
         for component in bundle.components_mut() {
             if let Some(gde) = component.gde_metadata_mut() {
                 gde.set_actor_id(update.actor);
+                if let Some(slice_guid) = update.player.slice_guid {
+                    gde.set_slice_guid(slice_guid);
+                }
                 has_actor = true;
             }
             if let Some(player) = component.player_mut() {
@@ -294,10 +300,10 @@ impl RemoteActorTemplate {
         if !has_actor {
             return Err(RemoteActorError::MissingActor);
         }
-        if !has_player {
+        if !has_player && !custom_slice {
             return Err(RemoteActorError::MissingPlayer);
         }
-        if !has_movement {
+        if !has_movement && !custom_slice {
             return Err(RemoteActorError::MissingMovement);
         }
         Ok(bundle)
@@ -324,6 +330,21 @@ pub fn client_add_entry_record(actor: [u8; 16]) -> Result<Vec<u8>, WireError> {
 /// Returns a wire error if the frame cannot be encoded.
 pub fn client_remove_entry_record(actor: [u8; 16]) -> Result<Vec<u8>, WireError> {
     typed_record(CLIENT_REMOVE_ENTRY_WIRE_ID, &actor)
+}
+
+/// Keep the slice and ALC state for a creature slice, on the slice's `ActionList` key.
+///
+/// The turkey slice's `ActionList` is key 2; the captured remote-player record has it at key 16.
+fn prepare_custom_slice(
+    bundle: &mut Bundle<RemoteActorState>,
+    slice_guid: Option<[u8; 16]>,
+) -> bool {
+    let custom_slice = slice_guid.is_some();
+    if custom_slice {
+        bundle.retain_types(&[10, 11]);
+        bundle.set_key_of_type(11, 2);
+    }
+    custom_slice
 }
 
 fn valid_position(position: PlanarPoint) -> bool {

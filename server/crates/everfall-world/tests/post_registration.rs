@@ -229,6 +229,7 @@ fn player() -> Arc<RemotePlayer> {
         character_id: [0x77; 16],
         name: "Azoth_Dev_2".to_owned(),
         outfit: None,
+        slice_guid: None,
     })
 }
 
@@ -1088,6 +1089,7 @@ fn a_remote_players_outfit_renders_into_its_own_paperdoll() {
             weapon_kinds: [WeaponKind::Unarmed; 2],
             equip_load: everfall_world::EquipLoad::Normal,
         }),
+        slice_guid: None,
     });
     let update = RemoteActorUpdate {
         actor: [0x5a_u8; 16],
@@ -4373,6 +4375,7 @@ fn waking_after_a_gear_change_during_silence_sends_the_new_gear() {
             weapon_kinds: [WeaponKind::Unarmed; 2],
             equip_load: everfall_world::EquipLoad::Normal,
         }),
+        slice_guid: None,
     });
     session.queue_remote_change(RemoteActorChange::Present {
         actor,

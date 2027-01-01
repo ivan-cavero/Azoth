@@ -99,6 +99,7 @@ fn remote_player(character_id: [u8; 16], wardrobe: &Wardrobe) -> Arc<RemotePlaye
         character_id,
         name,
         outfit: wardrobe.outfit(character_id),
+        slice_guid: None,
     })
 }
 
@@ -813,6 +814,7 @@ impl Sessions {
                     }
                     state.player = Some(Arc::new(RemotePlayer {
                         outfit: Some(outfit),
+                slice_guid: None,
                         ..(**player).clone()
                     }));
                 }

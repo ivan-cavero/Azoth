@@ -52,4 +52,9 @@ impl Opaque {
     pub(crate) fn as_slice(&self) -> &[u8] {
         &self.bytes
     }
+
+    /// Replace bytes inside the run, keeping its id and width.
+    pub(crate) fn copy_into(&mut self, offset: usize, bytes: &[u8]) {
+        self.bytes[offset..offset + bytes.len()].copy_from_slice(bytes);
+    }
 }

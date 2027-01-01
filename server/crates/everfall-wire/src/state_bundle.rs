@@ -453,6 +453,26 @@ impl<T: StateComponent> Bundle<T> {
         &self.records
     }
 
+    /// Keep only the fragments with one of `types` as its type index.
+    pub fn retain_types(&mut self, types: &[u64]) {
+        for record in &mut self.records {
+            record
+                .fragments
+                .retain(|fragment| types.contains(&fragment.payload.type_index()));
+        }
+    }
+
+    /// Move every fragment of one state type to another component key.
+    pub fn set_key_of_type(&mut self, type_index: u64, key: u64) {
+        for record in &mut self.records {
+            for fragment in &mut record.fragments {
+                if fragment.payload.type_index() == type_index {
+                    fragment.key = key;
+                }
+            }
+        }
+    }
+
     /// Every typed component the bundle carries, in wire order.
     pub fn components(&self) -> impl Iterator<Item = &T> + '_ {
         self.records

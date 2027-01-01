@@ -538,6 +538,7 @@ mod tests {
                 character_id: [0x11; 16],
                 name: "Someone".to_owned(),
                 outfit: None,
+                slice_guid: None,
             }),
             position,
             height: 87.5,

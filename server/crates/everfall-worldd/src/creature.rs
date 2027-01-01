@@ -12,6 +12,10 @@ use crate::terrain::Terrain;
 pub(crate) const TEST_CREATURE_ACTOR: [u8; 16] = *b"TESTCREATURE0001";
 /// Fixed character UUID used by the remote-actor record; not a player character.
 pub(crate) const TEST_CREATURE_CHARACTER: [u8; 16] = *b"TESTCREATURE_CH1";
+/// Body slice GUID: `slices/characters/turkey.dynamicslice` in the asset catalog.
+const TEST_CREATURE_SLICE: [u8; 16] = [
+    0xac, 0x1b, 0xa4, 0x60, 0xb4, 0xd7, 0x53, 0xa3, 0xad, 0x65, 0x2c, 0xa0, 0xcd, 0xe8, 0x56, 0x24,
+];
 /// Ground height used when the terrain files do not cover the zone.
 const FALLBACK_HEIGHT: f32 = 87.487;
 /// Open ground measured in the 2026-12-31 movement kit at spawn.
@@ -50,6 +54,7 @@ impl TestCreatureState {
                 character_id: TEST_CREATURE_CHARACTER,
                 name: "Test Creature".to_owned(),
                 outfit: None,
+                slice_guid: Some(TEST_CREATURE_SLICE),
             }),
             height: FALLBACK_HEIGHT,
             pose: standing_pose(look, 0),
