@@ -94,5 +94,6 @@ continues after the fields of that byte), then the selected fields in registrati
 
 ## Not tested
 
-- Level badge on a creature row target/hover; death animation/pose; automatic respawn; B client
+- Level badge on a creature row target/hover; death animation/pose (see
+  [2027-01-02-turkey-death-pose](2027-01-02-turkey-death-pose.md)); automatic respawn; B client
   observing damage/death live; per-level stats from the row; another creature slice or category.

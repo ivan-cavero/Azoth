@@ -44,3 +44,9 @@ Finished when two clients see the same creature appear, walk, react, die and com
   zero health sets the dead flag and empties the bar, and `efm creature reset` restores full
   health at the origin. Next: a death pose/animation, B client observing the change live,
   automatic respawn, then real combat damage.
+
+- 2027-01-02 death pose ([finding](../findings/2027-01-02-turkey-death-pose.md), [test14](../runs/run-20270102-turkey-test14.md)):
+  Vitals dead only empties the bar; the pose is the creature ActionList `Death` action
+  (fragment `r_Death` in `BaseAI_Death.actionlist`, animations `turkey_death`/`turkey_death_idle`).
+  Next: get the turkey's ActionList death state/sequence onto the wire and verify the pose; then a
+  clean second-client health/death/reset capture and automatic respawn.
