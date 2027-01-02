@@ -22,9 +22,10 @@
         "server/crates/everfall-worldd/src/sessions/remote.rs",
         "run:run-20270101-turkey-test13",
         "finding:finding-2027-01-02-turkey-death-pose",
-        "run:run-20270102-turkey-test14"
+        "run:run-20270102-turkey-test14",
+        "run:run-20270102-turkey-test15"
       ],
-      "missing": "One fixed test creature in the spawn zone is server-owned and replicated live with the real turkey slice, nameplate PAVO and a dynamic health bar from Vitals (stands, walks a fixed route, takes command damage, dies at 0, resets alive with full health; two clients see it). Placement-slice reader, per-slice component keys for more creatures, level badge behavior, death pose via the ActionList Death action, automatic respawn and real combat damage remain open."
+      "missing": "One fixed test creature in the spawn zone is server-owned and replicated live with the real turkey slice, nameplate PAVO and a dynamic health bar from Vitals (stands, walks a fixed route, takes command damage, dies with r_Death/Dead pose, resets alive with full health; two clients see it). Placement-slice reader, per-slice component keys for more creatures, level badge behavior, automatic respawn, second-client death capture and real combat damage remain open."
     },
     {
       "id": "npc-dialogue",

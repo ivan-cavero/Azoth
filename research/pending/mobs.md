@@ -48,5 +48,6 @@ Finished when two clients see the same creature appear, walk, react, die and com
 - 2027-01-02 death pose ([finding](../findings/2027-01-02-turkey-death-pose.md), [test14](../runs/run-20270102-turkey-test14.md)):
   Vitals dead only empties the bar; the pose is the creature ActionList `Death` action
   (fragment `r_Death` in `BaseAI_Death.actionlist`, animations `turkey_death`/`turkey_death_idle`).
-  Next: get the turkey's ActionList death state/sequence onto the wire and verify the pose; then a
-  clean second-client health/death/reset capture and automatic respawn.
+  Next: death pose now uses turkey sequence 3 (`r_Death`) then 5 (`Dead`) with full-body
+  state 30, and reset restores standing ([test15](../runs/run-20270102-turkey-test15.md)); automatic
+  respawn, a clean second-client death capture and real combat damage remain.

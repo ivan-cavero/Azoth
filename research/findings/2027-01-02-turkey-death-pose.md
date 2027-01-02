@@ -9,7 +9,7 @@ builds: [97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c]
 wires: []
 functions: []
 cards: [codec.vitals-component-replicated-state, codec.alc-replicated-state]
-runs: [run-20270101-turkey-test13, run-20270102-turkey-test14]
+runs: [run-20270101-turkey-test13, run-20270102-turkey-test14, run-20270102-turkey-test15]
 source: turkey.grid, BaseAI_Death.actionlist, critter_controllerdefs.xml, turkey_anims.adb, live turkey vitals tests
 ---
 
@@ -49,15 +49,19 @@ Extracted copies are in `.azoth/logs/runs/run-20270102-turkey-test14/`.
 - test14 confirmed `efm face` aims from the server place, which can differ from the client's feet;
   aiming a screenshot needs the probe's client feet/camera yaw. Its B screenshots did not show the
   creature in frame, so a second-client observation is still open.
+- test15 (`pose3-30-3.png`, `pose3-30-5.png`): a raw ALC full-body state 30 with sequence **3**
+  (fragment index of `r_Death` in the turkey FragmentList) collapses the turkey to the ground
+  with tail flat; sequence **5** (fragment index of `Dead`) keeps the dead loop. Sequences 0/4/
+  1080 with state 30 stay standing. Unknown states were previously rewritten by
+  `Pose::checked_action`; a custom slice now carries its raw ActionList pose.
 
 ## Server consequence
 
-Vitals dead is necessary for the bar/name, but a visible death needs the creature's ActionList to
-run the `Death` action (fragment `r_Death`) and its replicated pose to carry that state. The
-numeric ALC/Slayer state and sequence for the turkey's ActionList fragment still need to be
-measured, or the Death action must be driven on the server side so the client receives the same
-state an official server sends. Reset sets Vitals alive and restores the origin, but does not itself
-play a respawn animation.
+Vitals dead is necessary for the bar/name, and the pose is the turkey's Mannequin fragment
+sequence on the ALC full-body layer: sequence 3 = `r_Death` (one-shot) and sequence 5 = `Dead`
+(`turkey_death_idle` loop). `worldd` now sets the dead pose to sequence 3 at zero health, switches
+to sequence 5 after 1.2 s, and reset restores the standing pose at the origin. Vitals dead alone
+still only drives the bar. A second-client health/death/reset capture remains open.
 
 ## Not tested
 

@@ -17,7 +17,7 @@ next step. Numbers: `tools\blood.ps1 records report`. Everything left to do:
 - **A player changes its gear while it plays**, from a small backpack of its own with perks we choose, and the other sees it ([run](research/runs/run-20261225-change-gear.md)).
 - **A player who leaves disappears from the other screen**, and comes back once ([run](research/runs/run-20261226-live-stop-removal.md)).
 - **A player sent to the menu for inactivity, or who loses the network, enters again** without restarting the game ([idle](research/runs/run-20261226-idle-reentry.md)). After a 15 s cut it comes back by itself and can walk about 5 s later ([run](research/runs/run-20261228-slow-network-entry-live.md)).
-- **A server-owned turkey** spawns in zone, walks, resets, shows PAVO's Vitals bar; `efm creature damage N` and reset change/restore it ([run](research/runs/run-20261231-creature-live.md), [test9](research/runs/run-20270101-turkey-test9.md), [test13](research/runs/run-20270101-turkey-test13.md)).
+- **Turkey** spawns, walks, takes damage, dies with pose and resets; PAVO bar ([run](research/runs/run-20261231-creature-live.md), [test9](research/runs/run-20270101-turkey-test9.md), [test13](research/runs/run-20270101-turkey-test13.md), [test15](research/runs/run-20270102-turkey-test15.md)).
 - **Everfall Console** (`efm`): Clients, Preview (all clients), Map, Server, Sessions and Arsenal (places, routes, scenarios, recent results); service control.
 - **Internal web** (`platform/intranet/`): progress, stability/error-rate and server-health charts (peak players, tick latency), dictionary, records, search and JSON endpoints for AI.
 - The gateway and world list come from the Rust gateway; no Python service is needed.
