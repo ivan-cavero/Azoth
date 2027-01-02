@@ -575,6 +575,15 @@ impl Sessions {
         Some(creature.damage(amount))
     }
 
+    /// Force the test creature's full-body pose state and sequence.
+    pub(crate) fn pose_test_creature(&mut self, state: u16, sequence: Option<u16>) -> bool {
+        let Some(creature) = self.creature.as_mut() else {
+            return false;
+        };
+        creature.set_pose(state, sequence);
+        true
+    }
+
     /// Reset the test creature to its origin behind its first stand; same identity.
     pub(crate) fn reset_test_creature(&mut self) -> bool {
         let Some(creature) = &mut self.creature else {

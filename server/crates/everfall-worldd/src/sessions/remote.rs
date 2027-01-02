@@ -65,7 +65,13 @@ impl PeerState {
         {
             return Vec::new();
         }
-        let (pose, invalid) = view.pose.checked_action();
+        // Player-script action ids only apply to the humanoid remote-player slice; a creature slice
+        // carries its own ActionList states.
+        let (pose, invalid) = if player.slice_guid.is_some() {
+            (view.pose, false)
+        } else {
+            view.pose.checked_action()
+        };
         let mut action_lines = Vec::new();
         if invalid {
             self.invalid_action_poses = self.invalid_action_poses.saturating_add(1);

@@ -69,6 +69,13 @@ pub(crate) enum PlaceOutcome {
 pub(crate) enum CreatureOutcome {
     /// Worldd put the test creature back at its origin.
     Reset,
+    /// Worldd put the full-body pose at this state and sequence.
+    Posed {
+        /// Full-body state.
+        state: u16,
+        /// Full-body sequence.
+        sequence: u16,
+    },
     /// Worldd lowered the test creature's health.
     Damaged {
         /// Remaining health.
@@ -224,6 +231,14 @@ pub(crate) fn creature_damage(amount: u32) -> Option<CreatureOutcome> {
     parse_creature(&response, &token)
 }
 
+/// Put worldd's server-owned test creature at a full-body pose.
+pub(crate) fn creature_pose(state: u16, sequence: u16) -> Option<CreatureOutcome> {
+    let token = new_token();
+    let request = format!("creature {token} pose {state} {sequence}");
+    let response = exchange_at(INBOUND_NAME, &token, &request)?;
+    parse_creature(&response, &token)
+}
+
 fn parse_creature(line: &str, token: &str) -> Option<CreatureOutcome> {
     let fields: Vec<&str> = line.split(' ').collect();
     match fields.as_slice() {
@@ -238,6 +253,12 @@ fn parse_creature(line: &str, token: &str) -> Option<CreatureOutcome> {
                 health: canonical_u32(health)?,
                 max_health: canonical_u32(max_health)?,
                 dead,
+            })
+        }
+        ["creature", got, "pose", state, sequence] if *got == token => {
+            Some(CreatureOutcome::Posed {
+                state: canonical_u16(state)?,
+                sequence: canonical_u16(sequence)?,
             })
         }
         ["creature", got, "rejected", reason] if *got == token && valid_reason(reason) => {
@@ -335,6 +356,10 @@ fn send(inbound: &str, request: &str) -> Result<()> {
     bytes.push(b'\n');
     slot.write_all(&bytes)?;
     Ok(())
+}
+
+fn canonical_u16(text: &str) -> Option<u16> {
+    canonical_u64(text).and_then(|value| u16::try_from(value).ok())
 }
 
 fn canonical_u32(text: &str) -> Option<u32> {
@@ -575,5 +600,13 @@ mod tests {
             parse_creature("creature other damage 80 100 0", "abc"),
             None
         );
+        assert_eq!(
+            parse_creature("creature abc pose 30 3", "abc"),
+            Some(CreatureOutcome::Posed {
+                state: 30,
+                sequence: 3,
+            })
+        );
+        assert_eq!(parse_creature("creature abc pose 70000 3", "abc"), None);
     }
 }

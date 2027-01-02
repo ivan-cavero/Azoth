@@ -23,6 +23,12 @@ const VITALS_ROW: u32 = 0x01b4_5e36;
 const VITALS_CATEGORY: u32 = 0xa4a4_9b67;
 /// Level shown in the creature's Vitals state.
 const LEVEL: u32 = 11;
+/// Turkey fragment index of `r_Death` in `turkey_anims.adb` (FragmentList order).
+const DEATH_SEQUENCE: u16 = 3;
+/// Turkey fragment index of `Dead`, the looping `turkey_death_idle` fragment.
+const DEAD_SEQUENCE: u16 = 5;
+/// How long the one-shot death fragment plays before the dead loop starts.
+const DEATH_TO_DEAD_MS: u32 = 1200;
 /// Ground height used when the terrain files do not cover the zone.
 const FALLBACK_HEIGHT: f32 = 87.487;
 /// Open ground measured in the 2026-12-31 movement kit at spawn.
@@ -41,6 +47,7 @@ pub(crate) struct TestCreatureState {
     pub(crate) at_ms: u32,
     look: Look,
     moving: bool,
+    dead_since_ms: Option<u32>,
     last_position: PlanarPoint,
     last_now_ms: Option<u64>,
     last_clock_ms: u32,
@@ -70,6 +77,7 @@ impl TestCreatureState {
             at_ms: 0,
             look,
             moving: false,
+            dead_since_ms: None,
             last_position: position,
             last_now_ms: None,
             last_clock_ms: 0,
@@ -92,6 +100,7 @@ impl TestCreatureState {
         let position = self.creature.position();
         self.height = ground.height(position).unwrap_or(FALLBACK_HEIGHT);
         self.moving = false;
+        self.dead_since_ms = None;
         self.pose = standing_pose(self.look, self.last_clock_ms);
         self.touch();
         self.last_position = position;
@@ -103,9 +112,29 @@ impl TestCreatureState {
         let dead = self.creature.damage(amount);
         if before != (self.creature.health(), dead) {
             self.refresh_vitals();
+            if dead {
+                self.dead_since_ms = Some(self.last_clock_ms);
+                self.pose.full_body = Playing {
+                    state: 30,
+                    state_since_ms: self.last_clock_ms,
+                    sequence: Some(DEATH_SEQUENCE),
+                    sequence_since_ms: self.last_clock_ms,
+                };
+            }
             self.touch();
         }
         (self.creature.health(), self.creature.max_health(), dead)
+    }
+
+    /// Force one full-body pose for a live pose experiment; returns the pose was set.
+    pub(crate) fn set_pose(&mut self, state: u16, sequence: Option<u16>) {
+        self.pose.full_body = Playing {
+            state,
+            state_since_ms: self.last_clock_ms,
+            sequence,
+            sequence_since_ms: self.last_clock_ms,
+        };
+        self.touch();
     }
 
     fn refresh_vitals(&mut self) {
@@ -143,6 +172,19 @@ impl TestCreatureState {
         self.last_now_ms = Some(now_ms);
         if dt > 0 {
             self.creature.step(dt);
+        }
+        if self.creature.is_dead()
+            && let Some(since) = self.dead_since_ms
+            && clock_ms.wrapping_sub(since) >= DEATH_TO_DEAD_MS
+            && self.pose.full_body.sequence != Some(DEAD_SEQUENCE)
+        {
+            self.pose.full_body = Playing {
+                state: 30,
+                state_since_ms: self.last_clock_ms,
+                sequence: Some(DEAD_SEQUENCE),
+                sequence_since_ms: self.last_clock_ms,
+            };
+            self.touch();
         }
         let position = self.creature.position();
         let moved = position != self.last_position;
@@ -207,4 +249,29 @@ fn moving_pose(look: Look, now_ms: u32) -> Pose {
         sequence_since_ms: now_ms,
     };
     pose
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn death_plays_r_death_then_the_dead_loop_and_reset_stands() {
+        let mut state = TestCreatureState::new();
+        let mut ground = Terrain::default();
+        state.step(0, 100, &mut ground);
+        assert_eq!(state.damage(100), (0, 100, true));
+        assert_eq!(state.pose.full_body.sequence, Some(DEATH_SEQUENCE));
+        assert_eq!(state.pose.full_body.state, 30);
+
+        state.step(500, 600, &mut ground);
+        assert_eq!(state.pose.full_body.sequence, Some(DEATH_SEQUENCE));
+        state.step(1_400, 1_500, &mut ground);
+        assert_eq!(state.pose.full_body.sequence, Some(DEAD_SEQUENCE));
+
+        state.reset(&mut ground);
+        assert!(!state.creature.is_dead());
+        assert_eq!(state.creature.health(), 100);
+        assert_eq!(state.pose.full_body.sequence, Some(1080));
+    }
 }

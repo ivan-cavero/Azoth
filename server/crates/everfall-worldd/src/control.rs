@@ -203,6 +203,20 @@ fn answer_creature(sessions: &mut Sessions, token: &str, fields: &[&str]) -> Ans
                 reply(token, format!("creature {token} rejected no-creature"))
             }
         }
+        ["pose", state, sequence] => {
+            let (Some(state), Some(sequence)) = (canonical_u16(state), canonical_u16(sequence))
+            else {
+                return error(token, "invalid");
+            };
+            if sessions.pose_test_creature(state, Some(sequence)) {
+                log::log(format_args!(
+                    "test-creature pose state={state} sequence={sequence}"
+                ));
+                reply(token, format!("creature {token} pose {state} {sequence}"))
+            } else {
+                reply(token, format!("creature {token} rejected no-creature"))
+            }
+        }
         ["damage", amount] => {
             let Some(amount) = canonical_u32(amount) else {
                 return error(token, "invalid");

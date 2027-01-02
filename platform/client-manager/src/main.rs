@@ -65,6 +65,7 @@ const USAGE: &str = "Usage: efm COMMAND
   place CLIENT X Y                 put a player's server actor at a point (local world control)
   creature reset                   put the server-owned test creature back at its origin
   creature damage N                lower the server-owned test creature's health by N
+  creature pose STATE SEQUENCE     put the full-body pose of the server-owned test creature at a state and sequence
   restart CLIENT                   closes it, launches it again and enters the world
   segments CLIENT PLAN [OUT] [CORPUS]   drive a labelled input plan and write segments.json
   snapshot CLIENT                  snapshot Game.log, world log slice and gateway traffic
@@ -443,7 +444,10 @@ fn cli(args: &[String]) -> client::Result<()> {
             Some(world_control::CreatureOutcome::Rejected(reason)) => {
                 return Err(format!("creature reset rejected: {reason}").into());
             }
-            Some(world_control::CreatureOutcome::Damaged { .. }) => {
+            Some(
+                world_control::CreatureOutcome::Damaged { .. }
+                | world_control::CreatureOutcome::Posed { .. },
+            ) => {
                 return Err("creature reset: unexpected answer".into());
             }
             None => return Err("creature reset: local world control is unavailable".into()),
@@ -468,10 +472,38 @@ fn cli(args: &[String]) -> client::Result<()> {
                 Some(world_control::CreatureOutcome::Rejected(reason)) => {
                     return Err(format!("creature damage rejected: {reason}").into());
                 }
-                Some(world_control::CreatureOutcome::Reset) => {
+                Some(
+                    world_control::CreatureOutcome::Reset
+                    | world_control::CreatureOutcome::Posed { .. },
+                ) => {
                     return Err("creature damage: unexpected answer".into());
                 }
                 None => return Err("creature damage: local world control is unavailable".into()),
+            }
+        }
+        ["creature", "pose", state, sequence] => {
+            let state: u16 = state
+                .parse()
+                .map_err(|_| "creature pose: STATE must be a u16")?;
+            let sequence: u16 = sequence
+                .parse()
+                .map_err(|_| "creature pose: SEQUENCE must be a u16")?;
+            match world_control::creature_pose(state, sequence) {
+                Some(world_control::CreatureOutcome::Posed { state, sequence }) => {
+                    print(
+                        json!({"result": "Test creature posed", "state": state, "sequence": sequence}),
+                    );
+                }
+                Some(world_control::CreatureOutcome::Rejected(reason)) => {
+                    return Err(format!("creature pose rejected: {reason}").into());
+                }
+                Some(
+                    world_control::CreatureOutcome::Reset
+                    | world_control::CreatureOutcome::Damaged { .. },
+                )
+                | None => {
+                    return Err("creature pose: unexpected answer or control unavailable".into());
+                }
             }
         }
         ["place", slot, x, y] => {
