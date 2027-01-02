@@ -142,7 +142,8 @@ efm go A 9345 2786 [--tol 0.45] [--timeout 20] closed-loop walk with screen hint
 efm face A B | efm face A 9345 2786            turn towards the other client or a point
 efm meet A B --at ramp --distance 3            bring both around a place, facing each other
 efm place A 9345 2787                          move the server actor through local world control
-efm creature reset                            put the server-owned test creature back at its origin
+efm creature reset                            put the server-owned test creature back at its origin, alive with full health
+efm creature damage N                         lower the server-owned test creature's health by N
 efm scenarios                                  list scenario JSON files
 efm run wall [--out DIR] [--both-ways]        run a scenario; records and writes result.json/verdict.txt
 efm go A spawn --route wall-return             walk through a named route from places.json

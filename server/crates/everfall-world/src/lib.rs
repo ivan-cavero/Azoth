@@ -58,8 +58,9 @@ pub use crate::ladder::{
 pub use crate::movement::{MAX_PENDING_CLAIMS, PeerMovement, SUMMARY_PERIOD_MS};
 pub use crate::outfit::{Outfit, Wardrobe};
 pub use crate::remote::{
-    CLIENT_REMOVE_ENTRY_WIRE_ID, LayerProgress, RemoteActorChange, RemoteActorError,
-    RemoteActorTemplate, RemoteActorUpdate, RemotePlayer, client_remove_entry_record,
+    CLIENT_REMOVE_ENTRY_WIRE_ID, CreatureVitals, LayerProgress, RemoteActorChange,
+    RemoteActorError, RemoteActorTemplate, RemoteActorUpdate, RemotePlayer,
+    client_remove_entry_record,
 };
 pub use crate::rep::{
     CONNECT_REPLY_COOLDOWN_MS, ConnectReply, InputObservation, MAX_CONNECT_REPLIES_BEFORE_V3,

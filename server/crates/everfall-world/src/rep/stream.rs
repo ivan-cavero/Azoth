@@ -539,6 +539,7 @@ mod tests {
                 name: "Someone".to_owned(),
                 outfit: None,
                 slice_guid: None,
+                vitals: None,
             }),
             position,
             height: 87.5,

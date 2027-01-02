@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use everfall_world::{
-    Look, Motion, PlanarPoint, Playing, Pose, RemotePlayer, TEST_CREATURE_ZONE_RADIUS, TestCreature,
+    CreatureVitals, Look, Motion, PlanarPoint, Playing, Pose, RemotePlayer,
+    TEST_CREATURE_ZONE_RADIUS, TestCreature,
 };
 
 use crate::terrain::Terrain;
@@ -16,6 +17,12 @@ pub(crate) const TEST_CREATURE_CHARACTER: [u8; 16] = *b"TESTCREATURE_CH1";
 const TEST_CREATURE_SLICE: [u8; 16] = [
     0xac, 0x1b, 0xa4, 0x60, 0xb4, 0xd7, 0x53, 0xa3, 0xad, 0x65, 0x2c, 0xa0, 0xcd, 0xe8, 0x56, 0x24,
 ];
+/// CRC32 of `turkey_11`: localized name "Turkey" and its vitals row.
+const VITALS_ROW: u32 = 0x01b4_5e36;
+/// CRC32 of `turkey`: the creature's vitals category.
+const VITALS_CATEGORY: u32 = 0xa4a4_9b67;
+/// Level shown in the creature's Vitals state.
+const LEVEL: u32 = 11;
 /// Ground height used when the terrain files do not cover the zone.
 const FALLBACK_HEIGHT: f32 = 87.487;
 /// Open ground measured in the 2026-12-31 movement kit at spawn.
@@ -48,6 +55,7 @@ impl TestCreatureState {
             pitch: 0.0,
         };
         let position = creature.position();
+        let vitals = creature_vitals(&creature);
         Self {
             creature,
             player: Arc::new(RemotePlayer {
@@ -55,6 +63,7 @@ impl TestCreatureState {
                 name: "Test Creature".to_owned(),
                 outfit: None,
                 slice_guid: Some(TEST_CREATURE_SLICE),
+                vitals: Some(vitals),
             }),
             height: FALLBACK_HEIGHT,
             pose: standing_pose(look, 0),
@@ -79,12 +88,48 @@ impl TestCreatureState {
     /// Put it back at the origin, standing, with the same identity and no damage.
     pub(crate) fn reset(&mut self, ground: &mut Terrain) {
         self.creature.reset();
+        self.refresh_vitals();
         let position = self.creature.position();
         self.height = ground.height(position).unwrap_or(FALLBACK_HEIGHT);
         self.moving = false;
         self.pose = standing_pose(self.look, self.last_clock_ms);
-        self.at_ms = self.last_clock_ms;
+        self.touch();
         self.last_position = position;
+    }
+
+    /// Lower health by `amount`; returns `(health, max, dead)`.
+    pub(crate) fn damage(&mut self, amount: u32) -> (u32, u32, bool) {
+        let before = (self.creature.health(), self.creature.is_dead());
+        let dead = self.creature.damage(amount);
+        if before != (self.creature.health(), dead) {
+            self.refresh_vitals();
+            self.touch();
+        }
+        (self.creature.health(), self.creature.max_health(), dead)
+    }
+
+    fn refresh_vitals(&mut self) {
+        let vitals = creature_vitals(&self.creature);
+        if self.player.vitals == Some(vitals) {
+            return;
+        }
+        let old = &*self.player;
+        self.player = Arc::new(RemotePlayer {
+            character_id: old.character_id,
+            name: old.name.clone(),
+            outfit: old.outfit.clone(),
+            slice_guid: old.slice_guid,
+            vitals: Some(vitals),
+        });
+    }
+
+    /// Give the next remote state a fresh time even while standing still.
+    fn touch(&mut self) {
+        self.at_ms = if self.at_ms == self.last_clock_ms {
+            self.at_ms.wrapping_add(1)
+        } else {
+            self.last_clock_ms
+        };
     }
 
     /// Advance one world tick and keep height, facing and pose in step with the route.
@@ -126,6 +171,19 @@ impl TestCreatureState {
             self.pose.look = self.look;
             self.at_ms = clock_ms;
         }
+    }
+}
+
+fn creature_vitals(creature: &TestCreature) -> CreatureVitals {
+    let health = u16::try_from(creature.health()).unwrap_or(u16::MAX);
+    let max_health = u16::try_from(creature.max_health()).unwrap_or(u16::MAX);
+    CreatureVitals {
+        health,
+        max_health,
+        level: LEVEL,
+        vitals_row: VITALS_ROW,
+        category: VITALS_CATEGORY,
+        dead: creature.is_dead(),
     }
 }
 

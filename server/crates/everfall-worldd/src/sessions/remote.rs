@@ -441,6 +441,7 @@ mod tests {
             name: "Observer".to_owned(),
             outfit: None,
             slice_guid: None,
+            vitals: None,
         });
         let view = RemoteView {
             position: PlanarPoint::new(9343.642, 2786.733),
@@ -1122,6 +1123,43 @@ mod tests {
             lines.iter().any(|(_, line)| line
                 .starts_with("remote-actor rejoin actor=54455354435245415455524530303031")),
             "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn test_creature_damage_and_reset_change_vitals() {
+        let mut sessions = Sessions::new(TrialConfig::default(), Vec::new()).with_test_creature();
+        let vitals = |sessions: &Sessions| {
+            sessions
+                .creature
+                .as_ref()
+                .expect("creature")
+                .player
+                .vitals
+                .expect("vitals")
+        };
+        assert_eq!(vitals(&sessions).health, 100);
+        assert!(!vitals(&sessions).dead);
+
+        assert_eq!(sessions.damage_test_creature(20), Some((80, 100, false)));
+        assert_eq!(vitals(&sessions).health, 80);
+        assert!(!vitals(&sessions).dead);
+
+        assert_eq!(sessions.damage_test_creature(80), Some((0, 100, true)));
+        assert_eq!(vitals(&sessions).health, 0);
+        assert!(vitals(&sessions).dead);
+
+        assert!(sessions.reset_test_creature());
+        assert_eq!(vitals(&sessions).health, 100);
+        assert!(!vitals(&sessions).dead);
+        assert_eq!(
+            sessions
+                .creature
+                .as_ref()
+                .expect("creature")
+                .creature
+                .position(),
+            PlanarPoint::new(9343.6, 2789.3)
         );
     }
 }

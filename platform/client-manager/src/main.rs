@@ -64,6 +64,7 @@ const USAGE: &str = "Usage: efm COMMAND
   meet A B --at PLACE [--distance M] [--tol M] [--timeout SECONDS]   bring both to a place, facing each other
   place CLIENT X Y                 put a player's server actor at a point (local world control)
   creature reset                   put the server-owned test creature back at its origin
+  creature damage N                lower the server-owned test creature's health by N
   restart CLIENT                   closes it, launches it again and enters the world
   segments CLIENT PLAN [OUT] [CORPUS]   drive a labelled input plan and write segments.json
   snapshot CLIENT                  snapshot Game.log, world log slice and gateway traffic
@@ -442,8 +443,37 @@ fn cli(args: &[String]) -> client::Result<()> {
             Some(world_control::CreatureOutcome::Rejected(reason)) => {
                 return Err(format!("creature reset rejected: {reason}").into());
             }
+            Some(world_control::CreatureOutcome::Damaged { .. }) => {
+                return Err("creature reset: unexpected answer".into());
+            }
             None => return Err("creature reset: local world control is unavailable".into()),
         },
+        ["creature", "damage", amount] => {
+            let amount: u32 = amount
+                .parse()
+                .map_err(|_| "creature damage: N must be a u32")?;
+            match world_control::creature_damage(amount) {
+                Some(world_control::CreatureOutcome::Damaged {
+                    health,
+                    max_health,
+                    dead,
+                }) => {
+                    print(json!({
+                        "result": "Test creature damaged",
+                        "health": health,
+                        "max_health": max_health,
+                        "dead": dead,
+                    }));
+                }
+                Some(world_control::CreatureOutcome::Rejected(reason)) => {
+                    return Err(format!("creature damage rejected: {reason}").into());
+                }
+                Some(world_control::CreatureOutcome::Reset) => {
+                    return Err("creature damage: unexpected answer".into());
+                }
+                None => return Err("creature damage: local world control is unavailable".into()),
+            }
+        }
         ["place", slot, x, y] => {
             let slot: Slot = slot.parse()?;
             let value = as_agent(slot, "Place player", 10, || {

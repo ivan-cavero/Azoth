@@ -25,6 +25,23 @@ use crate::outfit::Outfit;
 /// The body is the 16-byte actor GUID; measured in `research/findings/2026-10-25-complete-rung-map.md`.
 pub const CLIENT_REMOVE_ENTRY_WIRE_ID: u32 = 0xa8;
 
+/// A creature's health, name row, category and level for its Vitals state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CreatureVitals {
+    /// Current health points, clamped to `max_health` when encoded.
+    pub health: u16,
+    /// Maximum health points.
+    pub max_health: u16,
+    /// Character level.
+    pub level: u32,
+    /// CRC32 of the lowercase vitals row id; selects the localized name.
+    pub vitals_row: u32,
+    /// CRC32 of the lowercase vitals category id.
+    pub category: u32,
+    /// Whether the creature died (vitalsData flag bit 0).
+    pub dead: bool,
+}
+
 /// Who a remote player is and what it wears.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemotePlayer {
@@ -36,6 +53,8 @@ pub struct RemotePlayer {
     pub outfit: Option<Outfit>,
     /// Body slice GUID, or `None` for the captured remote-player slice.
     pub slice_guid: Option<[u8; 16]>,
+    /// Creature vitals, or `None` for a player's Vitals.
+    pub vitals: Option<CreatureVitals>,
 }
 
 /// One presence change an observer needs from the authoritative world state.
@@ -213,7 +232,8 @@ impl RemoteActorTemplate {
         }
         let mut bundle = self.bundle.clone().with_replication_seq(replication_seq);
         bundle.set_record_id(u64::from(update.interest_id));
-        let custom_slice = prepare_custom_slice(&mut bundle, update.player.slice_guid);
+        let custom_slice =
+            prepare_custom_slice(&mut bundle, update.player.slice_guid, update.player.vitals);
         let mut has_actor = false;
         let mut has_player = false;
         let mut has_movement = false;
@@ -332,17 +352,35 @@ pub fn client_remove_entry_record(actor: [u8; 16]) -> Result<Vec<u8>, WireError>
     typed_record(CLIENT_REMOVE_ENTRY_WIRE_ID, &actor)
 }
 
-/// Group 0 of `VitalsComponentReplicatedState` for the test creature: health, stamina,
-/// vitals ids and level. Uses the `turkey_11` vitals row (name "Turkey"), the `turkey`
-/// category row and level 11 with 80/100 health.
-fn vitals_payload() -> Vec<u8> {
-    let max = 100_u16;
+/// Group 0 of `VitalsComponentReplicatedState` for a creature: health, stamina, vitals
+/// row/category ids and level. `vitalsData` flag 0 is dead; `healthChangeFlags` bit 0
+/// updates the health bar over its head.
+fn vitals_payload(vitals: &CreatureVitals) -> Vec<u8> {
+    let max = vitals.max_health;
+    let health = vitals.health.min(max);
     let mut out = Vec::with_capacity(56);
     out.extend_from_slice(&[0x01, 0xff]);
-    out.extend_from_slice(&80.0_f32.to_be_bytes());
+    out.extend_from_slice(&f32::from(health).to_be_bytes());
     out.extend_from_slice(&100.0_f32.to_be_bytes());
     out.extend_from_slice(&[
-        0, 0x0b, 0x88, 0x8b, 0xd0, 0x77, 0x74, 0x63, 0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0xff,
+        u8::from(vitals.dead),
+        0x0b,
+        0x88,
+        0x8b,
+        0xd0,
+        0x77,
+        0x74,
+        0x63,
+        0xfd,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0xff,
     ]);
     out.push(1);
     out.extend_from_slice(&f32::from(max).to_be_bytes());
@@ -350,9 +388,9 @@ fn vitals_payload() -> Vec<u8> {
     out.extend_from_slice(&100.0_f32.to_be_bytes());
     out.push(0x4f);
     out.extend_from_slice(&0x5100_u16.to_be_bytes());
-    out.extend_from_slice(&0x01b4_5e36_u32.to_be_bytes());
-    out.extend_from_slice(&0xa4a4_9b67_u32.to_be_bytes());
-    out.extend_from_slice(&11_u32.to_be_bytes());
+    out.extend_from_slice(&vitals.vitals_row.to_be_bytes());
+    out.extend_from_slice(&vitals.category.to_be_bytes());
+    out.extend_from_slice(&vitals.level.to_be_bytes());
     out.extend_from_slice(&max.to_be_bytes());
     out
 }
@@ -363,13 +401,16 @@ fn vitals_payload() -> Vec<u8> {
 fn prepare_custom_slice(
     bundle: &mut Bundle<RemoteActorState>,
     slice_guid: Option<[u8; 16]>,
+    vitals: Option<CreatureVitals>,
 ) -> bool {
     let custom_slice = slice_guid.is_some();
     if custom_slice {
         bundle.retain_types(&[10, 11, 15]);
         bundle.set_key_of_type(11, 2);
         bundle.set_key_of_type(15, 5);
-        bundle.set_run_of_type(15, &vitals_payload());
+        if let Some(vitals) = vitals {
+            bundle.set_run_of_type(15, &vitals_payload(&vitals));
+        }
     }
     custom_slice
 }

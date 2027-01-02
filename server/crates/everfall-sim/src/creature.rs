@@ -14,6 +14,8 @@ pub const TEST_CREATURE_STAND_MS: u32 = 3_000;
 pub const TEST_CREATURE_STAND_AGAIN_MS: u32 = 1_500;
 /// Walking speed along its route, in world units per second.
 pub const TEST_CREATURE_SPEED_MPS: f32 = 1.5;
+/// Maximum and starting health of the test creature.
+pub(crate) const TEST_CREATURE_MAX_HEALTH: u32 = 100;
 
 /// One repeatable server-owned test creature with a fixed route.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,6 +32,8 @@ pub struct TestCreature {
     direction: i8,
     moving: bool,
     remaining_ms: u32,
+    health: u32,
+    dead: bool,
 }
 
 impl TestCreature {
@@ -47,10 +51,12 @@ impl TestCreature {
             direction: 1,
             moving: false,
             remaining_ms: TEST_CREATURE_STAND_MS,
+            health: TEST_CREATURE_MAX_HEALTH,
+            dead: false,
         }
     }
 
-    /// Put the creature back at the origin behind its first stand; same identity, no damage.
+    /// Put the creature back at the origin behind its first stand; same identity, alive with full health.
     pub fn reset(&mut self) {
         self.position = self.origin;
         self.waypoint = 0;
@@ -58,6 +64,39 @@ impl TestCreature {
         self.direction = 1;
         self.moving = false;
         self.remaining_ms = TEST_CREATURE_STAND_MS;
+        self.health = TEST_CREATURE_MAX_HEALTH;
+        self.dead = false;
+    }
+
+    /// Current health, from 0 to the maximum.
+    #[must_use]
+    pub const fn health(&self) -> u32 {
+        self.health
+    }
+
+    /// Maximum health.
+    #[must_use]
+    pub const fn max_health(&self) -> u32 {
+        TEST_CREATURE_MAX_HEALTH
+    }
+
+    /// Whether health reached zero.
+    #[must_use]
+    pub const fn is_dead(&self) -> bool {
+        self.dead
+    }
+
+    /// Take damage; returns true when this hit kills it. A dead creature takes no more damage.
+    pub fn damage(&mut self, amount: u32) -> bool {
+        if self.dead || amount == 0 {
+            return self.dead;
+        }
+        self.health = self.health.saturating_sub(amount);
+        if self.health == 0 {
+            self.dead = true;
+            self.moving = false;
+        }
+        self.dead
     }
 
     /// Where the creature stands now, in feet coordinates.
@@ -78,9 +117,9 @@ impl TestCreature {
         self.moving
     }
 
-    /// Advance by one tick, in milliseconds.
+    /// Advance by one tick, in milliseconds. A dead creature stands still.
     pub fn step(&mut self, dt_ms: u32) {
-        if self.route.len() < 2 || dt_ms == 0 {
+        if self.dead || self.route.len() < 2 || dt_ms == 0 {
             return;
         }
         let mut left = dt_ms;
@@ -173,5 +212,22 @@ mod tests {
         assert!(!creature.is_moving());
         creature.step(TEST_CREATURE_STAND_MS - 1);
         assert_eq!(creature.position(), PlanarPoint::new(0.0, 0.0));
+    }
+
+    #[test]
+    fn damage_lowers_health_kills_and_reset_restores() {
+        let mut creature = TestCreature::new(route());
+        assert_eq!(creature.health(), TEST_CREATURE_MAX_HEALTH);
+        assert!(!creature.damage(20));
+        assert_eq!(creature.health(), 80);
+        assert!(!creature.is_dead());
+        assert!(creature.damage(200));
+        assert_eq!(creature.health(), 0);
+        assert!(creature.is_dead());
+        creature.step(10_000);
+        assert_eq!(creature.position(), PlanarPoint::new(0.0, 0.0));
+        creature.reset();
+        assert_eq!(creature.health(), TEST_CREATURE_MAX_HEALTH);
+        assert!(!creature.is_dead());
     }
 }

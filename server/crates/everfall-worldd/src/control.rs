@@ -181,24 +181,46 @@ pub(crate) fn answer_line(
                 },
             )
         }
-        ["creature", token, "reset"] => {
+        ["creature", token, rest @ ..] => {
             let token = control_token(token)?;
-            Some(if sessions.reset_test_creature() {
-                log::log(format_args!("test-creature reset"));
-                reply(token, format!("creature {token} reset"))
-            } else {
-                reply(token, format!("creature {token} rejected no-creature"))
-            })
+            Some(answer_creature(sessions, token, rest))
         }
-        [
-            "session" | "close" | "place" | "creature" | "error",
-            token,
-            ..,
-        ] => {
+        ["session" | "close" | "place" | "error", token, ..] => {
             let token = control_token(token)?;
             Some(error(token, "invalid"))
         }
         _ => None,
+    }
+}
+
+fn answer_creature(sessions: &mut Sessions, token: &str, fields: &[&str]) -> Answer {
+    match fields {
+        ["reset"] => {
+            if sessions.reset_test_creature() {
+                log::log(format_args!("test-creature reset"));
+                reply(token, format!("creature {token} reset"))
+            } else {
+                reply(token, format!("creature {token} rejected no-creature"))
+            }
+        }
+        ["damage", amount] => {
+            let Some(amount) = canonical_u32(amount) else {
+                return error(token, "invalid");
+            };
+            match sessions.damage_test_creature(amount) {
+                Some((health, max, dead)) => {
+                    log::log(format_args!(
+                        "test-creature damage amount={amount} health={health} max={max} dead={dead}"
+                    ));
+                    reply(
+                        token,
+                        format!("creature {token} damage {health} {max} {}", u8::from(dead)),
+                    )
+                }
+                None => reply(token, format!("creature {token} rejected no-creature")),
+            }
+        }
+        _ => error(token, "invalid"),
     }
 }
 
@@ -209,6 +231,10 @@ fn control_token(text: &str) -> Option<&str> {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
     valid.then_some(text)
+}
+
+fn canonical_u32(text: &str) -> Option<u32> {
+    canonical_u64(text).and_then(|value| u32::try_from(value).ok())
 }
 
 fn canonical_u16(text: &str) -> Option<u16> {

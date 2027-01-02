@@ -69,6 +69,15 @@ pub(crate) enum PlaceOutcome {
 pub(crate) enum CreatureOutcome {
     /// Worldd put the test creature back at its origin.
     Reset,
+    /// Worldd lowered the test creature's health.
+    Damaged {
+        /// Remaining health.
+        health: u32,
+        /// Maximum health.
+        max_health: u32,
+        /// Whether health reached zero.
+        dead: bool,
+    },
     /// Worldd refused or had no test creature.
     Rejected(String),
 }
@@ -207,10 +216,30 @@ pub(crate) fn creature_reset() -> Option<CreatureOutcome> {
     parse_creature(&response, &token)
 }
 
+/// Ask worldd to lower its server-owned test creature's health by `amount`.
+pub(crate) fn creature_damage(amount: u32) -> Option<CreatureOutcome> {
+    let token = new_token();
+    let request = format!("creature {token} damage {amount}");
+    let response = exchange_at(INBOUND_NAME, &token, &request)?;
+    parse_creature(&response, &token)
+}
+
 fn parse_creature(line: &str, token: &str) -> Option<CreatureOutcome> {
     let fields: Vec<&str> = line.split(' ').collect();
     match fields.as_slice() {
         ["creature", got, "reset"] if *got == token => Some(CreatureOutcome::Reset),
+        ["creature", got, "damage", health, max_health, dead] if *got == token => {
+            let dead = match *dead {
+                "0" => false,
+                "1" => true,
+                _ => return None,
+            };
+            Some(CreatureOutcome::Damaged {
+                health: canonical_u32(health)?,
+                max_health: canonical_u32(max_health)?,
+                dead,
+            })
+        }
         ["creature", got, "rejected", reason] if *got == token && valid_reason(reason) => {
             Some(CreatureOutcome::Rejected((*reason).to_owned()))
         }
@@ -306,6 +335,10 @@ fn send(inbound: &str, request: &str) -> Result<()> {
     bytes.push(b'\n');
     slot.write_all(&bytes)?;
     Ok(())
+}
+
+fn canonical_u32(text: &str) -> Option<u32> {
+    canonical_u64(text).and_then(|value| u32::try_from(value).ok())
 }
 
 fn canonical_u64(text: &str) -> Option<u64> {
@@ -516,6 +549,31 @@ mod tests {
         assert_eq!(
             outcome,
             PlaceOutcome::Rejected("unknown-generation".to_owned())
+        );
+    }
+
+    #[test]
+    fn damage_answer_reads_health_and_dead_flag() {
+        assert_eq!(
+            parse_creature("creature abc damage 80 100 0", "abc"),
+            Some(CreatureOutcome::Damaged {
+                health: 80,
+                max_health: 100,
+                dead: false,
+            })
+        );
+        assert_eq!(
+            parse_creature("creature abc damage 0 100 1", "abc"),
+            Some(CreatureOutcome::Damaged {
+                health: 0,
+                max_health: 100,
+                dead: true,
+            })
+        );
+        assert_eq!(parse_creature("creature abc damage 80 100 2", "abc"), None);
+        assert_eq!(
+            parse_creature("creature other damage 80 100 0", "abc"),
+            None
         );
     }
 }

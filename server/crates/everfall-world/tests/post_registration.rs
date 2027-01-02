@@ -230,6 +230,7 @@ fn player() -> Arc<RemotePlayer> {
         name: "Azoth_Dev_2".to_owned(),
         outfit: None,
         slice_guid: None,
+        vitals: None,
     })
 }
 
@@ -1090,6 +1091,7 @@ fn a_remote_players_outfit_renders_into_its_own_paperdoll() {
             equip_load: everfall_world::EquipLoad::Normal,
         }),
         slice_guid: None,
+        vitals: None,
     });
     let update = RemoteActorUpdate {
         actor: [0x5a_u8; 16],
@@ -4376,6 +4378,7 @@ fn waking_after_a_gear_change_during_silence_sends_the_new_gear() {
             equip_load: everfall_world::EquipLoad::Normal,
         }),
         slice_guid: None,
+        vitals: None,
     });
     session.queue_remote_change(RemoteActorChange::Present {
         actor,

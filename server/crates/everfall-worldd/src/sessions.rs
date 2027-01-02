@@ -100,6 +100,7 @@ fn remote_player(character_id: [u8; 16], wardrobe: &Wardrobe) -> Arc<RemotePlaye
         name,
         outfit: wardrobe.outfit(character_id),
         slice_guid: None,
+        vitals: None,
     })
 }
 
@@ -566,6 +567,12 @@ impl Sessions {
         if let Some(creature) = &mut self.creature {
             creature.step(now_ms, clock_ms, &mut self.ground);
         }
+    }
+
+    /// Lower the test creature's health; returns `(health, max, dead)`, or `None` without one.
+    pub(crate) fn damage_test_creature(&mut self, amount: u32) -> Option<(u32, u32, bool)> {
+        let creature = self.creature.as_mut()?;
+        Some(creature.damage(amount))
     }
 
     /// Reset the test creature to its origin behind its first stand; same identity.
