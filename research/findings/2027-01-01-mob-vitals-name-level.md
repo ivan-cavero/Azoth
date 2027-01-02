@@ -9,7 +9,7 @@ builds: [97f17df315aef97bed1303bb9d57330be67e9e0c9e22acb59dde68de837b743c, 30fe6
 wires: [0x8]
 functions: [0x14671f310, 0x14167beb0]
 cards: [codec.vitals-component-replicated-state]
-runs: [run-20270101-turkey-test10, run-20270101-turkey-test11, run-20270101-turkey-test12]
+runs: [run-20270101-turkey-test10, run-20270101-turkey-test11, run-20270101-turkey-test12, run-20270101-turkey-test13]
 source: live turkey Vitals tests, client constructor 0x14671f310, record-90 Vitals key 41, javelindata_vitals localization and categories datasheet
 ---
 
@@ -73,10 +73,20 @@ continues after the fields of that byte), then the selected fields in registrati
   distance; the player row showed its badge, so the field is sent and read; whether a critter
   nameplate shows a level badge or only on target/hover is open.
 
+### Live health change, death and reset
+
+- `run-20270101-turkey-test13`: with the Vitals group 0 payload updated by worldd,
+  `efm creature damage 20` (80/100) visibly shortened the PAVO bar to about 80%,
+  `efm creature damage 80` (0/100, `vitalsData` first byte 1) emptied the bar and removed
+  the name, and `efm creature reset` restored the full red bar at the origin. The body stayed
+  in place at zero health; no death animation was sent.
+
 ## Server consequence
 
-- The test creature now sends GdeMetadata (key 0), ALC (key 2) and Vitals (key 5), with the
-  turkey_11 row, turkey category and level 11. Health is 80/100 in the test payload.
+- The test creature sends GdeMetadata (key 0), ALC (key 2) and Vitals (key 5), with the
+  turkey_11 row, turkey category and level 11. Health is dynamic in the simulation (max 100);
+  worldd re-encodes the Vitals payload and touches its timestamp when the health changes, and
+  reset restores health, alive state and origin.
 - A real mob needs its Vitals state keyed to its slice's Vitals component; name and level are
   not extra fields of the body slice, they are selected by the vitals row/category and level.
 - To change health later, update the Vitals state fields and `healthChangeFlags` bit 0 and
@@ -84,5 +94,5 @@ continues after the fields of that byte), then the selected fields in registrati
 
 ## Not tested
 
-- Level badge on a creature row target/hover; damage/health delta; death flags; per-level stats
-  from the row; another creature slice or category.
+- Level badge on a creature row target/hover; death animation/pose; automatic respawn; B client
+  observing damage/death live; per-level stats from the row; another creature slice or category.

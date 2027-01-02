@@ -38,3 +38,9 @@ Finished when two clients see the same creature appear, walk, react, die and com
   health follows HealthAmount/maxHealth + healthChangeFlags bit 0, and level/category are sent
   in the same state. The test creature now shows PAVO and a health bar; check whether the
   creature level badge appears on target/hover, then wire health deltas and death.
+
+- 2027-01-01 health live ([run](../runs/run-20270101-turkey-test13.md)): health lives in the
+  server creature; `efm creature damage N` lowers it and the PAVO bar shrinks (80/100 seen),
+  zero health sets the dead flag and empties the bar, and `efm creature reset` restores full
+  health at the origin. Next: a death pose/animation, B client observing the change live,
+  automatic respawn, then real combat damage.
